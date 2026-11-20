@@ -1,0 +1,430 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use sshkm_core::ErrorCode;
+use sshkm_core::config::SshConfig;
+use sshkm_core::known_hosts::KnownHosts;
+use tempfile::TempDir;
+
+use super::*;
+
+const ED25519: &str = "AAAAC3NzaC1lZDI1NTE5AAAAILNpUlCmc71TvkrCE07soVdo7+tyEZwe3P1W0f4j58mS";
+const ECDSA: &str = "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto=";
+
+const CONFIG_A: &str = "Host web\n    HostName web.example.com\n    User deploy\n";
+const CONFIG_B: &str = "Host db\n    HostName db.example.com\n";
+
+fn store(dir: &Path) -> Arc<HostStore> {
+    HostStore::new(dir.join("hosts").to_string_lossy().into_owned())
+}
+
+/// The code of the error `result` holds.
+fn code<T: std::fmt::Debug>(result: Result<T, CoreError>) -> ErrorCode {
+    let CoreError::Failed { code, .. } = result.unwrap_err();
+    code
+}
+
+/// A sync's write of both files, against what the store has now.
+fn write_both(store: &HostStore, config: &str, known: &str) -> HostsWrite {
+    let now = store.read().unwrap();
+    HostsWrite {
+        config: Some(config.into()),
+        config_revision: now.config_revision(),
+        known_hosts: Some(known.into()),
+        known_revision: now.known_revision(),
+        keep_backup: false,
+    }
+}
+
+/// The generation folders in the store, sorted.
+fn generations(dir: &Path) -> Vec<u64> {
+    let mut found: Vec<u64> = fs::read_dir(dir.join("hosts"))
+        .unwrap()
+        .filter_map(|e| e.unwrap().file_name().to_str()?.parse().ok())
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+/// A `known_hosts` line as the SSH client hands it over after a yes.
+fn trusted_line(host: &str, port: u16, key_type: &str, key: &str) -> String {
+    let mut known = KnownHosts::default();
+    assert!(known.add_key(host, port, key_type, key).unwrap());
+    known.to_string().trim_end().to_owned()
+}
+
+#[test]
+fn reads_empty_and_writes_nothing_before_a_change() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    assert_eq!(store.read().unwrap(), CarriedHosts::default());
+    assert!(!dir.path().join("hosts").exists());
+}
+
+#[test]
+fn replaces_both_files_at_once() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let known = format!("web.example.com ssh-ed25519 {ED25519}\n");
+    assert!(
+        store
+            .replace(&write_both(&store, CONFIG_A, &known))
+            .unwrap()
+    );
+    assert_eq!(
+        store.read().unwrap(),
+        CarriedHosts {
+            config: CONFIG_A.into(),
+            known_hosts: known.clone(),
+        }
+    );
+    let hosts = dir.path().join("hosts");
+    assert_eq!(fs::read_to_string(hosts.join("current")).unwrap(), "1\n");
+    assert_eq!(
+        fs::read_to_string(hosts.join("1/config")).unwrap(),
+        CONFIG_A
+    );
+    assert_eq!(
+        fs::read_to_string(hosts.join("1/known_hosts")).unwrap(),
+        known
+    );
+
+    // The next change makes a new generation and the old one goes.
+    assert!(store.replace(&write_both(&store, CONFIG_B, "")).unwrap());
+    assert_eq!(generations(dir.path()), vec![2]);
+    assert_eq!(store.read().unwrap().config, CONFIG_B);
+    assert_eq!(store.read().unwrap().known_hosts, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn files_and_folders_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    store.replace(&write_both(&store, CONFIG_B, "")).unwrap();
+    let hosts = dir.path().join("hosts");
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    for folder in [hosts.clone(), hosts.join("2"), hosts.join("backups")] {
+        assert_eq!(mode(&folder), 0o700, "{}", folder.display());
+    }
+    for file in ["current", "2/config", "2/known_hosts"] {
+        assert_eq!(mode(&hosts.join(file)), 0o600, "{file}");
+    }
+    for backup in fs::read_dir(hosts.join("backups")).unwrap() {
+        assert_eq!(mode(&backup.unwrap().path()), 0o600);
+    }
+}
+
+#[test]
+fn a_file_changed_since_the_sync_read_it_is_not_overwritten() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    let stale = write_both(&store, CONFIG_B, "");
+
+    // The terminal trusts a server key meanwhile.
+    let line = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+    assert!(store.add_known_host(line.clone()).unwrap());
+
+    assert_eq!(code(store.replace(&stale)), ErrorCode::Conflict);
+    let now = store.read().unwrap();
+    assert_eq!(now.config, CONFIG_A);
+    assert_eq!(now.known_hosts, format!("{line}\n"));
+
+    // The host blocks alone are still as the sync read them.
+    let config_only = HostsWrite {
+        known_hosts: None,
+        ..stale
+    };
+    assert!(store.replace(&config_only).unwrap());
+    let now = store.read().unwrap();
+    assert_eq!(now.config, CONFIG_B);
+    assert_eq!(now.known_hosts, format!("{line}\n"));
+}
+
+#[test]
+fn the_revisions_are_those_a_sync_computes() {
+    let carried = CarriedHosts {
+        config: CONFIG_A.into(),
+        known_hosts: format!("web.example.com ssh-ed25519 {ED25519}"),
+    };
+    assert_eq!(
+        carried.config_revision(),
+        SshConfig::parse(CONFIG_A).revision()
+    );
+    assert_eq!(
+        carried.known_revision(),
+        KnownHosts::parse(&carried.known_hosts).revision()
+    );
+}
+
+#[test]
+fn nothing_to_change_writes_nothing() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    assert!(!store.replace(&write_both(&store, CONFIG_A, "")).unwrap());
+    assert!(!store.replace(&HostsWrite::default()).unwrap());
+    assert_eq!(generations(dir.path()), vec![1]);
+}
+
+#[test]
+fn backs_up_what_a_change_replaces_and_keeps_one_when_hosts_go() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let backups = dir.path().join("hosts/backups");
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    assert!(!backups.exists(), "nothing was there to back up");
+
+    store.replace(&write_both(&store, CONFIG_B, "")).unwrap();
+    let names = |dir: &Path| -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let after_one = names(&backups);
+    assert_eq!(after_one.len(), 1, "{after_one:?}");
+    let backup = Path::new(&after_one[0]);
+    assert!(after_one[0].starts_with("config."));
+    assert_eq!(backup.extension(), Some("bak".as_ref()));
+    assert!(!after_one[0].contains(".kept."));
+
+    // A sync that deletes hosts keeps a backup the rotation never removes.
+    let deletes = HostsWrite {
+        keep_backup: true,
+        ..write_both(&store, "", "")
+    };
+    store.replace(&deletes).unwrap();
+    let kept: Vec<String> = names(&backups)
+        .into_iter()
+        .filter(|name| name.contains(".kept."))
+        .collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(
+        fs::read_to_string(backups.join(&kept[0])).unwrap(),
+        CONFIG_B
+    );
+}
+
+#[test]
+fn adds_a_trusted_server_key_once() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let first = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+    let second = trusted_line("bastion.example.com", 2222, "ecdsa-sha2-nistp256", ECDSA);
+    assert!(second.starts_with("[bastion.example.com]:2222 "));
+
+    // Into an empty store: the host blocks stay empty.
+    assert!(store.add_known_host(first.clone()).unwrap());
+    assert!(store.add_known_host(second.clone()).unwrap());
+    assert!(!store.add_known_host(first.clone()).unwrap());
+    let now = store.read().unwrap();
+    assert_eq!(now.config, "");
+    assert_eq!(now.known_hosts, format!("{first}\n{second}\n"));
+    // The same key with a comment is the same key.
+    assert!(!store.add_known_host(format!("{first} laptop")).unwrap());
+}
+
+#[test]
+fn a_trusted_key_follows_a_last_line_without_a_newline() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let old = format!("old.example.com ssh-ed25519 {ED25519}");
+    store.replace(&write_both(&store, CONFIG_A, &old)).unwrap();
+    let line = trusted_line("bastion.example.com", 2222, "ecdsa-sha2-nistp256", ECDSA);
+    store.add_known_host(line.clone()).unwrap();
+    let now = store.read().unwrap();
+    assert_eq!(now.known_hosts, format!("{old}\n{line}\n"));
+    assert_eq!(now.config, CONFIG_A);
+}
+
+#[test]
+fn refuses_what_is_not_one_plain_server_key() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let plain = format!("web.example.com ssh-ed25519 {ED25519}");
+    for line in [
+        String::new(),
+        "# a comment".into(),
+        format!("{plain}\n{plain}"),
+        format!("{plain}\r"),
+        format!("@revoked {plain}"),
+        format!("@cert-authority *.example.com ssh-ed25519 {ED25519}"),
+        format!("*.example.com ssh-ed25519 {ED25519}"),
+        format!("web.example.com,web ssh-ed25519 {ED25519}"),
+        format!("!web.example.com ssh-ed25519 {ED25519}"),
+        format!("[web.example.com]:port ssh-ed25519 {ED25519}"),
+        format!("[web.example.com]:70000 ssh-ed25519 {ED25519}"),
+        format!(
+            "|1|c2FsdHNhbHRzYWx0c2FsdHNhbHQ=|aGFzaGhhc2hoYXNoaGFzaGhhc2g= ssh-ed25519 {ED25519}"
+        ),
+        format!("web.example.com ssh-rsa {ED25519}"),
+        "web.example.com ssh-ed25519 not-base64".into(),
+        "web.example.com ssh-ed25519".into(),
+    ] {
+        assert_eq!(
+            code(store.add_known_host(line.clone())),
+            ErrorCode::InvalidInput,
+            "{line:?}"
+        );
+    }
+    assert_eq!(store.read().unwrap(), CarriedHosts::default());
+    assert!(!dir.path().join("hosts").exists());
+}
+
+#[test]
+fn neither_file_grows_past_the_bound() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let large = "#".repeat(usize::try_from(MAX_CONFIG_SIZE).unwrap() + 1);
+    assert_eq!(
+        code(store.replace(&write_both(&store, &large, ""))),
+        ErrorCode::InvalidInput
+    );
+    let large = "#".repeat(usize::try_from(MAX_KNOWN_HOSTS_SIZE).unwrap() + 1);
+    assert_eq!(
+        code(store.replace(&write_both(&store, "", &large))),
+        ErrorCode::InvalidInput
+    );
+    assert!(!dir.path().join("hosts").exists());
+}
+
+#[test]
+fn a_file_past_the_bound_on_disk_is_not_read() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    let large = "#".repeat(usize::try_from(MAX_CONFIG_SIZE).unwrap() + 1);
+    fs::write(dir.path().join("hosts/1/config"), large).unwrap();
+    assert_eq!(code(store.read()), ErrorCode::InvalidInput);
+}
+
+#[test]
+fn a_change_that_stopped_halfway_leaves_the_old_pair() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    // The app was killed after writing the next generation's host blocks,
+    // before its server keys and before `current` named it.
+    let hosts = dir.path().join("hosts");
+    fs::create_dir(hosts.join("2")).unwrap();
+    fs::write(hosts.join("2/config"), CONFIG_B).unwrap();
+    // And an older one stayed behind once.
+    fs::create_dir(hosts.join("0")).unwrap();
+
+    assert_eq!(store.read().unwrap().config, CONFIG_A);
+
+    // The next change starts the generation again and sweeps the rest.
+    let known = format!("web.example.com ssh-ed25519 {ED25519}\n");
+    store
+        .replace(&write_both(&store, CONFIG_A, &known))
+        .unwrap();
+    assert_eq!(generations(dir.path()), vec![2]);
+    assert_eq!(
+        store.read().unwrap(),
+        CarriedHosts {
+            config: CONFIG_A.into(),
+            known_hosts: known,
+        }
+    );
+}
+
+#[test]
+fn a_damaged_store_is_an_error_not_an_empty_one() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    let hosts = dir.path().join("hosts");
+
+    fs::write(hosts.join("current"), "seven\n").unwrap();
+    assert_eq!(code(store.read()), ErrorCode::Parse);
+
+    fs::write(hosts.join("current"), "1\n").unwrap();
+    fs::remove_file(hosts.join("1/known_hosts")).unwrap();
+    assert_eq!(code(store.read()), ErrorCode::NotFound);
+    // A change doesn't paper over it either.
+    let line = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+    assert_eq!(code(store.add_known_host(line)), ErrorCode::NotFound);
+
+    fs::write(hosts.join("1/known_hosts"), [0xff, 0xfe]).unwrap();
+    assert_eq!(code(store.read()), ErrorCode::Parse);
+}
+
+#[test]
+fn two_stores_of_one_folder_lose_no_key() {
+    let dir = TempDir::new().unwrap();
+    let hosts: Vec<Arc<HostStore>> = (0..2).map(|_| store(dir.path())).collect();
+    let threads: Vec<_> = (0..8_u16)
+        .map(|i| {
+            let store = Arc::clone(&hosts[usize::from(i % 2)]);
+            std::thread::spawn(move || {
+                let line = trusted_line(&format!("h{i}.example.com"), 22, "ssh-ed25519", ED25519);
+                assert!(store.add_known_host(line).unwrap());
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    let known = KnownHosts::parse(&hosts[0].read().unwrap().known_hosts);
+    assert_eq!(known.entries().len(), 8);
+    assert_eq!(generations(dir.path()), vec![8]);
+}
+
+#[cfg(feature = "test-hosts")]
+mod test_hosts {
+    use super::*;
+    use crate::ssh::{SshError, SshNotAvailable, ssh_route};
+
+    #[test]
+    fn seeds_made_up_hosts_once() {
+        let dir = TempDir::new().unwrap();
+        let store = store(dir.path());
+        store.seed_test_hosts().unwrap();
+        let carried = store.read().unwrap();
+        assert_eq!(carried.config, super::super::test_hosts::CONFIG);
+        assert_eq!(carried.known_hosts, super::super::test_hosts::KNOWN_HOSTS);
+        let known = KnownHosts::parse(&carried.known_hosts);
+        assert_eq!(known.invalid_lines(), Vec::new());
+        assert_eq!(known.entries().len(), 2);
+        assert_eq!(
+            code(store.seed_test_hosts()),
+            ErrorCode::AlreadyExists,
+            "carried hosts are never replaced"
+        );
+
+        // Each kind of host the terminal tells apart.
+        let route = |name: &str| ssh_route(carried.config.clone(), name.into());
+        assert_eq!(route("web-1").unwrap().len(), 1);
+        let jump = route("db-staging").unwrap();
+        assert_eq!(
+            jump.iter()
+                .map(|hop| hop.alias.as_str())
+                .collect::<Vec<_>>(),
+            ["bastion", "db-staging"]
+        );
+        assert_eq!(jump[0].port, 2222);
+        assert!(matches!(
+            route("build-box"),
+            Err(SshError::NotAvailable {
+                reason: SshNotAvailable::RunsProgram { .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_store_with_only_server_keys_is_not_seeded() {
+        let dir = TempDir::new().unwrap();
+        let store = store(dir.path());
+        let line = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+        store.add_known_host(line).unwrap();
+        assert_eq!(code(store.seed_test_hosts()), ErrorCode::AlreadyExists);
+    }
+}

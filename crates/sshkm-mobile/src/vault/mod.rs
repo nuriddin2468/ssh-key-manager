@@ -21,6 +21,7 @@
 //! only its current code ([`PhoneVault::otp_code`]). Every change is saved
 //! at once with [`Vault::save`], which keeps a backup of the previous file.
 
+pub mod autofill;
 mod logins;
 #[cfg(feature = "test-vault")]
 mod test_vault;
@@ -34,6 +35,9 @@ use sshkm_core::vault::{self, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
+pub use self::autofill::{
+    AllowedApp, AppTrust, FillCheck, FillMatches, FillOffer, FillRequester, FillTarget, FillValues,
+};
 pub use self::logins::{Login, LoginDetail, LoginInput, OtpCode, ProjectLabel};
 use crate::CoreError;
 

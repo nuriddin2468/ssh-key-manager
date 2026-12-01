@@ -5,7 +5,8 @@
 //! the features only computers use. [UniFFI] writes the Kotlin side from what
 //! is exported here: records, enums, errors and functions. The API grows with
 //! the steps of `docs/mobile.md`: the core's version, the vault's password
-//! generator, the vault on the phone ([`PhoneVault`]) and SSH ([`ssh`]).
+//! generator, the vault on the phone ([`PhoneVault`]), SSH ([`ssh`]), and
+//! the phone as one of the user's devices ([`PhoneDevice`]).
 //!
 //! Secrets cross the bridge one at a time, when the user asks for them, and
 //! are never logged.
@@ -16,18 +17,23 @@
 // `unsafe` in what UniFFI's macros generate is theirs, and rustc doesn't
 // report the lint inside another crate's macro output. Hand-written `unsafe`
 // fails to build.
+mod device;
 mod error;
 mod generator;
 mod scaffolding;
 pub mod ssh;
 mod vault;
 
+pub use device::{
+    Answer, ConversationUi, Failure, LocalNetwork, PairingEnd, PhoneDevice, ScannedCode, Step,
+    new_device_key, read_code,
+};
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};
 pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;
 pub use vault::{
-    DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel, VaultInfo,
-    VaultStatus,
+    DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
+    ReceivedVault, VaultInfo, VaultStatus,
 };

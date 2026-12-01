@@ -1,0 +1,267 @@
+//! This phone as one of the user's devices (step E of `docs/mobile.md`,
+//! design in `docs/phone-sync.md`): its device key and name, becoming one of
+//! the user's devices by scanning a computer's QR code ([`pairing`]), and
+//! the conversation's side on the phone ([`side`]).
+//!
+//! The device key is made here ([`new_device_key`]); the app keeps it
+//! wrapped by an Android Keystore key and hands it back at each start
+//! ([`PhoneDevice::new`]). It names the phone to the user's computers, as a
+//! computer's key in its system credential store does.
+//!
+//! A conversation runs on the thread that asks for it, one at a time; the
+//! app answers what it asks through [`ConversationUi`], which may block
+//! (the code compare waits for the user).
+
+mod pairing;
+mod side;
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use base64ct::{Base64, Encoding};
+use sshkm_core::p2p::Identity;
+use sshkm_core::p2p::conversation::PairingFailure;
+use sshkm_core::p2p::protocol::clean_name;
+use sshkm_core::{ErrorCode, SecretString};
+use zeroize::Zeroizing;
+
+pub use self::pairing::{LocalNetwork, ScannedCode, read_code};
+use crate::{CoreError, PhoneVault};
+
+/// The name a phone goes by when the app gives none.
+const FALLBACK_NAME: &str = "Phone";
+
+/// A new device key for this phone: 64 bytes (the private and the public
+/// key), for the app to wrap with Keystore at once and wipe.
+#[uniffi::export]
+pub fn new_device_key() -> Result<Vec<u8>, CoreError> {
+    let secret = Identity::generate()?.to_secret();
+    let bytes = Zeroizing::new(
+        Base64::decode_vec(sshkm_core::ExposeSecret::expose_secret(&secret))
+            .map_err(|_| failed(ErrorCode::Io, "a device key that isn't base64"))?,
+    );
+    Ok(bytes.to_vec())
+}
+
+/// Where a conversation is, as the phone shows it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum Step {
+    /// Connecting, the handshake, the other's `Hello`.
+    Connecting,
+    /// Both users compare `code`; this one hasn't answered yet.
+    Compare { code: String },
+    /// This user said the codes match; the other hasn't answered yet.
+    Waiting { code: String },
+    /// The computer's user confirms with Touch ID or the master password.
+    Approving,
+    /// The vault comes: bytes so far, and in all.
+    Transfer { done: u64, total: u64 },
+}
+
+/// The user's answer to the code compare, as the app gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Answer {
+    /// The codes match.
+    Matches,
+    /// The codes differ.
+    Differs,
+    /// No answer yet.
+    NotYet,
+    /// The user cancelled.
+    Cancel,
+}
+
+/// What the app answers in a conversation; called on the conversation's
+/// thread, and may block there.
+#[uniffi::export(with_foreign)]
+pub trait ConversationUi: Send + Sync {
+    /// Shows where the conversation is; `peer` once the computer said who
+    /// it is: the name this vault keeps for it, or the one it gave.
+    fn show(&self, peer: Option<String>, step: Step);
+    /// The user's answer to the code compare, if one comes within
+    /// `wait_ms`.
+    fn answer(&self, wait_ms: u32) -> Answer;
+    /// Whether the user allows this phone, which has the computer's vault
+    /// already, to become one of their devices with `computer`, which shows
+    /// `code`.
+    fn allow_added(&self, computer: String, code: String) -> bool;
+}
+
+/// Why a conversation ended without what it was for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Failure {
+    /// The code's port refused or closed the connection: the code was used
+    /// (maybe by someone else) or closed. Show a new one on the computer.
+    CodeClosed,
+    /// No answer from the computer: not on this Wi-Fi, or the phone may not
+    /// reach the local network.
+    NotReached,
+    /// Someone other than the computer that showed the code answered.
+    WrongComputer,
+    /// Another conversation is going on here.
+    Busy,
+    /// This user said the codes differ.
+    Declined,
+    /// The computer's user said the codes differ, or turned it down.
+    PeerDeclined,
+    Cancelled,
+    /// The computer hung up.
+    PeerLeft,
+    TimedOut,
+    /// The vault here is locked, or one that came waits for its master
+    /// password.
+    VaultLocked,
+    /// The computer runs a version that pairs differently.
+    Version,
+    /// The computer sent something this version doesn't know.
+    Unsupported,
+    Broken,
+    /// What came could not be kept.
+    NotSaved,
+    /// The computer has another vault: two vaults are never merged.
+    OtherVault,
+    /// The computer is no longer one of the user's devices, or this phone
+    /// was removed from them.
+    NotOwn,
+}
+
+impl From<PairingFailure> for Failure {
+    fn from(failure: PairingFailure) -> Self {
+        match failure {
+            PairingFailure::Unreachable => Self::NotReached,
+            PairingFailure::Declined => Self::Declined,
+            PairingFailure::PeerDeclined | PairingFailure::Refused | PairingFailure::Turned => {
+                Self::PeerDeclined
+            }
+            PairingFailure::Cancelled => Self::Cancelled,
+            PairingFailure::PeerLeft => Self::PeerLeft,
+            PairingFailure::TimedOut => Self::TimedOut,
+            PairingFailure::VaultLocked => Self::VaultLocked,
+            PairingFailure::Version => Self::Version,
+            PairingFailure::Unsupported | PairingFailure::PeerUnsupported => Self::Unsupported,
+            PairingFailure::Broken => Self::Broken,
+            PairingFailure::NotSaved => Self::NotSaved,
+            PairingFailure::OtherVault => Self::OtherVault,
+            PairingFailure::NotOwn => Self::NotOwn,
+        }
+    }
+}
+
+/// How pairing with a computer ended.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum PairingEnd {
+    /// The vault came from `computer`; it waits in memory for this phone's
+    /// master password ([`PhoneVault::received`]).
+    Received {
+        computer: String,
+    },
+    /// This phone had the vault already, and is one of the user's devices
+    /// with `computer` now.
+    Added {
+        computer: String,
+    },
+    Failed {
+        reason: Failure,
+    },
+}
+
+/// This phone, as one of the user's devices.
+#[derive(uniffi::Object)]
+pub struct PhoneDevice {
+    identity: Identity,
+    name: Mutex<String>,
+    /// The app's private folder for what sync keeps (`sync/`).
+    #[allow(dead_code, reason = "sync keeps its state here")]
+    folder: PathBuf,
+    vault: Arc<PhoneVault>,
+    /// A conversation is going on.
+    busy: AtomicBool,
+}
+
+impl std::fmt::Debug for PhoneDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PhoneDevice")
+            .field("key", &self.identity.public())
+            .finish_non_exhaustive()
+    }
+}
+
+#[uniffi::export]
+impl PhoneDevice {
+    /// This phone with its device key (`device_key`, as [`new_device_key`]
+    /// made it; wiped here), named `name` (the phone's own device name),
+    /// keeping what sync needs in `folder`, with `vault`.
+    #[uniffi::constructor]
+    pub fn new(
+        folder: String,
+        device_key: Vec<u8>,
+        name: &str,
+        vault: Arc<PhoneVault>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let device_key = Zeroizing::new(device_key);
+        let secret = SecretString::from(Base64::encode_string(&device_key));
+        let identity = Identity::from_secret(&secret)?;
+        Ok(Arc::new(Self {
+            identity,
+            name: Mutex::new(phone_name(name)),
+            folder: PathBuf::from(folder),
+            vault,
+            busy: AtomicBool::new(false),
+        }))
+    }
+
+    /// This phone's device key, public half, in standard base64.
+    pub fn key(&self) -> String {
+        self.identity.public().to_string()
+    }
+
+    /// The name this phone goes by on the user's other devices.
+    pub fn name(&self) -> String {
+        crate::vault::lock(&self.name).clone()
+    }
+
+    /// Renames this phone; a name with nothing printable keeps the old one.
+    pub fn set_name(&self, name: &str) {
+        let name = clean_name(name);
+        if !name.is_empty() {
+            *crate::vault::lock(&self.name) = name;
+        }
+    }
+}
+
+impl PhoneDevice {
+    /// The one conversation at a time: `None` while another goes on.
+    fn turn(&self) -> Option<Turn<'_>> {
+        // Lazily: a `Turn` made and dropped would give the turn back.
+        (!self.busy.swap(true, Ordering::SeqCst)).then(|| Turn(&self.busy))
+    }
+}
+
+/// The conversation's turn, given back when dropped.
+struct Turn<'a>(&'a AtomicBool);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// `name` as a device name, or [`FALLBACK_NAME`].
+fn phone_name(name: &str) -> String {
+    let name = clean_name(name);
+    if name.is_empty() {
+        FALLBACK_NAME.to_owned()
+    } else {
+        name
+    }
+}
+
+fn failed(code: ErrorCode, detail: &str) -> CoreError {
+    CoreError::Failed {
+        code,
+        detail: detail.to_owned(),
+    }
+}

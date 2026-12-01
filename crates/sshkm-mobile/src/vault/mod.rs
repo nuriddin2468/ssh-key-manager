@@ -91,6 +91,21 @@ impl std::fmt::Debug for DeviceUnlockKey {
 struct Received {
     database: Zeroizing<Vec<u8>>,
     secret: SecretString,
+    /// The computer it came from, by the name it gave.
+    from: Option<String>,
+    contents: vault::SharedContents,
+}
+
+/// What a vault that came holds, for the user to tell it is theirs before
+/// setting a master password for it (or throwing it away).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReceivedVault {
+    /// The computer it came from, by the name it gave; `None` for the debug
+    /// build's test vault.
+    pub from: Option<String>,
+    pub logins: u32,
+    /// Servers' passwords.
+    pub servers: u32,
 }
 
 /// The phone's vault, in a folder of the app's private storage.
@@ -164,6 +179,22 @@ impl PhoneVault {
         Ok(())
     }
 
+    /// What the vault that came holds, while it waits for this phone's
+    /// master password.
+    pub fn received(&self) -> Option<ReceivedVault> {
+        lock(&self.received).as_ref().map(|received| ReceivedVault {
+            from: received.from.clone(),
+            logins: received.contents.logins,
+            servers: received.contents.servers,
+        })
+    }
+
+    /// Throws away the vault that came ("This isn't my vault"): it was only
+    /// ever in memory, so nothing of it stays.
+    pub fn discard_received(&self) {
+        drop(lock(&self.received).take());
+    }
+
     /// Opens the vault with this phone's master password. Wrong passwords in
     /// a row make the next attempt wait (`TooManyAttempts`).
     pub fn unlock(&self, master: String) -> Result<(), CoreError> {
@@ -227,16 +258,35 @@ impl PhoneVault {
     /// master password is set ([`Self::set_master_password`]). Fails if the
     /// phone has a vault already: two vaults are never merged.
     pub fn receive(&self, database: Vec<u8>, secret: SecretString) -> Result<(), CoreError> {
-        let database = Zeroizing::new(database);
+        self.receive_from(Zeroizing::new(database), secret, None)
+    }
+
+    /// [`Self::receive`] from the computer named `from`.
+    pub(crate) fn receive_from(
+        &self,
+        database: Zeroizing<Vec<u8>>,
+        secret: SecretString,
+        from: Option<String>,
+    ) -> Result<(), CoreError> {
         if self.paths.database.exists() {
             return Err(failed(
                 ErrorCode::AlreadyExists,
                 "this phone has a vault already",
             ));
         }
-        vault::check_shared(&database, &secret)?;
-        *lock(&self.received) = Some(Received { database, secret });
+        let contents = vault::describe_shared(&database, &secret)?;
+        *lock(&self.received) = Some(Received {
+            database,
+            secret,
+            from,
+            contents,
+        });
         Ok(())
+    }
+
+    /// Whether a vault waits for this phone's master password.
+    pub(crate) fn has_received(&self) -> bool {
+        lock(&self.received).is_some()
     }
 
     fn folder(&self) -> &std::path::Path {
@@ -247,7 +297,10 @@ impl PhoneVault {
     }
 
     /// Runs `work` on the open vault.
-    fn read<T>(&self, work: impl FnOnce(&Vault) -> sshkm_core::Result<T>) -> Result<T, CoreError> {
+    pub(crate) fn read<T>(
+        &self,
+        work: impl FnOnce(&Vault) -> sshkm_core::Result<T>,
+    ) -> Result<T, CoreError> {
         let open = lock(&self.open);
         let vault = open.as_ref().ok_or_else(locked)?;
         Ok(work(vault)?)
@@ -257,7 +310,7 @@ impl PhoneVault {
     /// of the previous file. If `work` or the save fails, the vault in memory
     /// goes back to what is on disk, so a half-made change never goes out
     /// with the next save.
-    fn change<T>(
+    pub(crate) fn change<T>(
         &self,
         work: impl FnOnce(&mut Vault) -> sshkm_core::Result<T>,
     ) -> Result<T, CoreError> {
@@ -294,7 +347,7 @@ impl PhoneVault {
 
 /// A lock that a panic elsewhere left poisoned still holds a usable value:
 /// the vault or nothing.
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

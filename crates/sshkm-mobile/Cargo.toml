@@ -23,6 +23,9 @@ required-features = ["bindgen"]
 [dependencies]
 # Async callback interfaces (UniFFI's generated code names it).
 async-trait = "0.1.92"
+# The phone's device key as the app keeps it (device/mod.rs). Already in the
+# build through sshkm-core.
+base64ct = "1.8.3"
 # Without the features only computers use (ssh-agent, `~/.ssh` audit, trash,
 # browser import, shell history, leak scanner, `.env` files on disk, tunnels).
 sshkm-core = { path = "../sshkm-core", default-features = false }

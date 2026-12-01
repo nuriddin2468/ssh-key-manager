@@ -174,6 +174,32 @@ pub fn check_shared(database: &[u8], secret: &SecretString) -> Result<()> {
     parse_database(database, secret).map(drop)
 }
 
+/// What a vault another device gave holds, for the user to tell it is
+/// theirs before keeping it: how many logins and how many servers'
+/// passwords (the recycle bin's too).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SharedContents {
+    pub logins: u32,
+    pub servers: u32,
+}
+
+/// [`check_shared`], and what the vault holds.
+pub fn describe_shared(database: &[u8], secret: &SecretString) -> Result<SharedContents> {
+    if u64::try_from(database.len()).unwrap_or(u64::MAX) > MAX_DATABASE_SIZE {
+        return Err(Error::invalid("the vault is too large"));
+    }
+    let db = parse_database(database, secret)?;
+    let mut contents = SharedContents::default();
+    for entry in db.iter_all_entries().filter(envs::is_login) {
+        match EntryKind::parse(entry.get(KIND_FIELD).unwrap_or_default()) {
+            EntryKind::Login => contents.logins = contents.logins.saturating_add(1),
+            EntryKind::Host => contents.servers = contents.servers.saturating_add(1),
+            EntryKind::Key => {}
+        }
+    }
+    Ok(contents)
+}
+
 /// Looks at the vault's files without decrypting anything. A damaged key
 /// slots file counts as none: the database then opens with the recovery key
 /// alone, as it does without one, and gets a new one ([`Vault::recover`]).

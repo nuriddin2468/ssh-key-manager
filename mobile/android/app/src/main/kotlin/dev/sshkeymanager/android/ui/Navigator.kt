@@ -20,6 +20,9 @@ sealed interface Route {
 
     /** The user's devices, and syncing with them (step E). */
     data object Devices : Route
+
+    /** Adding this phone, which has the vault, to the user's devices again: a computer's code. */
+    data object AddAgain : Route
 }
 
 /** A screen on the back stack, with its own view models. */

@@ -173,12 +173,14 @@ fn connect(code: &ScannedCode, cancelled: impl Fn() -> bool) -> Result<TcpStream
     })
 }
 
-fn closed(kind: ErrorKind) -> bool {
+/// The other side refused or closed the connection.
+pub(super) fn closed(kind: ErrorKind) -> bool {
     matches!(
         kind,
         ErrorKind::ConnectionRefused
             | ErrorKind::ConnectionReset
             | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
             | ErrorKind::UnexpectedEof
     )
 }
@@ -203,7 +205,7 @@ fn handshake(
 /// Why the handshake failed, for the user: the computer hung up (it closed
 /// the code, or another phone used it, or it is busy), took too long, or
 /// isn't the computer that showed the code.
-fn handshake_failure(error: Error) -> Failure {
+pub(super) fn handshake_failure(error: Error) -> Failure {
     match error {
         Error::Io { source, .. } if closed(source.kind()) => Failure::CodeClosed,
         Error::Io { source, .. }

@@ -65,7 +65,7 @@
     <string name="pair_failure_cancelled">Bekor qilindi.</string>
     <string name="pair_failure_peer_left">Kompyuter ulanishni toʻxtatdi. Qayta urinib koʻring.</string>
     <string name="pair_failure_timed_out">Hech kim oʻz vaqtida javob bermadi. Qayta urinib koʻring.</string>
-    <string name="pair_failure_vault_locked">Kompyuterdagi ombor qulflangan. Uni oching va qayta urinib koʻring.</string>
+    <string name="pair_failure_vault_locked">Bu telefondagi ombor qulflangan. Uni oching va yangi kodni skanerlang.</string>
     <string name="pair_failure_version">Kompyuterda bu ilova bogʻlana olmaydigan SSH Key Manager versiyasi oʻrnatilgan. Ikkalasini ham yangilang.</string>
     <string name="pair_failure_broken">Nimadir xato ketdi. Qayta urinib koʻring.</string>
     <string name="pair_failure_not_saved">Omborni telefonda saqlab boʻlmadi. Qayta urinib koʻring.</string>
@@ -292,4 +292,26 @@
     <string name="error_conflict">Ombor shu orada oʻzgardi, shuning uchun bu saqlanmadi. Qayta urinib koʻring.</string>
     <string name="error_storage">Telefon xotirasiga yozib boʻlmadi. Joy boʻshating va qayta urinib koʻring.</string>
     <string name="error_other">Nimadir xato ketdi. Qayta urinib koʻring.</string>
+    <string name="pair_again_title">Bu telefonni qayta qoʻshing</string>
+    <string name="pair_again_body">Qurilmalaringizdan biri boʻlgan kompyuterda telefon uchun kod koʻrsating va uni shu yerda skanerlang. Telefondagi ombor saqlanib qoladi.</string>
+    <string name="devices_key_problem">Bu telefonning qurilma kalitini oʻqib boʻlmadi (%1$s). Birozdan keyin qayta urinib koʻring; yordam bermasa, telefonni qayta ishga tushiring.</string>
+    <string name="devices_no_wifi">Bu telefon Wi‑Fi’ga ulanmagan. Uni kompyuterlaringiz ulangan Wi‑Fi’ga ulang.</string>
+    <string name="devices_not_added_title">Bu telefon qurilmalaringiz qatorida emas</string>
+    <string name="devices_not_added_body">U ulardan olib tashlangan yoki uning qurilma kaliti yangi. Uni qurilmalaringizdan biri boʻlgan kompyuterdan qayta qoʻshing.</string>
+    <string name="devices_add_again">Telefonni qayta qoʻshish</string>
+    <string name="devices_rename">Nomini oʻzgartirish</string>
+    <string name="devices_rename_title">Telefon nomi</string>
+    <string name="devices_rename_label">Nomi</string>
+    <string name="devices_rename_save">Saqlash</string>
+    <string name="review_value_unavailable">(koʻrsatib boʻlmaydi)</string>
+    <string name="sync_failure_not_reached">Qurilmaga ulanib boʻlmadi. Ikkalasi bitta Wi‑Fi’da ekanini va undagi ombor ochiqligini tekshirib, qayta urinib koʻring.</string>
+    <string name="sync_failure_busy">Telefonda boshqa sinxronlash yoki qoʻshish ketyapti. Tugagach, qayta urinib koʻring.</string>
+    <string name="sync_failure_declined">Boshqa qurilmada rad etildi.</string>
+    <string name="sync_failure_peer_left">Boshqa qurilma sinxronlash boshlanmasidan uzildi: u boshqa qurilma bilan band boʻlishi mumkin. Birozdan keyin qayta urinib koʻring.</string>
+    <string name="sync_failure_timed_out">Javob uzoq vaqt kelmadi. Qayta urinib koʻring.</string>
+    <string name="sync_failure_vault_locked">Bu telefondagi ombor qulflangan. Uni oching va qayta urinib koʻring.</string>
+    <string name="sync_failure_version">U qurilmadagi SSH Key Manager versiyasi boshqacha sinxronlaydi. Ikkalasini yangilang.</string>
+    <string name="sync_failure_broken">Aloqa uzildi. Qayta urinib koʻring.</string>
+    <string name="sync_failure_not_saved">Kelgan narsani telefonda saqlab boʻlmadi, shuning uchun bu yerda hech narsa oʻzgarmadi. Qayta urinib koʻring.</string>
+    <string name="sync_failure_not_own">Bu telefon endi qurilmalaringiz qatorida emas yoki u qurilma emas. Telefonni qurilmalaringizdan biri boʻlgan kompyuterdan qayta qoʻshing.</string>
 </resources>

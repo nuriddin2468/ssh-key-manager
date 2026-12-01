@@ -9,8 +9,11 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import dev.sshkeymanager.android.core.newDeviceKey
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -23,35 +26,54 @@ import javax.crypto.spec.GCMParameterSpec
  * it: the phone pairs before there is a vault to unlock. It names the phone
  * to the user's computers, as a computer's key in its credential store does.
  *
- * If Keystore lost the wrapping key (the app's data was partly cleared), the
- * old key can't be read: the phone gets a new one and is a new device to the
- * user's computers, which add it again.
+ * Only a key that is truly gone is made anew: no file yet, Keystore without
+ * the wrapping key (the app's data was partly cleared), or a file the key
+ * doesn't decrypt. The phone is then a new device to the user's computers,
+ * and the Devices screen offers to add it again from one of them. Any other
+ * failure (Keystore busy or failing for a moment, the file unreadable) is
+ * thrown with its cause, and the next try reads the same key.
  */
 class DeviceIdentity(private val folder: File) {
     private val file = File(folder, "key")
     private val keyStore: KeyStore by lazy { KeyStore.getInstance(KEYSTORE).apply { load(null) } }
 
-    /** The device key (64 bytes), made and kept on first use. Call off the main thread. */
+    /**
+     * The device key (64 bytes), made and kept on first use. Call off the
+     * main thread. Throws (`GeneralSecurityException`, `IOException`) when
+     * it is there but can't be read now.
+     */
     @Synchronized
     fun load(): ByteArray {
-        if (file.exists()) {
-            try {
-                return unwrap(file.readBytes())
-            } catch (_: GeneralSecurityException) {
-                // The wrapping key is gone: a new device key below.
-            } catch (_: IllegalArgumentException) {
-                // A damaged file.
-            }
+        if (!file.exists()) return create()
+        val stored = file.readBytes()
+        // The wrapping key is gone, or the file is cut short or isn't what it
+        // wrapped: the key can't be had back.
+        if (!keyStore.containsAlias(ALIAS) || stored.size <= IV_LENGTH + TAG_BITS / 8) return create()
+        return try {
+            unwrap(stored)
+        } catch (_: AEADBadTagException) {
+            create()
         }
+    }
+
+    private fun create(): ByteArray {
         val key = newDeviceKey()
+        keep(wrap(key))
+        return key
+    }
+
+    /** Writes the wrapped key in full, on disk, before it takes the old one's place. */
+    private fun keep(wrapped: ByteArray) {
         folder.mkdirs()
         val tmp = File(folder, "key.tmp")
-        tmp.writeBytes(wrap(key))
+        FileOutputStream(tmp).use { out ->
+            out.write(wrapped)
+            out.fd.sync()
+        }
         if (!tmp.renameTo(file)) {
             tmp.delete()
-            throw GeneralSecurityException("could not keep the device key")
+            throw IOException("could not keep the device key")
         }
-        return key
     }
 
     private fun wrap(key: ByteArray): ByteArray {
@@ -61,7 +83,6 @@ class DeviceIdentity(private val folder: File) {
     }
 
     private fun unwrap(stored: ByteArray): ByteArray {
-        require(stored.size > IV_LENGTH)
         val key = keyStore.getKey(ALIAS, null) as? SecretKey ?: throw GeneralSecurityException("no wrapping key")
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, stored, 0, IV_LENGTH))

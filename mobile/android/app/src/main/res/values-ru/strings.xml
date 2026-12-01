@@ -67,7 +67,7 @@
     <string name="pair_failure_cancelled">Отменено.</string>
     <string name="pair_failure_peer_left">Компьютер прервал подключение. Попробуйте снова.</string>
     <string name="pair_failure_timed_out">Никто не ответил вовремя. Попробуйте снова.</string>
-    <string name="pair_failure_vault_locked">Хранилище на компьютере заблокировано. Разблокируйте его и попробуйте снова.</string>
+    <string name="pair_failure_vault_locked">Хранилище на этом телефоне заблокировано. Разблокируйте его и отсканируйте новый код.</string>
     <string name="pair_failure_version">На компьютере версия SSH Key Manager, с которой это приложение не может связаться. Обновите оба.</string>
     <string name="pair_failure_broken">Что-то пошло не так. Попробуйте снова.</string>
     <string name="pair_failure_not_saved">Не удалось сохранить хранилище на телефоне. Попробуйте снова.</string>
@@ -308,4 +308,26 @@
     <string name="error_conflict">Хранилище тем временем изменилось, поэтому изменения не сохранены. Попробуйте снова.</string>
     <string name="error_storage">Не удалось записать в память телефона. Освободите место и попробуйте снова.</string>
     <string name="error_other">Что-то пошло не так. Попробуйте снова.</string>
+    <string name="pair_again_title">Добавьте телефон снова</string>
+    <string name="pair_again_body">На компьютере, который входит в ваши устройства, покажите код для телефона и отсканируйте его здесь. Хранилище на телефоне останется.</string>
+    <string name="devices_key_problem">Не удаётся прочитать ключ устройства этого телефона (%1$s). Попробуйте ещё раз чуть позже; если не помогает, перезапустите телефон.</string>
+    <string name="devices_no_wifi">Телефон не подключён к Wi‑Fi. Подключите его к той же сети Wi‑Fi, что и компьютеры.</string>
+    <string name="devices_not_added_title">Этот телефон не входит в ваши устройства</string>
+    <string name="devices_not_added_body">Его удалили из них, или у него новый ключ устройства. Добавьте его снова с компьютера, который входит в ваши устройства.</string>
+    <string name="devices_add_again">Добавить телефон снова</string>
+    <string name="devices_rename">Переименовать</string>
+    <string name="devices_rename_title">Название телефона</string>
+    <string name="devices_rename_label">Название</string>
+    <string name="devices_rename_save">Сохранить</string>
+    <string name="review_value_unavailable">(нельзя показать)</string>
+    <string name="sync_failure_not_reached">Не удалось связаться с устройством. Проверьте, что оба в одной сети Wi‑Fi и хранилище на нём разблокировано, и попробуйте снова.</string>
+    <string name="sync_failure_busy">На телефоне уже идёт другая синхронизация или добавление. Попробуйте, когда они закончатся.</string>
+    <string name="sync_failure_declined">На другом устройстве отказались.</string>
+    <string name="sync_failure_peer_left">Другое устройство отключилось до начала синхронизации: возможно, оно занято другим устройством. Попробуйте ещё раз чуть позже.</string>
+    <string name="sync_failure_timed_out">Ответа не было слишком долго. Попробуйте снова.</string>
+    <string name="sync_failure_vault_locked">Хранилище на этом телефоне заблокировано. Разблокируйте его и попробуйте снова.</string>
+    <string name="sync_failure_version">На том устройстве версия SSH Key Manager, которая синхронизирует иначе. Обновите оба.</string>
+    <string name="sync_failure_broken">Соединение прервалось. Попробуйте снова.</string>
+    <string name="sync_failure_not_saved">Полученное не удалось сохранить на телефоне, поэтому здесь ничего не изменилось. Попробуйте снова.</string>
+    <string name="sync_failure_not_own">Этот телефон больше не входит в ваши устройства или то устройство не входит. Добавьте телефон снова с компьютера, который входит в ваши устройства.</string>
 </resources>

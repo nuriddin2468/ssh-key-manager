@@ -124,12 +124,22 @@ pub struct VaultItemConflict {
     pub label: String,
     pub deleted_here: bool,
     pub deleted_there: bool,
-    /// The fields that differ, by name (`Password`, `URL`, `DB_URL`);
-    /// `fields_shown` are the ones whose values the user may ask to see.
-    pub fields: Vec<String>,
-    pub fields_shown: Vec<String>,
+    /// The fields that differ.
+    pub fields: Vec<ConflictField>,
     /// Taking the computer's version moves it to the recycle bin.
     pub to_bin: bool,
+}
+
+/// A field of a conflict.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConflictField {
+    /// What [`PhoneDevice::sync_value`] takes: `s:Password`, an
+    /// environment's `s:env.URL`.
+    pub id: String,
+    /// Its name for people: `Password`, `URL`.
+    pub label: String,
+    /// The user may ask to see its values.
+    pub may_show: bool,
 }
 
 /// An item of the vault the sync would change here.
@@ -320,6 +330,14 @@ pub(crate) struct Pending {
     by_address: HashMap<IpAddr, usize>,
 }
 
+#[cfg(test)]
+impl Pending {
+    /// How many wait for their handshake.
+    pub(super) fn waiting(&self) -> usize {
+        self.all
+    }
+}
+
 #[uniffi::export]
 impl PhoneDevice {
     /// The user's devices, this phone among them; `VaultLocked` while the
@@ -334,13 +352,16 @@ impl PhoneDevice {
                 let last_sync = PeerKey::from_base64(&device.key)
                     .ok()
                     .and_then(|key| store::load(&self.folder, &key).synced);
+                let this = device.key == me;
                 MyDevice {
-                    this: device.key == me,
+                    this,
                     phone: device.kind == DeviceKind::Phone,
                     learned_from: learned.get(&device.key).map(|l| l.from.clone()),
                     last_sync,
                     key: device.key,
-                    name: device.name,
+                    // This phone by the name it goes by now (the user may
+                    // have renamed it), which it tells its devices.
+                    name: if this { self.name() } else { device.name },
                 }
             })
             .collect())
@@ -426,6 +447,25 @@ impl PhoneDevice {
         reason = "UniFFI passes records and callbacks by value"
     )]
     pub fn sync(&self, device: FoundDevice, ui: Arc<dyn SyncUi>) -> SyncEnd {
+        let addresses: Vec<SocketAddr> = device
+            .addresses
+            .iter()
+            .filter_map(|address| address.parse().ok())
+            .filter(|address: &SocketAddr| on_local_network(address.ip(), &[]))
+            .collect();
+        let peer = PeerKey::from_base64(&device.key).ok();
+        self.sync_at(&addresses, peer, &ui)
+    }
+}
+
+impl PhoneDevice {
+    /// [`Self::sync`] with `peer` at `addresses`, those on the local network.
+    pub(super) fn sync_at(
+        &self,
+        addresses: &[SocketAddr],
+        peer: Option<PeerKey>,
+        ui: &Arc<dyn SyncUi>,
+    ) -> SyncEnd {
         let Some(_turn) = self.turn() else {
             return SyncEnd::Failed {
                 peer: None,
@@ -435,15 +475,9 @@ impl PhoneDevice {
         let Some(key) = self.session_key() else {
             return SyncEnd::Failed {
                 peer: None,
-                reason: Failure::VaultLocked,
+                reason: self.unkeyed(),
             };
         };
-        let addresses: Vec<SocketAddr> = device
-            .addresses
-            .iter()
-            .filter_map(|address| address.parse().ok())
-            .filter(|address: &SocketAddr| on_local_network(address.ip(), &[]))
-            .collect();
         let Some(stream) = addresses.iter().find_map(|address| {
             (!self.is_cancelled())
                 .then(|| TcpStream::connect_timeout(address, CONNECT_TIMEOUT).ok())
@@ -468,18 +502,20 @@ impl PhoneDevice {
         .map(|session| session.map_stream(Deadline::into_inner));
         let end = match session {
             Ok(session) => {
-                let peer = PeerKey::from_base64(&device.key).ok();
                 ui.started(peer.and_then(|peer| self.known_name(peer)), false);
-                self.synced(session, Arc::clone(&ui), true)
+                self.synced(session, Arc::clone(ui), true)
             }
-            Err(_) => SyncEnd::Failed {
+            Err(error) => SyncEnd::Failed {
                 peer: None,
-                reason: Failure::NotOwn,
+                reason: handshake_failure(&error),
             },
         };
         self.settle_sync(end)
     }
+}
 
+#[uniffi::export]
+impl PhoneDevice {
     /// Starts listening for the user's devices on the local network
     /// (`networks`, the phone's own), each sync a computer starts answered
     /// through `ui`; returns the port, for the app to announce. Listening
@@ -495,10 +531,13 @@ impl PhoneDevice {
     ) -> Result<u16, CoreError> {
         self.stop_listening();
         if self.session_key().is_none() {
-            return Err(failed(
-                ErrorCode::VaultLocked,
-                "the vault is locked, or this phone isn't one of the user's devices",
-            ));
+            return Err(match self.unkeyed() {
+                Failure::VaultLocked => failed(ErrorCode::VaultLocked, "the vault is locked"),
+                _ => failed(
+                    ErrorCode::NotFound,
+                    "this phone isn't one of the user's devices",
+                ),
+            });
         }
         let io = |error: std::io::Error| failed(ErrorCode::Io, &error.to_string());
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(io)?;
@@ -529,12 +568,12 @@ impl PhoneDevice {
             .map(|listening| listening.port)
     }
 
-    /// One text field of a conflict in the review open now, as this phone
-    /// (`theirs` false) or the computer has it, for the user who asked to see
-    /// it: only a field the review lets show, never a 2FA secret, at most a
-    /// few hundred in a sync.
+    /// One text field of a conflict in the review open now (`field`, its
+    /// [`ConflictField::id`]), as this phone (`theirs` false) or the
+    /// computer has it, for the user who asked to see it: only a field the
+    /// review lets show, never a 2FA secret, at most a few hundred in a
+    /// sync.
     pub fn sync_value(&self, item: &str, field: &str, theirs: bool) -> Result<String, CoreError> {
-        let field = format!("s:{field}");
         let peer = {
             let mut current = lock(&self.current);
             let current = current
@@ -543,7 +582,7 @@ impl PhoneDevice {
             let allowed = current
                 .review
                 .as_ref()
-                .is_some_and(|review| review.may_show(item, &field));
+                .is_some_and(|review| review.may_show(item, field));
             if !allowed {
                 return Err(failed(
                     ErrorCode::InvalidInput,
@@ -564,12 +603,22 @@ impl PhoneDevice {
         };
         let value = self
             .vault
-            .read(|vault| vault.sync_value(&peer, item, &field, theirs))?;
+            .read(|vault| vault.sync_value(&peer, item, field, theirs))?;
         Ok(value.expose_secret().to_owned())
     }
 }
 
 impl PhoneDevice {
+    /// Why there is no [`Self::session_key`]: the vault is locked (or
+    /// missing), or this phone isn't one of the user's devices.
+    fn unkeyed(&self) -> Failure {
+        if self.vault.read(|_| Ok(())).is_err() {
+            Failure::VaultLocked
+        } else {
+            Failure::NotOwn
+        }
+    }
+
     /// The key own devices mix into their handshake, while the vault is open
     /// and this phone is one of the user's devices.
     pub(crate) fn session_key(&self) -> Option<zeroize::Zeroizing<[u8; 32]>> {
@@ -659,7 +708,7 @@ impl PhoneDevice {
     /// One of the user's devices connected from `from`, maybe: the
     /// handshake needs the key own devices share, and only one of them goes
     /// on, while no other conversation is going on.
-    fn incoming(
+    pub(super) fn incoming(
         self: &Arc<Self>,
         stream: TcpStream,
         from: SocketAddr,
@@ -747,13 +796,13 @@ impl PhoneDevice {
 
 /// A connection's place among those in their first steps, given back when
 /// dropped.
-struct Place {
+pub(super) struct Place {
     pending: Arc<Mutex<Pending>>,
     from: IpAddr,
 }
 
 impl Place {
-    fn take(pending: &Arc<Mutex<Pending>>, from: IpAddr) -> Option<Self> {
+    pub(super) fn take(pending: &Arc<Mutex<Pending>>, from: IpAddr) -> Option<Self> {
         let mut counts = lock(pending);
         let here = counts.by_address.get(&from).copied().unwrap_or(0);
         if counts.all >= MAX_HANDSHAKES || here >= MAX_HANDSHAKES_PER_ADDRESS {
@@ -778,6 +827,27 @@ impl Drop for Place {
                 counts.by_address.remove(&self.from);
             }
         }
+    }
+}
+
+/// Why the handshake with one of the user's devices failed, as a computer
+/// says it: the device hung up before it (it is busy with another
+/// conversation, or turned this phone away), it took too long, or the
+/// connection broke.
+pub(super) fn handshake_failure(error: &sshkm_core::Error) -> Failure {
+    match error {
+        sshkm_core::Error::Io { source, .. } if super::pairing::closed(source.kind()) => {
+            Failure::PeerLeft
+        }
+        sshkm_core::Error::Io { source, .. }
+            if matches!(
+                source.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) =>
+        {
+            Failure::TimedOut
+        }
+        _ => Failure::Broken,
     }
 }
 
@@ -841,13 +911,11 @@ fn vault_conflict(review: &Review, conflict: &VaultConflict) -> VaultItemConflic
         fields: conflict
             .fields
             .iter()
-            .map(|field| field_name(field))
-            .collect(),
-        fields_shown: conflict
-            .fields
-            .iter()
-            .filter(|field| review.may_show(&conflict.id, field))
-            .map(|field| field_name(field))
+            .map(|field| ConflictField {
+                id: field.clone(),
+                label: field_name(field),
+                may_show: review.may_show(&conflict.id, field),
+            })
             .collect(),
         to_bin: conflict.to_bin,
     }

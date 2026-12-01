@@ -1,7 +1,8 @@
 package dev.sshkeymanager.android.devices
 
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -50,20 +52,19 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.SyncChoices
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.VaultItemConflict
 import dev.sshkeymanager.android.core.VaultNotSynced
-import dev.sshkeymanager.android.pairing.failureText
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
@@ -75,9 +76,10 @@ import kotlinx.coroutines.launch
  * phone looks for them and they can reach it.
  */
 @Composable
-fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit) {
+fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddAgain: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LocalNetworkPermission()
+    LocalNetworkPermission(asked = state.needsPermission, onAnswer = viewModel::permissionAnswered)
+    var renaming by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer =
@@ -104,18 +106,44 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit) {
         topBar = { VaultTopBar(stringResource(R.string.devices_title), onBack = onBack) },
     ) { padding ->
         ScreenColumn(Modifier.padding(padding), spacing = 16) {
+            state.keyProblem?.let { problem ->
+                Text(
+                    stringResource(R.string.devices_key_problem, problem),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (!state.added) {
+                NotAdded(onAddAgain)
+            }
             Text(
                 text =
                     stringResource(
                         when {
                             state.denied -> R.string.devices_denied
+                            !state.onLocalNetwork -> R.string.devices_no_wifi
                             state.reachable -> R.string.devices_reachable
                             else -> R.string.devices_hint
                         },
                     ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (state.denied) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color =
+                    if (state.denied || !state.onLocalNetwork) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
+            if (state.denied) {
+                val context = LocalContext.current
+                SecondaryButton(stringResource(R.string.scan_settings), onClick = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    )
+                })
+            }
             SyncStatus(sync, onCancel = viewModel::cancel, onDismiss = viewModel::dismiss)
             val others = state.devices.filter { !it.`this` }
             if (others.isEmpty()) {
@@ -127,16 +155,29 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit) {
                     here = state.found.containsKey(device.key),
                     busy = sync.busy,
                     onSync = { viewModel.sync(device.key) },
+                    onRename = { renaming = true },
                 )
             }
-            if (others.isNotEmpty() && state.found.isEmpty() && !state.denied) {
+            if (others.isNotEmpty() && state.found.isEmpty() && !state.denied && state.onLocalNetwork) {
                 Text(
                     stringResource(R.string.devices_none_here),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (state.added) {
+                TextButton(onClick = onAddAgain, enabled = !sync.busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.devices_add_again))
+                }
+            }
         }
+    }
+    if (renaming) {
+        val current = state.devices.firstOrNull { it.`this` }?.name.orEmpty()
+        RenameDialog(current, onDone = { name ->
+            renaming = false
+            if (name != null) viewModel.rename(name)
+        })
     }
     when (sync) {
         is SyncState.AskHosts ->
@@ -157,24 +198,70 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Android 17 asks for the local network; earlier versions grant it with the app. */
+/**
+ * Asks Android 17 for the local network while the view model waits for it
+ * (`asked`); the answer goes back through `onAnswer`. Earlier versions
+ * grant it with the app.
+ */
 @Composable
-private fun LocalNetworkPermission() {
-    if (Build.VERSION.SDK_INT < ANDROID_17) return
-    val context = LocalContext.current
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
-            request.launch(ACCESS_LOCAL_NETWORK)
+private fun LocalNetworkPermission(asked: Boolean, onAnswer: (Boolean) -> Unit) {
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onAnswer)
+    LaunchedEffect(asked) {
+        if (asked) request.launch(ACCESS_LOCAL_NETWORK)
+    }
+}
+
+/** This phone isn't one of the user's devices (any more): a computer adds it again. */
+@Composable
+private fun NotAdded(onAddAgain: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.devices_not_added_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(stringResource(R.string.devices_not_added_body), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onAddAgain, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.devices_add_again))
+            }
         }
     }
 }
 
-private const val ANDROID_17 = 37
+/** Renaming this phone; `onDone` gets the new name, or null. */
+@Composable
+private fun RenameDialog(current: String, onDone: (String?) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text(stringResource(R.string.devices_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(MAX_NAME) },
+                label = { Text(stringResource(R.string.devices_rename_label)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onDone(name.trim()) }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.devices_rename_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+private const val MAX_NAME = 64
 
 @Composable
-private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: () -> Unit) {
+private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: () -> Unit, onRename: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -202,7 +289,11 @@ private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: ()
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (!device.`this`) {
+            if (device.`this`) {
+                TextButton(onClick = onRename, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.devices_rename))
+                }
+            } else {
                 OutlinedButton(onClick = onSync, enabled = here && !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.devices_sync))
                 }
@@ -238,7 +329,7 @@ private fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> U
             Card(modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.sync_failed), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(failureText(sync.reason)), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(syncFailureText(sync.reason)), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.pair_done)) }
                 }
             }
@@ -434,16 +525,19 @@ private fun VaultConflictCard(
                 style = MaterialTheme.typography.bodySmall,
             )
             if (conflict.fields.isNotEmpty()) {
-                Text(stringResource(R.string.review_differs, conflict.fields.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    stringResource(R.string.review_differs, conflict.fields.joinToString(", ") { it.label }),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-            conflict.fieldsShown.forEach { field ->
+            conflict.fields.filter { it.mayShow }.forEach { field ->
                 TextButton(onClick = {
                     scope.launch {
-                        val mine = viewModel.value(conflict.id, field, theirs = false)
-                        val theirs = viewModel.value(conflict.id, field, theirs = true)
-                        shown = field to (mine to theirs)
+                        val mine = viewModel.value(conflict.id, field.id, theirs = false)
+                        val theirs = viewModel.value(conflict.id, field.id, theirs = true)
+                        shown = field.label to (mine to theirs)
                     }
-                }) { Text(stringResource(R.string.review_show_values, field)) }
+                }) { Text(stringResource(R.string.review_show_values, field.label)) }
             }
             Choice(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
             Choice(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
@@ -455,8 +549,11 @@ private fun VaultConflictCard(
             title = { Text(field) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.review_value_here, values.first.orEmpty()), fontFamily = FontFamily.Monospace)
-                    Text(stringResource(R.string.review_value_there, peer, values.second.orEmpty()), fontFamily = FontFamily.Monospace)
+                    // A value that can't be shown says so: an empty one would
+                    // look like a value.
+                    val unavailable = stringResource(R.string.review_value_unavailable)
+                    Text(stringResource(R.string.review_value_here, values.first ?: unavailable), fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.review_value_there, peer, values.second ?: unavailable), fontFamily = FontFamily.Monospace)
                 }
             },
             confirmButton = { TextButton(onClick = { shown = null }) { Text(stringResource(R.string.pair_done)) } },
@@ -490,3 +587,21 @@ private fun Toggle(label: String, detail: String?, checked: Boolean, onChange: (
         }
     }
 }
+
+/** What to tell the user about why a sync didn't go through. */
+@androidx.annotation.StringRes
+fun syncFailureText(reason: Failure): Int =
+    when (reason) {
+        Failure.NOT_REACHED -> R.string.sync_failure_not_reached
+        Failure.BUSY -> R.string.sync_failure_busy
+        Failure.DECLINED, Failure.PEER_DECLINED -> R.string.sync_failure_declined
+        Failure.CANCELLED -> R.string.pair_failure_cancelled
+        Failure.PEER_LEFT -> R.string.sync_failure_peer_left
+        Failure.TIMED_OUT -> R.string.sync_failure_timed_out
+        Failure.VAULT_LOCKED -> R.string.sync_failure_vault_locked
+        Failure.VERSION, Failure.UNSUPPORTED -> R.string.sync_failure_version
+        Failure.CODE_CLOSED, Failure.WRONG_COMPUTER, Failure.BROKEN -> R.string.sync_failure_broken
+        Failure.NOT_SAVED -> R.string.sync_failure_not_saved
+        Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
+        Failure.NOT_OWN -> R.string.sync_failure_not_own
+    }

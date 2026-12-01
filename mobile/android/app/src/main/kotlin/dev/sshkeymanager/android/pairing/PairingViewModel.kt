@@ -77,6 +77,9 @@ sealed interface PairingState {
     data class Added(val computer: String) : PairingState
 
     data class Failed(val reason: Failure) : PairingState
+
+    /** This phone's device key couldn't be read: `cause` says why. */
+    data class KeyUnreadable(val cause: String) : PairingState
 }
 
 /**
@@ -124,7 +127,19 @@ class PairingViewModel(
         conversation = talk
         state.value = PairingState.Working(null, Step.Connecting)
         viewModelScope.launch {
-            val end = withContext(io) { bridge.pair(code, talk) }
+            val end =
+                withContext(io) {
+                    try {
+                        bridge.pair(code, talk)
+                    } catch (error: CoreException) {
+                        PairingEnd.Failed(Failure.BROKEN)
+                    } catch (error: Exception) {
+                        // This phone's device key couldn't be read (Keystore).
+                        conversation = null
+                        state.value = PairingState.KeyUnreadable(error.message ?: error.toString())
+                        return@withContext null
+                    }
+                } ?: return@launch
             conversation = null
             when (end) {
                 is PairingEnd.Received -> {

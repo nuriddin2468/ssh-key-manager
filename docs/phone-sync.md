@@ -171,7 +171,8 @@ The phone implements the conversation's `Side` (step A) in `crates/sshkm-mobile`
     use one implementation).
 - `User`: the phone's screens. The code compare, the review (conflicts with "keep this
   phone's / take the computer's" and the field names, "show values" one field at a time for
-  a field both changed, never a 2FA secret; risky host directives and variables; deletions
+  a field both changed, by the field's own id (an environment's `URL` is `s:env.URL`, not
+  the login field), never a 2FA secret, and a value that can't be shown says so; risky host directives and variables; deletions
   past the limit), and the confirmations a computer asks in a system dialog. On the phone
   there is no page a script could answer for the user, so these are the app's own dialogs.
 
@@ -198,8 +199,16 @@ a computer does.
 - Connections only to and from addresses on the local network, at most four handshakes at a
   time (two per address), a deadline on each handshake: the computer's rules, moved into the
   core so both apps use one copy.
-- A sync in progress counts as use, so the auto-lock doesn't cut it off; listening alone
-  doesn't.
+- A sync in progress counts as use throughout, however long the other device's user takes,
+  so the auto-lock doesn't cut it off; listening alone doesn't. Each question the core asks
+  the phone's user has an answer of its own, given once: by the user, or "no" when the sync
+  ends meanwhile, so an answer never reaches a later sync.
+- Discovery and listening start only once Android 17 allowed the local network; the screen
+  says "reachable" only once Android confirmed the registration, and leaving it wins over
+  whatever is still starting.
+- Why a sync didn't begin is told apart: the phone's vault locked, this phone not one of the
+  user's devices (with "Add this phone again"), the device not reached, it hanging up before
+  the handshake (busy with another device), no answer in time, a broken connection.
 
 ### The phone's device key
 
@@ -207,9 +216,14 @@ Made in the core (`Identity::generate`), kept in `noBackupFilesDir` wrapped by a
 in Android Keystore (StrongBox where the phone has it; no user authentication, since pairing
 comes before there is a vault to unlock), unwrapped when the app starts and handed to the
 core, which keeps it. It names the phone to its computers, as a computer's key
-in its system credential store does. Its name: the phone's own device name
+in its system credential store does. It is written in full (fsync) before it replaces the
+old file, and made anew only when it is truly gone (no file, Keystore without the wrapping
+key, a file the key doesn't decrypt); Keystore failing for a moment is shown with its cause
+and tried again. A phone with a new key, or removed from the user's devices, keeps its vault
+and is added again from a computer: Devices → "Add this phone again", the same QR code
+flow, ending with this user's yes (`allow_added`). Its name: the phone's own device name
 (`Settings.Global.DEVICE_NAME`, e.g. "Galaxy A56"), else the model; the user can rename it on
-the Devices screen.
+the Devices screen (kept for the next start; computers hear it in the next conversation).
 
 ### Compatibility of sync
 

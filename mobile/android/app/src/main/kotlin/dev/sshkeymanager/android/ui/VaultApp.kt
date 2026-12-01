@@ -147,11 +147,20 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                 bridge = graph.syncing,
                                 discovery = graph.discovery,
                                 networks = graph.networks,
+                                access = graph.localNetwork,
                                 onUse = session::touch,
                                 onChanged = { session.changed() },
                             )
                         },
                         onBack = back,
+                        onAddAgain = { navigator.push(Route.AddAgain) },
+                    )
+                Route.AddAgain ->
+                    PairingFlow(
+                        viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}) },
+                        debugCard = null,
+                        again = true,
+                        onLeave = back,
                     )
                 Route.Settings ->
                     SettingsScreen(
@@ -170,12 +179,17 @@ private fun ReceivedThenSetup(graph: AppGraph) {
     val session = graph.session
     val scope = rememberCoroutineScope()
     var keep by rememberSaveable { mutableStateOf(false) }
+    // Read before anything shows: no title flashes by while it is read.
+    var loaded by remember { mutableStateOf(false) }
     var received by remember { mutableStateOf<ReceivedVault?>(null) }
-    LaunchedEffect(Unit) { received = session.received() }
-    if (keep) {
-        SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
-    } else {
-        ReceivedScreen(received, onKeep = { keep = true }, onDiscard = { scope.launch { session.discardReceived() } })
+    LaunchedEffect(Unit) {
+        received = session.received()
+        loaded = true
+    }
+    when {
+        keep -> SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
+        !loaded -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        else -> ReceivedScreen(received, onKeep = { keep = true }, onDiscard = { scope.launch { session.discardReceived() } })
     }
 }
 

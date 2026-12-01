@@ -165,8 +165,22 @@ class PairingTest {
 
     @Test
     fun `every failure has words for the user`() {
-        for (reason in Failure.entries) assertTrue(reason.name, failureText(reason) != 0)
+        for (reason in Failure.entries) {
+            assertTrue(reason.name, failureText(reason) != 0)
+            assertTrue(reason.name, dev.sshkeymanager.android.devices.syncFailureText(reason) != 0)
+        }
     }
+
+    @Test
+    fun `a device key that can't be read now says why, and makes no new one`() =
+        runTest(main.dispatcher) {
+            val bridge = FakePairing { throw java.security.KeyStoreException("Keystore is busy") }
+            val model = model(bridge)
+            model.scan()
+            model.onScanned("sshkm:add?v=1&…")
+            val shown = model.reaches { it is PairingState.KeyUnreadable } as PairingState.KeyUnreadable
+            assertEquals("Keystore is busy", shown.cause)
+        }
 
     @Test
     fun `the decoder reads a QR code from a frame's brightness`() {

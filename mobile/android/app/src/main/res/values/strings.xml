@@ -67,7 +67,7 @@
     <string name="pair_failure_cancelled">Cancelled.</string>
     <string name="pair_failure_peer_left">Your computer stopped. Try again.</string>
     <string name="pair_failure_timed_out">Nobody answered in time. Try again.</string>
-    <string name="pair_failure_vault_locked">The vault is locked on your computer. Unlock it and try again.</string>
+    <string name="pair_failure_vault_locked">The vault on this phone is locked. Unlock it, then scan a new code.</string>
     <string name="pair_failure_version">Your computer runs a version of SSH Key Manager this app can’t pair with. Update both.</string>
     <string name="pair_failure_broken">Something went wrong on the way. Try again.</string>
     <string name="pair_failure_not_saved">The vault couldn’t be kept on this phone. Try again.</string>
@@ -294,4 +294,26 @@
     <string name="error_conflict">The vault changed meanwhile, so this wasn’t saved. Try again.</string>
     <string name="error_storage">Couldn’t write to the phone’s storage. Free up some space and try again.</string>
     <string name="error_other">Something went wrong. Try again.</string>
+    <string name="pair_again_title">Add this phone again</string>
+    <string name="pair_again_body">On a computer that’s one of your devices, show a code for a phone, then scan it here. This phone keeps its vault.</string>
+    <string name="devices_key_problem">This phone’s device key can’t be read (%1$s). Try again in a moment; if it keeps failing, restart the phone.</string>
+    <string name="devices_no_wifi">This phone isn’t on Wi‑Fi. Connect it to the same Wi‑Fi as your computers.</string>
+    <string name="devices_not_added_title">This phone isn’t one of your devices</string>
+    <string name="devices_not_added_body">It was removed from them, or it has a new device key. Add it again from a computer that’s one of your devices.</string>
+    <string name="devices_add_again">Add this phone again</string>
+    <string name="devices_rename">Rename</string>
+    <string name="devices_rename_title">Rename this phone</string>
+    <string name="devices_rename_label">Name</string>
+    <string name="devices_rename_save">Save</string>
+    <string name="review_value_unavailable">(can’t be shown)</string>
+    <string name="sync_failure_not_reached">Couldn’t reach that device. Check that both are on the same Wi‑Fi and its vault is unlocked, then try again.</string>
+    <string name="sync_failure_busy">This phone is busy with another sync or pairing. Try again when it’s over.</string>
+    <string name="sync_failure_declined">It was turned down on the other device.</string>
+    <string name="sync_failure_peer_left">The other device hung up before the sync began: it may be busy with another device. Try again in a moment.</string>
+    <string name="sync_failure_timed_out">Nobody answered in time. Try again.</string>
+    <string name="sync_failure_vault_locked">The vault on this phone is locked. Unlock it and try again.</string>
+    <string name="sync_failure_version">That device runs a version of SSH Key Manager that syncs differently. Update both.</string>
+    <string name="sync_failure_broken">The connection broke. Try again.</string>
+    <string name="sync_failure_not_saved">What came couldn’t be saved on this phone, so nothing changed here. Try again.</string>
+    <string name="sync_failure_not_own">This phone isn’t one of your devices any more, or that device isn’t. Add this phone again from a computer that’s one of your devices.</string>
 </resources>

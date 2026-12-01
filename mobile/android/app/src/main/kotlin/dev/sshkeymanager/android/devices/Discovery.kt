@@ -23,8 +23,11 @@ interface Discovery {
 
     fun stop()
 
-    /** Announces this phone as `name` on `port`, in place of what it announced before. */
-    fun announce(name: String, port: Int)
+    /**
+     * Announces this phone as `name` on `port`, in place of what it
+     * announced before; `onResult` says whether Android registered it.
+     */
+    fun announce(name: String, port: Int, onResult: (Boolean) -> Unit)
 
     fun withdraw()
 }
@@ -150,7 +153,7 @@ class NsdDiscovery(context: Context) : Discovery {
     }
 
     @Synchronized
-    override fun announce(name: String, port: Int) {
+    override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) {
         withdraw()
         val info =
             NsdServiceInfo().apply {
@@ -161,16 +164,22 @@ class NsdDiscovery(context: Context) : Discovery {
             }
         val listener =
             object : NsdManager.RegistrationListener {
-                override fun onServiceRegistered(info: NsdServiceInfo) {}
+                override fun onServiceRegistered(info: NsdServiceInfo) = onResult(true)
 
-                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) {}
+                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = onResult(false)
 
                 override fun onServiceUnregistered(info: NsdServiceInfo) {}
 
                 override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
             }
         registration = listener
-        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        try {
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (_: RuntimeException) {
+            // Refused outright (no permission, or a listener in use).
+            registration = null
+            onResult(false)
+        }
     }
 
     @Synchronized

@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
@@ -67,35 +69,57 @@ import java.util.concurrent.Executors
 
 /**
  * Adding this phone to the user's devices: the first screen of a phone
- * without a vault. `debugCard` is the debug build's test vault.
+ * without a vault, or (`again`) for a phone with the vault that isn't one of
+ * them any more, which `onLeave` leaves. `debugCard` is the debug build's
+ * test vault.
  */
 @Composable
-fun PairingFlow(viewModel: PairingViewModel, debugCard: (@Composable () -> Unit)?) {
+fun PairingFlow(
+    viewModel: PairingViewModel,
+    debugCard: (@Composable () -> Unit)?,
+    again: Boolean = false,
+    onLeave: (() -> Unit)? = null,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BackHandler(enabled = state !is PairingState.Intro) { viewModel.cancel() }
+    BackHandler(enabled = state !is PairingState.Intro || onLeave != null) {
+        if (state is PairingState.Intro) onLeave?.invoke() else viewModel.cancel()
+    }
+    val finish: () -> Unit = {
+        viewModel.done()
+        onLeave?.invoke()
+    }
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         ScreenColumn(Modifier.padding(padding), spacing = 20) {
             when (val current = state) {
-                PairingState.Intro -> Intro(onScan = viewModel::scan, debugCard = debugCard)
+                PairingState.Intro -> Intro(again, onScan = viewModel::scan, onLeave = onLeave, debugCard = debugCard)
                 is PairingState.Scanning -> Scanner(current.wrong, onCode = viewModel::onScanned, onCancel = viewModel::cancel)
                 is PairingState.Working ->
                     Working(current, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
                 is PairingState.ConfirmAdded -> ConfirmAdded(current, onAnswer = viewModel::allowAdded)
-                is PairingState.Added -> Ended(stringResource(R.string.pair_added, current.computer), ok = true, onDone = viewModel::done)
+                is PairingState.Added -> Ended(stringResource(R.string.pair_added, current.computer), ok = true, onDone = finish)
                 is PairingState.Failed -> Failed(current.reason, onRetry = viewModel::scan, onBack = viewModel::done)
+                is PairingState.KeyUnreadable -> {
+                    Heading(stringResource(R.string.pair_failed_title), stringResource(R.string.devices_key_problem, current.cause))
+                    SecondaryButton(stringResource(R.string.action_back), onClick = viewModel::done)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Intro(onScan: () -> Unit, debugCard: (@Composable () -> Unit)?) {
+private fun Intro(again: Boolean, onScan: () -> Unit, onLeave: (() -> Unit)?, debugCard: (@Composable () -> Unit)?) {
     AppTile()
-    Heading(stringResource(R.string.pair_title), stringResource(R.string.pair_body))
+    if (again) {
+        Heading(stringResource(R.string.pair_again_title), stringResource(R.string.pair_again_body))
+    } else {
+        Heading(stringResource(R.string.pair_title), stringResource(R.string.pair_body))
+    }
     StepsCard()
     Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(stringResource(R.string.pair_scan))
     }
+    onLeave?.let { SecondaryButton(stringResource(R.string.action_back), onClick = it) }
     debugCard?.invoke()
 }
 
@@ -142,6 +166,20 @@ private fun Scanner(wrong: WrongCode?, onCode: (String) -> Unit, onCancel: () ->
             denied = !granted
         }
     LaunchedEffect(Unit) { if (!granted) request.launch(needed.toTypedArray()) }
+    // Back from the app's settings, where the user may have allowed it.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val now = needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+                    if (now) denied = false
+                    granted = now
+                }
+            }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     Heading(stringResource(R.string.scan_title), stringResource(R.string.scan_hint))
     when {

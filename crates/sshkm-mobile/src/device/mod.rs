@@ -34,8 +34,8 @@ use zeroize::Zeroizing;
 
 pub use self::pairing::{LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
-    Counts, FoundDevice, FoundService, HostConflict, MyDevice, RiskyEnvironment, RiskyHost,
-    RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem,
+    ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, RiskyEnvironment,
+    RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem,
     VaultItemConflict, VaultItemKind, VaultNotSynced,
 };
 use crate::{CoreError, HostStore, PhoneVault};
@@ -117,11 +117,12 @@ pub enum Failure {
     /// The computer's user said the codes differ, or turned it down.
     PeerDeclined,
     Cancelled,
-    /// The computer hung up.
+    /// The other device hung up: it is busy with another conversation, or
+    /// it turned this phone away.
     PeerLeft,
     TimedOut,
-    /// The vault here is locked, or one that came waits for its master
-    /// password.
+    /// The vault on this phone is locked, or one that came waits for its
+    /// master password.
     VaultLocked,
     /// The computer runs a version that pairs differently.
     Version,
@@ -132,8 +133,8 @@ pub enum Failure {
     NotSaved,
     /// The computer has another vault: two vaults are never merged.
     OtherVault,
-    /// The computer is no longer one of the user's devices, or this phone
-    /// was removed from them.
+    /// This phone isn't one of the user's devices (any more: it was
+    /// removed, or has a new device key), or the other device isn't.
     NotOwn,
 }
 

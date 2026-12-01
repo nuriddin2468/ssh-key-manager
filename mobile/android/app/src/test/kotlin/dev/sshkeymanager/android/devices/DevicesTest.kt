@@ -14,6 +14,10 @@ import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.device.Networks
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -22,6 +26,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,10 +35,10 @@ import org.junit.Test
 class DevicesTest {
     @get:Rule val main = MainDispatcherRule()
 
-    private object Home : Networks {
+    private class Home(var wifi: Boolean = true) : Networks {
         override fun current() = listOf(LocalNetwork("192.168.1.40", 24u))
 
-        override fun onLocalNetwork() = true
+        override fun onLocalNetwork() = wifi
     }
 
     private val mac = MyDevice("mac", "MacBook Pro", `this` = false, phone = false, lastSync = null, learnedFrom = null)
@@ -66,13 +71,18 @@ class DevicesTest {
             vaultDeletions = emptyList(),
         )
 
-    private class FakeDiscovery : Discovery {
+    private val choices = SyncChoices(emptyList(), emptyList(), listOf("jump"), emptyList(), false, emptyList(), emptyList(), emptyList(), emptyList())
+
+    private class FakeDiscovery(private val registers: Boolean = true) : Discovery {
         var onChange: ((List<FoundService>) -> Unit)? = null
         val announced = mutableListOf<Pair<String, Int>>()
+        @Volatile var announces = 0
         var withdrawn = 0
         var stopped = 0
+        var started = 0
 
         override fun start(onChange: (List<FoundService>) -> Unit, onDenied: () -> Unit) {
+            started++
             this.onChange = onChange
         }
 
@@ -80,20 +90,27 @@ class DevicesTest {
             stopped++
         }
 
-        override fun announce(name: String, port: Int) {
+        @Synchronized
+        override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) {
+            announces++
             announced += name to port
+            onResult(registers)
         }
 
+        @Synchronized
         override fun withdraw() {
             withdrawn++
+            announced.clear()
         }
     }
 
-    private inner class FakeSync(private val script: (SyncUi) -> SyncEnd) : SyncBridge {
-        var listening = false
+    private open inner class FakeSync(private val script: (SyncUi) -> SyncEnd) : SyncBridge {
+        @Volatile var listening = false
         var cancelled = 0
+        var renamed: String? = null
+        var devices = listOf(me, mac)
 
-        override fun myDevices() = listOf(me, mac)
+        override fun myDevices() = devices
 
         override fun presenceName() = "0011223344556677"
 
@@ -116,20 +133,47 @@ class DevicesTest {
         }
 
         override fun syncValue(item: String, field: String, theirs: Boolean) = if (theirs) "there" else "here"
+
+        override fun rename(name: String): String {
+            renamed = name
+            devices = devices.map { if (it.`this`) it.copy(name = name) else it }
+            return name
+        }
     }
 
-    private fun model(bridge: SyncBridge, discovery: Discovery, uses: MutableList<Unit> = mutableListOf()) =
-        DevicesViewModel(bridge, discovery, Home, onUse = { uses += Unit }, onChanged = {}, io = Dispatchers.IO)
+    private fun model(
+        bridge: SyncBridge,
+        discovery: Discovery,
+        uses: AtomicInteger = AtomicInteger(),
+        access: LocalNetworkAccess = LocalNetworkAccess { true },
+        networks: Networks = Home(),
+        presenceCheckMs: Long = DevicesViewModel.PRESENCE_CHECK_MS,
+    ) = DevicesViewModel(
+        bridge,
+        discovery,
+        networks,
+        access,
+        onUse = { uses.incrementAndGet() },
+        onChanged = {},
+        io = Dispatchers.IO,
+        keepAwakeMs = 20,
+        presenceCheckMs = presenceCheckMs,
+    )
 
-    /** Waits in real time: the core's thread is a real one, which the test's virtual clock doesn't wait for. */
     /** On screen, once it is reachable and has its list: the work [DevicesViewModel.show] starts is done. */
     private suspend fun DevicesViewModel.showAndSettle() {
         show()
         reaches { it.reachable && it.devices.isNotEmpty() }
     }
 
+    /** Waits in real time: the core's thread is a real one, which the test's virtual clock doesn't wait for. */
     private suspend fun DevicesViewModel.reaches(predicate: (DevicesState) -> Boolean): DevicesState =
         withContext(Dispatchers.Default) { withTimeout(5_000) { uiState.first(predicate) } }
+
+    private suspend fun DevicesViewModel.findMac(discovery: FakeDiscovery) {
+        discovery.onChange!!(listOf(FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2")))
+        reaches { it.found.isNotEmpty() }
+    }
 
     @Test
     fun `on screen the phone is found and finds the user's devices, off screen neither`() =
@@ -142,6 +186,7 @@ class DevicesTest {
             assertEquals(listOf("0011223344556677" to 4000), discovery.announced)
             assertTrue(bridge.listening)
             assertEquals(listOf(me, mac), model.reaches { it.devices.isNotEmpty() }.devices)
+            assertTrue(model.uiState.value.added)
             discovery.onChange!!(
                 listOf(
                     FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2"),
@@ -171,25 +216,94 @@ class DevicesTest {
                     SyncEnd.Synced("MacBook Pro", report)
                 }
             val discovery = FakeDiscovery()
-            val uses = mutableListOf<Unit>()
+            val uses = AtomicInteger()
             val model = model(bridge, discovery, uses)
             model.showAndSettle()
-            discovery.onChange!!(listOf(FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2")))
-            model.reaches { it.found.isNotEmpty() }
+            model.findMac(discovery)
             model.sync("mac")
             val asked = model.reaches { it.sync is SyncState.Review }.sync as SyncState.Review
             assertEquals(review, asked.review)
-            model.decide(SyncChoices(emptyList(), emptyList(), listOf("jump"), emptyList(), false, emptyList(), emptyList(), emptyList(), emptyList()))
+            model.decide(choices)
             model.reaches { it.sync is SyncState.AskHosts }
             model.allowHosts(true)
             val done = model.reaches { it.sync is SyncState.Done }.sync as SyncState.Done
             assertEquals(report, done.report)
             assertEquals(listOf("jump"), decided?.apply)
             assertEquals(true, allowed)
-            // A sync counts as use: the vault doesn't lock under it.
-            assertTrue(uses.isNotEmpty())
             model.dismiss()
             assertEquals(SyncState.Idle, model.uiState.value.sync)
+            model.hide()
+        }
+
+    @Test
+    fun `an answer goes to the question asked, never to one of a sync that ended`() =
+        runTest(main.dispatcher) {
+            // The first sync asks on a thread of its own, as the core does,
+            // and ends (the computer left) while its review waits.
+            val stale = CompletableFuture<SyncChoices?>()
+            val asked = CountDownLatch(1)
+            var second: SyncChoices? = null
+            var round = 0
+            val bridge =
+                FakeSync { ui ->
+                    round++
+                    if (round == 1) {
+                        Thread {
+                            asked.countDown()
+                            stale.complete(ui.decide("MacBook Pro", review))
+                        }.start()
+                        asked.await(5, TimeUnit.SECONDS)
+                        Thread.sleep(100)
+                        SyncEnd.Failed("MacBook Pro", Failure.PEER_LEFT)
+                    } else {
+                        second = ui.decide("MacBook Pro", review)
+                        SyncEnd.Synced("MacBook Pro", report)
+                    }
+                }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery)
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Failed }
+            // The stale question was answered "no" when its sync ended.
+            assertNull(withContext(Dispatchers.Default) { stale.get(5, TimeUnit.SECONDS) })
+
+            model.dismiss()
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Review }
+            model.decide(choices)
+            model.reaches { it.sync is SyncState.Done }
+            assertEquals(choices, second)
+            model.hide()
+        }
+
+    @Test
+    fun `a sync keeps the vault from locking until it ends, however long it waits`() =
+        runTest(main.dispatcher) {
+            val bridge =
+                FakeSync { ui ->
+                    ui.decide("MacBook Pro", review)
+                    SyncEnd.Synced("MacBook Pro", report)
+                }
+            val discovery = FakeDiscovery()
+            val uses = AtomicInteger()
+            val model = model(bridge, discovery, uses)
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Review }
+            // The user takes their time: the sync counts as use meanwhile.
+            val before = uses.get()
+            withContext(Dispatchers.Default) { Thread.sleep(300) }
+            assertTrue("used ${uses.get() - before} times", uses.get() - before >= 5)
+            model.decide(choices)
+            model.reaches { it.sync is SyncState.Done }
+            // Over: no more.
+            withContext(Dispatchers.Default) { Thread.sleep(100) }
+            val after = uses.get()
+            withContext(Dispatchers.Default) { Thread.sleep(200) }
+            assertEquals(after, uses.get())
             model.hide()
         }
 
@@ -207,12 +321,121 @@ class DevicesTest {
             val discovery = FakeDiscovery()
             val model = model(bridge, discovery)
             model.showAndSettle()
-            discovery.onChange!!(listOf(FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2")))
-            model.reaches { it.found.isNotEmpty() }
+            model.findMac(discovery)
             model.sync("mac")
             model.reaches { it.sync is SyncState.Review }
             model.decide(null)
             model.reaches { it.sync == SyncState.Idle }
+            model.hide()
+        }
+
+    @Test
+    fun `leaving the screen wins over listening that was still starting`() =
+        runTest(main.dispatcher) {
+            val listenCalled = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val stops = AtomicInteger()
+            val bridge =
+                object : FakeSync({ error("not reached") }) {
+                    override fun listen(networks: List<LocalNetwork>, ui: SyncUi): Int {
+                        listenCalled.countDown()
+                        release.await(5, TimeUnit.SECONDS)
+                        listening = true
+                        return 4000
+                    }
+
+                    override fun stopListening() {
+                        stops.incrementAndGet()
+                        listening = false
+                    }
+                }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery)
+            model.show()
+            withContext(Dispatchers.Default) { assertTrue(listenCalled.await(5, TimeUnit.SECONDS)) }
+            model.hide()
+            release.countDown()
+            // What started after the screen left is closed again, and
+            // nothing is announced.
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { while (stops.get() < 2) Thread.sleep(10) }
+                Thread.sleep(100)
+            }
+            assertFalse(bridge.listening)
+            assertTrue(discovery.announced.isEmpty())
+            assertFalse(model.uiState.value.reachable)
+        }
+
+    @Test
+    fun `the local network is asked for first, and settings offered once refused`() =
+        runTest(main.dispatcher) {
+            var granted = false
+            val discovery = FakeDiscovery()
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, discovery, access = { granted })
+            model.show()
+            assertTrue(model.uiState.value.needsPermission)
+            assertEquals(0, discovery.started)
+            assertFalse(bridge.listening)
+
+            model.permissionAnswered(false)
+            assertTrue(model.uiState.value.denied)
+            assertFalse(model.uiState.value.needsPermission)
+
+            // Allowed later in the settings: back on screen, it looks.
+            granted = true
+            model.hide()
+            model.show()
+            assertFalse(model.uiState.value.denied)
+            assertEquals(1, discovery.started)
+            model.reaches { it.reachable }
+            model.hide()
+
+            // Allowed at once.
+            granted = false
+            val asked = model(FakeSync { error("not reached") }, FakeDiscovery(), access = { granted })
+            asked.show()
+            granted = true
+            asked.permissionAnswered(true)
+            asked.reaches { it.reachable && !it.needsPermission && !it.denied }
+            asked.hide()
+        }
+
+    @Test
+    fun `reachable only once Android registered the announcement, tried again if it refused`() =
+        runTest(main.dispatcher) {
+            val refuses = FakeDiscovery(registers = false)
+            val model = model(FakeSync { error("not reached") }, refuses, presenceCheckMs = 50)
+            model.show()
+            withContext(Dispatchers.Default) {
+                withTimeout(5_000) { while (refuses.announces < 3) Thread.sleep(10) }
+            }
+            assertFalse(model.uiState.value.reachable)
+            model.hide()
+        }
+
+    @Test
+    fun `a phone that isn't one of the user's devices is told so, and not on Wi-Fi either`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.devices = listOf(mac)
+            val model = model(bridge, FakeDiscovery(), networks = Home(wifi = false))
+            model.show()
+            val state = model.reaches { it.loaded }
+            assertFalse(state.added)
+            assertFalse(state.onLocalNetwork)
+            model.hide()
+        }
+
+    @Test
+    fun `renaming the phone shows the new name`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, FakeDiscovery())
+            model.showAndSettle()
+            model.rename("Work phone")
+            model.reaches { state -> state.devices.any { it.`this` && it.name == "Work phone" } }
+            assertEquals("Work phone", bridge.renamed)
             model.hide()
         }
 

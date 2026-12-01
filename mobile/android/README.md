@@ -104,15 +104,28 @@ master password.
 - **The device key** is made by the core and kept in
   `noBackupFilesDir/device/key`, wrapped by an AES-GCM key in Keystore
   (StrongBox when the phone has it, no user authentication: the phone pairs
-  before there is a vault). If Keystore loses that key, the phone gets a new
-  device key and is added again.
+  before there is a vault), written in full (fsync) before it replaces the
+  old file. Only a key that is truly gone is made anew (no file, Keystore
+  without the wrapping key, a file the key doesn't decrypt); Keystore failing
+  for a moment is shown with its cause, and the next try reads the same key.
+  A phone with a new key, or one removed from the user's devices, is told so
+  on My devices, with "Add this phone again": the same QR code flow from a
+  computer, ending with this user's yes (it keeps its vault).
 - **My devices** (the logins list's menu) lists the user's devices and syncs
-  with one found on the network. While it is open the phone looks for them
-  with NsdManager (`_sshkm-own._tcp`, no system picker on Android 17, the
-  multicast lock on Android 10 to 13 before the T extension 7 update) and is
-  reachable: the core listens and the app announces the phone under its
-  presence name, renewed as it changes every ten minutes. Leaving the screen
-  stops both. A sync counts as use, so the vault doesn't lock under it.
+  with one found on the network; this phone can be renamed there (kept for
+  the next start, told to the computers in the next conversation). While it
+  is open, and once Android 17 allowed the local network, the phone looks
+  for them with NsdManager (`_sshkm-own._tcp`, no system picker on Android
+  17, the multicast lock on Android 10 to 13 before the T extension 7
+  update) and is reachable: the core listens and the app announces the
+  phone under its presence name, renewed as it changes every ten minutes;
+  "reachable" shows once Android confirmed the announcement. Leaving the
+  screen stops both, whatever was still starting. Refused, it says so with a
+  button to the app's settings.
+- **A sync** counts as use throughout, so the vault doesn't lock under it,
+  however long the other device's user takes. Each question the core asks
+  (the review, risky hosts or variables) has its own answer, given once: by
+  the user, or "no" when the sync ends meanwhile.
 - **What a sync writes**: the vault, as on computers, and the host blocks and
   server keys in the host store the terminal reads too (`noBackupFilesDir/hosts`,
   below), each only if it is as the sync read it; the sync state per device in

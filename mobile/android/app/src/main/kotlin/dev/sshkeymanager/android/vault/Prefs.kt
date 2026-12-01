@@ -7,6 +7,7 @@ import androidx.core.content.edit
 import dev.sshkeymanager.android.biometric.DeviceLink
 import dev.sshkeymanager.android.biometric.DeviceLinks
 import dev.sshkeymanager.android.biometric.OffReason
+import dev.sshkeymanager.android.devices.DeviceNames
 
 /** The vault's preferences. */
 interface LockSettings {
@@ -20,8 +21,12 @@ interface LockSettings {
  * nothing but Keystore after a fingerprint can unwrap. Nothing here is a
  * secret on its own.
  */
-class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks {
+class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceNames {
     private val prefs: SharedPreferences = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
+
+    override var deviceName: String?
+        get() = prefs.getString(DEVICE_NAME, null)
+        set(value) = prefs.edit { if (value == null) remove(DEVICE_NAME) else putString(DEVICE_NAME, value) }
 
     override var lockAfter: LockAfter
         get() = LockAfter.named(prefs.getString(LOCK_AFTER, null))
@@ -85,6 +90,7 @@ class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks {
         const val STALE_SLOT = "device_stale_slot"
         const val OFFER = "device_offer"
         const val OFF_REASON = "device_off_reason"
+        const val DEVICE_NAME = "device_name"
 
         fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 

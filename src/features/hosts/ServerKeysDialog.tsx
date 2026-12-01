@@ -121,7 +121,7 @@ export function ServerKeysDialog({
     const values = { key: name, alias };
     if (!result.read) {
       const context: RunContext =
-        action.type === 'add' || action.type === 'addLine'
+        action.type === 'add' || action.type === 'addPhoneKey'
           ? 'install'
           : passwordSaved
             ? 'vaultTest'
@@ -132,7 +132,7 @@ export function ServerKeysDialog({
       case 'list':
         return null;
       case 'add':
-      case 'addLine':
+      case 'addPhoneKey':
         if (!result.ok) {
           return {
             kind: 'error',

@@ -41,7 +41,8 @@ mod presence;
 pub mod prompt;
 pub mod sync_prompt;
 
-pub use self::phone_keys::LostPhone;
+use self::phone_keys::PhoneKeySeen;
+pub use self::phone_keys::{LostPhone, PhoneKeyState};
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -212,10 +213,6 @@ impl ConversationKind {
 }
 
 /// One of the user's devices, as the Nearby page lists it.
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent facts the page shows about each device"
-)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
@@ -237,8 +234,9 @@ pub struct MyDevice {
     pub learned_from: Option<String>,
     /// Its SSH key, as its record carries it (a phone writes its own).
     pub ssh_key: Option<vault::DeviceSshKey>,
-    /// Its key is one this computer hasn't offered to put on servers yet.
-    pub offer_key: bool,
+    /// Where that key stands on this computer, for another of the user's
+    /// phones.
+    pub key_state: Option<PhoneKeyState>,
 }
 
 /// What `nearby.json` holds.
@@ -254,12 +252,13 @@ struct Settings {
     /// `false`: not announced to the user's devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reachable: Option<bool>,
-    /// Fingerprints of the phones' SSH keys this computer offered to put on
-    /// servers: it offers each once by itself.
+    /// The SSH key this computer last saw for each of the user's phones
+    /// (see `phone_keys`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    offered_keys: Vec<String>,
-    /// Device keys of the lost phones whose SSH key this computer took off
-    /// the servers it reaches, or that the user set aside here.
+    phone_keys: Vec<PhoneKeySeen>,
+    /// The losses of phones whose SSH key this computer took off the
+    /// servers it reaches, or that the user set aside here: device key and
+    /// when it was lost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     handled_lost: Vec<String>,
 }
@@ -953,7 +952,7 @@ impl Nearby {
             .vault
             .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
         let learned = store::learned(&self.data_dir);
-        let offered = self.lock().settings.offered_keys.clone();
+        let seen = self.phone_keys_seen();
         Ok(devices
             .into_iter()
             .map(|device| {
@@ -964,12 +963,11 @@ impl Nearby {
                 MyDevice {
                     this: device.key == me,
                     phone,
-                    offer_key: phone
-                        && device.key != me
-                        && device
-                            .ssh_key
-                            .as_ref()
-                            .is_some_and(|key| !offered.contains(&key.fingerprint)),
+                    key_state: device
+                        .ssh_key
+                        .as_ref()
+                        .filter(|_| phone && device.key != me)
+                        .map(|key| phone_keys::key_state(&seen, &device.key, &key.fingerprint)),
                     ssh_key: device.ssh_key,
                     reachable: found.contains(&device.key),
                     learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),

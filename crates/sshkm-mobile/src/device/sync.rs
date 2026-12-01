@@ -603,9 +603,8 @@ impl PhoneDevice {
     /// sync takes it along). Nothing changes until this phone is one of the
     /// user's devices, nor when its record has the key already.
     pub fn put_ssh_key(&self, line: &str) -> Result<bool, CoreError> {
-        let me = self.identity.public();
         self.vault.change_when(|vault| {
-            let changed = vault.set_own_ssh_key(&me, line)?;
+            let changed = vault.set_own_ssh_key(&self.identity, line)?;
             Ok((changed, changed))
         })
     }

@@ -51,7 +51,9 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const { navigate } = useRouter();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
   const offered = (phone: PhoneOfMine) => {
-    if (phone.sshKey) void api.nearbyKeyOffered(phone.sshKey.fingerprint).finally(refresh);
+    if (phone.sshKey) {
+      void api.nearbyKeyOffered(phone.key, phone.sshKey.fingerprint).finally(refresh);
+    }
   };
 
   const sync = useAppMutation((key: string | null) => api.nearbySync(key));
@@ -110,7 +112,9 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
 
       {phones ? (
         <PhoneNotices
-          phones={others.filter((device) => device.offerKey)}
+          phones={others.filter(
+            (device) => device.keyState === 'new' || device.keyState === 'changed',
+          )}
           onOffer={setKeyFor}
           onNotNow={offered}
         />
@@ -169,6 +173,13 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             <span>
                               {t('nearby.devices.learnedFrom', { name: device.learnedFrom })}
                             </span>
+                          </>
+                        ) : null}
+                        {phones &&
+                        (device.keyState === 'changed' || device.keyState === 'unchecked') ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-warning">{t('nearby.devices.keyChanged')}</span>
                           </>
                         ) : null}
                       </>

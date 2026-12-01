@@ -1,23 +1,30 @@
 //! The SSH keys of the user's phones on this computer's servers: offering
 //! to put a phone's key on them, and taking it off when the phone is lost.
 //!
-//! The servers themselves are changed by the page, a host at a time, with
-//! `vault_server_keys`; what is kept here is what this computer did already,
-//! in `nearby.json`, never synced: which phone keys it offered, and which
-//! lost phones it dealt with.
+//! The servers themselves are changed a host at a time with
+//! `vault_server_keys`. A phone's key goes on only as the phone's device
+//! record carries it ([`Nearby::phone_key_to_install`]), never a line the page
+//! sends. What this computer saw and did is kept in `nearby.json`, never
+//! synced: the key it last saw for each phone, whether that one must be
+//! compared with the phone first (it replaced another), and the lost phones
+//! it dealt with.
+//!
+//! All of it is there only where phones are ([`PHONES`]), until the Android
+//! app is published.
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sshkm_core::ErrorCode;
 use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::store;
-use sshkm_core::vault::{self, DeviceKind};
+use sshkm_core::vault::{self, DeviceKind, DeviceSshKey};
 use tauri::Emitter;
 
-use super::{DEVICES_EVENT, Nearby, Settings};
+use super::{DEVICES_EVENT, Nearby, PHONES, Settings};
 use crate::error::{AppError, AppResult};
 
-/// The most fingerprints and lost phones remembered; the oldest go first.
+/// The most phone keys and lost phones remembered; the oldest go first.
 const KEPT: usize = 64;
 
 /// One of the user's phones that was marked lost, here or on another
@@ -32,7 +39,7 @@ pub struct LostPhone {
     /// When it was marked lost: RFC 3339, UTC.
     pub lost: String,
     /// The SSH key to take off servers; `None` if the phone had none.
-    pub ssh_key: Option<vault::DeviceSshKey>,
+    pub ssh_key: Option<DeviceSshKey>,
 }
 
 impl From<vault::LostDevice> for LostPhone {
@@ -46,23 +53,185 @@ impl From<vault::LostDevice> for LostPhone {
     }
 }
 
+/// Where a phone's key stands on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub enum PhoneKeyState {
+    /// This computer hasn't offered a key of this phone yet.
+    New,
+    /// Not the key this computer saw for the phone before: it is offered
+    /// only once the user compared it with the phone.
+    Changed,
+    /// Such a changed key, offered already but not compared yet.
+    Unchecked,
+    /// The key this computer offered before.
+    Known,
+}
+
+impl PhoneKeyState {
+    /// The user compares the key with the phone before it goes on a server.
+    pub fn needs_compare(self) -> bool {
+        matches!(self, Self::Changed | Self::Unchecked)
+    }
+}
+
+/// The key this computer last saw for one of the user's phones.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneKeySeen {
+    pub device: String,
+    pub fingerprint: String,
+    /// It replaced another key and wasn't compared with the phone yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compare: bool,
+}
+
+/// Where the key of `fingerprint` of the phone `device` stands, by what this
+/// computer saw before.
+pub fn key_state(seen: &[PhoneKeySeen], device: &str, fingerprint: &str) -> PhoneKeyState {
+    match seen.iter().find(|entry| entry.device == device) {
+        None => PhoneKeyState::New,
+        Some(entry) if entry.fingerprint != fingerprint => PhoneKeyState::Changed,
+        Some(entry) if entry.compare => PhoneKeyState::Unchecked,
+        Some(_) => PhoneKeyState::Known,
+    }
+}
+
+/// `seen` once the key of `fingerprint` was offered for `device`: a first
+/// key is taken as the phone's; another one has to be compared first.
+/// `compared`: the user compared it with the phone, which settles it.
+fn saw(seen: &mut Vec<PhoneKeySeen>, device: &str, fingerprint: &str, compared: bool) {
+    let compare = !compared
+        && match key_state(seen, device, fingerprint) {
+            PhoneKeyState::New | PhoneKeyState::Known => false,
+            PhoneKeyState::Changed | PhoneKeyState::Unchecked => true,
+        };
+    seen.retain(|entry| entry.device != device);
+    seen.push(PhoneKeySeen {
+        device: device.to_owned(),
+        fingerprint: fingerprint.to_owned(),
+        compare,
+    });
+    keep_latest(seen);
+}
+
+/// What the handled list keeps for a loss: the device and when it was lost,
+/// so a phone found, added again and lost again is offered again.
+fn loss(device: &str, lost: &str) -> String {
+    format!("{device} {lost}")
+}
+
+/// The lost phones with a key this computer hasn't dealt with yet.
+fn unhandled(lost: Vec<vault::LostDevice>, handled: &[String]) -> Vec<LostPhone> {
+    lost.into_iter()
+        .filter(|device| {
+            device.kind == DeviceKind::Phone
+                && device.ssh_key.is_some()
+                && !handled.contains(&loss(&device.key, &device.lost))
+        })
+        .map(LostPhone::from)
+        .collect()
+}
+
+/// Adds `value` to `list` unless it is there, keeping the latest [`KEPT`].
+fn remember(list: &mut Vec<String>, value: String) {
+    if !list.contains(&value) {
+        list.push(value);
+        keep_latest(list);
+    }
+}
+
+fn keep_latest<T>(list: &mut Vec<T>) {
+    let extra = list.len().saturating_sub(KEPT);
+    list.drain(..extra);
+}
+
+/// Fails unless phones are there in this build.
+fn phones() -> AppResult<()> {
+    if PHONES {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            ErrorCode::Unsupported,
+            "phones come with the Android app",
+        ))
+    }
+}
+
+/// Fails if `peer` is this computer.
+fn not_me(peer: &PeerKey, me: &PeerKey) -> AppResult<()> {
+    if peer == me {
+        Err(AppError::invalid("this computer can't mark itself lost"))
+    } else {
+        Ok(())
+    }
+}
+
 impl Nearby {
-    /// Remembers that this computer offered to put the phone key of
-    /// `fingerprint` on its servers: it doesn't offer it by itself again.
-    pub fn key_offered(self: &Arc<Self>, fingerprint: &str) -> AppResult<()> {
-        self.remember(fingerprint, |settings| &mut settings.offered_keys)?;
+    /// Where each phone key stands here, by device.
+    pub(super) fn phone_keys_seen(&self) -> Vec<PhoneKeySeen> {
+        self.lock().settings.phone_keys.clone()
+    }
+
+    /// Remembers that this computer offered the key of `fingerprint` of the
+    /// phone `device`: it doesn't offer it by itself again, and a key other
+    /// than the first one it saw waits to be compared with the phone.
+    pub fn key_offered(self: &Arc<Self>, device: &str, fingerprint: &str) -> AppResult<()> {
+        phones()?;
+        PeerKey::from_base64(device)?;
+        self.change_settings(|settings| saw(&mut settings.phone_keys, device, fingerprint, false))?;
         self.devices_changed();
         Ok(())
     }
 
+    /// The `authorized_keys` line of the phone `device` to put on a server,
+    /// read from its device record. It must still have the key of
+    /// `fingerprint` the user was shown, and a key other than the one this
+    /// computer saw before needs `compared` (the user compared it with the
+    /// phone). The key is then the one this computer knows for the phone.
+    pub fn phone_key_to_install(
+        self: &Arc<Self>,
+        device: &str,
+        fingerprint: &str,
+        compared: bool,
+    ) -> AppResult<String> {
+        phones()?;
+        let state = self.state()?;
+        let key = state
+            .vault
+            .with_quietly(self.app()?, |vault| {
+                Ok(vault
+                    .own_devices()
+                    .into_iter()
+                    .find(|d| d.key == device && d.kind == DeviceKind::Phone)
+                    .and_then(|d| d.ssh_key))
+            })?
+            .ok_or_else(|| AppError::not_found("that phone of yours has no key"))?;
+        if key.fingerprint != fingerprint {
+            return Err(AppError::new(
+                ErrorCode::Conflict,
+                "the phone's key changed: compare it again",
+            ));
+        }
+        if key_state(&self.phone_keys_seen(), device, fingerprint).needs_compare() && !compared {
+            return Err(AppError::invalid(
+                "compare the phone's key with the phone first",
+            ));
+        }
+        self.change_settings(|settings| saw(&mut settings.phone_keys, device, fingerprint, true))?;
+        self.devices_changed();
+        Ok(key.line)
+    }
+
     /// Marks the phone `key` lost: it is no longer one of the user's
     /// devices, and its record says so, with its SSH key, for the others.
-    /// Taking the key off servers is the page's next step.
+    /// Taking the key off servers is the page's next step, with the key this
+    /// returns.
     pub fn mark_lost(self: &Arc<Self>, key: &str) -> AppResult<LostPhone> {
+        phones()?;
         let peer = PeerKey::from_base64(key)?;
-        if peer == self.identity()?.public() {
-            return Err(AppError::invalid("this computer can't mark itself lost"));
-        }
+        not_me(&peer, &self.identity()?.public())?;
         let state = self.state()?;
         let lost = state
             .vault
@@ -79,44 +248,31 @@ impl Nearby {
     /// The phones marked lost whose SSH key this computer hasn't taken off
     /// its servers yet, nor set aside: the latest first.
     pub fn lost_phones(&self) -> AppResult<Vec<LostPhone>> {
+        phones()?;
         let state = self.state()?;
         let handled = self.lock().settings.handled_lost.clone();
         let lost = state
             .vault
             .with_quietly(self.app()?, |vault| Ok(vault.lost_devices()))?;
-        Ok(lost
-            .into_iter()
-            .filter(|device| {
-                device.kind == DeviceKind::Phone
-                    && device.ssh_key.is_some()
-                    && !handled.contains(&device.key)
-            })
-            .map(LostPhone::from)
-            .collect())
+        Ok(unhandled(lost, &handled))
     }
 
-    /// Remembers that this computer dealt with the lost phone `key`: it
-    /// took the phone's key off the servers it reaches, or the user set
-    /// that aside here.
-    pub fn lost_handled(self: &Arc<Self>, key: &str) -> AppResult<()> {
+    /// Remembers that this computer dealt with the phone `key` lost at
+    /// `lost`: it took the phone's key off the servers it reaches, or the
+    /// user set that aside here.
+    pub fn lost_handled(self: &Arc<Self>, key: &str, lost: &str) -> AppResult<()> {
+        phones()?;
         PeerKey::from_base64(key)?;
-        self.remember(key, |settings| &mut settings.handled_lost)?;
+        self.change_settings(|settings| remember(&mut settings.handled_lost, loss(key, lost)))?;
         self.devices_changed();
         Ok(())
     }
 
-    /// Adds `value` to the list of the settings `list` picks, unless it is
-    /// there already, keeping the latest [`KEPT`].
-    fn remember(&self, value: &str, list: fn(&mut Settings) -> &mut Vec<String>) -> AppResult<()> {
+    /// Changes the settings and saves them, with the lock held.
+    fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<()> {
         let mut inner = self.lock();
         let mut settings = inner.settings.clone();
-        let values = list(&mut settings);
-        if values.iter().any(|known| known == value) {
-            return Ok(());
-        }
-        values.push(value.to_owned());
-        let extra = values.len().saturating_sub(KEPT);
-        values.drain(..extra);
+        change(&mut settings);
         self.save(&mut inner, settings)
     }
 
@@ -124,5 +280,102 @@ impl Nearby {
         if let Some(app) = self.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sshkm_core::p2p::Identity;
+
+    use super::*;
+
+    fn lost(key: &str, at: &str, kind: DeviceKind, with_key: bool) -> vault::LostDevice {
+        vault::LostDevice {
+            key: key.to_owned(),
+            name: "Pixel".to_owned(),
+            kind,
+            lost: at.to_owned(),
+            ssh_key: with_key.then(|| DeviceSshKey {
+                line: "ssh-ed25519 AAAA Pixel".to_owned(),
+                public_key: "ssh-ed25519 AAAA".to_owned(),
+                fingerprint: "SHA256:x".to_owned(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_first_key_is_taken_and_another_waits_to_be_compared() {
+        let mut seen = Vec::new();
+        assert_eq!(key_state(&seen, "p", "SHA256:a"), PhoneKeyState::New);
+        saw(&mut seen, "p", "SHA256:a", false);
+        assert_eq!(key_state(&seen, "p", "SHA256:a"), PhoneKeyState::Known);
+        assert_eq!(key_state(&seen, "other", "SHA256:a"), PhoneKeyState::New);
+
+        // Another key for the same phone: changed, and offering it doesn't
+        // settle it; only comparing does.
+        assert_eq!(key_state(&seen, "p", "SHA256:b"), PhoneKeyState::Changed);
+        assert!(PhoneKeyState::Changed.needs_compare());
+        saw(&mut seen, "p", "SHA256:b", false);
+        assert_eq!(key_state(&seen, "p", "SHA256:b"), PhoneKeyState::Unchecked);
+        assert!(PhoneKeyState::Unchecked.needs_compare());
+        saw(&mut seen, "p", "SHA256:b", false);
+        assert_eq!(key_state(&seen, "p", "SHA256:b"), PhoneKeyState::Unchecked);
+        saw(&mut seen, "p", "SHA256:b", true);
+        assert_eq!(key_state(&seen, "p", "SHA256:b"), PhoneKeyState::Known);
+        assert!(!PhoneKeyState::Known.needs_compare());
+        assert_eq!(seen.len(), 1);
+    }
+
+    #[test]
+    fn at_most_the_latest_are_kept() {
+        let mut seen = Vec::new();
+        for n in 0..=KEPT {
+            saw(&mut seen, &format!("p{n}"), "SHA256:a", false);
+        }
+        assert_eq!(seen.len(), KEPT);
+        assert_eq!(key_state(&seen, "p0", "SHA256:a"), PhoneKeyState::New);
+        assert_eq!(
+            key_state(&seen, &format!("p{KEPT}"), "SHA256:a"),
+            PhoneKeyState::Known
+        );
+
+        let mut handled = Vec::new();
+        for n in 0..=KEPT {
+            remember(&mut handled, format!("h{n}"));
+        }
+        remember(&mut handled, format!("h{KEPT}"));
+        assert_eq!(handled.len(), KEPT);
+        assert_eq!(handled.first().map(String::as_str), Some("h1"));
+    }
+
+    #[test]
+    fn a_loss_dealt_with_here_is_not_offered_again_but_a_later_one_is() {
+        let first = "2026-12-01T10:00:00Z";
+        let again = "2026-12-02T10:00:00Z";
+        let mut handled = Vec::new();
+        remember(&mut handled, loss("p", first));
+        let all = || {
+            vec![
+                lost("p", first, DeviceKind::Phone, true),
+                lost("q", first, DeviceKind::Phone, false),
+                lost("c", first, DeviceKind::Computer, true),
+            ]
+        };
+        // Dealt with; a phone with no key has nothing to take off; only
+        // phones.
+        assert_eq!(unhandled(all(), &handled), []);
+        let keys: Vec<_> = unhandled(vec![lost("p", again, DeviceKind::Phone, true)], &handled)
+            .into_iter()
+            .map(|phone| phone.lost)
+            .collect();
+        assert_eq!(keys, [again]);
+    }
+
+    #[test]
+    fn this_computer_is_never_marked_lost() {
+        let me = Identity::generate().unwrap().public();
+        let phone = Identity::generate().unwrap().public();
+        assert!(not_me(&me, &me).is_err());
+        assert!(not_me(&phone, &me).is_ok());
     }
 }

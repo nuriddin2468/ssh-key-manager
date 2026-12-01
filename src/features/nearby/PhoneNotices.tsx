@@ -7,13 +7,14 @@ import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient } from '@/api/queries';
+import type { LostPhone } from '@/bindings/LostPhone';
 import { Button } from '@/components/ui/Button';
 import { Tile } from '@/components/ui/Tile';
 import { type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { nearbyKeys, useLostPhones } from './queries';
 
 interface PhoneNoticesProps {
-  /** Phones with a key this computer hasn't offered to put on its servers. */
+  /** Phones with a key this computer hasn't offered yet, or one that changed. */
   phones: readonly PhoneOfMine[];
   onOffer: (phone: PhoneOfMine) => void;
   onNotNow: (phone: PhoneOfMine) => void;
@@ -22,10 +23,10 @@ interface PhoneNoticesProps {
 export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
   const { t } = useTranslation();
   const lost = useLostPhones().data ?? [];
-  const [cleaning, setCleaning] = useState<PhoneOfMine | null>(null);
-  const handled = (key: string) =>
+  const [cleaning, setCleaning] = useState<LostPhone | null>(null);
+  const handled = (loss: LostPhone) =>
     void api
-      .nearbyLostHandled(key)
+      .nearbyLostHandled(loss.key, loss.lost)
       .finally(() => queryClient.invalidateQueries({ queryKey: nearbyKeys.lost }));
 
   if (!phones.length && !lost.length && !cleaning) return null;
@@ -44,25 +45,36 @@ export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
           action={t('nearby.lostNotice.action')}
           onAction={() => setCleaning(phone)}
           dismiss={t('nearby.lostNotice.dismiss')}
-          onDismiss={() => handled(phone.key)}
+          onDismiss={() => handled(phone)}
         />
       ))}
-      {phones.map((phone) => (
-        <Notice
-          key={`offer-${phone.key}`}
-          icon={
-            <Tile tone="teal" size={34}>
-              <KeyRound className="size-4" strokeWidth={2} />
-            </Tile>
-          }
-          title={t('nearby.keyNotice.title', { name: phone.name })}
-          text={t('nearby.keyNotice.text', { name: phone.name })}
-          action={t('nearby.phoneKey.menu')}
-          onAction={() => onOffer(phone)}
-          dismiss={t('nearby.phoneKey.notNow')}
-          onDismiss={() => onNotNow(phone)}
-        />
-      ))}
+      {phones.map((phone) => {
+        const changed = phone.keyState === 'changed';
+        return (
+          <Notice
+            key={`offer-${phone.key}`}
+            icon={
+              <Tile tone={changed ? 'amber' : 'teal'} size={34}>
+                <KeyRound className="size-4" strokeWidth={2} />
+              </Tile>
+            }
+            title={
+              changed
+                ? t('nearby.keyNotice.changedTitle', { name: phone.name })
+                : t('nearby.keyNotice.title', { name: phone.name })
+            }
+            text={
+              changed
+                ? t('nearby.keyNotice.changedText', { name: phone.name })
+                : t('nearby.keyNotice.text', { name: phone.name })
+            }
+            action={changed ? t('nearby.keyNotice.compare') : t('nearby.phoneKey.menu')}
+            onAction={() => onOffer(phone)}
+            dismiss={t('nearby.phoneKey.notNow')}
+            onDismiss={() => onNotNow(phone)}
+          />
+        );
+      })}
       <PhoneServersDialog
         phone={cleaning}
         change="remove"
@@ -70,7 +82,7 @@ export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
           setCleaning(null);
           void queryClient.invalidateQueries({ queryKey: nearbyKeys.lost });
         }}
-        onFinished={() => cleaning && handled(cleaning.key)}
+        onFinished={() => cleaning && handled(cleaning)}
       />
     </div>
   );

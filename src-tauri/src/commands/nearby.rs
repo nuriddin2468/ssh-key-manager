@@ -156,14 +156,18 @@ pub async fn nearby_remove_device(
     .await
 }
 
-/// Remembers that this computer offered to put the phone key of
-/// `fingerprint` on its servers.
+/// Remembers that this computer offered to put the key of `fingerprint`
+/// of the phone `device` on its servers.
 #[tauri::command]
 pub async fn nearby_key_offered(
     nearby: State<'_, SharedNearby>,
+    device: String,
     fingerprint: String,
 ) -> AppResult<()> {
-    on_nearby(&nearby, move |nearby| nearby.key_offered(&fingerprint)).await
+    on_nearby(&nearby, move |nearby| {
+        nearby.key_offered(&device, &fingerprint)
+    })
+    .await
 }
 
 /// Marks one of the user's phones lost: it is removed from the user's
@@ -188,10 +192,14 @@ pub async fn nearby_lost_phones(nearby: State<'_, SharedNearby>) -> AppResult<Ve
     on_nearby(&nearby, |nearby| nearby.lost_phones()).await
 }
 
-/// Remembers that this computer dealt with the lost phone `key`.
+/// Remembers that this computer dealt with the phone `key` lost at `lost`.
 #[tauri::command]
-pub async fn nearby_lost_handled(nearby: State<'_, SharedNearby>, key: String) -> AppResult<()> {
-    on_nearby(&nearby, move |nearby| nearby.lost_handled(&key)).await
+pub async fn nearby_lost_handled(
+    nearby: State<'_, SharedNearby>,
+    key: String,
+    lost: String,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.lost_handled(&key, &lost)).await
 }
 
 /// Whether this computer is announced to the user's devices while the

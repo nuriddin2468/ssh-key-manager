@@ -8,6 +8,13 @@ import type { AuthorizedKey } from '@/bindings/AuthorizedKey';
 import type { KeyView } from '@/bindings/KeyView';
 import type { ServerKeys } from '@/bindings/ServerKeys';
 import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
+import {
+  LOST_PHONE_FINGERPRINT,
+  LOST_PHONE_KEY,
+  PHONE_FINGERPRINT,
+  PHONE_KEY,
+  phoneKeyInstalled,
+} from './phoneKey';
 
 interface SignIn {
   ok: boolean;
@@ -42,19 +49,6 @@ function entry(
   };
 }
 
-/** The mock phones' keys (see `nearby.ts`), by `<type> <base64>`. */
-export const PHONE_KEY =
-  'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto=';
-export const PHONE_FINGERPRINT = 'SHA256:1AknmnB355dvpFBt6YxCSatzX+YzRyCwMqx8rl1TWUw';
-export const LOST_PHONE_KEY =
-  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJCszOHaI9X/yGLtjn22f0hO6VPMQDVtctkym6FJH1W';
-export const LOST_PHONE_FINGERPRINT = 'SHA256:Lq7nWzVx2Rb8Tc4Hd1Fs6Jk9Mp3Yg5Ue0Ai7Oo2Kl8Q';
-const PHONE_FINGERPRINTS: Record<string, string> = {
-  [PHONE_KEY]: PHONE_FINGERPRINT,
-  [LOST_PHONE_KEY]: LOST_PHONE_FINGERPRINT,
-};
-
-/** What is on each server; a missing alias has no file. */
 function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
   return new Map([
     [
@@ -164,21 +158,24 @@ export function serverKeysHandlers({
         changed = true;
       }
     }
-    if (action.type === 'addLine') {
-      // A phone's key, as its device record carries it.
-      const [keyType = '', blob = '', ...comment] = action.publicKey.split(' ');
-      const publicKey = `${keyType} ${blob}`;
-      if (!file?.keys.some((k) => k.publicKey === publicKey)) {
+    if (action.type === 'addPhoneKey') {
+      // A phone's key, as its device record carries it (the mock has one).
+      if (action.fingerprint !== PHONE_FINGERPRINT) {
+        return Promise.reject({ code: 'conflict', message: "the phone's key changed" });
+      }
+      phoneKeyInstalled.listener(action.device, action.compared);
+      const [keyType = '', blob = ''] = PHONE_KEY.split(' ');
+      if (!file?.keys.some((k) => k.publicKey === PHONE_KEY)) {
         file ??= { keys: [], invalid: [] };
         const line = Math.max(0, ...file.keys.map((k) => k.line), ...file.invalid) + 1;
         file.keys.push(
           entry(line, {
-            comment: comment.join(' '),
-            fingerprint: PHONE_FINGERPRINTS[publicKey] ?? `SHA256:${blob.slice(-43)}`,
-            algorithm: keyType.startsWith('ecdsa') ? 'ecdsaP256' : 'ed25519',
+            comment: 'Pixel 9',
+            fingerprint: PHONE_FINGERPRINT,
+            algorithm: 'ecdsaP256',
             keyType,
             bits: 256,
-            publicKey,
+            publicKey: `${keyType} ${blob}`,
           }),
         );
         files.set(alias, file);

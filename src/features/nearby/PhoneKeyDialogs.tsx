@@ -9,7 +9,10 @@ import { api } from '@/api/commands';
 import { useConfig } from '@/api/queries';
 import { toastError } from '@/api/useAppMutation';
 import type { DeviceSshKey } from '@/bindings/DeviceSshKey';
+import type { LostPhone } from '@/bindings/LostPhone';
+import type { PhoneKeyState } from '@/bindings/PhoneKeyState';
 import { Button } from '@/components/ui/Button';
+import { Checkbox } from '@/components/ui/Checkbox';
 import {
   Dialog,
   DialogBody,
@@ -29,6 +32,8 @@ export interface PhoneOfMine {
   key: string;
   name: string;
   sshKey: DeviceSshKey | null;
+  /** Where its key stands on this computer: a changed one is compared first. */
+  keyState?: PhoneKeyState | null;
 }
 
 /** The hosts to choose from, ticked as suggested, and the choice. */
@@ -99,13 +104,17 @@ function ServersContent({
   const { t } = useTranslation();
   const labelId = useId();
   const { loading, choices, selected, toggle } = useChoices();
-  const { outcomes, running, run } = useServerKeyRun(change, sshKey);
+  const { outcomes, running, run } = useServerKeyRun(change);
+  const [compared, setCompared] = useState(false);
   const count = selected.size;
   const retry = failed(outcomes);
   const adding = change === 'add';
+  // Not the key this computer saw for the phone before: the user compares
+  // it with the phone before it goes anywhere.
+  const needsCompare = adding && (phone.keyState === 'changed' || phone.keyState === 'unchecked');
 
   const go = async (aliases: readonly string[]) => {
-    const results = await run(aliases);
+    const results = await run(aliases, { device: phone.key, sshKey, compared });
     if (results && Object.values(results).every(settled)) onFinished?.();
   };
 
@@ -134,7 +143,14 @@ function ServersContent({
         }
       />
       <DialogBody>
-        <KeyCard sshKey={sshKey} compare={adding} />
+        <KeyCard sshKey={sshKey} compare={adding} changed={needsCompare ? phone.name : undefined} />
+        {needsCompare && !outcomes ? (
+          <Checkbox
+            checked={compared}
+            onCheckedChange={setCompared}
+            label={t('nearby.phoneKey.compared', { name: phone.name })}
+          />
+        ) : null}
         {loading ? (
           <div className="grid place-items-center py-6 text-subtle">
             <Spinner className="size-5" />
@@ -180,7 +196,7 @@ function ServersContent({
             <Button
               variant="primary"
               size="lg"
-              disabled={!count || loading}
+              disabled={!count || loading || (needsCompare && !compared)}
               onClick={() =>
                 void go(choices.filter((c) => selected.has(c.alias)).map((c) => c.alias))
               }
@@ -218,35 +234,46 @@ function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => vo
   const { t } = useTranslation();
   const labelId = useId();
   const { loading, choices, selected, toggle } = useChoices();
-  const { outcomes, running, run } = useServerKeyRun('remove', phone.sshKey);
+  const { outcomes, running, run } = useServerKeyRun('remove');
   const [marking, setMarking] = useState(false);
-  const [marked, setMarked] = useState(false);
+  /** The loss as recorded, with the key to take off (a sync may have changed it). */
+  const [lost, setLost] = useState<LostPhone | null>(null);
   const [recovery, setRecovery] = useState(false);
+  const marked = lost !== null;
   const retry = failed(outcomes);
   const busy = marking || running;
   const hosts = phone.sshKey ? choices.filter((c) => selected.has(c.alias)) : [];
+  const handled = (loss: LostPhone) =>
+    api.nearbyLostHandled(loss.key, loss.lost).catch(() => undefined);
 
-  const removeFrom = async (aliases: readonly string[]) => {
-    const results = await run(aliases);
+  const removeFrom = async (loss: LostPhone, aliases: readonly string[]) => {
+    if (!loss.sshKey) return;
+    const results = await run(aliases, { device: loss.key, sshKey: loss.sshKey });
     // Every host done: nothing left for this computer to offer about it.
-    if (results && Object.values(results).every(settled)) {
-      await api.nearbyLostHandled(phone.key).catch(() => undefined);
-    }
+    if (results && Object.values(results).every(settled)) await handled(loss);
   };
 
   const markLost = async () => {
     setMarking(true);
+    let loss: LostPhone;
     try {
-      await api.nearbyMarkLost(phone.key);
-      setMarked(true);
+      loss = await api.nearbyMarkLost(phone.key);
+      setLost(loss);
     } catch (error) {
       toastError(t, error);
       return;
     } finally {
       setMarking(false);
     }
-    if (hosts.length) await removeFrom(hosts.map((host) => host.alias));
-    else await api.nearbyLostHandled(phone.key).catch(() => undefined);
+    if (!loss.sshKey) await handled(loss);
+    else if (hosts.length)
+      await removeFrom(
+        loss,
+        hosts.map((host) => host.alias),
+      );
+    // A key no host was chosen for: done here if the user saw the list,
+    // else My devices offers it.
+    else if (phone.sshKey) await handled(loss);
   };
 
   if (recovery) return <NewRecoveryKeyDialog onDone={onClose} />;
@@ -323,7 +350,7 @@ function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => vo
           <>
             {outcomes ? <RunSummary outcomes={outcomes} /> : null}
             {retry.length && !running ? (
-              <Button size="lg" onClick={() => void removeFrom(retry)}>
+              <Button size="lg" onClick={() => lost && void removeFrom(lost, retry)}>
                 {t('nearby.phoneKey.retry', { count: retry.length })}
               </Button>
             ) : null}

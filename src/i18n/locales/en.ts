@@ -617,6 +617,7 @@ const en = {
       removeText:
         'It stops syncing with your other computers. Its copy of the vault, and its keys on servers, stay as they are.',
       removeConfirm: 'Remove',
+      keyChanged: 'Its key changed',
       removeItem: 'Remove from my devices',
       removed: 'Removed {{name}} from your devices.',
       empty:
@@ -636,6 +637,9 @@ const en = {
         'The phone shows the same fingerprint under “This phone’s key”. Check that they match.',
       phoneCannot: 'The phone can’t connect: {{directive}}',
       running: 'Signing in…',
+      changed:
+        'This isn’t the key this computer saw for {{name}} before. Check it on the phone first.',
+      compared: '{{name}} shows this fingerprint under “This phone’s key”',
       outcome: {
         added: 'Key added',
         present: 'The key was already there',
@@ -643,6 +647,8 @@ const en = {
         absent: 'The key wasn’t there',
         notOwnKey:
           'Not changed: this computer doesn’t sign in here with a key of its own. Remove the phone’s key on the server yourself.',
+        keyChanged:
+          'Not changed: the phone’s key changed while this was open. Close and look again.',
         server: 'Signed in, but authorized_keys didn’t change: {{output}}',
       },
       addTitle: 'Put {{name}}’s key on your servers',
@@ -684,6 +690,10 @@ const en = {
     keyNotice: {
       title: '{{name}} has its own SSH key',
       text: 'Put it on the servers this computer reaches, and the phone signs in to them with it.',
+      changedTitle: '{{name}}’s key changed',
+      changedText:
+        'It isn’t the key this computer saw before. Compare its fingerprint with the one on the phone before it goes on any server.',
+      compare: 'Compare…',
     },
     lostNotice: {
       title: '{{name}} was marked lost',

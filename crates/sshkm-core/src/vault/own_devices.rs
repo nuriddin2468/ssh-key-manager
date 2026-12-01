@@ -230,26 +230,18 @@ impl Vault {
         Ok(true)
     }
 
-    /// Removes one of the user's devices, leaving a tombstone. Returns
-    /// whether it was one.
+    /// Removes one of the user's devices, leaving a tombstone that keeps its
+    /// name, kind and SSH key (so it can still be [marked
+    /// lost](Self::mark_lost)). Returns whether it was one.
     pub fn remove_own_device(&mut self, key: &str) -> Result<bool> {
-        if PeerKey::from_base64(key).is_err()
-            || self.record(key).is_none_or(|s| s.removed.is_some())
-        {
+        if PeerKey::from_base64(key).is_err() {
             return Ok(false);
         }
+        let Some(stored) = self.record(key).filter(|s| s.removed.is_none()) else {
+            return Ok(false);
+        };
         let now = rfc3339(Times::now());
-        self.put(
-            key,
-            &Stored {
-                name: String::new(),
-                added: String::new(),
-                modified: now.clone(),
-                removed: Some(now),
-                kind: None,
-                rest: Map::new(),
-            },
-        )?;
+        self.put(key, &stored.tombstone(now, false))?;
         Ok(true)
     }
 
@@ -463,14 +455,18 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
 
 /// Whether `incoming` (stored as `json`) takes the place of `mine`.
 ///
-/// - A tombstone here is final: nothing from a sync replaces it.
+/// - A tombstone here is final: nothing from a sync replaces it, but for a
+///   device marked lost elsewhere taking the place of a plain removal (the
+///   same device stays removed; the loss tells of its key).
 /// - A tombstone from the other device removes a device here unless it was
 ///   added here after that removal (it was added again).
 /// - Between two devices, the record changed later wins, at the same second
 ///   the greater JSON, so both computers pick the same.
 fn wins(incoming: &Stored, json: &str, mine: &Stored) -> bool {
     if mine.removed.is_some() {
-        return false;
+        // Only a loss replaces a plain removal: it carries the key to take
+        // off servers.
+        return incoming.lost().is_some() && mine.lost().is_none();
     }
     if let Some(removed) = &incoming.removed {
         return time(removed) >= time(&mine.added);

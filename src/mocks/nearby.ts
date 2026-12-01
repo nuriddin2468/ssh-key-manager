@@ -24,7 +24,8 @@
 //   seconds after it shows, and is added with the vault.
 // - `?nearby=phone-key`: the Pixel's key is new to this computer, which
 //   offers to put it on its servers; and a Galaxy marked lost on the iMac
-//   still has its key on `staging-api`.
+//   still has its key on `staging-api`. `?nearby=phone-key-changed`: the
+//   Pixel's key isn't the one this computer saw before.
 
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
@@ -49,7 +50,13 @@ import {
 import { envSummary } from './envs';
 import { hostsFileInfo } from './hostsFile';
 import { MOCK_INVITE_PATH, MOCK_INVITE_SIZE } from './inviteCode';
-import { LOST_PHONE_FINGERPRINT, LOST_PHONE_KEY, PHONE_FINGERPRINT, PHONE_KEY } from './serverKeys';
+import {
+  LOST_PHONE_FINGERPRINT,
+  LOST_PHONE_KEY,
+  PHONE_FINGERPRINT,
+  PHONE_KEY,
+  phoneKeyInstalled,
+} from './phoneKey';
 import { vaultHandlers } from './vault';
 
 const FOUND: NearbyDevice[] = [
@@ -197,7 +204,7 @@ const mine: MyDevice[] = [
     reachable: false,
     learnedFrom: null,
     sshKey: null,
-    offerKey: false,
+    keyState: null,
   },
   {
     key: IMAC,
@@ -209,7 +216,7 @@ const mine: MyDevice[] = [
     reachable: true,
     learnedFrom: null,
     sshKey: null,
-    offerKey: false,
+    keyState: null,
   },
   {
     key: 'bW9jay10YWJsZXQ=',
@@ -225,9 +232,14 @@ const mine: MyDevice[] = [
       publicKey: PHONE_KEY,
       fingerprint: PHONE_FINGERPRINT,
     },
-    offerKey: SWITCH === 'phone-key',
+    keyState: SWITCH === 'phone-key' ? 'new' : SWITCH === 'phone-key-changed' ? 'changed' : 'known',
   },
 ];
+// A key that went on a server here is the one this computer knows now.
+phoneKeyInstalled.listener = (key) => {
+  for (const device of mine) if (device.key === key) device.keyState = 'known';
+  window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+};
 /** Phones marked lost whose key this computer hasn't taken off its servers. */
 let lostPhones: LostPhone[] =
   SWITCH === 'phone-key'
@@ -378,7 +390,7 @@ function addMine(peer: string, phone = false) {
     reachable: false,
     learnedFrom: null,
     sshKey: null,
-    offerKey: false,
+    keyState: null,
   });
   window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
 }
@@ -710,9 +722,11 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
   },
-  nearby_key_offered: ({ fingerprint }) => {
+  nearby_key_offered: ({ device: key, fingerprint }) => {
     for (const device of mine) {
-      if (device.sshKey?.fingerprint === fingerprint) device.offerKey = false;
+      if (device.key !== key || device.sshKey?.fingerprint !== fingerprint) continue;
+      if (device.keyState === 'new') device.keyState = 'known';
+      if (device.keyState === 'changed') device.keyState = 'unchecked';
     }
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
@@ -736,8 +750,8 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (locked()) return fail('vault_locked', 'the vault is locked');
     return lostPhones.filter((phone) => phone.sshKey);
   },
-  nearby_lost_handled: ({ key }) => {
-    lostPhones = lostPhones.filter((phone) => phone.key !== key);
+  nearby_lost_handled: ({ key, lost }) => {
+    lostPhones = lostPhones.filter((phone) => phone.key !== key || phone.lost !== lost);
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
   },

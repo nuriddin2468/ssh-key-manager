@@ -19,11 +19,35 @@ import { type Change, type HostOutcome, outcomeOf, type ServerChoice, settled } 
  * The key a dialog is about: its type and fingerprint; `compare` adds where
  * the phone shows it, to check before adding it.
  */
-export function KeyCard({ sshKey, compare = false }: { sshKey: DeviceSshKey; compare?: boolean }) {
+export function KeyCard({
+  sshKey,
+  compare = false,
+  changed,
+}: {
+  sshKey: DeviceSshKey;
+  compare?: boolean;
+  /** The phone's name, when this isn't the key this computer saw for it before. */
+  changed?: string;
+}) {
   const { t } = useTranslation();
   const type = keyTypeBadge(sshKey.publicKey.split(' ')[0] ?? '');
   return (
-    <div className="glass flex flex-col gap-1 rounded-[14px] px-3.5 py-3">
+    <div
+      className={cn(
+        'flex flex-col gap-1 rounded-[14px] px-3.5 py-3',
+        changed ? 'border border-warning-solid/30 bg-warning-solid/[0.09]' : 'glass',
+      )}
+    >
+      {changed ? (
+        <span className="flex items-start gap-1.5 text-[12.5px] leading-[18px] font-medium text-warning">
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0"
+            strokeWidth={2.25}
+          />
+          {t('nearby.phoneKey.changed', { name: changed })}
+        </span>
+      ) : null}
       <span className="text-[12px] font-medium text-subtle">
         {t('nearby.phoneKey.key', { type })}
       </span>
@@ -178,6 +202,8 @@ function FailureText({ outcome }: { outcome: HostOutcome }) {
     }
     case 'server':
       return <>{t('nearby.phoneKey.outcome.server', { output: lastLine(outcome.output) })}</>;
+    case 'keyChanged':
+      return <>{t('nearby.phoneKey.outcome.keyChanged')}</>;
     case 'error':
       return <>{outcome.message}</>;
     default:
@@ -192,19 +218,29 @@ const lastLine = (text: string) =>
     .filter(Boolean)
     .at(-1) ?? '';
 
+/** The key a run puts on servers or takes off them. */
+export interface RunKey {
+  /** The phone's device key: a phone's key goes on as its record carries it. */
+  device: string;
+  sshKey: DeviceSshKey;
+  /** The user compared it with the phone (a changed key needs that). */
+  compared?: boolean;
+}
+
 /**
  * Adds the key to, or takes it off, each host in turn. Adding signs in as
- * the host does with the vault's saved password and code; taking off signs
- * in by this computer's own key alone, so a host it would only get into
- * some other way is left as it is.
+ * the host does with the vault's saved password and code, and the backend
+ * reads the key from the phone's record; taking off signs in by this
+ * computer's own key alone, so a host it would only get into some other way
+ * is left as it is.
  */
-export function useServerKeyRun(change: Change, sshKey: DeviceSshKey | null) {
+export function useServerKeyRun(change: Change) {
   const [outcomes, setOutcomes] = useState<Record<string, HostOutcome> | null>(null);
   const [running, setRunning] = useState(false);
   const busy = useRef(false);
 
-  const run = async (aliases: readonly string[]) => {
-    if (busy.current || !sshKey) return;
+  const run = async (aliases: readonly string[], key: RunKey) => {
+    if (busy.current) return;
     busy.current = true;
     setRunning(true);
     setOutcomes((before) => ({
@@ -218,15 +254,24 @@ export function useServerKeyRun(change: Change, sshKey: DeviceSshKey | null) {
         try {
           const result =
             change === 'add'
-              ? await api.vaultServerKeys(alias, { type: 'addLine', publicKey: sshKey.line })
+              ? await api.vaultServerKeys(alias, {
+                  type: 'addPhoneKey',
+                  device: key.device,
+                  fingerprint: key.sshKey.fingerprint,
+                  compared: key.compared ?? false,
+                })
               : await api.vaultServerKeys(
                   alias,
-                  { type: 'remove', publicKey: sshKey.publicKey },
+                  { type: 'remove', publicKey: key.sshKey.publicKey },
                   true,
                 );
           outcome = outcomeOf(change, result);
         } catch (cause) {
-          outcome = { kind: 'error', message: AppError.from(cause).message };
+          const error = AppError.from(cause);
+          outcome =
+            error.code === 'conflict'
+              ? { kind: 'keyChanged' }
+              : { kind: 'error', message: error.message };
         }
         results[alias] = outcome;
         setOutcomes((before) => ({ ...before, [alias]: outcome }));

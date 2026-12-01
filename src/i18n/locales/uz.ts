@@ -628,6 +628,7 @@ const uz = {
       removeText:
         'U boshqa kompyuterlaringiz bilan sinxronlanmay qoʻyadi. Undagi ombor nusxasi va serverlardagi kalitlari oʻz holicha qoladi.',
       removeConfirm: 'Olib tashlash',
+      keyChanged: 'Kaliti oʻzgardi',
       removeItem: 'Qurilmalarimdan olib tashlash',
       removed: '{{name}} qurilmalaringizdan olib tashlandi.',
       empty:
@@ -647,6 +648,9 @@ const uz = {
         'Telefon «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi. Ular mos kelishini tekshiring.',
       phoneCannot: 'Telefon ulana olmaydi: {{directive}}',
       running: 'Kirilmoqda…',
+      changed:
+        'Bu kompyuter {{name}} uchun avval koʻrgan kalit bu emas. Avval uni telefonda tekshiring.',
+      compared: '{{name}} «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi',
       outcome: {
         added: 'Kalit qoʻshildi',
         present: 'Kalit allaqachon bor edi',
@@ -654,6 +658,8 @@ const uz = {
         absent: 'Kalit yoʻq edi',
         notOwnKey:
           'Oʻzgartirilmadi: bu kompyuter bu yerga oʻz kaliti bilan kirmaydi. Telefon kalitini serverda oʻzingiz olib tashlang.',
+        keyChanged:
+          'Oʻzgartirilmadi: bu oyna ochiq turganida telefon kaliti oʻzgardi. Yopib, qaytadan qarang.',
         server: 'Kirildi, lekin authorized_keys oʻzgarmadi: {{output}}',
       },
       addTitle: '{{name}} kalitini serverlaringizga qoʻshish',
@@ -697,6 +703,10 @@ const uz = {
     keyNotice: {
       title: '{{name}}ning oʻz SSH kaliti bor',
       text: 'Uni bu kompyuter kira oladigan serverlarga qoʻshing, shunda telefon ularga shu kalit bilan kiradi.',
+      changedTitle: '{{name}} kaliti oʻzgardi',
+      changedText:
+        'Bu kompyuter avval koʻrgan kalit bu emas. U biror serverga qoʻshilishidan oldin barmoq izini telefondagisi bilan solishtiring.',
+      compare: 'Solishtirish…',
     },
     lostNotice: {
       title: '{{name}} yoʻqolgan deb belgilandi',

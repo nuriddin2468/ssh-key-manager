@@ -303,12 +303,15 @@ pub enum ServerKeysAction {
         #[serde(rename = "keyId")]
         key_id: String,
     },
-    /// Add a public key the app has as a line only, such as the one a phone
-    /// of the user's carries in its device record: one key with no options,
-    /// on one line.
-    AddLine {
-        #[serde(rename = "publicKey")]
-        public_key: String,
+    /// Add the SSH key of one of the user's phones, as its device record
+    /// carries it: the app reads the line itself. `fingerprint` is the one
+    /// the user was shown, and nothing changes if the record now has
+    /// another; `compared`: the user compared it with the phone, which a
+    /// key other than the one this computer saw before needs.
+    AddPhoneKey {
+        device: String,
+        fingerprint: String,
+        compared: bool,
     },
     /// Remove every line with this key (`<type> <base64>`), whatever its
     /// options or comment.

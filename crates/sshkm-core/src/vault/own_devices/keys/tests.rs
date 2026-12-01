@@ -40,22 +40,23 @@ fn from_now(seconds: i64) -> String {
 fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
     let dir = tempfile::tempdir().unwrap();
     let mut phone_vault = vault(&dir, "phone");
-    let (phone, laptop) = (
-        Identity::generate().unwrap().public(),
-        Identity::generate().unwrap().public(),
-    );
+    let me = Identity::generate().unwrap();
+    let laptop_id = Identity::generate().unwrap();
+    let (phone, laptop) = (me.public(), laptop_id.public());
     // Not one of the user's devices yet: nothing to write it in.
-    assert!(!phone_vault.set_own_ssh_key(&phone, KEY).unwrap());
+    assert!(!phone_vault.set_own_ssh_key(&me, KEY).unwrap());
 
     phone_vault.add_own_phone(&phone, "Galaxy A56").unwrap();
     phone_vault.add_own_device(&laptop, "MacBook").unwrap();
-    assert!(phone_vault.set_own_ssh_key(&phone, KEY).unwrap());
+    assert!(phone_vault.set_own_ssh_key(&me, KEY).unwrap());
     assert!(
         !phone_vault
-            .set_own_ssh_key(&phone, &format!("  {KEY}\n"))
+            .set_own_ssh_key(&me, &format!("  {KEY}\n"))
             .unwrap()
     );
-    assert!(phone_vault.set_own_ssh_key(&phone, "not a key").is_err());
+    assert!(phone_vault.set_own_ssh_key(&me, "not a key").is_err());
+    // Only a phone puts a key in its record.
+    assert!(!phone_vault.set_own_ssh_key(&laptop_id, KEY).unwrap());
 
     let mine = phone_vault
         .own_devices()
@@ -88,7 +89,7 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
     assert_eq!(theirs[0].ssh_key.as_ref().unwrap().line, KEY);
 
     // A new key replaces it.
-    assert!(phone_vault.set_own_ssh_key(&phone, NEW_KEY).unwrap());
+    assert!(phone_vault.set_own_ssh_key(&me, NEW_KEY).unwrap());
     assert!(
         computer_vault
             .merge_own_devices(&phone_vault.device_records())
@@ -108,7 +109,8 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
 fn the_record_with_the_key_wins_even_over_one_dated_a_little_ahead() {
     let dir = tempfile::tempdir().unwrap();
     let mut computer_vault = vault(&dir, "computer");
-    let phone = Identity::generate().unwrap().public();
+    let me = Identity::generate().unwrap();
+    let phone = me.public();
     // The computer that added the phone has a clock a minute ahead.
     let ahead = from_now(60);
     let record =
@@ -121,7 +123,7 @@ fn the_record_with_the_key_wins_even_over_one_dated_a_little_ahead() {
     let mut phone_vault = vault(&dir, "phone");
     phone_vault.merge_own_devices(&added).unwrap();
 
-    assert!(phone_vault.set_own_ssh_key(&phone, KEY).unwrap());
+    assert!(phone_vault.set_own_ssh_key(&me, KEY).unwrap());
     assert!(
         computer_vault
             .merge_own_devices(&phone_vault.device_records())
@@ -178,15 +180,16 @@ fn a_key_that_isnt_one_is_as_good_as_none_and_travels_as_it_is() {
 fn a_lost_phone_is_removed_and_its_tombstone_keeps_its_key() {
     let dir = tempfile::tempdir().unwrap();
     let mut here = vault(&dir, "here");
+    let me = Identity::generate().unwrap();
     let (phone, keyless, laptop) = (
-        Identity::generate().unwrap().public(),
+        me.public(),
         Identity::generate().unwrap().public(),
         Identity::generate().unwrap().public(),
     );
     here.add_own_phone(&phone, "Galaxy A56").unwrap();
     here.add_own_phone(&keyless, "Old phone").unwrap();
     here.add_own_device(&laptop, "MacBook").unwrap();
-    here.set_own_ssh_key(&phone, KEY).unwrap();
+    here.set_own_ssh_key(&me, KEY).unwrap();
     let mut there = vault(&dir, "there");
     there.merge_own_devices(&here.device_records()).unwrap();
 
@@ -239,13 +242,11 @@ fn a_lost_phone_is_removed_and_its_tombstone_keeps_its_key() {
 fn a_plain_removal_marks_nothing_lost_and_adding_a_lost_phone_again_starts_afresh() {
     let dir = tempfile::tempdir().unwrap();
     let mut here = vault(&dir, "here");
-    let (phone, other) = (
-        Identity::generate().unwrap().public(),
-        Identity::generate().unwrap().public(),
-    );
+    let me = Identity::generate().unwrap();
+    let (phone, other) = (me.public(), Identity::generate().unwrap().public());
     here.add_own_phone(&phone, "Galaxy A56").unwrap();
     here.add_own_phone(&other, "Pixel").unwrap();
-    here.set_own_ssh_key(&phone, KEY).unwrap();
+    here.set_own_ssh_key(&me, KEY).unwrap();
     here.remove_own_device(&other.to_string()).unwrap();
     assert_eq!(here.lost_devices(), []);
 
@@ -256,7 +257,7 @@ fn a_plain_removal_marks_nothing_lost_and_adding_a_lost_phone_again_starts_afres
     assert!(here.is_own_device(&phone));
     assert_eq!(here.own_devices()[0].ssh_key, None);
     assert_eq!(here.lost_devices(), []);
-    assert!(here.set_own_ssh_key(&phone, KEY).unwrap());
+    assert!(here.set_own_ssh_key(&me, KEY).unwrap());
 }
 
 /// A record as 0.11.0 keeps it: it knows neither kinds, keys nor lost
@@ -279,14 +280,12 @@ struct OldStored {
 fn a_computer_on_0_11_0_passes_the_key_and_the_loss_on() {
     let dir = tempfile::tempdir().unwrap();
     let mut here = vault(&dir, "here");
-    let (phone, lost_phone) = (
-        Identity::generate().unwrap().public(),
-        Identity::generate().unwrap().public(),
-    );
+    let (me, lost_me) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let (phone, lost_phone) = (me.public(), lost_me.public());
     here.add_own_phone(&phone, "Galaxy A56").unwrap();
     here.add_own_phone(&lost_phone, "Pixel").unwrap();
-    here.set_own_ssh_key(&phone, KEY).unwrap();
-    here.set_own_ssh_key(&lost_phone, NEW_KEY).unwrap();
+    here.set_own_ssh_key(&me, KEY).unwrap();
+    here.set_own_ssh_key(&lost_me, NEW_KEY).unwrap();
     let lost = here.mark_lost(&lost_phone.to_string()).unwrap().unwrap();
 
     // Through an old computer, which stores each record as it reads it.
@@ -308,4 +307,52 @@ fn a_computer_on_0_11_0_passes_the_key_and_the_loss_on() {
     assert_eq!(devices[0].kind, DeviceKind::Phone);
     assert_eq!(devices[0].ssh_key.as_ref().unwrap().line, KEY);
     assert_eq!(there.lost_devices(), [lost]);
+}
+
+#[test]
+fn a_removed_phone_writes_no_key_into_its_tombstone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut here = vault(&dir, "here");
+    let me = Identity::generate().unwrap();
+    here.add_own_phone(&me.public(), "Galaxy A56").unwrap();
+    here.remove_own_device(&me.public().to_string()).unwrap();
+    let tombstone = record_of(&here, &me.public()).unwrap();
+
+    assert!(!here.set_own_ssh_key(&me, KEY).unwrap());
+    assert_eq!(record_of(&here, &me.public()).unwrap(), tombstone);
+    assert!(here.is_removed_device(&me.public()));
+}
+
+#[test]
+fn a_loss_takes_the_place_of_a_plain_removal_and_carries_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let me = Identity::generate().unwrap();
+    let phone = me.public();
+    let mut a = vault(&dir, "a");
+    a.add_own_phone(&phone, "Galaxy A56").unwrap();
+    a.set_own_ssh_key(&me, KEY).unwrap();
+    let mut b = vault(&dir, "b");
+    b.merge_own_devices(&a.device_records()).unwrap();
+
+    // Removed plainly on B, marked lost on A.
+    assert!(b.remove_own_device(&phone.to_string()).unwrap());
+    let lost = a.mark_lost(&phone.to_string()).unwrap().unwrap();
+    assert!(b.merge_own_devices(&a.device_records()).unwrap());
+    assert_eq!(b.lost_devices(), std::slice::from_ref(&lost));
+    // A plain removal never replaces the loss, nor a loss another one.
+    assert!(!a.merge_own_devices(&b.device_records()).unwrap());
+    assert!(!b.merge_own_devices(&a.device_records()).unwrap());
+
+    // A phone removed first can still be marked lost: its tombstone kept
+    // the key.
+    let mut c = vault(&dir, "c");
+    let other = Identity::generate().unwrap();
+    c.add_own_phone(&other.public(), "Pixel").unwrap();
+    c.set_own_ssh_key(&other, NEW_KEY).unwrap();
+    c.remove_own_device(&other.public().to_string()).unwrap();
+    assert_eq!(c.lost_devices(), []);
+    let later = c.mark_lost(&other.public().to_string()).unwrap().unwrap();
+    assert_eq!(later.name, "Pixel");
+    assert_eq!(later.ssh_key.unwrap().line, NEW_KEY);
+    assert!(c.is_removed_device(&other.public()));
 }

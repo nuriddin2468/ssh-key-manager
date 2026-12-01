@@ -65,6 +65,8 @@ export type HostOutcome =
   | { kind: 'login'; run: ServerKeys }
   /** Signed in, but the server's shell couldn't change `authorized_keys`. */
   | { kind: 'server'; output: string }
+  /** The phone's record has another key than the one shown: nothing changed. */
+  | { kind: 'keyChanged' }
   /** The command failed outright. */
   | { kind: 'error'; message: string };
 

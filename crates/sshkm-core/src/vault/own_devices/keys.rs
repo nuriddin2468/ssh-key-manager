@@ -14,9 +14,9 @@
 //! Versions that don't know these fields (0.11.0) keep them with the record
 //! and pass them on; to them a lost device is a removed one.
 
-use super::{DeviceKind, PHONE, Stored, time};
+use super::{DeviceKind, Stored, time};
 use crate::authorized_keys;
-use crate::p2p::PeerKey;
+use crate::p2p::{Identity, PeerKey};
 use crate::vault::{Vault, rfc3339};
 use crate::{Error, Result};
 use serde_json::Value;
@@ -81,24 +81,48 @@ impl Stored {
     }
 
     /// When the device was marked lost, for the tombstone of one.
-    fn lost(&self) -> Option<&str> {
+    pub(super) fn lost(&self) -> Option<&str> {
         let lost = self.rest.get(LOST)?.as_str()?;
         (self.removed.is_some() && time(lost).is_some()).then_some(lost)
+    }
+
+    /// The tombstone of this device, removed at `now`: its name, kind and
+    /// SSH key kept, and `lost` too when it was lost.
+    pub(super) fn tombstone(&self, now: String, lost: bool) -> Self {
+        let mut rest = serde_json::Map::new();
+        if lost {
+            rest.insert(LOST.to_owned(), Value::String(now.clone()));
+        }
+        if let Some(key) = self.ssh_key() {
+            rest.insert(SSH_KEY.to_owned(), Value::String(key.line));
+        }
+        Self {
+            name: self.name.clone(),
+            added: String::new(),
+            modified: now.clone(),
+            removed: Some(now),
+            kind: self.kind.clone(),
+            rest,
+        }
     }
 }
 
 impl Vault {
-    /// Puts this device's SSH key (`line`, for `authorized_keys`) in its
-    /// record, `me` being its device key, so the user's computers can offer
-    /// to put it on servers. Returns whether anything changed (then the vault
-    /// needs saving): nothing does unless `me` is one of the user's devices
-    /// and its record has another key or none.
-    pub fn set_own_ssh_key(&mut self, me: &PeerKey, line: &str) -> Result<bool> {
+    /// Puts this phone's SSH key (`line`, for `authorized_keys`) in its own
+    /// record, so the user's computers can offer to put it on servers: `me`
+    /// is the phone's own identity, so it writes only its own record.
+    /// Returns whether anything changed (then the vault needs saving):
+    /// nothing does unless `me` is one of the user's phones, not removed,
+    /// whose record has another key or none.
+    pub fn set_own_ssh_key(&mut self, me: &Identity, line: &str) -> Result<bool> {
         let Some(key) = ssh_key(line) else {
             return Err(Error::invalid("not an SSH public key"));
         };
-        let me = me.to_string();
-        let Some(mut stored) = self.record(&me).filter(|s| s.removed.is_none()) else {
+        let me = me.public().to_string();
+        let Some(mut stored) = self
+            .record(&me)
+            .filter(|s| s.removed.is_none() && s.kind() == DeviceKind::Phone)
+        else {
             return Ok(false);
         };
         if stored.ssh_key().is_some_and(|mine| mine.line == key.line) {
@@ -115,41 +139,29 @@ impl Vault {
     /// Marks the phone `key` (standard base64) lost: it is removed from the
     /// user's devices as [`Self::remove_own_device`] removes one, and its
     /// tombstone keeps its name, kind and SSH key, so the user's other
-    /// computers learn of the key to take off servers. Returns the lost
-    /// device, or `None` when `key` is no phone of the user's (then nothing
-    /// changed).
+    /// computers learn of the key to take off servers. A phone removed
+    /// before can still be marked lost, with the key its tombstone kept.
+    /// Returns the lost device, or `None` when `key` is no phone of the
+    /// user's, or one marked lost already (then nothing changed).
     pub fn mark_lost(&mut self, key: &str) -> Result<Option<LostDevice>> {
         if PeerKey::from_base64(key).is_err() {
             return Ok(None);
         }
         let Some(stored) = self
             .record(key)
-            .filter(|s| s.removed.is_none() && s.kind() == DeviceKind::Phone)
+            .filter(|s| s.kind() == DeviceKind::Phone && s.lost().is_none())
         else {
             return Ok(None);
         };
-        let ssh_key = stored.ssh_key();
         let now = rfc3339(keepass::db::Times::now());
-        let mut rest = serde_json::Map::new();
-        rest.insert(LOST.to_owned(), Value::String(now.clone()));
-        if let Some(ssh_key) = &ssh_key {
-            rest.insert(SSH_KEY.to_owned(), Value::String(ssh_key.line.clone()));
-        }
-        let tombstone = Stored {
-            name: stored.name.clone(),
-            added: String::new(),
-            modified: now.clone(),
-            removed: Some(now.clone()),
-            kind: Some(PHONE.to_owned()),
-            rest,
-        };
+        let tombstone = stored.tombstone(now.clone(), true);
         self.put(key, &tombstone)?;
         Ok(Some(LostDevice {
             key: key.to_owned(),
             name: stored.name,
             kind: DeviceKind::Phone,
             lost: now,
-            ssh_key,
+            ssh_key: tombstone.ssh_key(),
         }))
     }
 

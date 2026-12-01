@@ -410,14 +410,16 @@ export const api = {
   nearbyDevices: () => call<MyDevice[]>('nearby_devices'),
   nearbyRemoveDevice: (key: string, deleteChat = false) =>
     call<void>('nearby_remove_device', { key, deleteChat }),
-  /** This computer offered to put the phone key of `fingerprint` on its servers: it won't by itself again. */
-  nearbyKeyOffered: (fingerprint: string) => call<void>('nearby_key_offered', { fingerprint }),
+  /** This computer offered to put the key of `fingerprint` of the phone `device` on its servers. */
+  nearbyKeyOffered: (device: string, fingerprint: string) =>
+    call<void>('nearby_key_offered', { device, fingerprint }),
   /** Marks one of the user's phones lost: removed from the devices, its key to come off servers. */
   nearbyMarkLost: (key: string) => call<LostPhone>('nearby_mark_lost', { key }),
   /** Phones marked lost whose key this computer hasn't taken off its servers yet. */
   nearbyLostPhones: () => call<LostPhone[]>('nearby_lost_phones'),
-  /** This computer dealt with the lost phone `key`. */
-  nearbyLostHandled: (key: string) => call<void>('nearby_lost_handled', { key }),
+  /** This computer dealt with the phone `key` lost at `lost`. */
+  nearbyLostHandled: (key: string, lost: string) =>
+    call<void>('nearby_lost_handled', { key, lost }),
   /** Whether the user's devices can find this computer while the vault is unlocked. */
   nearbySetReachable: (reachable: boolean) =>
     call<NearbyStatus>('nearby_set_reachable', { reachable }),

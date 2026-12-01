@@ -123,11 +123,53 @@ describe('PhoneServersDialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add to 1 server' }));
     await within(dialog).findByText('Key added');
     expect(api.vaultServerKeys).toHaveBeenCalledTimes(1);
+    // The phone and the key shown: the backend reads the line from its record.
     expect(api.vaultServerKeys).toHaveBeenCalledWith('web-1', {
-      type: 'addLine',
-      publicKey: `${LINE} Pixel 9`,
+      type: 'addPhoneKey',
+      device: PHONE.key,
+      fingerprint: PHONE.sshKey?.fingerprint ?? '',
+      compared: false,
     } satisfies ServerKeysAction);
     expect(onFinished).toHaveBeenCalled();
+  });
+
+  it('a key other than the one seen before goes on only once compared with the phone', async () => {
+    const user = userEvent.setup();
+    api.vaultServerKeys.mockImplementation(async (alias: string) => {
+      if (alias === 'db') throw { code: 'conflict', message: "the phone's key changed" };
+      return result({ changed: true });
+    });
+    show(
+      <PhoneServersDialog
+        phone={{ ...PHONE, keyState: 'changed' }}
+        change="add"
+        onClose={vi.fn()}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Put Pixel 9’s key on your servers' });
+    expect(
+      within(dialog).getByText(/This isn’t the key this computer saw for Pixel 9 before/),
+    ).toBeInTheDocument();
+    const add = await within(dialog).findByRole('button', { name: 'Add to 2 servers' });
+    expect(add).toBeDisabled();
+
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: 'Pixel 9 shows this fingerprint under “This phone’s key”',
+      }),
+    );
+    await user.click(add);
+    await within(dialog).findByText('Key added');
+    expect(api.vaultServerKeys).toHaveBeenCalledWith('web-1', {
+      type: 'addPhoneKey',
+      device: PHONE.key,
+      fingerprint: PHONE.sshKey?.fingerprint ?? '',
+      compared: true,
+    } satisfies ServerKeysAction);
+    // The record changed meanwhile: nothing went on there.
+    expect(
+      await within(dialog).findByText(/the phone’s key changed while this was open/),
+    ).toBeInTheDocument();
   });
 
   it('takes a lost phone’s key off only where this computer gets in by its own key', async () => {
@@ -171,7 +213,14 @@ describe('PhoneServersDialog', () => {
 describe('PhoneLostDialog', () => {
   it('marks the phone lost, takes its key off servers, and says what else to do', async () => {
     const user = userEvent.setup();
-    api.nearbyMarkLost.mockResolvedValue({ ...PHONE, lost: '2026-12-02T10:00:00Z' });
+    // A sync brought another key just before: that one comes off.
+    const synced = { ...PHONE.sshKey, publicKey: 'ssh-ed25519 AAAANEW' } as typeof PHONE.sshKey;
+    api.nearbyMarkLost.mockResolvedValue({
+      key: PHONE.key,
+      name: PHONE.name,
+      sshKey: synced,
+      lost: '2026-12-02T10:00:00Z',
+    });
     api.vaultServerKeys.mockImplementation(async (alias: string) =>
       alias === 'db' ? DENIED : result({ changed: true }),
     );
@@ -189,7 +238,7 @@ describe('PhoneLostDialog', () => {
     await screen.findByText(/doesn’t sign in here with a key of its own/);
     expect(api.vaultServerKeys).toHaveBeenCalledWith(
       'web-1',
-      { type: 'remove', publicKey: LINE },
+      { type: 'remove', publicKey: 'ssh-ed25519 AAAANEW' },
       true,
     );
     // A host is left: the notice stays for this computer to come back to.
@@ -212,7 +261,9 @@ describe('PhoneLostDialog', () => {
     ).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Mark as lost' }));
     await screen.findByRole('dialog', { name: 'Pixel 9 is marked lost' });
-    await waitFor(() => expect(api.nearbyLostHandled).toHaveBeenCalledWith(PHONE.key));
+    await waitFor(() =>
+      expect(api.nearbyLostHandled).toHaveBeenCalledWith(PHONE.key, '2026-12-02T10:00:00Z'),
+    );
     expect(api.vaultServerKeys).not.toHaveBeenCalled();
   });
 });
@@ -229,9 +280,24 @@ describe('PhoneNotices', () => {
     api.nearbyLostPhones.mockResolvedValue([lost]);
     const onOffer = vi.fn();
     const onNotNow = vi.fn();
-    show(<PhoneNotices phones={[PHONE]} onOffer={onOffer} onNotNow={onNotNow} />);
+    show(
+      <PhoneNotices
+        phones={[PHONE, { ...PHONE, key: 'Y2hhbmdlZA==', name: 'Galaxy A56', keyState: 'changed' }]}
+        onOffer={onOffer}
+        onNotNow={onNotNow}
+      />,
+    );
 
+    const changed = {
+      ...PHONE,
+      key: 'Y2hhbmdlZA==',
+      name: 'Galaxy A56',
+      keyState: 'changed' as const,
+    };
     const offer = await screen.findByRole('region', { name: 'Pixel 9 has its own SSH key' });
+    const toCompare = screen.getByRole('region', { name: 'Galaxy A56’s key changed' });
+    await user.click(within(toCompare).getByRole('button', { name: 'Compare…' }));
+    expect(onOffer).toHaveBeenCalledWith(changed);
     await user.click(within(offer).getByRole('button', { name: 'Put its key on servers…' }));
     expect(onOffer).toHaveBeenCalledWith(PHONE);
     await user.click(within(offer).getByRole('button', { name: 'Not now' }));
@@ -239,7 +305,8 @@ describe('PhoneNotices', () => {
 
     const gone = await screen.findByRole('region', { name: 'Galaxy S21 was marked lost' });
     await user.click(within(gone).getByRole('button', { name: 'Skip' }));
-    expect(api.nearbyLostHandled).toHaveBeenCalledWith('bG9zdA==');
+    // By the loss, so the same phone lost again later shows again.
+    expect(api.nearbyLostHandled).toHaveBeenCalledWith('bG9zdA==', '2026-11-28T19:40:00Z');
     await user.click(within(gone).getByRole('button', { name: 'Remove its key…' }));
     expect(
       await screen.findByRole('dialog', { name: 'Take Galaxy S21’s key off your servers' }),

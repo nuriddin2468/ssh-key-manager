@@ -4,7 +4,7 @@
 //!
 //! What a sync must do here, as [`SyncStore`]'s documentation lists it:
 //! host files written only if they are as the sync read them, with a kept
-//! backup before deletions ([`Hosts::write`]); the vault read again before
+//! backup before deletions ([`HostStore::replace`]); the vault read again before
 //! planning, the computer's copy kept open until the sync ends, a kept
 //! backup before deletions or moves to the recycle bin, nothing kept of an
 //! apply that fails halfway, and a save after a backup
@@ -14,11 +14,14 @@
 //! [`Side`]: sshkm_core::p2p::conversation::Side
 //! [`SyncStore`]: sshkm_core::p2p::conversation::SyncStore
 //! [`PhoneVault::change_when`]: crate::PhoneVault
+//! [`HostStore::replace`]: crate::HostStore::replace
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use sshkm_core::config::SshConfig;
+use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::sync::deletes;
 use sshkm_core::p2p::conversation::{
@@ -34,9 +37,9 @@ use sshkm_core::vault::{self, Vault};
 use sshkm_core::{ExposeSecret, SecretString, fsutil};
 use zeroize::Zeroizing;
 
-use super::hosts::Hosts;
 use super::sync::{RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncUi};
 use super::{Answer, ConversationUi, PhoneDevice, Step};
+use crate::hosts::HostsWrite;
 use crate::vault::lock;
 
 /// Who answers for the user, by what the conversation is for.
@@ -93,10 +96,6 @@ impl<'a> PhoneSide<'a> {
     /// Reads the open vault, for a sync: it fails while the vault is locked.
     fn vault<T>(&self, work: impl FnOnce(&Vault) -> T) -> Result<T, PairingFailure> {
         self.read(work).ok_or(PairingFailure::VaultLocked)
-    }
-
-    fn hosts(&self) -> Hosts {
-        Hosts::new(self.device.folder.join("hosts"))
     }
 
     /// What this phone keys the vault's snapshots with.
@@ -350,10 +349,14 @@ impl Device for PhoneSide<'_> {
 
 impl SyncStore for PhoneSide<'_> {
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
-        let hosts = self.hosts();
+        let hosts = self
+            .device
+            .hosts
+            .read()
+            .map_err(|_| PairingFailure::NotSaved)?;
         Ok(SyncLocal {
-            config: hosts.config().map_err(|_| PairingFailure::NotSaved)?,
-            known: hosts.known().map_err(|_| PairingFailure::NotSaved)?,
+            config: SshConfig::parse(&hosts.config),
+            known: KnownHosts::parse(&hosts.known_hosts),
             devices: self.vault(Vault::device_records)?,
             projects: self.vault(Vault::project_records)?,
             contacts: self.vault(Vault::contact_records)?,
@@ -363,8 +366,17 @@ impl SyncStore for PhoneSide<'_> {
     }
 
     fn sync_write(&self, _peer: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
-        self.hosts()
-            .write(write)
+        // Each file only if it is as the sync read it: a server key the
+        // terminal trusted meanwhile is never overwritten.
+        self.device
+            .hosts
+            .replace(&HostsWrite {
+                config: write.config.as_ref().map(ToString::to_string),
+                config_revision: write.config_revision.clone(),
+                known_hosts: write.known.as_ref().map(ToString::to_string),
+                known_revision: write.known_revision.clone(),
+                keep_backup: write.deletes,
+            })
             .map_err(|_| PairingFailure::NotSaved)?;
         // The other device's records, saved as one change.
         let learned = self.device.vault.change_when(|vault| {

@@ -12,7 +12,6 @@
 //! app answers what it asks through [`ConversationUi`], which may block
 //! (the code compare waits for the user).
 
-mod hosts;
 mod pairing;
 mod side;
 mod sync;
@@ -39,7 +38,7 @@ pub use self::sync::{
     RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem,
     VaultItemConflict, VaultItemKind, VaultNotSynced,
 };
-use crate::{CoreError, PhoneVault};
+use crate::{CoreError, HostStore, PhoneVault};
 
 /// The name a phone goes by when the app gives none.
 const FALLBACK_NAME: &str = "Phone";
@@ -183,9 +182,12 @@ pub enum PairingEnd {
 pub struct PhoneDevice {
     identity: Identity,
     name: Mutex<String>,
-    /// The app's private folder for what sync keeps (`sync/`, `hosts/`).
+    /// The app's private folder for what sync keeps (`sync/`).
     folder: PathBuf,
     vault: Arc<PhoneVault>,
+    /// The host blocks and server keys the phone carries, which the
+    /// terminal reads too.
+    hosts: Arc<HostStore>,
     /// A conversation is going on.
     busy: AtomicBool,
     /// The connection of the conversation going on, to hang up when the
@@ -213,13 +215,15 @@ impl std::fmt::Debug for PhoneDevice {
 impl PhoneDevice {
     /// This phone with its device key (`device_key`, as [`new_device_key`]
     /// made it; wiped here), named `name` (the phone's own device name),
-    /// keeping what sync needs in `folder`, with `vault`.
+    /// keeping what sync needs in `folder`, with `vault` and the carried
+    /// `hosts`.
     #[uniffi::constructor]
     pub fn new(
         folder: String,
         device_key: Vec<u8>,
         name: &str,
         vault: Arc<PhoneVault>,
+        hosts: Arc<HostStore>,
     ) -> Result<Arc<Self>, CoreError> {
         let device_key = Zeroizing::new(device_key);
         let secret = SecretString::from(Base64::encode_string(&device_key));
@@ -229,6 +233,7 @@ impl PhoneDevice {
             name: Mutex::new(phone_name(name)),
             folder: PathBuf::from(folder),
             vault,
+            hosts,
             busy: AtomicBool::new(false),
             socket: Mutex::new(None),
             cancelled: AtomicBool::new(false),

@@ -240,6 +240,7 @@ pub(super) fn phone(dir: &Path) -> Arc<PhoneDevice> {
         new_device_key().unwrap(),
         "Galaxy A56",
         vault,
+        HostStore::new(dir.join("hosts").to_string_lossy().into_owned()),
     )
     .unwrap()
 }
@@ -659,11 +660,13 @@ fn the_device_key_and_name() {
     let key = new_device_key().unwrap();
     assert_eq!(key.len(), 64);
     let vault = PhoneVault::new(dir.path().join("vault").to_string_lossy().into_owned());
+    let hosts = HostStore::new(dir.path().join("hosts").to_string_lossy().into_owned());
     let phone = PhoneDevice::new(
         dir.path().to_string_lossy().into_owned(),
         key.clone(),
         " \n",
         Arc::clone(&vault),
+        Arc::clone(&hosts),
     )
     .unwrap();
     assert_eq!(phone.name(), "Phone");
@@ -672,9 +675,9 @@ fn the_device_key_and_name() {
     phone.set_name("\u{200b}");
     assert_eq!(phone.name(), "Galaxy A56");
     // The same key, the same device.
-    let again = PhoneDevice::new(String::new(), key, "x", vault.clone()).unwrap();
+    let again = PhoneDevice::new(String::new(), key, "x", vault.clone(), hosts.clone()).unwrap();
     assert_eq!(again.key(), phone.key());
-    assert!(PhoneDevice::new(String::new(), vec![1; 10], "x", vault).is_err());
+    assert!(PhoneDevice::new(String::new(), vec![1; 10], "x", vault, hosts).is_err());
 }
 
 #[test]

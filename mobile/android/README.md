@@ -114,8 +114,8 @@ master password.
   presence name, renewed as it changes every ten minutes. Leaving the screen
   stops both. A sync counts as use, so the vault doesn't lock under it.
 - **What a sync writes**: the vault, as on computers, and the host blocks and
-  server keys in `noBackupFilesDir/device/hosts/` (`config`, `known_hosts`),
-  each only if it is as the sync read it; the sync state per device in
+  server keys in the host store the terminal reads too (`noBackupFilesDir/hosts`,
+  below), each only if it is as the sync read it; the sync state per device in
   `noBackupFilesDir/device/sync/`.
 
 - **Fingerprint unlock** is a device key slot of the vault, as Touch ID on a

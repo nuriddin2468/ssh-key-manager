@@ -159,9 +159,9 @@ The phone implements the conversation's `Side` (step A) in `crates/sshkm-mobile`
   `entry_sync` (`On { version: 1 }`; the phone's vault is never in a cloud folder),
   `take_vault` → `PhoneVault::receive`.
 - `SyncStore`, honouring each duty its docs list:
-  - host blocks and server keys in the phone's host store (step H's `hosts/config` and
-    `hosts/known_hosts`, replaced atomically from Rust), each written only if it is as the
-    sync read it (`ensure_revision`); a kept backup (`keep_backup`) before deletions; no
+  - host blocks and server keys in the phone's host store (step H's `HostStore`: `read`, then
+    `replace`, both files switched at once), each written only if it is as the sync read it
+    (the revisions it read); a kept backup (`keep_backup`) before deletions; no
     `drop_trusted_elsewhere` (the phone has no other file `ssh` reads);
   - the vault through `PhoneVault`: `refresh` before planning, the other side's copy kept
     open until the sync ends, a kept backup before deletions or moves to the bin, nothing

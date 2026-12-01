@@ -10,15 +10,20 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use base64ct::{Base64, Encoding};
+use sshkm_core::config::SshConfig;
+use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::Identity;
 use sshkm_core::p2p::connection::pipe;
+use sshkm_core::p2p::conversation::{SyncStore, SyncWrite};
 use sshkm_core::p2p::{Message, accept_own, connect_own};
 use sshkm_core::vault::EntryInput;
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 
+use super::side::PhoneSide;
 use super::tests::{Computer, PhoneUser, add, phone};
 use super::*;
+use crate::HostsWrite;
 
 const MASTER: &str = "phone master password";
 
@@ -92,6 +97,13 @@ fn paired() -> Pair {
         key,
         "MacBook Pro",
         vault,
+        HostStore::new(
+            computer_dir
+                .path()
+                .join("hosts")
+                .to_string_lossy()
+                .into_owned(),
+        ),
     )
     .unwrap();
     Pair {
@@ -150,13 +162,19 @@ fn titles(device: &PhoneDevice) -> Vec<String> {
 }
 
 fn host_config(device: &PhoneDevice) -> String {
-    std::fs::read_to_string(device.folder.join("hosts").join("config")).unwrap_or_default()
+    device.hosts.read().unwrap().config
 }
 
 fn write_hosts(device: &PhoneDevice, config: &str) {
-    let dir = device.folder.join("hosts");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("config"), config).unwrap();
+    let current = device.hosts.read().unwrap();
+    device
+        .hosts
+        .replace(&HostsWrite {
+            config: Some(config.into()),
+            config_revision: current.config_revision(),
+            ..HostsWrite::default()
+        })
+        .unwrap();
 }
 
 fn report(end: &SyncEnd) -> &SyncReport {
@@ -392,4 +410,53 @@ fn a_device_with_another_vault_fails_the_handshake() {
         .is_err()
     );
     assert!(other.join().unwrap());
+}
+
+#[test]
+fn a_server_key_the_terminal_trusts_during_a_sync_is_kept() {
+    const KEY: &str = "AAAAC3NzaC1lZDI1NTE5AAAAILNpUlCmc71TvkrCE07soVdo7+tyEZwe3P1W0f4j58mS";
+    let pair = paired();
+    let side = PhoneSide::syncing(&pair.phone, Arc::new(SyncUser::default()));
+    let read = side.sync_load(pair.computer.identity.public()).unwrap();
+
+    // The terminal trusts a server key while the sync runs.
+    let mut trusted = KnownHosts::default();
+    assert!(
+        trusted
+            .add_key("web.example.com", 22, "ssh-ed25519", KEY)
+            .unwrap()
+    );
+    let line = trusted.to_string();
+    assert!(
+        pair.phone
+            .hosts
+            .add_known_host(line.trim_end().to_owned())
+            .unwrap()
+    );
+
+    // The sync's write, made from what it read, doesn't replace it.
+    let mut theirs = KnownHosts::default();
+    assert!(
+        theirs
+            .add_key("db.example.com", 22, "ssh-ed25519", KEY)
+            .unwrap()
+    );
+    let write = SyncWrite {
+        config: Some(SshConfig::parse("Host db\n  HostName db.example.com\n")),
+        config_revision: read.config.revision(),
+        known: Some(theirs),
+        known_revision: read.known.revision(),
+        devices: Vec::new(),
+        projects: Vec::new(),
+        contacts: Vec::new(),
+        deletes: false,
+    };
+    assert_eq!(
+        side.sync_write(pair.computer.identity.public(), &write)
+            .err(),
+        Some(PairingFailure::NotSaved)
+    );
+    let now = pair.phone.hosts.read().unwrap();
+    assert_eq!(now.known_hosts, line);
+    assert_eq!(now.config, "");
 }

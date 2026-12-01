@@ -81,7 +81,7 @@ class AppGraph(private val app: Application) {
     val device: PhoneDevice by lazy {
         val key = identity.load()
         try {
-            PhoneDevice(deviceFolder(app).path, key, DeviceIdentity.phoneName(app), phoneVault)
+            PhoneDevice(deviceFolder(app).path, key, DeviceIdentity.phoneName(app), phoneVault, hostStore)
         } finally {
             key.fill(0)
         }

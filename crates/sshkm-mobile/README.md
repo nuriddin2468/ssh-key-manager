@@ -61,6 +61,7 @@ terminal to connect with. Both are empty until a computer sends some
 | `HostStore(folder)` | The store in `folder`; reads nothing yet. |
 | `read()` | `CarriedHosts(config, knownHosts)`: the text to pass to `sshOpenShell` and `sshRoute`. |
 | `addKnownHost(line)` | Adds the line `SshCallbacks.hostKeyTrusted` handed over after the user's yes; it syncs to computers. Checked again: one plain key for one host (no marker, hashed name or pattern). `false` when the key is there already. |
+| `reset()` | For a store `read()` can't read (a file missing, damaged or too large, which makes every call and every sync fail): moves the folder aside (`hosts.damaged` next to it, replacing an earlier one) and starts empty; the next sync brings the hosts back. Nothing else of the app's data is touched. |
 | `seedTestHosts()` | **Debug builds only** (the `test-hosts` feature): made-up hosts of each kind (a jump host, another port, one that runs a program) and two server keys, as if a computer had sent them. Refused (`ALREADY_EXISTS`) when the phone carries any. |
 
 A sync replaces the files Rust-side with `HostStore::replace(&HostsWrite)`:
@@ -76,7 +77,10 @@ points `current` at it with one atomic rename, so the store always reads
 one pair: the old or the new, never one of each. Folders are 0700, files
 0600; each file is bounded as on computers (4 MiB of host blocks, 32 MiB of
 server keys), when written and when read. One lock covers every store in the
-process.
+process: it holds because the app has one process (its activity, the
+terminal's foreground service and the sync; none declares
+`android:process`). A component in a process of its own would need a file
+lock first.
 
 ### SSH (`ssh.rs`)
 

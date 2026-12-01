@@ -30,6 +30,21 @@
 //! Each file is bounded as on computers (the core reads `~/.ssh/config` up
 //! to [`MAX_CONFIG_SIZE`] and `known_hosts` up to [`MAX_KNOWN_HOSTS_SIZE`]):
 //! a larger one is neither written nor read.
+//!
+//! A store that can't be read (a file missing, damaged or too large) makes
+//! every call fail, a sync's included. [`HostStore::reset`] is the way out
+//! short of clearing the app's data, which would take the vault with it: it
+//! moves the folder aside and starts empty, and the next sync brings the
+//! hosts back from the computers.
+//!
+//! # One process
+//!
+//! One lock serializes every store's reads and changes in the process, so
+//! a sync's check and write and the terminal's added key never interleave.
+//! It holds because the app has one process: its activity, the terminal's
+//! foreground service and the sync all run in it (none declares
+//! `android:process`). A component in a process of its own would need a
+//! file lock here first.
 
 #[cfg(feature = "test-hosts")]
 mod test_hosts;
@@ -57,6 +72,8 @@ const KNOWN_HOSTS: &str = "known_hosts";
 const BACKUPS: &str = "backups";
 /// Largest `current` file read: a number and a newline.
 const MAX_CURRENT: u64 = 32;
+/// Added to the folder's name when [`HostStore::reset`] moves it aside.
+const DAMAGED: &str = ".damaged";
 
 /// One lock for every store in the process, so that two objects of the same
 /// folder (the app's and a test's) never interleave a read and a change.
@@ -129,6 +146,26 @@ impl HostStore {
         Ok(self.load()?.1)
     }
 
+    /// Starts again with nothing carried, for a store [`Self::read`] can't
+    /// read: the folder moves aside, next to it with `.damaged` added to its
+    /// name (replacing one an earlier reset left), and the next sync brings
+    /// the hosts and server keys back from the computers. Nothing else of
+    /// the app's data is touched.
+    pub fn reset(&self) -> Result<(), CoreError> {
+        let _guard = lock();
+        let aside = self.aside();
+        remove_folder(&aside)?;
+        match fs::rename(&self.dir, &aside) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(Error::Io {
+                context: self.dir.display().to_string(),
+                source: error,
+            }
+            .into()),
+        }
+    }
+
     /// Adds a server key the user trusted: the `known_hosts` line the SSH
     /// client handed over after the user's yes (`SshCallbacks`'s
     /// `hostKeyTrusted`). The line is checked again here: one plain entry
@@ -167,14 +204,14 @@ impl HostStore {
         let (generation, current) = self.load()?;
         if write.config.is_some() {
             fsutil::ensure_revision(
-                &self.dir.join(CONFIG),
+                &self.file(generation, CONFIG),
                 &current.config_revision(),
                 &write.config_revision,
             )?;
         }
         if write.known_hosts.is_some() {
             fsutil::ensure_revision(
-                &self.dir.join(KNOWN_HOSTS),
+                &self.file(generation, KNOWN_HOSTS),
                 &current.known_revision(),
                 &write.known_revision,
             )?;
@@ -186,6 +223,22 @@ impl HostStore {
         }
         self.commit(generation, &current, config, known, write.keep_backup)?;
         Ok(true)
+    }
+
+    /// Where `name` is in `generation`'s folder; the store's folder before
+    /// the first change. For what an error names.
+    fn file(&self, generation: Option<u64>, name: &str) -> PathBuf {
+        generation.map_or_else(
+            || self.dir.clone(),
+            |generation| self.dir.join(generation.to_string()).join(name),
+        )
+    }
+
+    /// Next to the store's folder: where [`Self::reset`] moves it.
+    fn aside(&self) -> PathBuf {
+        let mut name = self.dir.file_name().unwrap_or_default().to_os_string();
+        name.push(DAMAGED);
+        self.dir.with_file_name(name)
     }
 
     /// The generation in use, if any, and its files.

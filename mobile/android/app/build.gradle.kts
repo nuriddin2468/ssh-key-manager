@@ -156,7 +156,7 @@ abstract class CargoNdkBuild : DefaultTask() {
     @get:Input abstract val platform: Property<Int>
     @get:Input abstract val release: Property<Boolean>
 
-    /** Cargo features of `sshkm-mobile`: `test-vault` in debug builds only. */
+    /** Cargo features of `sshkm-mobile`: `test-vault` and `test-hosts` in debug builds only. */
     @get:Input abstract val features: ListProperty<String>
 
     @get:Internal abstract val workspace: DirectoryProperty
@@ -236,9 +236,9 @@ androidComponents {
             abis = rustAbis
             platform = minSdkVersion
             release = variant.buildType == "release"
-            // The made-up vault debug builds can take until pairing exists;
-            // a release library has neither it nor its binding.
-            features = if (variant.buildType == "release") emptyList() else listOf("test-vault")
+            // The made-up vault and hosts debug builds can take until pairing
+            // exists; a release library has neither them nor their bindings.
+            features = if (variant.buildType == "release") emptyList() else listOf("test-vault", "test-hosts")
             workspace = cargoWorkspace
             ndk = androidComponents.sdkComponents.ndkDirectory
             outputDir = layout.buildDirectory.dir("rust/${variant.name}/jniLibs")

@@ -155,9 +155,19 @@ each login, with the app's certificates kept on this phone.
   (`VaultAutofillService.inlineSuggestions`): UiAutomator can read the
   dropdown, not the strip.
 
+## The hosts the phone carries
+
+The host blocks and `known_hosts` lines computers sync are two text files
+in `noBackupFilesDir/hosts`, kept by the Rust core (`HostStore`, see
+`crates/sshkm-mobile`): a sync replaces both at once, and the terminal adds
+a server key the user trusted. **Debug builds** carry made-up hosts along
+with the test vault (the `test-hosts` Cargo feature, debug variant only);
+release builds have neither.
+
 ## Testing
 
-CI also builds the release APK and checks that it has no test vault.
+CI also builds the release APK and checks that it has no test vault and no
+test hosts.
 
 `./gradlew test` runs the view models and the session over fakes of the
 core, Keystore and the fingerprint prompt. `connectedDebugAndroidTest` runs
@@ -181,7 +191,7 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   autofill/             the autofill service, its activity, the fields finder, Settings → Autofill
   setup/ unlock/ logins/ generator/ settings/   screens and their view models
   ui/                   the app's root and back stack, shared components, theme
-app/src/debug/          the test vault (debug builds only)
+app/src/debug/          the test vault and hosts (debug builds only)
 app/src/release/        the same entry point, empty
 app/src/main/res/
   values/ values-ru/ values-uz/   strings

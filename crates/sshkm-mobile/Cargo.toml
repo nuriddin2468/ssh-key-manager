@@ -56,6 +56,10 @@ bindgen = ["uniffi/cli", "uniffi/cargo-metadata"]
 # builds never turn it on, so neither the function nor its bindings exist
 # there.
 test-vault = ["dep:tempfile"]
+# Made-up host blocks and server keys the debug build of the app can carry
+# instead of a computer's, until pairing exists
+# (`HostStore::seed_test_hosts`). Release builds never turn it on.
+test-hosts = []
 
 # The workspace lints, `forbid(unsafe_code)` included: UniFFI's scaffolding
 # is `unsafe`, but it comes from its macros, where rustc doesn't report the

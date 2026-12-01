@@ -6,7 +6,8 @@
 //! is exported here: records, enums, errors and functions. The API grows with
 //! the steps of `docs/mobile.md`: the core's version, the vault's password
 //! generator, the vault on the phone ([`PhoneVault`]), autofill in other apps
-//! ([`PhoneVault::autofill_matches`]) and SSH ([`ssh`]).
+//! ([`PhoneVault::autofill_matches`]), the hosts it carries ([`HostStore`])
+//! and SSH ([`ssh`]).
 //!
 //! Secrets cross the bridge one at a time, when the user asks for them, and
 //! are never logged.
@@ -19,12 +20,14 @@
 // fails to build.
 mod error;
 mod generator;
+mod hosts;
 mod scaffolding;
 pub mod ssh;
 mod vault;
 
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};
+pub use hosts::{CarriedHosts, HostStore, HostsWrite};
 pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;

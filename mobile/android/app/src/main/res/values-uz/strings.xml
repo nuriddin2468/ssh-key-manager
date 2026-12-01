@@ -167,7 +167,10 @@
     <string name="autofill_locked_subtitle">Saqlangan loginni qoʻyish uchun</string>
     <string name="autofill_search_title">Ombordan qidirish</string>
     <string name="autofill_refused_title">Login qoʻyilmadi</string>
-    <string name="autofill_refused_subtitle">Bu siz ruxsat bergan ilova emas</string>
+    <string name="autofill_refused_subtitle_changed">Avvalgidan boshqa kim tomonidan imzolangan</string>
+    <string name="autofill_refused_subtitle_unverified">Android bu ilovani kim yaratganini aniqlay olmaydi</string>
+    <string name="autofill_refused_subtitle_fake_browser">Oʻzini koʻrsatayotgan brauzer emas</string>
+    <string name="autofill_refused_subtitle_insecure">Bu sahifa himoyalanmagan</string>
     <string name="autofill_untitled">Nomsiz</string>
     <string name="autofill_pick_title">Loginni tanlang</string>
     <string name="autofill_pick_for">Qayerga: %1$s</string>

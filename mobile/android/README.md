@@ -175,7 +175,10 @@ each login, with the app's certificates kept on this phone.
   module, installed on its own as a real app is (the test APK would be
   visible to the app whatever it declares): `plain`, and `fakebrowser` with
   Cromite's package name and the debug key. `connectedDebugAndroidTest`
-  installs both first. It turns the keyboard's suggestion strip off
+  installs both first and removes them after; the fake never replaces a
+  real Cromite (its test is skipped then). `AutofillTicketTest` opens the
+  fill activity as a suggestion does, to check a suggestion fills silently
+  once. It turns the keyboard's suggestion strip off
   (`VaultAutofillService.inlineSuggestions`): UiAutomator can read the
   dropdown, not the strip.
 

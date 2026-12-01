@@ -23,6 +23,7 @@ import androidx.autofill.inline.v1.InlineSuggestionUi
 import dev.sshkeymanager.android.MainActivity
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.FillMatches
+import dev.sshkeymanager.android.core.FillRefusal
 import dev.sshkeymanager.android.core.FillTarget
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -87,12 +88,22 @@ class Datasets(
     /** The logins that fit, then search; or why nothing is filled into this app. */
     fun offers(matches: FillMatches): FillResponse {
         val target = matches.target
-        if (target is FillTarget.App && refusalOf(target.trust) != null) {
+        val refused = (target as? FillTarget.App)?.trust?.let(::refusalOf)
+        if (refused != null) {
             return response(
                 listOf(
                     Item(
                         title = context.getString(R.string.autofill_refused_title),
-                        subtitle = context.getString(R.string.autofill_refused_subtitle),
+                        subtitle =
+                            context.getString(
+                                when (refused) {
+                                    FillRefusal.APP_CHANGED -> R.string.autofill_refused_subtitle_changed
+                                    FillRefusal.APP_UNVERIFIED -> R.string.autofill_refused_subtitle_unverified
+                                    FillRefusal.FAKE_BROWSER -> R.string.autofill_refused_subtitle_fake_browser
+                                    // Only a login is refused for that, never a whole app.
+                                    FillRefusal.INSECURE_PAGE -> R.string.autofill_refused_subtitle_insecure
+                                },
+                            ),
                         launch = launch(FillLaunch.Mode.SEARCH, null),
                     ),
                 ),

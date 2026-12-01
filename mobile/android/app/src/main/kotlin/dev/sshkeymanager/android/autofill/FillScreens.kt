@@ -233,8 +233,12 @@ private fun ConfirmDialog(confirm: FillStep.Confirm, onFill: () -> Unit, onDecli
                     stringResource(R.string.autofill_confirm_app_body, app?.packageName.orEmpty())
             }
             Ask.Again ->
-                stringResource(R.string.autofill_confirm_app_title, confirm.title, where.shown()) to
-                    stringResource(R.string.autofill_confirm_again_body)
+                stringResource(
+                    // A page is filled "on" a site, an app "into" the app.
+                    if (where is Where.Page) R.string.autofill_confirm_site_title else R.string.autofill_confirm_app_title,
+                    confirm.title,
+                    where.shown(),
+                ) to stringResource(R.string.autofill_confirm_again_body)
             is Ask.Site ->
                 if (where is Where.Browser) {
                     stringResource(R.string.autofill_confirm_browser_title, confirm.title, where.name) to

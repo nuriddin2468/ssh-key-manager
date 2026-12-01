@@ -171,7 +171,10 @@
     <string name="autofill_locked_subtitle">Чтобы вставить сохранённый логин</string>
     <string name="autofill_search_title">Найти в хранилище</string>
     <string name="autofill_refused_title">Логин не вставлен</string>
-    <string name="autofill_refused_subtitle">Это не то приложение, которое вы разрешили</string>
+    <string name="autofill_refused_subtitle_changed">Подписано не тем, кем раньше</string>
+    <string name="autofill_refused_subtitle_unverified">Android не может определить, кто сделал приложение</string>
+    <string name="autofill_refused_subtitle_fake_browser">Это не тот браузер, за который себя выдаёт</string>
+    <string name="autofill_refused_subtitle_insecure">Эта страница не защищена</string>
     <string name="autofill_untitled">Без названия</string>
     <string name="autofill_pick_title">Выберите логин</string>
     <string name="autofill_pick_for">Куда вставить: %1$s</string>

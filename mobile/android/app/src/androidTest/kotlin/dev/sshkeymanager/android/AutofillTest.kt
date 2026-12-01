@@ -8,6 +8,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import dev.sshkeymanager.android.autofill.Requesters
 import dev.sshkeymanager.android.autofill.VaultAutofillService
 import dev.sshkeymanager.android.core.LoginInput
 import java.io.File
@@ -16,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -146,7 +148,11 @@ class AutofillTest {
 
     @Test
     fun anAppWithABrowsersNameButAnotherCertificateGetsNothing() {
-        // Cromite's package name, the debug key's certificate.
+        // Cromite's package name, the debug key's certificate: Gradle installs
+        // it only where no real Cromite is.
+        val requesters = Requesters(app.packageManager)
+        val fake = requesters.of(FAKE_BROWSER, null, null).signers
+        assumeTrue("no fake $FAKE_BROWSER here", fake.isNotEmpty() && fake == requesters.of(app.packageName, null, null).signers)
         openForm(webDomain = "github.com", packageName = FAKE_BROWSER)
         suggestion(string(R.string.autofill_refused_title), FAKE_BROWSER).click()
         waitFor(string(R.string.autofill_refused_fake_browser, FORM_LABEL, FAKE_BROWSER))

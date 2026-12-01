@@ -169,7 +169,10 @@
     <string name="autofill_locked_subtitle">To fill a saved login</string>
     <string name="autofill_search_title">Search the vault</string>
     <string name="autofill_refused_title">Login not filled</string>
-    <string name="autofill_refused_subtitle">This app isn’t the one you allowed</string>
+    <string name="autofill_refused_subtitle_changed">Signed by someone else than before</string>
+    <string name="autofill_refused_subtitle_unverified">Android can’t tell who made this app</string>
+    <string name="autofill_refused_subtitle_fake_browser">Not the browser it claims to be</string>
+    <string name="autofill_refused_subtitle_insecure">This page isn’t secure</string>
     <string name="autofill_untitled">Untitled</string>
     <string name="autofill_pick_title">Choose a login</string>
     <string name="autofill_pick_for">To fill in %1$s</string>

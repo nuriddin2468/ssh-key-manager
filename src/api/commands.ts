@@ -68,6 +68,7 @@ import type { ImportOutcome } from '@/bindings/ImportOutcome';
 import type { ImportPasswords } from '@/bindings/ImportPasswords';
 import type { ImportPick } from '@/bindings/ImportPick';
 import type { ImportTarget } from '@/bindings/ImportTarget';
+import type { InviteCode } from '@/bindings/InviteCode';
 import type { KeepSide } from '@/bindings/KeepSide';
 import type { KeyFileFormat } from '@/bindings/KeyFileFormat';
 import type { KeyFileInfo } from '@/bindings/KeyFileInfo';
@@ -392,6 +393,8 @@ export const api = {
     call<void>('nearby_remove_contact', { key, deleteChat }),
   /** A computer without a vault: visible for ten minutes to be given one, or hidden. */
   nearbyJoin: (on: boolean) => call<NearbyStatus>('nearby_join', { on }),
+  /** Shows a new QR code for a phone to scan to become one of the user's devices, or stops showing it. */
+  nearbyInvite: (on: boolean) => call<InviteCode | null>('nearby_invite', { on }),
   /** Makes a device found nearby one of the user's devices, giving it the vault if it has none. */
   nearbyAddDevice: (target: string) => call<number>('nearby_add_device', { target }),
   /** The yes to adding a device: with the master password, or Touch ID / Windows Hello without one. */

@@ -12,4 +12,8 @@ peer: string | null,
 /**
  * This side connected.
  */
-outgoing: boolean, kind: ConversationKind, phase: PairingPhase, };
+outgoing: boolean, kind: ConversationKind, 
+/**
+ * The other device is a phone that scanned this computer's QR code.
+ */
+phone: boolean, phase: PairingPhase, };

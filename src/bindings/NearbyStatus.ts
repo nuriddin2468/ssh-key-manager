@@ -28,6 +28,14 @@ joining: boolean,
  */
 hiddenAfterAttempts: boolean, 
 /**
+ * This build offers adding a phone ([`PHONES`]).
+ */
+phones: boolean, 
+/**
+ * While a QR code for a phone shows: until when (RFC 3339).
+ */
+inviteUntil: string | null, 
+/**
  * Reachable by the user's devices while the vault is unlocked: the
  * setting.
  */

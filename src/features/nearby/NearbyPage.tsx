@@ -42,8 +42,9 @@ import { formatDate } from '@/lib/format';
 import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
-import { clock, isActive, isAddress, secondsLeft } from './model';
+import { clock, isActive, isAddress } from './model';
 import { setStatus, useContacts, useNearby } from './queries';
+import { useCountdown } from './useCountdown';
 
 /**
  * Other copies of the app on the local network: this device's name and
@@ -447,18 +448,6 @@ export function NearbyPage() {
 }
 
 const COMPUTERS_PANEL = 'nearby-panel-computers';
-
-/** Seconds left until `until`, ticking every second; `null` without one. */
-function useCountdown(until: string | null): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!until) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  return secondsLeft(until, now);
-}
 
 function RenameForm({ initial, onDone }: { initial: string; onDone: () => void }) {
   const { t } = useTranslation();

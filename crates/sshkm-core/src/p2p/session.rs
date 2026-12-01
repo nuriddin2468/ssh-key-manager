@@ -29,6 +29,12 @@
 //! - **Chats.** A chat session's handshake has a prologue of its own
 //!   ([`connect_with`], [`accept_with`]), and the session splits in two
 //!   ([`Session::split`]): one thread reads while any other sends.
+//! - **Invites.** A phone that scanned a computer's QR code
+//!   ([`super::invite`]) opens a session with the same `XXpsk0` handshake,
+//!   a prologue of its own and the code's key mixed in ([`connect_invited`],
+//!   [`accept_invited`]): only who read the code completes it. The computer
+//!   is the initiator though the phone connects, and the phone checks the
+//!   computer's key is the one the code names.
 //!
 //! [`OwnKey::session_key`]: super::own::OwnKey::session_key
 
@@ -53,6 +59,7 @@ pub(crate) const OWN_PARAMS: &str = "Noise_XXpsk0_25519_ChaChaPoly_SHA256";
 /// Bound into the handshake: a peer speaking anything else fails it.
 const PROLOGUE: &[u8] = b"sshkm-p2p/1";
 const OWN_PROLOGUE: &[u8] = b"sshkm-own/1";
+const INVITE_PROLOGUE: &[u8] = b"sshkm-invite/1";
 const CODE_LABEL: &[u8] = b"sshkm-p2p pairing code";
 /// Largest Noise message, and the tag each one carries.
 const NOISE_MAX: usize = 65_535;
@@ -120,6 +127,34 @@ pub fn accept_own<S: Read + Write>(
     key: &[u8; 32],
 ) -> Result<Session<S>> {
     respond(stream, builder(identity, OWN_PROLOGUE, Some(key)))
+}
+
+/// Opens a session on a connection a phone made after scanning this
+/// computer's QR code, as the initiator, with `key` from the code
+/// ([`super::invite::Invite::session_key`]); a peer without it fails the
+/// handshake before this side sends its device key.
+pub fn connect_invited<S: Read + Write>(
+    stream: S,
+    identity: &Identity,
+    key: &[u8; 32],
+) -> Result<Session<S>> {
+    initiate(stream, builder(identity, INVITE_PROLOGUE, Some(key)))
+}
+
+/// Opens a session on the connection this phone made to the computer whose
+/// QR code gave `key` and `computer`, its device key: fails unless the peer
+/// proves it holds that one.
+pub fn accept_invited<S: Read + Write>(
+    stream: S,
+    identity: &Identity,
+    key: &[u8; 32],
+    computer: PeerKey,
+) -> Result<Session<S>> {
+    let session = respond(stream, builder(identity, INVITE_PROLOGUE, Some(key)))?;
+    if session.remote() != computer {
+        return Err(Error::invalid("the computer is not the one the code names"));
+    }
+    Ok(session)
 }
 
 fn initiate<S: Read + Write>(mut stream: S, builder: snow::Builder<'_>) -> Result<Session<S>> {
@@ -774,6 +809,74 @@ mod tests {
         let responder = thread::spawn(move || accept(server, &bob).is_err());
         assert!(connect_own(client, &Identity::generate().unwrap(), &key).is_err());
         assert!(responder.join().unwrap());
+    }
+
+    #[test]
+    fn only_the_phone_that_read_the_code_completes_an_invite() {
+        let (computer, phone) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        let (computer_key, phone_key) = (computer.public(), phone.public());
+        let key = [5; 32];
+        // The phone connects; the computer starts the handshake.
+        let (to_computer, at_computer) = pipe();
+        let computer_side = thread::spawn(move || {
+            let mut session = connect_invited(at_computer, &computer, &key).unwrap();
+            assert!(session.is_initiator());
+            assert_eq!(session.remote(), phone_key);
+            session.send(&hello("computer")).unwrap();
+            session.pairing_code().unwrap()
+        });
+        let mut session = accept_invited(to_computer, &phone, &key, computer_key).unwrap();
+        assert!(!session.is_initiator());
+        assert_eq!(session.recv().unwrap(), hello("computer"));
+        assert_eq!(
+            session.pairing_code().unwrap(),
+            computer_side.join().unwrap()
+        );
+
+        // A phone with another code's key fails at the computer's first
+        // message, and the computer, getting no answer it can read, fails
+        // too, never having sent its device key.
+        let computer = Identity::generate().unwrap();
+        let named = computer.public();
+        let (to_computer, at_computer) = pipe();
+        let computer_side =
+            thread::spawn(move || connect_invited(at_computer, &computer, &key).is_err());
+        let stranger = Identity::generate().unwrap();
+        assert!(accept_invited(to_computer, &stranger, &[6; 32], named).is_err());
+        assert!(computer_side.join().unwrap());
+
+        // Nor does a made-up answer get the computer's key out of it.
+        let computer = Identity::generate().unwrap();
+        let (mut stranger, at_computer) = pipe();
+        let computer_side =
+            thread::spawn(move || connect_invited(at_computer, &computer, &key).is_err());
+        let frame = read_frame(&mut stranger).unwrap();
+        assert_ne!(frame.len(), 0);
+        write_frame(&mut stranger, &[0; 96]).unwrap();
+        assert!(computer_side.join().unwrap());
+        assert!(read_frame(&mut stranger).is_err());
+
+        // Another device with the code's key isn't the computer it names:
+        // the phone hangs up once it proved another key.
+        let (computer, impostor) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        let named = computer.public();
+        let (to_impostor, at_impostor) = pipe();
+        let impostor_side = thread::spawn(move || {
+            let mut session = connect_invited(at_impostor, &impostor, &key).unwrap();
+            session.recv().is_err()
+        });
+        let phone = Identity::generate().unwrap();
+        assert!(accept_invited(to_impostor, &phone, &key, named).is_err());
+        assert!(impostor_side.join().unwrap());
+
+        // The handshake of own devices, with the same key, is another one.
+        let (computer, phone) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        let computer_key = computer.public();
+        let (to_computer, at_computer) = pipe();
+        let computer_side =
+            thread::spawn(move || connect_own(at_computer, &computer, &key).is_err());
+        assert!(accept_invited(to_computer, &phone, &key, computer_key).is_err());
+        assert!(computer_side.join().unwrap());
     }
 
     #[test]

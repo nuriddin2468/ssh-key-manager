@@ -28,6 +28,8 @@ function status(pairing: Pairing | null): NearbyStatus {
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
+    phones: false,
+    inviteUntil: null,
     reachable: true,
     present: true,
     ownFound: [],
@@ -47,7 +49,7 @@ const login: ItemSummary = {
 };
 
 function sending(phase: PairingPhase): Pairing {
-  return { id: 3, peer: 'iMac', outgoing: true, kind: 'pair', phase };
+  return { id: 3, peer: 'iMac', outgoing: true, kind: 'pair', phone: false, phase };
 }
 
 /** The backend's `nearby-changed` event. */
@@ -189,7 +191,14 @@ describe('PairingDialog', () => {
   });
 
   it('closes when the backend lets the pairing go', async () => {
-    show({ id: 4, peer: 'iMac', outgoing: true, kind: 'pair', phase: { type: 'paired' } });
+    show({
+      id: 4,
+      peer: 'iMac',
+      outgoing: true,
+      kind: 'pair',
+      phone: false,
+      phase: { type: 'paired' },
+    });
     await screen.findByRole('dialog', { name: 'Pair with iMac' });
 
     changed(null);

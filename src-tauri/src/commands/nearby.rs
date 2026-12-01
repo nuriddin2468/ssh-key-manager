@@ -13,7 +13,7 @@ use tauri::{AppHandle, State};
 use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
-use crate::nearby::{MyDevice, Nearby, NearbyStatus, SharedNearby};
+use crate::nearby::{InviteCode, MyDevice, Nearby, NearbyStatus, SharedNearby};
 
 async fn on_nearby<T, F>(nearby: &SharedNearby, work: F) -> AppResult<T>
 where
@@ -93,6 +93,16 @@ pub async fn nearby_answer(
 #[tauri::command]
 pub async fn nearby_join(nearby: State<'_, SharedNearby>, on: bool) -> AppResult<NearbyStatus> {
     on_nearby(&nearby, move |nearby| nearby.join(on)).await
+}
+
+/// Shows a new QR code for a phone to scan to become one of the user's
+/// devices, or (`on` false) stops showing it. Only builds that offer it.
+#[tauri::command]
+pub async fn nearby_invite(
+    nearby: State<'_, SharedNearby>,
+    on: bool,
+) -> AppResult<Option<InviteCode>> {
+    on_nearby(&nearby, move |nearby| nearby.invite(on)).await
 }
 
 /// Makes a device found nearby (its id) or at an address one of the user's

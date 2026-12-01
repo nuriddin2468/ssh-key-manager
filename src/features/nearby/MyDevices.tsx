@@ -1,4 +1,4 @@
-import { Cloud, Laptop, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
+import { Cloud, Laptop, MessageSquare, RefreshCw, Smartphone, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -15,6 +15,7 @@ import { SwitchRow } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
 import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
+import { AddPhoneDialog } from './AddPhoneDialog';
 import { isActive } from './model';
 import { setStatus, useMyDevices, useVaultCloud } from './queries';
 
@@ -28,6 +29,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const cloud = useVaultCloud().data ?? null;
   const [toRemove, setToRemove] = useState<MyDevice | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
+  const [addingPhone, setAddingPhone] = useState(false);
   const { navigate } = useRouter();
 
   const sync = useAppMutation((key: string | null) => api.nearbySync(key));
@@ -57,6 +59,17 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           </h2>
           <span className="text-[12.5px] text-subtle">{t('nearby.devices.hint')}</span>
         </div>
+        {status?.phones ? (
+          <Button
+            size="sm"
+            variant="soft"
+            disabled={busy}
+            icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+            onClick={() => setAddingPhone(true)}
+          >
+            {t('nearby.phone.add')}
+          </Button>
+        ) : null}
         {others.length > 0 ? (
           <Button
             size="sm"
@@ -85,7 +98,16 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                 className="flex items-center gap-3 border-b border-line-soft px-4 py-3 last:border-b-0"
               >
                 <Tile tone="orange" size={34}>
-                  <Laptop className="size-4" strokeWidth={2} />
+                  {device.phone ? (
+                    <Smartphone
+                      role="img"
+                      aria-label={t('nearby.devices.phone')}
+                      className="size-4"
+                      strokeWidth={2}
+                    />
+                  ) : (
+                    <Laptop className="size-4" strokeWidth={2} />
+                  )}
                 </Tile>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{device.name}</span>
@@ -183,6 +205,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         />
       </div>
       <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.what')}</p>
+
+      <AddPhoneDialog open={addingPhone} onClose={() => setAddingPhone(false)} />
 
       <ConfirmDialog
         open={toRemove !== null}

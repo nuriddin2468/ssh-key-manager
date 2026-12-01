@@ -11,11 +11,16 @@
 //! - `p`: the port, in decimal;
 //! - `a`: one to four of the computer's IPv4 addresses on the local network.
 //!
-//! [`Invite::parse`] is strict, since the phone connects to nothing but what a
-//! code that passed names: exactly these fields, each once and in canonical
-//! form, and only addresses on the phone's local network ([`on_local_network`]).
-//! A code of another version is [`Error::Unsupported`]: the phone's app needs
-//! the new version. Whatever else is wrong, the whole code is refused.
+//! [`Invite::parse`] is strict about the format: exactly these fields, each
+//! once and in canonical form, addresses that could be another device (no
+//! loopback, unspecified, multicast or broadcast address). A code of another
+//! version is [`Error::Unsupported`]: the phone's app needs the new version.
+//! Whatever else is wrong, the whole code is refused. Which of its addresses
+//! the phone may connect to is a question of the phone's networks
+//! ([`Invite::reachable`]): only those on its local network
+//! ([`on_local_network`]), and none at all if none is. A computer on a VPN
+//! names only its addresses on real local networks ([`Invite::new`]), but a
+//! phone never connects beyond its own either way.
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -95,19 +100,18 @@ impl Invite {
     /// QR code, never logged.
     pub fn text(&self) -> Zeroizing<String> {
         let addresses: Vec<String> = self.addresses.iter().map(Ipv4Addr::to_string).collect();
+        let token = Zeroizing::new(Base64UrlUnpadded::encode_string(self.token.as_ref()));
         Zeroizing::new(format!(
             "{PREFIX}v={VERSION}&k={}&t={}&p={}&a={}",
             Base64UrlUnpadded::encode_string(self.key.as_bytes()),
-            Base64UrlUnpadded::encode_string(self.token.as_ref()),
+            *token,
             self.port,
             addresses.join(","),
         ))
     }
 
-    /// Reads a code a phone scanned, if it is one this app makes, naming only
-    /// addresses on the local network of the device that reads it
-    /// (`subnets`, as for [`on_local_network`]).
-    pub fn parse(text: &str, subnets: &[(IpAddr, u8)]) -> Result<Self> {
+    /// Reads a code a phone scanned, if it is one this app makes.
+    pub fn parse(text: &str) -> Result<Self> {
         if text.len() > MAX_TEXT {
             return Err(refused("too long"));
         }
@@ -151,8 +155,8 @@ impl Invite {
         let [Some(key), Some(token), Some(port), Some(addresses)] = fields else {
             return Err(refused("a field missing"));
         };
-        let key = PeerKey::from_bytes(&decode::<32>(key)?)?;
-        let token = Zeroizing::new(decode::<TOKEN_LEN>(token)?);
+        let key = PeerKey::from_bytes(decode::<32>(key)?.as_ref())?;
+        let token = decode::<TOKEN_LEN>(token)?;
         let port = port
             .parse::<u16>()
             .ok()
@@ -165,7 +169,12 @@ impl Invite {
                 .ok()
                 .filter(|ip| ip.to_string() == address)
                 .ok_or_else(|| refused("an address"))?;
-            if kept.contains(&ip) || !on_local_network(IpAddr::V4(ip), subnets) {
+            if kept.contains(&ip)
+                || ip.is_loopback()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+            {
                 return Err(refused("an address"));
             }
             kept.push(ip);
@@ -202,6 +211,17 @@ impl Invite {
             .collect()
     }
 
+    /// Where a device with these networks (`subnets`, as for
+    /// [`on_local_network`]) may connect: the code's addresses on its local
+    /// network, in the code's order. None means the computer isn't on this
+    /// device's network.
+    pub fn reachable(&self, subnets: &[(IpAddr, u8)]) -> Vec<SocketAddr> {
+        self.socket_addresses()
+            .into_iter()
+            .filter(|address| on_local_network(address.ip(), subnets))
+            .collect()
+    }
+
     /// The key both sides mix into the handshake: only someone who read the
     /// code completes it.
     pub fn session_key(&self) -> Zeroizing<[u8; 32]> {
@@ -232,11 +252,14 @@ impl fmt::Debug for Invite {
 }
 
 /// Exactly `N` bytes from their unpadded base64url, written as this app
-/// writes them.
-fn decode<const N: usize>(text: &str) -> Result<[u8; N]> {
-    let mut bytes = [0; N];
-    let decoded = Base64UrlUnpadded::decode(text, &mut bytes).map_err(|_| refused("base64"))?;
-    if decoded.len() != N || Base64UrlUnpadded::encode_string(&bytes) != text {
+/// writes them; wiped when dropped (the token is one).
+fn decode<const N: usize>(text: &str) -> Result<Zeroizing<[u8; N]>> {
+    let mut bytes = Zeroizing::new([0; N]);
+    let length = Base64UrlUnpadded::decode(text, bytes.as_mut())
+        .map_err(|_| refused("base64"))?
+        .len();
+    let canonical = Zeroizing::new(Base64UrlUnpadded::encode_string(bytes.as_ref()));
+    if length != N || *canonical != text {
         return Err(refused("a length"));
     }
     Ok(bytes)
@@ -271,7 +294,7 @@ mod tests {
         let text = made.text();
         assert!(text.starts_with("sshkm:add?v=1&k="), "{}", *text);
         assert!(text.len() < 150, "{}", text.len());
-        let read = Invite::parse(&text, &subnets()).unwrap();
+        let read = Invite::parse(&text).unwrap();
         assert!(read.same(&made));
         assert_eq!(read.key(), made.key());
         assert_eq!(
@@ -322,7 +345,7 @@ mod tests {
         let key = Base64UrlUnpadded::encode_string(&[7; 32]);
         let token = Base64UrlUnpadded::encode_string(&[9; 16]);
         let ok = format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24");
-        assert!(Invite::parse(&ok, &subnets()).is_ok());
+        assert!(Invite::parse(&ok).is_ok());
         let refused = [
             String::new(),
             "https://example.com".into(),
@@ -351,8 +374,8 @@ mod tests {
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=fe80::1"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24:22"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192%2e168.1.24"),
-            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=8.8.8.8"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=127.0.0.1"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=0.0.0.0"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=255.255.255.255"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=224.0.0.251"),
             format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=10.0.0.1,10.0.0.1"),
@@ -362,19 +385,39 @@ mod tests {
             format!("{head}&a=192.168.1.24{}", ",10.0.0.1".repeat(40)),
         ];
         for text in refused {
-            let error = Invite::parse(&text, &subnets()).unwrap_err();
+            let error = Invite::parse(&text).unwrap_err();
             assert_eq!(error.code(), crate::ErrorCode::InvalidInput, "{text}");
         }
+    }
+
+    #[test]
+    fn a_phone_connects_only_to_the_addresses_on_its_own_network() {
+        let key = Base64UrlUnpadded::encode_string(&[7; 32]);
+        let token = Base64UrlUnpadded::encode_string(&[9; 16]);
+        // A computer with Tailscale and a public address on another card,
+        // and the phone on the Wi-Fi.
+        let text = format!(
+            "sshkm:add?v=1&k={key}&t={token}&p=80&a=100.101.102.103,8.8.8.8,192.168.1.24,130.89.7.200"
+        );
+        let code = Invite::parse(&text).unwrap();
+        assert_eq!(
+            code.reachable(&subnets()),
+            ["192.168.1.24:80".parse::<SocketAddr>().unwrap()]
+        );
         // A public address only in a network the phone is on.
-        let public = format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=130.89.7.200");
-        assert!(Invite::parse(&public, &subnets()).is_err());
-        assert!(Invite::parse(&public, &[("130.89.4.17".parse().unwrap(), 22)]).is_ok());
+        assert_eq!(
+            code.reachable(&[("130.89.4.17".parse().unwrap(), 22)]),
+            ["192.168.1.24:80", "130.89.7.200:80"].map(|a| a.parse::<SocketAddr>().unwrap())
+        );
+        // None on the phone's network: nowhere to connect.
+        let away = format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=100.101.102.103,8.8.8.8");
+        assert_eq!(Invite::parse(&away).unwrap().reachable(&subnets()), []);
     }
 
     #[test]
     fn a_code_of_another_version_needs_the_new_app() {
         for text in ["sshkm:add?v=2&k=x", "sshkm:add?v=2", "sshkm:add?x=1&v=10"] {
-            let error = Invite::parse(text, &subnets()).unwrap_err();
+            let error = Invite::parse(text).unwrap_err();
             assert_eq!(error.code(), crate::ErrorCode::Unsupported, "{text}");
         }
         for text in [
@@ -383,7 +426,7 @@ mod tests {
             "sshkm:add?v=",
             "sshkm:add?v=x",
         ] {
-            let error = Invite::parse(text, &subnets()).unwrap_err();
+            let error = Invite::parse(text).unwrap_err();
             assert_eq!(error.code(), crate::ErrorCode::InvalidInput, "{text}");
         }
     }

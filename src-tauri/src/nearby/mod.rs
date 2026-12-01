@@ -271,6 +271,9 @@ struct Inner {
     presence: Option<Presence>,
     /// The QR code a phone may scan, while it shows.
     invite: Option<invite::Invited>,
+    /// Counts the calls to show or stop showing a code: one that a later
+    /// call overtook while it made its code doesn't show it.
+    invite_generation: u64,
     /// The user's devices found, by mDNS name.
     own_found: BTreeMap<String, OwnFound>,
     pairing: Option<Slot>,
@@ -400,6 +403,9 @@ impl Nearby {
         app.listen_any(crate::vault::LOCKED_EVENT, move |_| {
             if let Some(nearby) = nearby.upgrade() {
                 nearby.forget_peer_vault();
+                // A code for a phone shows only while the vault is open.
+                nearby.end_invite();
+                nearby.changed();
             }
         });
         let _ = self.app.set(app);
@@ -1192,12 +1198,28 @@ impl Nearby {
         outgoing: bool,
         kind: ConversationKind,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
+        self.claim_with(outgoing, kind, false, || true)
+    }
+
+    /// [`Self::claim`] for a conversation with a phone (`phone`), and only if
+    /// `admit` says so, under the same lock: whatever it marks (a code used)
+    /// it marks only for a conversation that gets the slot.
+    fn claim_with(
+        &self,
+        outgoing: bool,
+        kind: ConversationKind,
+        phone: bool,
+        admit: impl FnOnce() -> bool,
+    ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
         let mut inner = self.lock();
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
                 ErrorCode::Conflict,
                 "another pairing is going on",
             ));
+        }
+        if !admit() {
+            return Err(AppError::new(ErrorCode::Conflict, "not admitted"));
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (sender, receiver) = mpsc::channel();
@@ -1208,7 +1230,7 @@ impl Nearby {
                 peer: None,
                 outgoing,
                 kind,
-                phone: false,
+                phone,
                 phase: PairingPhase::Connecting,
             },
             answer: Some(sender),

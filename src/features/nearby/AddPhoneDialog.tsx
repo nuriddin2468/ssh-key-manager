@@ -3,7 +3,7 @@
 // the pairing dialog takes over with the usual steps.
 
 import { MonitorOff, RefreshCw, Smartphone } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { toastError } from '@/api/useAppMutation';
@@ -36,33 +36,55 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
   // of time, or a phone took it), the code is gone.
   const live = code !== null && status?.inviteUntil != null;
 
+  // Whether a code should show: a show that resolves once the dialog has
+  // closed (or gone with the page, or the vault locking) stops it at once,
+  // so the computer never listens with no dialog up.
+  const wanted = useRef(false);
+  const stop = () => void api.nearbyInvite(false).catch(() => undefined);
+
   const show = async () => {
     setLoading(true);
     try {
-      setCode(await api.nearbyInvite(true));
+      const shown = await api.nearbyInvite(true);
+      if (wanted.current) setCode(shown);
+      else if (shown) stop();
     } catch (error) {
-      toastError(t, error);
+      if (wanted.current) toastError(t, error);
       setCode(null);
     } finally {
       setLoading(false);
     }
   };
   const close = () => {
+    wanted.current = false;
     setCode(null);
-    void api.nearbyInvite(false).catch(() => undefined);
+    stop();
     onClose();
   };
 
   // A new code each time the dialog opens.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on opening
   useEffect(() => {
+    wanted.current = open;
     if (open) void show();
   }, [open]);
+
+  // Unmounted while a code shows (the page left, the vault locked): it stops.
+  useEffect(
+    () => () => {
+      if (wanted.current) {
+        wanted.current = false;
+        stop();
+      }
+    },
+    [],
+  );
 
   // A phone connected: the pairing dialog goes on from here.
   const phone = isActive(status?.pairing) && (status?.pairing?.phone ?? false);
   useEffect(() => {
     if (open && phone) {
+      wanted.current = false;
       setCode(null);
       onClose();
     }

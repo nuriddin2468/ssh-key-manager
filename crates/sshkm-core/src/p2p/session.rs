@@ -833,23 +833,25 @@ mod tests {
             computer_side.join().unwrap()
         );
 
-        // Without the code's key, the computer gets no answer it can read,
-        // and never sends its device key.
+        // A phone with another code's key fails at the computer's first
+        // message, and the computer, getting no answer it can read, fails
+        // too, never having sent its device key.
+        let computer = Identity::generate().unwrap();
+        let named = computer.public();
+        let (to_computer, at_computer) = pipe();
+        let computer_side =
+            thread::spawn(move || connect_invited(at_computer, &computer, &key).is_err());
+        let stranger = Identity::generate().unwrap();
+        assert!(accept_invited(to_computer, &stranger, &[6; 32], named).is_err());
+        assert!(computer_side.join().unwrap());
+
+        // Nor does a made-up answer get the computer's key out of it.
         let computer = Identity::generate().unwrap();
         let (mut stranger, at_computer) = pipe();
         let computer_side =
             thread::spawn(move || connect_invited(at_computer, &computer, &key).is_err());
         let frame = read_frame(&mut stranger).unwrap();
-        let mut handshake = builder(
-            &Identity::generate().unwrap(),
-            INVITE_PROLOGUE,
-            Some(&[6; 32]),
-        )
-        .build_responder()
-        .unwrap();
-        let mut buffer = vec![0; NOISE_MAX];
-        assert!(handshake.read_message(&frame, &mut buffer).is_err());
-        // An answer made up all the same.
+        assert_ne!(frame.len(), 0);
         write_frame(&mut stranger, &[0; 96]).unwrap();
         assert!(computer_side.join().unwrap());
         assert!(read_frame(&mut stranger).is_err());

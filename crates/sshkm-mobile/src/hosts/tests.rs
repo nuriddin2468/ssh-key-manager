@@ -146,6 +146,189 @@ fn a_file_changed_since_the_sync_read_it_is_not_overwritten() {
 }
 
 #[test]
+fn host_blocks_changed_since_the_sync_read_them_are_not_overwritten() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let known = format!("web.example.com ssh-ed25519 {ED25519}\n");
+    store
+        .replace(&write_both(&store, CONFIG_A, &known))
+        .unwrap();
+    let stale = write_both(&store, CONFIG_B, "");
+
+    // Another sync wrote the host blocks meanwhile.
+    let other = HostsWrite {
+        known_hosts: None,
+        ..write_both(&store, "Host other\n", "")
+    };
+    assert!(store.replace(&other).unwrap());
+
+    for write in [
+        stale.clone(),
+        HostsWrite {
+            known_hosts: None,
+            ..stale.clone()
+        },
+    ] {
+        assert_eq!(code(store.replace(&write)), ErrorCode::Conflict);
+        assert_eq!(
+            store.read().unwrap(),
+            CarriedHosts {
+                config: "Host other\n".into(),
+                known_hosts: known.clone(),
+            },
+            "both files as they were"
+        );
+    }
+}
+
+#[test]
+fn a_conflict_names_the_file_that_changed() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    let stale = write_both(&store, CONFIG_B, "");
+    store
+        .replace(&write_both(&store, "Host other\n", ""))
+        .unwrap();
+    let CoreError::Failed { detail, .. } = store.replace(&stale).unwrap_err();
+    let path = dir.path().join("hosts").join("2").join("config");
+    assert!(detail.contains(&path.display().to_string()), "{detail}");
+}
+
+#[test]
+fn a_sync_racing_the_terminal_loses_no_trusted_key() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    let terminal = {
+        let (store, barrier) = (Arc::clone(&store), Arc::clone(&barrier));
+        std::thread::spawn(move || {
+            barrier.wait();
+            for i in 0..40 {
+                let line = trusted_line(&format!("h{i}.example.com"), 22, "ssh-ed25519", ED25519);
+                assert!(store.add_known_host(line).unwrap());
+            }
+        })
+    };
+    let sync = {
+        let (store, barrier) = (Arc::clone(&store), Arc::clone(&barrier));
+        std::thread::spawn(move || {
+            barrier.wait();
+            let mut conflicts = 0;
+            for i in 0..200 {
+                // What a sync does: read, work out, write back what it read
+                // of the server keys along with new host blocks.
+                let read = store.read().unwrap();
+                let write = HostsWrite {
+                    config: Some(format!("Host round{i}\n")),
+                    config_revision: read.config_revision(),
+                    known_hosts: Some(read.known_hosts.clone()),
+                    known_revision: read.known_revision(),
+                    keep_backup: false,
+                };
+                match store.replace(&write) {
+                    Ok(_) => {}
+                    Err(CoreError::Failed {
+                        code: ErrorCode::Conflict,
+                        ..
+                    }) => conflicts += 1,
+                    Err(other) => panic!("{other:?}"),
+                }
+            }
+            conflicts
+        })
+    };
+    terminal.join().unwrap();
+    sync.join().unwrap();
+    let known = KnownHosts::parse(&store.read().unwrap().known_hosts);
+    assert_eq!(
+        known.entries().len(),
+        40,
+        "every key the terminal added is kept"
+    );
+}
+
+#[test]
+fn the_server_keys_are_backed_up_when_they_change() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let old = format!("old.example.com ssh-ed25519 {ED25519}\n");
+    store.replace(&write_both(&store, CONFIG_A, &old)).unwrap();
+    let line = trusted_line("bastion.example.com", 2222, "ecdsa-sha2-nistp256", ECDSA);
+    store.add_known_host(line).unwrap();
+    let backups: Vec<_> = fs::read_dir(dir.path().join("hosts/backups"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("known_hosts.")
+        })
+        .collect();
+    assert_eq!(backups.len(), 1, "{backups:?}");
+    assert_eq!(fs::read_to_string(&backups[0]).unwrap(), old);
+    // The host blocks didn't change, so no copy of them.
+    assert!(
+        !fs::read_dir(dir.path().join("hosts/backups"))
+            .unwrap()
+            .any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("config."))
+    );
+}
+
+#[test]
+fn a_damaged_store_can_start_again_empty() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    // Nothing there yet: nothing to move.
+    store.reset().unwrap();
+    assert!(!dir.path().join("hosts.damaged").exists());
+
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    let hosts = dir.path().join("hosts");
+    fs::write(hosts.join("current"), "9\n").unwrap();
+    assert_eq!(code(store.read()), ErrorCode::NotFound);
+    let line = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+    assert_eq!(
+        code(store.add_known_host(line.clone())),
+        ErrorCode::NotFound
+    );
+    assert_eq!(
+        code(store.replace(&HostsWrite {
+            config: Some(CONFIG_B.into()),
+            ..HostsWrite::default()
+        })),
+        ErrorCode::NotFound
+    );
+
+    store.reset().unwrap();
+    assert_eq!(store.read().unwrap(), CarriedHosts::default());
+    // Kept aside, as it was.
+    let aside = dir.path().join("hosts.damaged");
+    assert_eq!(
+        fs::read_to_string(aside.join("1/config")).unwrap(),
+        CONFIG_A
+    );
+    // And the store works again.
+    assert!(store.add_known_host(line).unwrap());
+
+    // A second reset replaces what the first moved aside: now the store
+    // with the one key, which started again at generation 1.
+    store.reset().unwrap();
+    assert_eq!(fs::read_to_string(aside.join("1/config")).unwrap(), "");
+    assert!(
+        fs::read_to_string(aside.join("1/known_hosts"))
+            .unwrap()
+            .starts_with("web.example.com ")
+    );
+    assert_eq!(store.read().unwrap(), CarriedHosts::default());
+}
+
+#[test]
 fn the_revisions_are_those_a_sync_computes() {
     let carried = CarriedHosts {
         config: CONFIG_A.into(),
@@ -297,12 +480,17 @@ fn neither_file_grows_past_the_bound() {
 
 #[test]
 fn a_file_past_the_bound_on_disk_is_not_read() {
-    let dir = TempDir::new().unwrap();
-    let store = store(dir.path());
-    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
-    let large = "#".repeat(usize::try_from(MAX_CONFIG_SIZE).unwrap() + 1);
-    fs::write(dir.path().join("hosts/1/config"), large).unwrap();
-    assert_eq!(code(store.read()), ErrorCode::InvalidInput);
+    for (file, max) in [
+        ("config", MAX_CONFIG_SIZE),
+        ("known_hosts", MAX_KNOWN_HOSTS_SIZE),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let store = store(dir.path());
+        store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+        let large = "#".repeat(usize::try_from(max).unwrap() + 1);
+        fs::write(dir.path().join("hosts/1").join(file), large).unwrap();
+        assert_eq!(code(store.read()), ErrorCode::InvalidInput, "{file}");
+    }
 }
 
 #[test]

@@ -48,6 +48,11 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
 
     phone_vault.add_own_phone(&phone, "Galaxy A56").unwrap();
     phone_vault.add_own_device(&laptop, "MacBook").unwrap();
+    // A computer has the phone's record without a key, from a sync.
+    let mut computer_vault = vault(&dir, "computer");
+    computer_vault
+        .merge_own_devices(&phone_vault.device_records())
+        .unwrap();
     assert!(phone_vault.set_own_ssh_key(&me, KEY).unwrap());
     assert!(
         !phone_vault
@@ -77,9 +82,8 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
         .unwrap();
     assert_eq!(computer.ssh_key, None);
 
-    // A computer that had the record without the key takes the one with it.
-    let mut computer_vault = vault(&dir, "computer");
-    computer_vault.add_own_phone(&phone, "Galaxy A56").unwrap();
+    // It takes the record with the key: changed after the one it has, even
+    // within the same second.
     assert!(
         computer_vault
             .merge_own_devices(&phone_vault.device_records())

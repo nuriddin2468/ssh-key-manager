@@ -24,6 +24,7 @@ import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.SecretClipboard
 import dev.sshkeymanager.android.vault.Deadline
+import dev.sshkeymanager.android.vault.VaultState
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.SecretKey
@@ -149,7 +150,11 @@ class SecurityTest {
         fields[0].performTextInput("phone master")
         fields[1].performTextInput("phone master")
         compose.onNodeWithText(string(R.string.setup_action)).performClick()
-        compose.waitUntil(30_000) { app.graph.vault.isUnlocked() }
+        // The session's own state, not the core's: the core is open a
+        // moment before the session knows (it writes the password policy
+        // and reads the vault's id first), and leaving before then
+        // schedules nothing yet.
+        compose.waitUntil(30_000) { app.graph.session.vaultState.value == VaultState.Unlocked }
 
         compose.runOnUiThread { app.graph.session.appBackground() }
         assertNotNull(jobs.getPendingJob(Deadline.LOCK.jobId))

@@ -116,6 +116,37 @@ fn saw(seen: &mut Vec<PhoneKeySeen>, device: &str, fingerprint: &str, compared: 
     keep_latest(seen);
 }
 
+/// The `authorized_keys` line of the phone `device` among the user's
+/// `devices`, to put on a server: only a phone's, only while its record has
+/// the key of `fingerprint` the user was shown (else `Conflict`), and a key
+/// other than the one this computer saw before (`seen`) only once the user
+/// `compared` it with the phone.
+fn key_to_install(
+    devices: Vec<vault::OwnDevice>,
+    seen: &[PhoneKeySeen],
+    device: &str,
+    fingerprint: &str,
+    compared: bool,
+) -> AppResult<String> {
+    let key = devices
+        .into_iter()
+        .find(|d| d.key == device && d.kind == DeviceKind::Phone)
+        .and_then(|d| d.ssh_key)
+        .ok_or_else(|| AppError::not_found("that phone of yours has no key"))?;
+    if key.fingerprint != fingerprint {
+        return Err(AppError::new(
+            ErrorCode::Conflict,
+            "the phone's key changed: compare it again",
+        ));
+    }
+    if key_state(seen, device, fingerprint).needs_compare() && !compared {
+        return Err(AppError::invalid(
+            "compare the phone's key with the phone first",
+        ));
+    }
+    Ok(key.line)
+}
+
 /// What the handled list keeps for a loss: the device and when it was lost,
 /// so a phone found, added again and lost again is offered again.
 fn loss(device: &str, lost: &str) -> String {
@@ -198,30 +229,19 @@ impl Nearby {
     ) -> AppResult<String> {
         phones()?;
         let state = self.state()?;
-        let key = state
+        let devices = state
             .vault
-            .with_quietly(self.app()?, |vault| {
-                Ok(vault
-                    .own_devices()
-                    .into_iter()
-                    .find(|d| d.key == device && d.kind == DeviceKind::Phone)
-                    .and_then(|d| d.ssh_key))
-            })?
-            .ok_or_else(|| AppError::not_found("that phone of yours has no key"))?;
-        if key.fingerprint != fingerprint {
-            return Err(AppError::new(
-                ErrorCode::Conflict,
-                "the phone's key changed: compare it again",
-            ));
-        }
-        if key_state(&self.phone_keys_seen(), device, fingerprint).needs_compare() && !compared {
-            return Err(AppError::invalid(
-                "compare the phone's key with the phone first",
-            ));
-        }
+            .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
+        let line = key_to_install(
+            devices,
+            &self.phone_keys_seen(),
+            device,
+            fingerprint,
+            compared,
+        )?;
         self.change_settings(|settings| saw(&mut settings.phone_keys, device, fingerprint, true))?;
         self.devices_changed();
-        Ok(key.line)
+        Ok(line)
     }
 
     /// Marks the phone `key` lost: it is no longer one of the user's
@@ -369,6 +389,80 @@ mod tests {
             .map(|phone| phone.lost)
             .collect();
         assert_eq!(keys, [again]);
+    }
+
+    fn device(key: &str, kind: DeviceKind, fingerprint: Option<&str>) -> vault::OwnDevice {
+        vault::OwnDevice {
+            key: key.to_owned(),
+            name: "Pixel".to_owned(),
+            added: String::new(),
+            kind,
+            ssh_key: fingerprint.map(|fingerprint| DeviceSshKey {
+                line: format!("ssh-ed25519 AAAA {key}"),
+                public_key: "ssh-ed25519 AAAA".to_owned(),
+                fingerprint: fingerprint.to_owned(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_phone_key_goes_on_only_as_its_record_has_it_and_compared_when_it_changed() {
+        let devices = || {
+            vec![
+                device("phone", DeviceKind::Phone, Some("SHA256:a")),
+                device("bare", DeviceKind::Phone, None),
+                device("laptop", DeviceKind::Computer, Some("SHA256:a")),
+            ]
+        };
+        let code = |result: AppResult<String>| result.unwrap_err().code();
+        let none: Vec<PhoneKeySeen> = Vec::new();
+
+        // A first key, as the record has it.
+        assert_eq!(
+            key_to_install(devices(), &none, "phone", "SHA256:a", false).unwrap(),
+            "ssh-ed25519 AAAA phone"
+        );
+        // Only a phone's, and one with a key.
+        for (who, kind) in [
+            ("laptop", ErrorCode::NotFound),
+            ("bare", ErrorCode::NotFound),
+        ] {
+            assert_eq!(
+                code(key_to_install(devices(), &none, who, "SHA256:a", true)),
+                kind
+            );
+        }
+        assert_eq!(
+            code(key_to_install(devices(), &none, "gone", "SHA256:a", true)),
+            ErrorCode::NotFound
+        );
+        // The record has another key than the one the user was shown.
+        assert_eq!(
+            code(key_to_install(devices(), &none, "phone", "SHA256:b", true)),
+            ErrorCode::Conflict
+        );
+
+        // Another key than the one seen before: only once compared.
+        let mut seen = Vec::new();
+        saw(&mut seen, "phone", "SHA256:old", false);
+        assert_eq!(
+            code(key_to_install(devices(), &seen, "phone", "SHA256:a", false)),
+            ErrorCode::InvalidInput
+        );
+        assert!(key_to_install(devices(), &seen, "phone", "SHA256:a", true).is_ok());
+        // Offered but not compared yet: still only once compared.
+        saw(&mut seen, "phone", "SHA256:a", false);
+        assert_eq!(
+            key_state(&seen, "phone", "SHA256:a"),
+            PhoneKeyState::Unchecked
+        );
+        assert_eq!(
+            code(key_to_install(devices(), &seen, "phone", "SHA256:a", false)),
+            ErrorCode::InvalidInput
+        );
+        // The key this computer knows goes on without asking again.
+        saw(&mut seen, "phone", "SHA256:a", true);
+        assert!(key_to_install(devices(), &seen, "phone", "SHA256:a", false).is_ok());
     }
 
     #[test]

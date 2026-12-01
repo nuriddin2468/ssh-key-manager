@@ -22,10 +22,14 @@
 //   answers that calls itself by that computer's name.
 // - `?nearby=phone`: a phone scans the code "Add a phone" shows a few
 //   seconds after it shows, and is added with the vault.
+// - `?nearby=phone-key`: the Pixel's key is new to this computer, which
+//   offers to put it on its servers; and a Galaxy marked lost on the iMac
+//   still has its key on `staging-api`.
 
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
 import type { ItemSummary } from '@/bindings/ItemSummary';
+import type { LostPhone } from '@/bindings/LostPhone';
 import type { MyDevice } from '@/bindings/MyDevice';
 import type { NearbyDevice } from '@/bindings/NearbyDevice';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
@@ -45,6 +49,7 @@ import {
 import { envSummary } from './envs';
 import { hostsFileInfo } from './hostsFile';
 import { MOCK_INVITE_PATH, MOCK_INVITE_SIZE } from './inviteCode';
+import { LOST_PHONE_FINGERPRINT, LOST_PHONE_KEY, PHONE_FINGERPRINT, PHONE_KEY } from './serverKeys';
 import { vaultHandlers } from './vault';
 
 const FOUND: NearbyDevice[] = [
@@ -191,6 +196,8 @@ const mine: MyDevice[] = [
     lastSync: null,
     reachable: false,
     learnedFrom: null,
+    sshKey: null,
+    offerKey: false,
   },
   {
     key: IMAC,
@@ -201,6 +208,8 @@ const mine: MyDevice[] = [
     lastSync: new Date(Date.now() - 2 * 3600_000).toISOString(),
     reachable: true,
     learnedFrom: null,
+    sshKey: null,
+    offerKey: false,
   },
   {
     key: 'bW9jay10YWJsZXQ=',
@@ -211,8 +220,30 @@ const mine: MyDevice[] = [
     lastSync: null,
     reachable: false,
     learnedFrom: 'iMac at home',
+    sshKey: {
+      line: `${PHONE_KEY} Pixel 9`,
+      publicKey: PHONE_KEY,
+      fingerprint: PHONE_FINGERPRINT,
+    },
+    offerKey: SWITCH === 'phone-key',
   },
 ];
+/** Phones marked lost whose key this computer hasn't taken off its servers. */
+let lostPhones: LostPhone[] =
+  SWITCH === 'phone-key'
+    ? [
+        {
+          key: 'bW9jay1nYWxheHk=',
+          name: 'Galaxy S21',
+          lost: '2026-11-28T19:40:00Z',
+          sshKey: {
+            line: `${LOST_PHONE_KEY} Galaxy S21`,
+            publicKey: LOST_PHONE_KEY,
+            fingerprint: LOST_PHONE_FINGERPRINT,
+          },
+        },
+      ]
+    : [];
 
 const fail = (code: string, message: string) => Promise.reject({ code, message });
 
@@ -346,6 +377,8 @@ function addMine(peer: string, phone = false) {
     lastSync: null,
     reachable: false,
     learnedFrom: null,
+    sshKey: null,
+    offerKey: false,
   });
   window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
 }
@@ -674,6 +707,37 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     const index = mine.findIndex((device) => device.key === key && !device.this);
     if (index < 0) return fail('not_found', 'that device is not one of yours');
     mine.splice(index, 1);
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return undefined;
+  },
+  nearby_key_offered: ({ fingerprint }) => {
+    for (const device of mine) {
+      if (device.sshKey?.fingerprint === fingerprint) device.offerKey = false;
+    }
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return undefined;
+  },
+  nearby_mark_lost: ({ key }) => {
+    const index = mine.findIndex((device) => device.key === key && device.phone);
+    const device = mine[index];
+    if (!device) return fail('not_found', 'that device is not one of your phones');
+    mine.splice(index, 1);
+    const lost: LostPhone = {
+      key: device.key,
+      name: device.name,
+      lost: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
+      sshKey: device.sshKey,
+    };
+    lostPhones = [lost, ...lostPhones];
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return lost;
+  },
+  nearby_lost_phones: () => {
+    if (locked()) return fail('vault_locked', 'the vault is locked');
+    return lostPhones.filter((phone) => phone.sshKey);
+  },
+  nearby_lost_handled: ({ key }) => {
+    lostPhones = lostPhones.filter((phone) => phone.key !== key);
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
   },

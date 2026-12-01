@@ -42,6 +42,18 @@ function entry(
   };
 }
 
+/** The mock phones' keys (see `nearby.ts`), by `<type> <base64>`. */
+export const PHONE_KEY =
+  'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto=';
+export const PHONE_FINGERPRINT = 'SHA256:1AknmnB355dvpFBt6YxCSatzX+YzRyCwMqx8rl1TWUw';
+export const LOST_PHONE_KEY =
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJCszOHaI9X/yGLtjn22f0hO6VPMQDVtctkym6FJH1W';
+export const LOST_PHONE_FINGERPRINT = 'SHA256:Lq7nWzVx2Rb8Tc4Hd1Fs6Jk9Mp3Yg5Ue0Ai7Oo2Kl8Q';
+const PHONE_FINGERPRINTS: Record<string, string> = {
+  [PHONE_KEY]: PHONE_FINGERPRINT,
+  [LOST_PHONE_KEY]: LOST_PHONE_FINGERPRINT,
+};
+
 /** What is on each server; a missing alias has no file. */
 function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
   return new Map([
@@ -87,6 +99,11 @@ function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
           entry(1, {
             comment: 'dev@macbook-pro',
             fingerprint: 'SHA256:k3XbV9qL2mT8sRw4YzN1cJ6hD0fGpA5uE7oIiKjBnHw',
+          }),
+          entry(2, {
+            comment: 'Galaxy S21',
+            fingerprint: LOST_PHONE_FINGERPRINT,
+            publicKey: LOST_PHONE_KEY,
           }),
         ],
         invalid: [],
@@ -147,6 +164,27 @@ export function serverKeysHandlers({
         changed = true;
       }
     }
+    if (action.type === 'addLine') {
+      // A phone's key, as its device record carries it.
+      const [keyType = '', blob = '', ...comment] = action.publicKey.split(' ');
+      const publicKey = `${keyType} ${blob}`;
+      if (!file?.keys.some((k) => k.publicKey === publicKey)) {
+        file ??= { keys: [], invalid: [] };
+        const line = Math.max(0, ...file.keys.map((k) => k.line), ...file.invalid) + 1;
+        file.keys.push(
+          entry(line, {
+            comment: comment.join(' '),
+            fingerprint: PHONE_FINGERPRINTS[publicKey] ?? `SHA256:${blob.slice(-43)}`,
+            algorithm: keyType.startsWith('ecdsa') ? 'ecdsaP256' : 'ed25519',
+            keyType,
+            bits: 256,
+            publicKey,
+          }),
+        );
+        files.set(alias, file);
+        changed = true;
+      }
+    }
     if (action.type === 'remove' && file) {
       const before = file.keys.length;
       file.keys = file.keys.filter((k) => k.publicKey !== action.publicKey);
@@ -164,7 +202,8 @@ export function serverKeysHandlers({
 
   return {
     server_keys: ({ alias, action }) => run(String(alias), action as ServerKeysAction, batchLogin),
-    vault_server_keys: ({ alias, action }) =>
-      run(String(alias), action as ServerKeysAction, vaultLogin),
+    // `keyOnly`: by this computer's own key, as the batch sign-in is.
+    vault_server_keys: ({ alias, action, keyOnly }) =>
+      run(String(alias), action as ServerKeysAction, keyOnly ? batchLogin : vaultLogin),
   };
 }

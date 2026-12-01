@@ -489,7 +489,7 @@
     <string name="phone_key_copy">Nusxalash</string>
     <string name="phone_key_share">Ulashish</string>
     <string name="phone_key_copied">Ochiq kalit nusxalandi</string>
-    <string name="phone_key_how">U bilan kirish uchun bu qatorni serverdagi ~/.ssh/authorized_keys fayliga qoʻshing. Tez orada serverga kira oladigan kompyuter buni siz uchun qiladi.</string>
+    <string name="phone_key_how">Telefon kompyuterlaringiz bilan sinxronlangach, har biri bu kalitni oʻzi kira oladigan serverlarga qoʻshishni taklif qiladi. Yoki bu qatorni serverdagi ~/.ssh/authorized_keys fayliga oʻzingiz qoʻshing.</string>
     <string name="phone_key_none_title">Telefonda hali kalit yoʻq</string>
     <string name="phone_key_none_body">Uni birinchi ulanish yaratadi yoki serverlarga oldindan qoʻshish uchun hozir yarating. U telefonning himoyalangan qurilmasida saqlanadi.</string>
     <string name="phone_key_make">Telefon kalitini yaratish</string>

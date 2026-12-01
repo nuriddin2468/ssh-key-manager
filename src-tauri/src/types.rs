@@ -303,6 +303,13 @@ pub enum ServerKeysAction {
         #[serde(rename = "keyId")]
         key_id: String,
     },
+    /// Add a public key the app has as a line only, such as the one a phone
+    /// of the user's carries in its device record: one key with no options,
+    /// on one line.
+    AddLine {
+        #[serde(rename = "publicKey")]
+        public_key: String,
+    },
     /// Remove every line with this key (`<type> <base64>`), whatever its
     /// options or comment.
     Remove {

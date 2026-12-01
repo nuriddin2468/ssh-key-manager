@@ -617,6 +617,7 @@ const en = {
       removeText:
         'It stops syncing with your other computers. Its copy of the vault, and its keys on servers, stay as they are.',
       removeConfirm: 'Remove',
+      removeItem: 'Remove from my devices',
       removed: 'Removed {{name}} from your devices.',
       empty:
         'Only this computer so far. To add another, open SSH Key Manager there and choose “Get the vault from my other computer”.',
@@ -627,6 +628,68 @@ const en = {
       addWith: 'Add {{name}} as my device',
       more: 'More for {{name}}',
       what: 'The vault, hosts, server keys and this list sync between your devices. Each computer keeps its own sign-in keys.',
+    },
+    phoneKey: {
+      menu: 'Put its key on servers…',
+      key: '{{type}} key',
+      compare:
+        'The phone shows the same fingerprint under “This phone’s key”. Check that they match.',
+      phoneCannot: 'The phone can’t connect: {{directive}}',
+      running: 'Signing in…',
+      outcome: {
+        added: 'Key added',
+        present: 'The key was already there',
+        removed: 'Key removed',
+        absent: 'The key wasn’t there',
+        notOwnKey:
+          'Not changed: this computer doesn’t sign in here with a key of its own. Remove the phone’s key on the server yourself.',
+        server: 'Signed in, but authorized_keys didn’t change: {{output}}',
+      },
+      addTitle: 'Put {{name}}’s key on your servers',
+      addText:
+        'Then {{name}} signs in to them with its own key. Nothing changes on a server until you add it.',
+      removeTitle: 'Take {{name}}’s key off your servers',
+      removeText: '{{name}} was marked lost. Its key comes off the servers you tick.',
+      addHosts:
+        'Servers in this computer’s ~/.ssh/config. The ones the phone can connect to are ticked.',
+      removeHosts: 'A server changes only if this computer signs in to it with a key of its own.',
+      noHosts: 'This computer has no hosts in ~/.ssh/config.',
+      add_one: 'Add to {{count}} server',
+      add_other: 'Add to {{count}} servers',
+      remove_one: 'Remove from {{count}} server',
+      remove_other: 'Remove from {{count}} servers',
+      retry_one: 'Try {{count}} again',
+      retry_other: 'Try {{count}} again',
+      selected_one: '{{count}} server selected',
+      selected_other: '{{count}} servers selected',
+      summary: '{{done}} of {{count}} done',
+      notNow: 'Not now',
+      done: 'Done',
+    },
+    phoneLost: {
+      menu: 'Phone lost…',
+      title: 'Mark {{name}} as lost?',
+      text: 'It stops syncing with your devices at once, and your other devices learn of it at their next sync. Its key comes off the servers you tick.',
+      noKey: '{{name}} has no SSH key yet, so there’s none to take off servers.',
+      confirm: 'Mark as lost',
+      confirmKey_one: 'Mark as lost and remove its key from {{count}} server',
+      confirmKey_other: 'Mark as lost and remove its key from {{count}} servers',
+      doneTitle: '{{name}} is marked lost',
+      nextTitle: '{{name}} had your vault',
+      passwords:
+        'Every password in the vault was on it. Change them, the ones that matter most first.',
+      recovery:
+        'Then create a new recovery key, so the one on the phone no longer opens the vault. Your other devices need the vault again after that.',
+    },
+    keyNotice: {
+      title: '{{name}} has its own SSH key',
+      text: 'Put it on the servers this computer reaches, and the phone signs in to them with it.',
+    },
+    lostNotice: {
+      title: '{{name}} was marked lost',
+      text: 'Its key is still on servers this computer reaches. Take it off them.',
+      action: 'Remove its key…',
+      dismiss: 'Skip',
     },
     phone: {
       add: 'Add a phone',

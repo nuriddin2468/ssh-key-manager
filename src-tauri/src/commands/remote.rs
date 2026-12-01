@@ -121,6 +121,10 @@ pub fn read_server_keys(
             format!("sh -c '{INSTALL_SCRIPT}'; "),
             Some(public_line(&find_key(state, key_id)?)?),
         ),
+        ServerKeysAction::AddLine { public_key } => (
+            format!("sh -c '{INSTALL_SCRIPT}'; "),
+            Some(plain_line(public_key)?),
+        ),
         ServerKeysAction::Remove { public_key } => (
             format!("sh -c '{REMOVE_SCRIPT}'; "),
             Some(key_blob(public_key)?),
@@ -140,7 +144,9 @@ pub fn read_server_keys(
     let (before, file) = split_read(&run.output.stdout);
     let [done, changed]: [&[&str]; 2] = match action {
         ServerKeysAction::List => [&[], &[]],
-        ServerKeysAction::Add { .. } => [&[ADDED, PRESENT], &[ADDED]],
+        ServerKeysAction::Add { .. } | ServerKeysAction::AddLine { .. } => {
+            [&[ADDED, PRESENT], &[ADDED]]
+        }
         ServerKeysAction::Remove { .. } => [&[REMOVED, ABSENT], &[REMOVED]],
     };
     let marked = |markers: &[&str]| markers.iter().any(|marker| has_line(before, marker));
@@ -428,6 +434,14 @@ fn public_line(info: &KeyInfo) -> AppResult<String> {
         AppError::invalid(format!("the public key of {} is invalid: {e}", info.name))
     })?;
     Ok(line.to_owned())
+}
+
+/// `line` as one plain public key line to install: no options, no line
+/// break, nothing `sshd` would read as anything but a key.
+fn plain_line(line: &str) -> AppResult<String> {
+    sshkm_core::vault::ssh_key(line)
+        .map(|key| key.line)
+        .ok_or_else(|| AppError::invalid("not one plain public key line"))
 }
 
 pub(crate) fn has_line(text: &str, wanted: &str) -> bool {
@@ -730,6 +744,23 @@ mod tests {
             split_read("Permission denied"),
             ("Permission denied", Read::Failed)
         );
+    }
+
+    #[test]
+    fn plain_lines() {
+        assert_eq!(
+            plain_line(&format!(" {KEY} Galaxy A56\n")).unwrap(),
+            format!("{KEY} Galaxy A56")
+        );
+        for bad in [
+            String::new(),
+            "ssh-ed25519 not-base64".to_owned(),
+            format!("command=\"sh\" {KEY}"),
+            format!("{KEY}\n{KEY}"),
+            format!("cert-authority {KEY}"),
+        ] {
+            assert!(plain_line(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

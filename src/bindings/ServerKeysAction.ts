@@ -3,4 +3,4 @@
 /**
  * What to do to a server's `~/.ssh/authorized_keys` before reading it.
  */
-export type ServerKeysAction = { "type": "list" } | { "type": "add", keyId: string, } | { "type": "remove", publicKey: string, };
+export type ServerKeysAction = { "type": "list" } | { "type": "add", keyId: string, } | { "type": "addLine", publicKey: string, } | { "type": "remove", publicKey: string, };

@@ -210,6 +210,7 @@ mod tests {
             name: name.into(),
             added: String::new(),
             kind: crate::vault::DeviceKind::Computer,
+            ssh_key: None,
         };
         assert!(learned(dir.path()).is_empty());
         note_learned(dir.path(), &[device("k2", "Phone")], "MacBook").unwrap();

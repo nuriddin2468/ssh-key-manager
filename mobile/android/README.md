@@ -262,7 +262,8 @@ data and the vault with it. A session is Termux's emulator and view on an SSH sh
 of the core (`terminal/TerminalTab.kt`).
 
 - **The phone's key**: P-256 in Android Keystore (StrongBox when the phone
-  has it), never exportable, made on first use (`terminal/PhoneKey.kt`).
+  has it), never exportable, made on first use, or when the phone becomes
+  one of the user's devices (`terminal/PhoneKey.kt`).
   Every signature needs the user, through BiometricPrompt with a
   `CryptoObject`: the fingerprint or the screen lock on Android 11 and
   newer, the fingerprint on Android 10, whose prompt can't take the screen
@@ -270,8 +271,11 @@ of the core (`terminal/TerminalTab.kt`).
   servers already); turning off the screen lock does, and the key screen
   says to make a new one. Without a screen lock there is no key, and
   servers take a password. "This phone's key" (Servers' top bar) shows the
-  OpenSSH line to copy or share until a computer can put it on servers
-  (step J).
+  OpenSSH line to copy or share. The phone also writes it into its own
+  device record (`RustSync.publishKey`: when the Devices screen reads the
+  devices, and before each sync), so each of the user's computers offers to
+  put it on the servers it reaches, and takes it off them when the phone is
+  marked lost (step J, `docs/mobile.md`).
 - **Server keys**: an unknown one is asked about with its fingerprint; a
   yes adds the line to the carried `known_hosts`, which syncs to computers.
   A changed one is a hard stop showing both fingerprints, fixed on a

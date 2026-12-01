@@ -19,6 +19,9 @@
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`.
+//!
+//! A record may carry the device's SSH key, and a tombstone whether the
+//! device was lost ([`keys`]).
 
 use std::path::Path;
 
@@ -35,6 +38,9 @@ use crate::p2p::PeerKey;
 use crate::p2p::own::{OwnKey, SEED_LEN, Seed, new_seed};
 use crate::p2p::protocol::clean_name;
 use crate::{Error, Result};
+
+mod keys;
+pub use keys::{DeviceSshKey, LostDevice, ssh_key};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
 /// Where the random value of the key own devices share is kept.
@@ -57,6 +63,8 @@ pub struct OwnDevice {
     pub added: String,
     /// What it is, as the computer that added it wrote.
     pub kind: DeviceKind,
+    /// Its SSH key, if its record carries one (a phone writes its own).
+    pub ssh_key: Option<DeviceSshKey>,
 }
 
 /// What one of the user's devices is: a phone, as the computer that added
@@ -140,6 +148,7 @@ impl Vault {
                 stored.removed.is_none().then(|| OwnDevice {
                     key: key.to_owned(),
                     kind: stored.kind(),
+                    ssh_key: stored.ssh_key(),
                     name: stored.name,
                     added: stored.added,
                 })
@@ -443,6 +452,7 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
             OwnDevice {
                 key: record.key.clone(),
                 kind: incoming.kind(),
+                ssh_key: incoming.ssh_key(),
                 name: incoming.name,
                 added: incoming.added,
             },

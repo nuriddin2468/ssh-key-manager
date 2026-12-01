@@ -169,17 +169,19 @@ export function rotationHandlers({
   }
 
   return {
-    server_keys: ({ alias, action }) => {
+    server_keys: (args) => {
+      const { alias, action } = args;
       const server = servers.get(String(alias));
       return server
         ? serverKeys(String(alias), server, action as ServerKeysAction)
-        : others.server_keys?.({ alias, action });
+        : others.server_keys?.(args);
     },
-    vault_server_keys: ({ alias, action }) => {
+    vault_server_keys: (args) => {
+      const { alias, action } = args;
       const server = servers.get(String(alias));
       return server
         ? serverKeys(String(alias), server, action as ServerKeysAction)
-        : others.vault_server_keys?.({ alias, action });
+        : others.vault_server_keys?.(args);
     },
     check_key_login: (args) => checkKeyLogin(args, false),
     vault_check_key_login: (args) => checkKeyLogin(args, true),

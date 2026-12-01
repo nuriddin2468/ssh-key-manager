@@ -60,17 +60,24 @@ pub async fn vault_install_public_key(
 }
 
 /// [`server_keys`](super::remote::server_keys), signing in with the saved
-/// password and 2FA code.
+/// password and 2FA code; with `key_only`, by a key of this computer's alone
+/// (password and keyboard-interactive logins off, saved key passphrases
+/// offered), so the change happens only where this computer gets in by its
+/// own key.
 #[tauri::command]
 pub async fn vault_server_keys(
     app: AppHandle,
     state: State<'_, Shared>,
     alias: String,
     action: ServerKeysAction,
+    key_only: Option<bool>,
 ) -> AppResult<ServerKeys> {
     blocking(&state, move |state| {
         check_alias(&alias)?;
-        let secrets = saved_secrets(state, &app, &alias)?;
+        let mut secrets = saved_secrets(state, &app, &alias)?;
+        if key_only.unwrap_or(false) {
+            secrets = secrets.without_login_secrets();
+        }
         read_server_keys(state, &alias, &action, secrets)
     })
     .await

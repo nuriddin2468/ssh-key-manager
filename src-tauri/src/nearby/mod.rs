@@ -36,9 +36,12 @@
 pub mod chat;
 mod invite;
 pub mod items;
+mod phone_keys;
 mod presence;
 pub mod prompt;
 pub mod sync_prompt;
+
+pub use self::phone_keys::LostPhone;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -209,6 +212,10 @@ impl ConversationKind {
 }
 
 /// One of the user's devices, as the Nearby page lists it.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent facts the page shows about each device"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
@@ -228,6 +235,10 @@ pub struct MyDevice {
     /// The device a sync with which made it one of the user's on this
     /// computer, by its name then; `None` when it was added here.
     pub learned_from: Option<String>,
+    /// Its SSH key, as its record carries it (a phone writes its own).
+    pub ssh_key: Option<vault::DeviceSshKey>,
+    /// Its key is one this computer hasn't offered to put on servers yet.
+    pub offer_key: bool,
 }
 
 /// What `nearby.json` holds.
@@ -243,6 +254,14 @@ struct Settings {
     /// `false`: not announced to the user's devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reachable: Option<bool>,
+    /// Fingerprints of the phones' SSH keys this computer offered to put on
+    /// servers: it offers each once by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offered_keys: Vec<String>,
+    /// Device keys of the lost phones whose SSH key this computer took off
+    /// the servers it reaches, or that the user set aside here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    handled_lost: Vec<String>,
 }
 
 pub type SharedNearby = Arc<Nearby>;
@@ -934,15 +953,24 @@ impl Nearby {
             .vault
             .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
         let learned = store::learned(&self.data_dir);
+        let offered = self.lock().settings.offered_keys.clone();
         Ok(devices
             .into_iter()
             .map(|device| {
                 let last_sync = PeerKey::from_base64(&device.key)
                     .ok()
                     .and_then(|key| store::load(&self.data_dir, &key).synced);
+                let phone = device.kind == vault::DeviceKind::Phone;
                 MyDevice {
                     this: device.key == me,
-                    phone: device.kind == vault::DeviceKind::Phone,
+                    phone,
+                    offer_key: phone
+                        && device.key != me
+                        && device
+                            .ssh_key
+                            .as_ref()
+                            .is_some_and(|key| !offered.contains(&key.fingerprint)),
+                    ssh_key: device.ssh_key,
                     reachable: found.contains(&device.key),
                     learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),
                     key: device.key,

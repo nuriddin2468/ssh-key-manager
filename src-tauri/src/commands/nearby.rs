@@ -13,7 +13,7 @@ use tauri::{AppHandle, State};
 use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
-use crate::nearby::{InviteCode, MyDevice, Nearby, NearbyStatus, SharedNearby};
+use crate::nearby::{InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
 
 async fn on_nearby<T, F>(nearby: &SharedNearby, work: F) -> AppResult<T>
 where
@@ -154,6 +154,44 @@ pub async fn nearby_remove_device(
         Ok(())
     })
     .await
+}
+
+/// Remembers that this computer offered to put the phone key of
+/// `fingerprint` on its servers.
+#[tauri::command]
+pub async fn nearby_key_offered(
+    nearby: State<'_, SharedNearby>,
+    fingerprint: String,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.key_offered(&fingerprint)).await
+}
+
+/// Marks one of the user's phones lost: it is removed from the user's
+/// devices, and the others learn of its SSH key to take off servers. Its
+/// chat stays, to read.
+#[tauri::command]
+pub async fn nearby_mark_lost(
+    nearby: State<'_, SharedNearby>,
+    key: String,
+) -> AppResult<LostPhone> {
+    on_nearby(&nearby, move |nearby| {
+        let lost = nearby.mark_lost(&key)?;
+        nearby.chat_forget(&key, false);
+        Ok(lost)
+    })
+    .await
+}
+
+/// The phones marked lost whose SSH key this computer hasn't dealt with.
+#[tauri::command]
+pub async fn nearby_lost_phones(nearby: State<'_, SharedNearby>) -> AppResult<Vec<LostPhone>> {
+    on_nearby(&nearby, |nearby| nearby.lost_phones()).await
+}
+
+/// Remembers that this computer dealt with the lost phone `key`.
+#[tauri::command]
+pub async fn nearby_lost_handled(nearby: State<'_, SharedNearby>, key: String) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.lost_handled(&key)).await
 }
 
 /// Whether this computer is announced to the user's devices while the

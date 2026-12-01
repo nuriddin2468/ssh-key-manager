@@ -110,6 +110,7 @@ class DevicesTest {
         var renamed: String? = null
         var devices = listOf(me, mac)
         val retired = AtomicInteger()
+        val published = AtomicInteger()
 
         /** What a computer that connects talks to. */
         @Volatile var incoming: SyncUi? = null
@@ -141,6 +142,10 @@ class DevicesTest {
 
         override fun retireOld() {
             retired.incrementAndGet()
+        }
+
+        override fun publishKey() {
+            published.incrementAndGet()
         }
 
         override fun rename(name: String): String {
@@ -548,6 +553,8 @@ class DevicesTest {
             val model = model(added, FakeDiscovery())
             model.showAndSettle()
             assertTrue(added.retired.get() >= 1)
+            // And its SSH key goes into its record, for the computers to offer.
+            assertTrue(added.published.get() >= 1)
             model.hide()
 
             val notYet = FakeSync { error("not reached") }
@@ -556,6 +563,7 @@ class DevicesTest {
             other.show()
             other.reaches { it.loaded }
             assertEquals(0, notYet.retired.get())
+            assertEquals(0, notYet.published.get())
             other.hide()
         }
 }

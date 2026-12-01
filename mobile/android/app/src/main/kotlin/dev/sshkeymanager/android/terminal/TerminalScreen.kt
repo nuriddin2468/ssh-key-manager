@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -128,6 +129,7 @@ fun TerminalScreen(
 @Composable
 private fun TerminalArea(tab: TerminalTab, modifiers: ModifierKeys, onView: (TerminalView?) -> Unit, modifier: Modifier) {
     val use by rememberUpdatedState(LocalUse.current)
+    val root = LocalView.current
     var fontSp by rememberSaveable { mutableFloatStateOf(DEFAULT_FONT_SP) }
     // Pixels per sp: the screen's density and the user's font size.
     val density = with(LocalDensity.current) { 1.sp.toPx() }
@@ -146,6 +148,9 @@ private fun TerminalArea(tab: TerminalTab, modifiers: ModifierKeys, onView: (Ter
     DisposableEffect(tab) {
         tab.onUse = { use() }
         onDispose {
+            // Leaving the terminal puts its keyboard away too (the terminal's
+            // view has left the window by now; the app's root hasn't).
+            root.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
             tab.view = null
             onView(null)
         }

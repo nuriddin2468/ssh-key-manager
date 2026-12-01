@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -103,12 +103,18 @@ private fun Key(label: String, description: String?, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier =
             Modifier
-                .heightIn(min = 48.dp)
+                .height(KEY_HEIGHT)
                 .widthIn(min = 48.dp)
                 .semantics { if (description != null) contentDescription = description },
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)) {
-            Text(label, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleSmall)
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            // Arrows draw small in a monospace font: a size up, to match the letters.
+            val arrow = label.length == 1 && label[0] in ARROWS
+            Text(
+                label,
+                fontFamily = FontFamily.Monospace,
+                style = if (arrow) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+            )
         }
     }
 }
@@ -120,7 +126,7 @@ private fun Toggle(label: String, description: String, on: Boolean, onChange: (B
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
-                .heightIn(min = 48.dp)
+                .height(KEY_HEIGHT)
                 .widthIn(min = 56.dp)
                 .clip(MaterialTheme.shapes.small)
                 .background(if (on) colors.primary else colors.surfaceContainerHighest)
@@ -128,7 +134,7 @@ private fun Toggle(label: String, description: String, on: Boolean, onChange: (B
                 .semantics {
                     contentDescription = description
                     role = Role.Switch
-                }.padding(horizontal = 10.dp, vertical = 12.dp),
+                }.padding(horizontal = 10.dp),
     ) {
         Text(
             label,
@@ -138,3 +144,8 @@ private fun Toggle(label: String, description: String, on: Boolean, onChange: (B
         )
     }
 }
+
+private const val ARROWS = "←↑↓→"
+
+/** Every key the same height, whatever its label: the touch target's minimum. */
+private val KEY_HEIGHT = 48.dp

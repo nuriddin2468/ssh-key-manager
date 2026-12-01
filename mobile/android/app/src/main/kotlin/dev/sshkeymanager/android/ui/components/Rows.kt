@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.ui.theme.SecretTextStyle
 
-/** A read-only field of an entry: its label, its value and a copy button. */
+/** A read-only field: its label, its value, a line under it (where the value comes from, say) and a copy button. */
 @Composable
 fun FieldRow(
     label: String,
@@ -39,6 +39,7 @@ fun FieldRow(
     valueStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
     /** What a screen reader says instead of `value`: "Hidden" for dots, a code digit by digit. */
     valueDescription: String? = null,
+    note: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -56,6 +57,9 @@ fun FieldRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = if (valueDescription != null) Modifier.semantics { contentDescription = valueDescription } else Modifier,
             )
+            if (note != null) {
+                Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         trailing()
         if (onCopy != null) CopyButton(label = label, onCopy = onCopy)

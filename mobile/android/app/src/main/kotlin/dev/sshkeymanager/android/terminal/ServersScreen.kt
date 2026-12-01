@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +54,9 @@ import dev.sshkeymanager.android.ui.components.VaultTopBar
 
 /**
  * The servers the phone carries, and the sessions open now. A server the
- * phone can't connect to says why, plainly, and isn't a button.
+ * phone can't connect to says why, plainly, and isn't a button. Each
+ * server's details (its settings as the phone uses them, its server keys,
+ * its vault entry) are a button at the end of its row.
  */
 @Composable
 fun ServersScreen(
@@ -62,6 +66,7 @@ fun ServersScreen(
     onBack: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onPhoneKey: () -> Unit,
+    onDetails: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val tabs by sessions.tabs.collectAsStateWithLifecycle()
@@ -124,6 +129,7 @@ fun ServersScreen(
                             askNotifications()
                             sessions.open(server.alias)?.let { onOpenSession(it.id) }
                         },
+                        onDetails = { onDetails(server.alias) },
                     )
                     HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -159,7 +165,7 @@ private fun SessionRow(tab: TerminalTab, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ServerRow(server: SshServer, enabled: Boolean, onClick: () -> Unit) {
+private fun ServerRow(server: SshServer, enabled: Boolean, onClick: () -> Unit, onDetails: () -> Unit) {
     val available = server.state is SshServerState.Available
     ListItem(
         onClick = onClick,
@@ -174,6 +180,16 @@ private fun ServerRow(server: SshServer, enabled: Boolean, onClick: () -> Unit) 
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        // Enabled for every server: one the phone can't connect to shows why there too.
+        trailingContent = {
+            IconButton(onClick = onDetails) {
+                Icon(
+                    Icons.Outlined.Info,
+                    contentDescription = stringResource(R.string.server_details, server.alias),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         colors =
             ListItemDefaults.colors(
@@ -204,7 +220,7 @@ fun serverDetail(server: SshServer): String =
     }
 
 /** `deploy@web.example.com`, with `:port` when it isn't 22. */
-private fun address(hop: SshHop): String {
+fun address(hop: SshHop): String {
     val host = if (hop.port.toInt() == 22) hop.host else "${hop.host}:${hop.port}"
     return hop.user?.let { "$it@$host" } ?: host
 }
@@ -223,7 +239,7 @@ fun notAvailable(alias: String, reason: SshNotAvailable): String =
  * says sessions are open and can disconnect them. Sessions work without it.
  */
 @Composable
-private fun rememberNotificationAsk(onGranted: () -> Unit): () -> Unit {
+fun rememberNotificationAsk(onGranted: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) onGranted() }
     return ask@{

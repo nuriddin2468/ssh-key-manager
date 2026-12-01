@@ -27,6 +27,15 @@ sealed interface Route {
     /** This phone's SSH key. */
     data object PhoneKey : Route
 
+    /** A server's details: its settings as the phone uses them, its server keys, its vault login. */
+    data class ServerDetail(val alias: String) : Route
+
+    /** The vault's environments, read only. */
+    data object Environments : Route
+
+    /** One environment. */
+    data class Environment(val id: String) : Route
+
     /** The user's devices, and syncing with them (step E). */
     data object Devices : Route
 

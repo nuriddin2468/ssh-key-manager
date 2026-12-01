@@ -448,4 +448,55 @@
     </plurals>
     <string name="terminal_notification_public">SSH sessions open</string>
     <string name="terminal_disconnect_all">Disconnect all</string>
+
+    <!-- A server's details -->
+    <string name="server_details">Details of %1$s</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_connection">Connection</string>
+    <string name="server_host">Host name</string>
+    <string name="server_port">Port</string>
+    <string name="server_user">User</string>
+    <string name="server_user_typed">Typed on this phone</string>
+    <string name="server_user_vault">From its vault entry</string>
+    <string name="server_user_asked">Asked when you connect</string>
+    <string name="server_jump">Jump host</string>
+    <string name="server_jump_n">Jump host %1$d</string>
+    <string name="server_hop_user_typed">User typed on this phone for %1$s</string>
+    <string name="server_hop_user_vault">User from the vault entry of %1$s</string>
+    <string name="server_hop_user_asked">User asked when you connect</string>
+    <string name="server_keys">Server keys</string>
+    <string name="server_keys_none">None yet. The first time the phone connects, it shows you the server’s key to check.</string>
+    <string name="server_key_revoked">%1$s · revoked, never accepted</string>
+    <string name="server_key_ca">%1$s · certificate authority, not used on the phone</string>
+    <string name="server_login">Vault entry</string>
+    <string name="server_login_none">The vault has no entry for this server.</string>
+    <string name="server_login_open">Open entry</string>
+    <string name="server_gone">The phone no longer carries this server.</string>
+
+    <!-- Environments -->
+    <string name="menu_environments">Environments</string>
+    <string name="envs_title">Environments</string>
+    <string name="envs_personal">Personal</string>
+    <string name="envs_no_part">No part</string>
+    <string name="envs_empty_title">No environments yet</string>
+    <string name="envs_empty_body">Your environments come from your computers, with the vault. You add and change them there; here you can look at them and copy values.</string>
+    <plurals name="envs_variables">
+        <item quantity="one">%1$d variable</item>
+        <item quantity="other">%1$d variables</item>
+    </plurals>
+    <plurals name="envs_variables_secret">
+        <item quantity="one">%1$d variable · %2$d secret</item>
+        <item quantity="other">%1$d variables · %2$d secret</item>
+    </plurals>
+    <string name="envs_variables_heading">Variables</string>
+    <string name="envs_no_variables">This environment has no variables.</string>
+    <string name="envs_secret">Secret</string>
+    <plurals name="envs_shared">
+        <item quantity="one">Shared value, used by %1$d environment</item>
+        <item quantity="other">Shared value, used by %1$d environments</item>
+    </plurals>
+    <string name="envs_empty_value">Empty</string>
+    <string name="envs_unresolved">No value: it refers to a vault entry the app can’t use (deleted, or not a shared value). Give it a value of its own on a computer.</string>
+    <string name="envs_read_only">Environments are read only on the phone. To change one, use SSH Key Manager on a computer.</string>
+    <string name="envs_gone">This environment is no longer in the vault.</string>
 </resources>

@@ -1,6 +1,8 @@
 package dev.sshkeymanager.android.vault
 
 import dev.sshkeymanager.android.core.DeviceUnlockKey
+import dev.sshkeymanager.android.core.EnvSection
+import dev.sshkeymanager.android.core.EnvironmentDetail
 import dev.sshkeymanager.android.core.Login
 import dev.sshkeymanager.android.core.LoginDetail
 import dev.sshkeymanager.android.core.LoginInput
@@ -8,6 +10,7 @@ import dev.sshkeymanager.android.core.OtpCode
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.core.ProjectLabel
 import dev.sshkeymanager.android.core.ReceivedVault
+import dev.sshkeymanager.android.core.ServerLogin
 import dev.sshkeymanager.android.core.VaultInfo
 
 /**
@@ -16,9 +19,10 @@ import dev.sshkeymanager.android.core.VaultInfo
  * `CoreException`, and the slow ones (unlocking, saving) run off the main
  * thread ([VaultSession]).
  *
- * Secrets cross one at a time: [password] when the user asks to see or copy
- * it, [otpCode] for the code on screen, the fingerprint slot's key once when
- * it is made ([enableDeviceUnlock]) and when it opens the vault.
+ * Secrets cross one at a time: [password] and [envValue] when the user asks
+ * to see or copy one, [otpCode] for the code on screen, the fingerprint
+ * slot's key once when it is made ([enableDeviceUnlock]) and when it opens
+ * the vault.
  */
 interface VaultBridge {
     fun info(): VaultInfo
@@ -60,6 +64,18 @@ interface VaultBridge {
     fun trashLogin(id: String)
 
     fun restoreLogin(id: String)
+
+    /** The environments, grouped as computers group them; read only on the phone. */
+    fun environments(): List<EnvSection>
+
+    /** An environment's variables, without their values. */
+    fun environment(id: String): EnvironmentDetail
+
+    /** One variable's value, a shared one's resolved. */
+    fun envValue(id: String, name: String): String
+
+    /** The vault's login for a server (a `Host` name), without its secrets. */
+    fun serverLogin(alias: String): ServerLogin?
 }
 
 /** The Rust core's vault, through the bindings UniFFI writes. */
@@ -101,4 +117,12 @@ class RustVaultBridge(private val vault: PhoneVault) : VaultBridge {
     override fun trashLogin(id: String) = vault.trashLogin(id)
 
     override fun restoreLogin(id: String) = vault.restoreLogin(id)
+
+    override fun environments() = vault.environments()
+
+    override fun environment(id: String) = vault.environment(id)
+
+    override fun envValue(id: String, name: String) = vault.envValue(id, name)
+
+    override fun serverLogin(alias: String) = vault.serverLogin(alias)
 }

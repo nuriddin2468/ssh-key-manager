@@ -20,7 +20,12 @@
 //! see or copy it ([`PhoneVault::password`]), and a 2FA secret never does,
 //! only its current code ([`PhoneVault::otp_code`]). Every change is saved
 //! at once with [`Vault::save`], which keeps a backup of the previous file.
+//!
+//! Environments are read only on the phone ([`envs`]): their variables
+//! without values, a value only when the user shows or copies it
+//! ([`PhoneVault::env_value`]).
 
+mod envs;
 mod logins;
 mod servers;
 #[cfg(feature = "test-vault")]
@@ -35,6 +40,9 @@ use sshkm_core::vault::{self, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
+pub use self::envs::{
+    EnvPart, EnvProject, EnvSection, EnvVariableInfo, Environment, EnvironmentDetail,
+};
 pub use self::logins::{Login, LoginDetail, LoginInput, OtpCode, ProjectLabel};
 pub use self::servers::ServerLogin;
 use crate::CoreError;

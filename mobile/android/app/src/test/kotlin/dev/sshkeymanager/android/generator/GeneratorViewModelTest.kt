@@ -57,10 +57,10 @@ class GeneratorViewModelTest {
     }
 
     @Test
-    fun `copying marks the password secret`() {
+    fun `a copied password is cleared after a while`() {
         val clipboard = FakeClipboard()
         val model = GeneratorViewModel(FakeTools { "c".repeat(20) }, clipboard)
         model.copy("Generated password")
-        assertTrue(clipboard.clips.single().secret)
+        assertTrue(clipboard.clips.single().clear)
     }
 }

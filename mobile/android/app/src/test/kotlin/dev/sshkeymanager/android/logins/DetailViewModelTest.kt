@@ -81,14 +81,14 @@ class DetailViewModelTest {
     }
 
     @Test
-    fun `copying a password marks it secret, a user name isn't`() =
+    fun `a copied password is cleared after a while, a user name isn't`() =
         runTest(main.dispatcher) {
             val model = model()
             model.copyPassword("Password")
-            assertEquals(FakeClipboard.Clip("Password", "hunter2", secret = true), fixture.clipboard.clips.last())
+            assertEquals(FakeClipboard.Clip("Password", "hunter2", clear = true), fixture.clipboard.clips.last())
             assertEquals(Notice.Copied("Password", Clipboard.CLEAR_SECONDS), model.notice.first())
             model.copyUsername("User name")
-            assertEquals(FakeClipboard.Clip("User name", "octo", secret = false), fixture.clipboard.clips.last())
+            assertEquals(FakeClipboard.Clip("User name", "octo", clear = false), fixture.clipboard.clips.last())
             // Copying held nothing on screen.
             assertNull(model.uiState.value.shownPassword)
         }
@@ -118,7 +118,7 @@ class DetailViewModelTest {
         runTest(main.dispatcher) {
             val model = model()
             model.copyOtp("2FA code")
-            assertEquals(FakeClipboard.Clip("2FA code", "000001", secret = true), fixture.clipboard.clips.last())
+            assertEquals(FakeClipboard.Clip("2FA code", "000001", clear = true), fixture.clipboard.clips.last())
             now += 60_000
             model.copyOtp("2FA code")
             assertEquals("000002", fixture.clipboard.clips.last().text)

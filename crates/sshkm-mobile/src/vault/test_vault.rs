@@ -9,6 +9,7 @@
 //! the real ones.
 
 use sshkm_core::SecretString;
+use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
 use sshkm_core::vault::projects::{ProjectColor, ProjectInput, ProjectMember};
 use sshkm_core::vault::{EntryInput, EntryKind, GenerateOptions, Vault, VaultPaths, generate};
 
@@ -22,9 +23,9 @@ const EXAMPLE_OTP: &str = "JBSWY3DPEHPK3PXP";
 #[uniffi::export]
 impl PhoneVault {
     /// Debug builds only: receives a made-up vault, as if a computer had
-    /// sent it, with a few logins, two projects and one login in the
-    /// recycle bin. `scratch` is a folder of the app's own (its cache) where
-    /// the vault is made; nothing is left there.
+    /// sent it, with a few logins, two projects, environments and one login
+    /// in the recycle bin. `scratch` is a folder of the app's own (its
+    /// cache) where the vault is made; nothing is left there.
     pub fn receive_test_vault(&self, scratch: &str) -> Result<(), CoreError> {
         let (database, secret) = make(scratch)?;
         self.receive(database, secret)
@@ -91,6 +92,7 @@ pub(super) fn make(scratch: &str) -> sshkm_core::Result<(Vec<u8>, SecretString)>
     )?)?;
     vault.trash_entry(&old)?;
 
+    let mut projects = Vec::new();
     for (name, color, logins) in [
         ("Work", ProjectColor::Teal, [github, hetzner]),
         ("Personal", ProjectColor::Violet, [mail, router]),
@@ -102,11 +104,118 @@ pub(super) fn make(scratch: &str) -> sshkm_core::Result<(Vec<u8>, SecretString)>
         for id in logins {
             vault.set_project_member(&project, &ProjectMember::Login { id }, true)?;
         }
+        projects.push(project);
     }
+    environments(&mut vault, &projects[0])?;
 
     vault.save(&dir.path().join("backups"))?;
     let database = vault.saved_bytes()?.to_vec();
     Ok((database, vault.share_secret()))
+}
+
+/// Environments of the project `work` in two parts and one of Personal:
+/// secret and plain variables, an empty one, one shared by two stages, one
+/// whose shared value was deleted for good, and one environment in the
+/// recycle bin.
+fn environments(vault: &mut Vault, work: &str) -> sshkm_core::Result<()> {
+    let mut add = |project: Option<&str>, part: &str, name: &str, notes: &str| {
+        vault.add_environment(&EnvInput {
+            project: project.map(str::to_owned),
+            part: part.into(),
+            name: name.into(),
+            notes: notes.into(),
+        })
+    };
+    let api_local = add(Some(work), "api", "local", "")?;
+    let api_staging = add(
+        Some(work),
+        "api",
+        "staging",
+        "Deployed from main on every merge.",
+    )?;
+    let api_prod = add(Some(work), "api", "prod", "")?;
+    let web_local = add(Some(work), "web", "local", "")?;
+    let web_prod = add(Some(work), "web", "prod", "")?;
+    let old = add(Some(work), "api", "qa", "")?;
+    let personal = add(None, "", "local", "")?;
+
+    for (id, name, value, secret, note) in [
+        (
+            &api_local,
+            "DATABASE_URL",
+            "postgres://localhost:5432/shop",
+            false,
+            "",
+        ),
+        (&api_local, "PORT", "3000", false, ""),
+        (&api_local, "LOG_LEVEL", "debug", false, ""),
+        (
+            &api_staging,
+            "DATABASE_URL",
+            "postgres://shop:Kx8vN2qTz@db-staging:5432/shop",
+            true,
+            "",
+        ),
+        (
+            &api_staging,
+            "PORT",
+            "8080",
+            false,
+            "Behind the load balancer",
+        ),
+        (
+            &api_staging,
+            "STRIPE_KEY",
+            "made-up-stripe-key-4eC39HqLyjWD",
+            true,
+            "",
+        ),
+        (&api_staging, "FEATURE_FLAGS", "", false, "Comma-separated"),
+        (
+            &api_prod,
+            "DATABASE_URL",
+            "postgres://shop:Wq3mR7yLp@db-prod:5432/shop",
+            true,
+            "",
+        ),
+        (&api_prod, "PORT", "8080", false, ""),
+        (&web_local, "API_URL", "http://localhost:3000", false, ""),
+        (&web_prod, "API_URL", "https://api.example.com", false, ""),
+        (
+            &web_prod,
+            "SENTRY_DSN",
+            "https://4f2a@o1.ingest.example.com/7",
+            true,
+            "",
+        ),
+        (&personal, "EDITOR", "vim", false, ""),
+        (
+            &personal,
+            "NPM_TOKEN",
+            "made-up-npm-token-0123456789",
+            true,
+            "Read-only",
+        ),
+    ] {
+        vault.set_env_variable(
+            id,
+            None,
+            &EnvVarInput {
+                name: name.into(),
+                value: Some(SecretString::from(value)),
+                secret,
+                note: note.into(),
+            },
+        )?;
+    }
+    vault.share_env_variable(&api_staging, "STRIPE_KEY", &[api_prod, old.clone()])?;
+    vault.trash_environment(&old)?;
+    // A shared value deleted for good elsewhere (KeePassXC, say): the
+    // variable that used it has no value.
+    let gone = vault.share_env_variable(&web_prod, "SENTRY_DSN", &[web_local])?;
+    vault.trash_entry(&gone)?;
+    vault.delete_entry(&gone)?;
+    Ok(())
 }
 
 fn login(

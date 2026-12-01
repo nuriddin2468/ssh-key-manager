@@ -65,7 +65,7 @@ class GeneratorViewModel(
 
     fun copy(label: String) {
         val password = state.value.generated?.password ?: return
-        val seconds = clipboard?.copy(label, password, secret = true)
+        val seconds = clipboard?.copy(label, password, clear = true)
         notices.trySend(Notice.Copied(label, seconds))
     }
 

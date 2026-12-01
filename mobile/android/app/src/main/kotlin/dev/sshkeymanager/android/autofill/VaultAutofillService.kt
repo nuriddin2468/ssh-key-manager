@@ -7,6 +7,8 @@ import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
+import androidx.annotation.VisibleForTesting
+import dev.sshkeymanager.android.AppGraph
 import dev.sshkeymanager.android.SshkmApplication
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
@@ -57,12 +59,15 @@ class VaultAutofillService : AutofillService() {
     }
 
     private suspend fun respond(request: FillRequest, packageName: String, form: LoginForm<android.view.autofill.AutofillId>): FillResponse? {
-        val graph = (application as SshkmApplication).graph
+        val app = application as SshkmApplication
+        val datasets = Datasets(this, request, form, packageName, inline = inlineSuggestions)
+        // A process just started for this request: the vault is locked, and
+        // loading the core first would outlast the few seconds Android waits.
+        val graph = app.graphIfMade ?: return if (AppGraph.hasVault(app)) datasets.locked() else null
         val session = graph.session
         session.start()
         // The lock job may not have run yet: the vault locks on time here too.
         session.lockIfDue()
-        val datasets = Datasets(this, request, form, packageName)
         return when (session.vaultState.value) {
             VaultState.Unlocked -> {
                 val requester = Requesters(packageManager).of(packageName, form.webDomain, form.webScheme)
@@ -85,5 +90,14 @@ class VaultAutofillService : AutofillService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    companion object {
+        /**
+         * Tests turn the keyboard's suggestion strip off: Android then shows
+         * the dropdown, which UiAutomator can read, whatever the keyboard.
+         */
+        @VisibleForTesting @Volatile
+        var inlineSuggestions = true
     }
 }

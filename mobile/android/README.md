@@ -137,6 +137,9 @@ each login, with the app's certificates kept on this phone.
 - **Locked vault**: one "Unlock" suggestion; the activity shows the app's
   own lock screen (the same rules: weekly master password, after a
   restart), then fills the login that fits, or lets the user pick.
+  A process started for the request answers this at once, without loading
+  the core (which can take longer than the few seconds Android waits): in a
+  new process the vault is locked.
 - **The activity** is not exported (only the suggestions' immutable
   `PendingIntent`s start it), its window is `FLAG_SECURE` like every
   other, and no autofill service sees its fields. It is see-through: a
@@ -146,6 +149,11 @@ each login, with the app's certificates kept on this phone.
 - The manifest's `<queries>` names the browsers on the core's allowlist, so
   Android 11+ lets the service read their certificates; a unit test keeps
   the two lists the same.
+- `AutofillTest` drives another app's login form (the test APK's own
+  `LoginFormActivity`) with UiAutomator, with the app as the phone's
+  autofill service. It turns the keyboard's suggestion strip off
+  (`VaultAutofillService.inlineSuggestions`): UiAutomator can read the
+  dropdown, not the strip.
 
 ## Testing
 

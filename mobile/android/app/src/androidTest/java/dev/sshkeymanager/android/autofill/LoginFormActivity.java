@@ -20,8 +20,7 @@ import dev.sshkeymanager.android.test.R;
  * <p>Java, framework classes only: it runs in the test APK's own process,
  * which has none of the app's libraries. The password field shows its text,
  * so the tests can read what was filled, and no field brings up the
- * keyboard: with a keyboard that takes inline suggestions, they would show in
- * its strip, which UiAutomator can't read, instead of the dropdown.
+ * keyboard, which would cover the screen for nothing.
  */
 public class LoginFormActivity extends Activity {
     public static final String EXTRA_WEB_DOMAIN = "web_domain";

@@ -39,9 +39,11 @@ class Datasets(
     private val request: FillRequest,
     private val form: LoginForm<AutofillId>,
     private val packageName: String,
+    /** Offer the keyboard's suggestion strip when it asks; off, the dropdown always. */
+    inline: Boolean = true,
 ) {
     private val inlineSpecs: List<InlinePresentationSpec> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (inline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             request.inlineSuggestionsRequest?.let { inline ->
                 inline.inlinePresentationSpecs.take(inline.maxSuggestionCount.coerceAtLeast(0))
             }.orEmpty()

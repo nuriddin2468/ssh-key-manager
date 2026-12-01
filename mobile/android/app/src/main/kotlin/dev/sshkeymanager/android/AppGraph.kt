@@ -78,5 +78,8 @@ class AppGraph(private val app: Application) {
          * the app's storage that Android never backs up.
          */
         fun vaultFolder(app: Application) = File(app.noBackupFilesDir, "vault")
+
+        /** Whether the phone has a vault, read from the disk alone (the core names the file `vault.kdbx`). */
+        fun hasVault(app: Application) = File(vaultFolder(app), "vault.kdbx").exists()
     }
 }

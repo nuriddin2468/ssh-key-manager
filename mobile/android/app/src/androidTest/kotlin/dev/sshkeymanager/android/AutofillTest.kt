@@ -8,6 +8,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import dev.sshkeymanager.android.autofill.VaultAutofillService
 import dev.sshkeymanager.android.core.LoginInput
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -27,9 +28,8 @@ import org.junit.runner.RunWith
  * and an app signed by someone else.
  *
  * The form's password field shows its text, so what was filled can be read.
- * The phone's keyboards are turned off for the test and back on after it: a
- * keyboard that takes inline suggestions would show them in its strip, which
- * UiAutomator can't read, instead of the dropdown.
+ * The service offers no suggestions to the keyboard here: the keyboard's
+ * strip can't be read by UiAutomator, the dropdown can.
  */
 @RunWith(AndroidJUnit4::class)
 class AutofillTest {
@@ -39,8 +39,6 @@ class AutofillTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val app get() = fresh.app
     private var previousService = ""
-    private var previousKeyboard = ""
-    private var keyboards = emptyList<String>()
 
     private fun string(id: Int, vararg args: Any) = app.getString(id, *args)
 
@@ -51,9 +49,7 @@ class AutofillTest {
     fun setUp() {
         previousService = shell("settings get secure autofill_service").trim()
         shell("settings put secure autofill_service $SERVICE")
-        previousKeyboard = shell("settings get secure default_input_method").trim()
-        keyboards = shell("ime list -s").lines().map(String::trim).filter(String::isNotEmpty)
-        keyboards.forEach { shell("ime disable $it") }
+        VaultAutofillService.inlineSuggestions = false
         runBlocking {
             app.graph.phoneVault.receiveTestVault(app.cacheDir.path)
             app.graph.session.load()
@@ -67,8 +63,7 @@ class AutofillTest {
     @After
     fun tearDown() {
         device.pressHome()
-        keyboards.forEach { shell("ime enable $it") }
-        if (previousKeyboard.isNotEmpty() && previousKeyboard != "null") shell("ime set $previousKeyboard")
+        VaultAutofillService.inlineSuggestions = true
         shell(if (previousService == "null" || previousService.isEmpty()) "settings delete secure autofill_service" else "settings put secure autofill_service $previousService")
     }
 
@@ -170,6 +165,7 @@ class AutofillTest {
         const val FORM_ACTIVITY = "dev.sshkeymanager.android.autofill.LoginFormActivity"
         const val FORM_LABEL = "Login form"
         const val FORM_LOGIN = "Login form account"
-        const val TIMEOUT = 15_000L
+        // A debug build on a cold emulator can take 15 s to show an activity the first time.
+        const val TIMEOUT = 45_000L
     }
 }

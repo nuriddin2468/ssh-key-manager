@@ -303,4 +303,58 @@
     </plurals>
     <string name="terminal_notification_public">Открыты SSH-сеансы</string>
     <string name="terminal_disconnect_all">Отключить все</string>
+
+    <!-- A server's details -->
+    <string name="server_details">Подробнее о %1$s</string>
+    <string name="server_connect">Подключиться</string>
+    <string name="server_connection">Подключение</string>
+    <string name="server_host">Имя хоста</string>
+    <string name="server_port">Порт</string>
+    <string name="server_user">Пользователь</string>
+    <string name="server_user_typed">Введено на этом телефоне</string>
+    <string name="server_user_vault">Из его записи в хранилище</string>
+    <string name="server_user_asked">Спрашивается при подключении</string>
+    <string name="server_jump">Промежуточный хост</string>
+    <string name="server_jumps">Промежуточные хосты</string>
+    <string name="server_keys">Ключи сервера</string>
+    <string name="server_keys_none">Пока нет. При первом подключении телефон покажет ключ сервера, чтобы вы его проверили.</string>
+    <string name="server_key_revoked">%1$s · отозван, никогда не принимается</string>
+    <string name="server_key_ca">%1$s · центр сертификации, на телефоне не используется</string>
+    <string name="server_login">Запись в хранилище</string>
+    <string name="server_login_none">В хранилище нет записи для этого сервера.</string>
+    <string name="server_login_open">Открыть запись</string>
+    <string name="server_gone">Этого сервера больше нет на телефоне.</string>
+
+    <!-- Environments -->
+    <string name="menu_environments">Окружения</string>
+    <string name="envs_title">Окружения</string>
+    <string name="envs_personal">Личное</string>
+    <string name="envs_no_part">Без части</string>
+    <string name="envs_empty_title">Окружений пока нет</string>
+    <string name="envs_empty_body">Окружения приходят с ваших компьютеров вместе с хранилищем. Добавляйте и меняйте их там, а здесь их можно смотреть и копировать значения.</string>
+    <plurals name="envs_variables">
+        <item quantity="one">%1$d переменная</item>
+        <item quantity="few">%1$d переменные</item>
+        <item quantity="many">%1$d переменных</item>
+        <item quantity="other">%1$d переменной</item>
+    </plurals>
+    <plurals name="envs_variables_secret">
+        <item quantity="one">%1$d переменная · секретных: %2$d</item>
+        <item quantity="few">%1$d переменные · секретных: %2$d</item>
+        <item quantity="many">%1$d переменных · секретных: %2$d</item>
+        <item quantity="other">%1$d переменной · секретных: %2$d</item>
+    </plurals>
+    <string name="envs_variables_heading">Переменные</string>
+    <string name="envs_no_variables">В этом окружении нет переменных.</string>
+    <string name="envs_secret">Секретная</string>
+    <plurals name="envs_shared">
+        <item quantity="one">Общее значение, используется в %1$d окружении</item>
+        <item quantity="few">Общее значение, используется в %1$d окружениях</item>
+        <item quantity="many">Общее значение, используется в %1$d окружениях</item>
+        <item quantity="other">Общее значение, используется в %1$d окружения</item>
+    </plurals>
+    <string name="envs_empty_value">Пусто</string>
+    <string name="envs_unresolved">Нет значения: ссылается на запись хранилища, которую приложение не может использовать (удалена или не общее значение). Задайте переменной своё значение на компьютере.</string>
+    <string name="envs_read_only">На телефоне окружения только для чтения. Чтобы изменить окружение, откройте SSH Key Manager на компьютере.</string>
+    <string name="envs_gone">Этого окружения больше нет в хранилище.</string>
 </resources>

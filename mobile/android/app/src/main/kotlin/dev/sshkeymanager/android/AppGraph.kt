@@ -17,6 +17,7 @@ import dev.sshkeymanager.android.terminal.PrefsUserNames
 import dev.sshkeymanager.android.terminal.SystemTerminalClipboard
 import dev.sshkeymanager.android.terminal.TerminalService
 import dev.sshkeymanager.android.terminal.TerminalSessions
+import dev.sshkeymanager.android.terminal.UserNames
 import dev.sshkeymanager.android.vault.AutoLock
 import dev.sshkeymanager.android.vault.Deadline
 import dev.sshkeymanager.android.vault.JobDeadlines
@@ -74,6 +75,9 @@ class AppGraph(private val app: Application) {
     /** The phone's own SSH key, in Keystore. */
     val phoneKeys: PhoneKeys = KeystorePhoneKeys(app)
 
+    /** The user names typed for servers whose settings name none, on this phone only. */
+    val userNames: UserNames = PrefsUserNames(app)
+
     /**
      * The open terminal sessions: they outlive screens and the vault's lock,
      * with the foreground service running while one is connected.
@@ -88,7 +92,7 @@ class AppGraph(private val app: Application) {
             vaultUser = { alias ->
                 runCatching { withContext(vaultThread) { phoneVault.serverLogin(alias)?.username } }.getOrNull()
             },
-            users = PrefsUserNames(app),
+            users = userNames,
             clipboard = SystemTerminalClipboard(app),
             onUse = session::touch,
         )

@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use sshkm_core::ExposeSecret;
 use sshkm_core::config::{HostKind, SshConfig};
+use sshkm_core::known_hosts::{HostMarker, KnownHosts};
 use sshkm_ssh::{self as ssh, Connection, Route};
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
@@ -637,6 +638,54 @@ pub fn ssh_servers(hosts_config: String) -> Vec<SshServer> {
         }
     }
     servers
+}
+
+/// How the carried `known_hosts` holds a server key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SshKeyMark {
+    /// Trusted: the phone connects when the server shows this key.
+    Trusted,
+    /// `@revoked`: never accepted; a server that shows it isn't connected to.
+    Revoked,
+    /// `@cert-authority`: a CA for host certificates, which the phone
+    /// doesn't use.
+    CertAuthority,
+}
+
+/// A server key the carried `known_hosts` has for a server.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshServerKey {
+    /// `ssh-ed25519`, `ecdsa-sha2-nistp256`, `ssh-rsa`…
+    pub key_type: String,
+    /// `SHA256:…`, as `ssh-keygen -l` prints it.
+    pub fingerprint: String,
+    pub mark: SshKeyMark,
+}
+
+/// The keys the carried `known_hosts` has for `host` on `port`, the ones
+/// the terminal checks a server's key against: by the name connected to
+/// (`HostName`, or the alias), `[host]:port` when the port isn't 22, hashed
+/// lines too. Each key once (by mark and fingerprint), in file order.
+// UniFFI hands arguments over as owned values.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn ssh_server_keys(known_hosts: String, host: String, port: u16) -> Vec<SshServerKey> {
+    let mut keys: Vec<SshServerKey> = Vec::new();
+    for entry in KnownHosts::parse(&known_hosts).matches(&host, port) {
+        let key = SshServerKey {
+            key_type: entry.key_type,
+            fingerprint: entry.fingerprint,
+            mark: match entry.marker {
+                HostMarker::None => SshKeyMark::Trusted,
+                HostMarker::Revoked => SshKeyMark::Revoked,
+                HostMarker::CertAuthority => SshKeyMark::CertAuthority,
+            },
+        };
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys
 }
 
 /// The phone's public key as an OpenSSH line, from what Android's
@@ -1455,6 +1504,66 @@ mod tests {
             matches!(&servers[4].state, SshServerState::BadSettings { .. }),
             "{:?}",
             servers[4]
+        );
+    }
+
+    /// Made-up keys, with what `ssh-keygen -l` prints for them.
+    const KEY_A: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIDi24EZewkGlmqCkJqFRL1b8BYAZq1KNDvlghPAv7z2n";
+    const PRINT_A: &str = "SHA256:BESLpmCd4TekDrqRwwseheKocbOmETwlT85m/GxbXwQ";
+    const KEY_B: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIMmwLn+iA+tZ+42SwyYAyJGZ51y5ZqhOFNVgacsBbq0X";
+    const PRINT_B: &str = "SHA256:AfSBs6LcyWiSru40e/p7hnRmQddEzd2DffDwna3So0I";
+    const KEY_C: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIHcvVXaVe+8tdHD3VEssHGskqf/YshRUB8/xyE5hUi2h";
+    const PRINT_C: &str = "SHA256:oMDxslh3+71iMTuWyz2cpcHwuwK/oFXSEq1YuiVmWMM";
+    const KEY_D: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIAc/1IAlxnZ+Vj/zCXkGnVzmGi1omXD9/0wdL+sNtAIw";
+    const PRINT_D: &str = "SHA256:LGHgnaPHx5IWLTrM/2mBBVuctei4AUI/pkY8SDcKMwM";
+    /// `web.example.com`, hashed by `ssh-keygen -H`.
+    const HASHED_WEB: &str = "|1|3qN5V1dVqg+BH25jKL9zh1E8Lk0=|yBywic2U7aszYOBB7qOesDNWHUY=";
+
+    fn server_key(key_type: &str, fingerprint: &str, mark: SshKeyMark) -> SshServerKey {
+        SshServerKey {
+            key_type: key_type.into(),
+            fingerprint: fingerprint.into(),
+            mark,
+        }
+    }
+
+    #[test]
+    fn server_keys_are_the_ones_known_hosts_has_for_the_name_and_port() {
+        let known = format!(
+            "# trusted on a computer\n\
+             web.example.com,10.0.0.1 ssh-ed25519 {KEY_A}\n\
+             @revoked web.example.com ssh-ed25519 {KEY_B}\n\
+             @cert-authority *.example.com ssh-ed25519 {KEY_D}\n\
+             web.example.com ssh-ed25519 {KEY_A} same key again\n\
+             {HASHED_WEB} ssh-ed25519 {KEY_C}\n\
+             [web.example.com]:2222 ssh-ed25519 {KEY_B}\n\
+             other.example.com ssh-ed25519 {KEY_C}\n\
+             not a line of known_hosts\n"
+        );
+        // Names are matched whatever their case, hashed lines too, each key
+        // once, in file order.
+        assert_eq!(
+            ssh_server_keys(known.clone(), "Web.Example.com".into(), 22),
+            vec![
+                server_key("ssh-ed25519", PRINT_A, SshKeyMark::Trusted),
+                server_key("ssh-ed25519", PRINT_B, SshKeyMark::Revoked),
+                server_key("ssh-ed25519", PRINT_D, SshKeyMark::CertAuthority),
+                server_key("ssh-ed25519", PRINT_C, SshKeyMark::Trusted),
+            ]
+        );
+        // On another port, `[host]:port` is looked up.
+        assert_eq!(
+            ssh_server_keys(known.clone(), "web.example.com".into(), 2222),
+            vec![server_key("ssh-ed25519", PRINT_B, SshKeyMark::Trusted)]
+        );
+        assert_eq!(
+            ssh_server_keys(known.clone(), "10.0.0.1".into(), 22),
+            vec![server_key("ssh-ed25519", PRINT_A, SshKeyMark::Trusted)]
+        );
+        assert_eq!(ssh_server_keys(known, "db.example.org".into(), 22), []);
+        assert_eq!(
+            ssh_server_keys(String::new(), "web.example.com".into(), 22),
+            []
         );
     }
 }

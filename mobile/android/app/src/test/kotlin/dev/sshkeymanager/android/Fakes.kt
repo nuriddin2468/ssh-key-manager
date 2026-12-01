@@ -12,6 +12,8 @@ import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.DeviceUnlockKey
 import dev.sshkeymanager.android.core.EntryKind
+import dev.sshkeymanager.android.core.EnvSection
+import dev.sshkeymanager.android.core.EnvironmentDetail
 import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Login
 import dev.sshkeymanager.android.core.LoginDetail
@@ -19,6 +21,7 @@ import dev.sshkeymanager.android.core.LoginInput
 import dev.sshkeymanager.android.core.OtpCode
 import dev.sshkeymanager.android.core.ProjectColor
 import dev.sshkeymanager.android.core.ProjectLabel
+import dev.sshkeymanager.android.core.ServerLogin
 import dev.sshkeymanager.android.core.VaultInfo
 import dev.sshkeymanager.android.core.VaultStatus
 import dev.sshkeymanager.android.vault.AutoLock
@@ -182,6 +185,42 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     override fun restoreLogin(id: String) {
         open()
         logins[id] = (logins[id] ?: throw failed(ErrorCode.NOT_FOUND)).copy(inTrash = false)
+    }
+
+    /** The environments as the core lists them. */
+    var envSections = listOf<EnvSection>()
+
+    /** Each environment's detail, by id. */
+    val envDetails = mutableMapOf<String, EnvironmentDetail>()
+
+    /** Values by environment id and variable name. */
+    val envValues = mutableMapOf<Pair<String, String>, String>()
+    var envValueCalls = 0
+
+    /** Logins for servers, by `Host` name. */
+    val serverLogins = mutableMapOf<String, ServerLogin>()
+
+    override fun environments(): List<EnvSection> {
+        open()
+        return envSections
+    }
+
+    override fun environment(id: String): EnvironmentDetail {
+        open()
+        return envDetails[id] ?: throw failed(ErrorCode.NOT_FOUND)
+    }
+
+    override fun envValue(id: String, name: String): String {
+        open()
+        envValueCalls++
+        val variable = envDetails[id]?.variables?.firstOrNull { it.name == name } ?: throw failed(ErrorCode.NOT_FOUND)
+        if (variable.unresolved) throw failed(ErrorCode.NOT_FOUND)
+        return envValues[id to name].orEmpty()
+    }
+
+    override fun serverLogin(alias: String): ServerLogin? {
+        open()
+        return serverLogins[alias]
     }
 
     fun put(login: Login, password: String = "", otp: String? = null) {

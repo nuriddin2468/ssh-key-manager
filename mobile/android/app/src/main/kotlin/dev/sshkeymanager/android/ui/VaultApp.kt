@@ -32,6 +32,10 @@ import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.biometric.SystemPrompter
 import dev.sshkeymanager.android.core.coreVersion
+import dev.sshkeymanager.android.envs.EnvironmentScreen
+import dev.sshkeymanager.android.envs.EnvironmentViewModel
+import dev.sshkeymanager.android.envs.EnvironmentsScreen
+import dev.sshkeymanager.android.envs.EnvironmentsViewModel
 import dev.sshkeymanager.android.generator.GeneratorScreen
 import dev.sshkeymanager.android.generator.GeneratorViewModel
 import dev.sshkeymanager.android.generator.RustPasswordTools
@@ -50,6 +54,8 @@ import dev.sshkeymanager.android.terminal.CoreHosts
 import dev.sshkeymanager.android.terminal.KeyPrompter
 import dev.sshkeymanager.android.terminal.PhoneKeyScreen
 import dev.sshkeymanager.android.terminal.PhoneKeyViewModel
+import dev.sshkeymanager.android.terminal.ServerDetailScreen
+import dev.sshkeymanager.android.terminal.ServerDetailViewModel
 import dev.sshkeymanager.android.terminal.ServersScreen
 import dev.sshkeymanager.android.terminal.ServersViewModel
 import dev.sshkeymanager.android.terminal.SystemKeyPrompter
@@ -116,6 +122,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onGenerator = { navigator.push(Route.Generator) },
                         onSettings = { navigator.push(Route.Settings) },
                         onServers = { navigator.push(Route.Servers) },
+                        onEnvironments = { navigator.push(Route.Environments) },
                     )
                 is Route.Detail ->
                     DetailScreen(
@@ -153,8 +160,39 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onBack = back,
                         onOpenSession = { id -> navigator.push(Route.Terminal(id)) },
                         onPhoneKey = { navigator.push(Route.PhoneKey) },
+                        onDetails = { alias -> navigator.push(Route.ServerDetail(alias)) },
                     )
                 }
+                is Route.ServerDetail ->
+                    ServerDetailScreen(
+                        viewModel =
+                            viewModel {
+                                ServerDetailViewModel(
+                                    alias = route.alias,
+                                    hosts = CoreHosts(graph.hostStore),
+                                    io = Dispatchers.IO,
+                                    login = { alias -> session.read { serverLogin(alias) } },
+                                    users = graph.userNames,
+                                )
+                            },
+                        alias = route.alias,
+                        sessions = graph.terminals,
+                        prompter = keyPrompter,
+                        onBack = back,
+                        onOpenSession = { id -> navigator.push(Route.Terminal(id)) },
+                        onOpenLogin = { id -> navigator.push(Route.Detail(id)) },
+                    )
+                Route.Environments ->
+                    EnvironmentsScreen(
+                        viewModel = viewModel { EnvironmentsViewModel(session) },
+                        onBack = back,
+                        onOpen = { id -> navigator.push(Route.Environment(id)) },
+                    )
+                is Route.Environment ->
+                    EnvironmentScreen(
+                        viewModel = viewModel { EnvironmentViewModel(route.id, session, graph.clipboard, SystemClock::elapsedRealtime) },
+                        onBack = back,
+                    )
                 is Route.Terminal -> {
                     val tab = graph.terminals.find(route.tab)
                     if (tab == null) {

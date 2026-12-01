@@ -568,7 +568,7 @@ fn two_stores_of_one_folder_lose_no_key() {
 #[cfg(feature = "test-hosts")]
 mod test_hosts {
     use super::*;
-    use crate::ssh::{SshError, SshNotAvailable, ssh_route};
+    use crate::ssh::{SshError, SshKeyMark, SshNotAvailable, ssh_route, ssh_server_keys};
 
     #[test]
     fn seeds_made_up_hosts_once() {
@@ -580,7 +580,7 @@ mod test_hosts {
         assert_eq!(carried.known_hosts, super::super::test_hosts::KNOWN_HOSTS);
         let known = KnownHosts::parse(&carried.known_hosts);
         assert_eq!(known.invalid_lines(), Vec::new());
-        assert_eq!(known.entries().len(), 2);
+        assert_eq!(known.entries().len(), 4);
         assert_eq!(
             code(store.seed_test_hosts()),
             ErrorCode::AlreadyExists,
@@ -598,6 +598,29 @@ mod test_hosts {
             ["bastion", "db-staging"]
         );
         assert_eq!(jump[0].port, 2222);
+        // Their server keys, as the server details show them: `web-1` with
+        // an old key revoked, `db-staging` through its hashed address.
+        let keys = |hop: &crate::ssh::SshHop| {
+            ssh_server_keys(carried.known_hosts.clone(), hop.host.clone(), hop.port)
+                .into_iter()
+                .map(|key| (key.key_type, key.mark))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            keys(&route("web-1").unwrap()[0]),
+            [
+                ("ssh-ed25519".to_owned(), SshKeyMark::Trusted),
+                ("ssh-ed25519".to_owned(), SshKeyMark::Revoked)
+            ]
+        );
+        assert_eq!(
+            keys(&jump[1]),
+            [("ecdsa-sha2-nistp256".to_owned(), SshKeyMark::Trusted)]
+        );
+        assert_eq!(
+            keys(&jump[0]),
+            [("ecdsa-sha2-nistp256".to_owned(), SshKeyMark::Trusted)]
+        );
         assert!(matches!(
             route("build-box"),
             Err(SshError::NotAvailable {

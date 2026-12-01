@@ -139,7 +139,12 @@ release builds have neither.
 
 Servers (the overflow menu of Logins) lists the carried hosts, one row per
 name, with the plain reason when one isn't available on the phone, and the
-sessions open now. When the carried hosts can't be read, it says so and
+sessions open now. A row connects; its info button opens the server's
+details: its host name, port and user as the terminal uses them (and where
+the user comes from), the jump hosts on the way, or why the phone can't
+connect; its server keys from the carried `known_hosts` with their
+fingerprints, as `ssh-keygen -l` prints them (revoked and certificate
+authority lines marked); the vault entry bound to it, which opens. When the carried hosts can't be read, it says so and
 offers "Reset carried hosts" (`HostStore.reset`): the damaged files move
 aside and the next sync brings the hosts back, without clearing the app's
 data and the vault with it. A session is Termux's emulator and view on an SSH shell
@@ -197,6 +202,19 @@ of the core (`terminal/TerminalTab.kt`).
   phone proves it holds, `test-password` asks for the password
   `test-password` and then the code `123456`.
 
+## Environments
+
+Environments (the overflow menu of Logins) shows the vault's environments,
+read only, grouped as computers group them: Personal first, then the
+projects by name, each by part (named when there are two or more). An
+environment shows its variables without values, with what each is (secret,
+shared and by how many environments, empty, or with a shared value that is
+gone). A value is read from the core when the user shows it, one at a time,
+and hides after 30 seconds, when the environment changes and when the
+screen goes. Copying a secret variable marks the clip sensitive and clears
+it after 30 seconds, as a password's; a plain one is copied as computers
+copy it. No `.env` files and no editing on the phone.
+
 ## Testing
 
 CI also builds the release APK and checks that it has no test vault, test
@@ -205,7 +223,7 @@ hosts or test server.
 `./gradlew test` runs the view models and the session over fakes of the
 core, Keystore and the fingerprint prompt. `connectedDebugAndroidTest` runs
 the real core on the device (the test vault, unlock, lock, a login's round
-trip), the UI end to end, and the keyboard, accessibility, clipboard and lock
+trip, environments and server details), the UI end to end, and the keyboard, accessibility, clipboard and lock
 job checks. The Keystore key test runs only on a device with a screen lock
 and a fingerprint; on an emulator set them up with
 `adb shell locksettings set-pin 1234`, Settings → Security → Fingerprint, and
@@ -225,7 +243,8 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   biometric/            Keystore key, the fingerprint prompt, fingerprint unlock
   clipboard/            copying secrets
   setup/ unlock/ logins/ generator/ settings/   screens and their view models
-  terminal/             the phone's key, sessions, their service, the servers, terminal and key screens
+  envs/                 the environments, read only
+  terminal/             the phone's key, sessions, their service, the servers, their details, terminal and key screens
   ui/                   the app's root and back stack, shared components, theme
 app/src/debug/          the test vault, hosts and servers (debug builds only)
 app/src/release/        the same entry point, empty

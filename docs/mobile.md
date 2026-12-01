@@ -153,6 +153,12 @@ and signing certificate; filling needs the vault unlocked.
 Environments (variables, values one at a time, copy) and servers (hosts the phone carries,
 their server keys), read only.
 
+Done in the environments and servers pull request: Environments in the overflow menu,
+grouped as on computers, values shown one at a time and copied (a secret one's clip
+sensitive and cleared); each server's details on the Servers screen (its settings as the
+phone uses them, its server keys with fingerprints, its vault entry). See
+`mobile/android/README.md`.
+
 ### H. The terminal
 
 The phone's key (made on first use, in Keystore), the terminal screen on D, extra keys,

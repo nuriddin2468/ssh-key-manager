@@ -38,7 +38,14 @@ class VaultFlowTest {
         }
 
     private fun openWithTestVault() {
-        compose.onNodeWithText(string(R.string.novault_debug_action)).performClick()
+        // The first screen shows once the vault's state is read.
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(string(R.string.novault_debug_action)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(string(R.string.novault_debug_action)).performScrollTo().performClick()
+        // What came, then this phone's master password.
+        waitFor(string(R.string.received_title_test))
+        compose.onNodeWithText(string(R.string.received_keep)).performScrollTo().performClick()
         waitFor(string(R.string.setup_title))
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performTextInput(MASTER)

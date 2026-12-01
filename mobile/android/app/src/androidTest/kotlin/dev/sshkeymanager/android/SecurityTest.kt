@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.sshkeymanager.android.biometric.Availability
@@ -52,7 +53,16 @@ class SecurityTest {
 
     /** Loads the test vault and waits for the master password screen. */
     private fun toSetup() {
-        compose.onNodeWithText(string(R.string.novault_debug_action)).performClick()
+        // The first screen shows once the vault's state is read.
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(string(R.string.novault_debug_action)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(string(R.string.novault_debug_action)).performScrollTo().performClick()
+        // What came, then this phone's master password.
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(string(R.string.received_keep)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(string(R.string.received_keep)).performScrollTo().performClick()
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText(string(R.string.setup_title)).fetchSemanticsNodes().isNotEmpty()
         }

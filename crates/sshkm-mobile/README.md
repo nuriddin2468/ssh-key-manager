@@ -48,6 +48,33 @@ A change that fails, in the core or when saving, leaves the vault in memory
 as it is on disk. Records holding a secret (`LoginInput`, `OtpCode`,
 `DeviceUnlockKey`) leave it out of their `Debug` output.
 
+`received()` says what a vault that came holds (`ReceivedVault`: the
+computer it came from, how many logins and servers), and `discardReceived()`
+throws it away ("This isn't my vault").
+
+### The phone as one of the user's devices (`PhoneDevice`, step E)
+
+Pairing by a computer's QR code and syncing with the user's devices, as in
+`docs/phone-sync.md`. Every call that talks to a computer blocks until it
+ends: run it off the main thread. One conversation at a time.
+
+| Kotlin | What it does |
+|---|---|
+| `newDeviceKey()` | A new device key (64 bytes) for the app to wrap with Keystore at once. |
+| `PhoneDevice(folder, deviceKey, name, vault)` | This phone with its device key (wiped here), its name, `folder` for what sync keeps (`sync/`, `hosts/`). |
+| `key()`, `name()`, `setName(name)` | The device key's public half; the name the user's devices see. |
+| `readCode(text, networks)` | `ScannedCode` if `text` is a computer's "Add a phone" code naming only addresses on the phone's networks; `Unsupported` for a newer app's. |
+| `pair(code, ui)` | Becomes one of the user's devices with the code's computer: `PairingEnd.Received(computer)` (the vault waits for the master password), `Added(computer)`, or `Failed(Failure)` (`CODE_CLOSED`, `NOT_REACHED`, `WRONG_COMPUTER`, …). |
+| `ConversationUi` | The app's side of pairing: `show(peer, Step)`, `answer(waitMs)` (`Answer`), `allowAdded(computer, code)`. May block. |
+| `cancel()` | Ends the pairing or sync going on: it fails `CANCELLED`. |
+| `myDevices()` | The user's devices (`MyDevice`: this one, phone or not, last sync). |
+| `presenceName()` | What to announce for the current ten minutes; `null` when there is no other device or the vault is locked. |
+| `recognize(services, networks)` | Which NsdManager services are the user's devices (`FoundDevice`, local addresses only). |
+| `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport)` or `Failed(peer, Failure)`. |
+| `listen(networks, ui)`, `stopListening()` | Takes syncs the user's devices start while the app's Devices screen is open; returns the port to announce. |
+| `SyncUi` | The app's side of a sync: `started`, `decide(peer, SyncReview)` → `SyncChoices` (null cancels), `allowRiskyHosts`, `allowRiskyVariables`, `ended` (a sync a computer started). May block. |
+| `syncValue(item, field, theirs)` | One value of a conflict under review, when the user asks; only fields the review lets show, at most 200 a sync. |
+
 ### SSH (`ssh.rs`)
 
 A shell on one of the user's servers by its name, through `sshkm-ssh` (see its

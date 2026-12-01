@@ -7,6 +7,7 @@ import dev.sshkeymanager.android.biometric.FingerprintUnlock
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.clipboard.SecretClipboard
+import dev.sshkeymanager.android.core.HostStore
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.vault.AutoLock
 import dev.sshkeymanager.android.vault.Deadline
@@ -25,7 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 
 /**
  * The app's long-lived parts, made once per process: the vault in the core
- * and what opens, locks and copies from it.
+ * and what opens, locks and copies from it, and the hosts the phone carries.
  */
 class AppGraph(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -33,6 +34,12 @@ class AppGraph(private val app: Application) {
     /** The core's vault object, kept for the debug build's test vault. */
     val phoneVault = PhoneVault(vaultFolder(app).path)
     val vault: VaultBridge = RustVaultBridge(phoneVault)
+
+    /**
+     * The host blocks and server keys the phone carries, which a sync with a
+     * computer replaces and the terminal reads. Reads nothing until asked.
+     */
+    val hostStore = HostStore(hostsFolder(app).path)
     private val prefs = Prefs(app)
     val settings: LockSettings = prefs
     private val deadlines = JobDeadlines(app)
@@ -73,5 +80,11 @@ class AppGraph(private val app: Application) {
          * the app's storage that Android never backs up.
          */
         fun vaultFolder(app: Application) = File(app.noBackupFilesDir, "vault")
+
+        /**
+         * The carried hosts' folder: `current`, the files of the generation it
+         * names and `backups/`, next to the vault (see the core's `HostStore`).
+         */
+        fun hostsFolder(app: Application) = File(app.noBackupFilesDir, "hosts")
     }
 }

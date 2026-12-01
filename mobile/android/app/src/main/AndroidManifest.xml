@@ -19,6 +19,13 @@
   (Android 11 and older and adb), and the data extraction rules exclude
   everything from cloud backup and device-to-device transfer (Android 12+).
   Every window is FLAG_SECURE (SshkmApplication).
+
+  Autofill (step F): the service only the system may bind
+  (BIND_AUTOFILL_SERVICE), and the activity its suggestions open, which no
+  other app may start. <queries> names the browsers on the core's allowlist
+  (crates/sshkm-mobile/src/vault/autofill/browsers.rs) and asks for the apps
+  with a launcher icon, so Android 11+ lets the service read the signing
+  certificates of the app asking.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -36,6 +43,57 @@
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
+
+    <!-- Step F: hides other apps' overlays while autofill asks (Android 12+),
+         so the app asking can't draw over the question. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <package android:name="com.chrome.dev" />
+        <package android:name="com.chrome.canary" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="org.mozilla.firefox_beta" />
+        <package android:name="org.mozilla.fenix" />
+        <package android:name="org.mozilla.focus" />
+        <package android:name="org.mozilla.focus.beta" />
+        <package android:name="org.mozilla.focus.nightly" />
+        <package android:name="org.mozilla.klar" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.sec.android.app.sbrowser.beta" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="com.microsoft.emmx.beta" />
+        <package android:name="com.microsoft.emmx.dev" />
+        <package android:name="com.microsoft.emmx.canary" />
+        <package android:name="com.brave.browser" />
+        <package android:name="com.brave.browser_beta" />
+        <package android:name="com.brave.browser_nightly" />
+        <package android:name="com.vivaldi.browser" />
+        <package android:name="com.vivaldi.browser.snapshot" />
+        <package android:name="com.duckduckgo.mobile.android" />
+        <package android:name="com.opera.browser" />
+        <package android:name="com.opera.browser.beta" />
+        <package android:name="com.opera.mini.native" />
+        <package android:name="com.opera.mini.native.beta" />
+        <package android:name="com.yandex.browser" />
+        <package android:name="com.yandex.browser.beta" />
+        <package android:name="com.yandex.browser.alpha" />
+        <package android:name="app.vanadium.browser" />
+        <package android:name="org.mozilla.fennec_fdroid" />
+        <package android:name="io.github.forkmaintainers.iceraven" />
+        <package android:name="org.cromite.cromite" />
+        <package android:name="org.ironfoxoss.ironfox" />
+        <package android:name="org.ironfoxoss.ironfox.nightly" />
+        <!-- Apps with an icon in the launcher, which is where people sign in:
+             Android 11+ shows the service their signing certificates (and
+             names) only with this, else every app would be refused as
+             unverified. Not QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:name=".SshkmApplication"
@@ -57,6 +115,29 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Fills the vault's logins in other apps (autofill/VaultAutofillService.kt). -->
+        <service
+            android:name=".autofill.VaultAutofillService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- What a suggestion opens: unlock, pick, ask, fill. Started only by
+             the suggestions' own PendingIntents. -->
+        <activity
+            android:name=".autofill.AutofillActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.SshKeyManager.Autofill"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Locks the vault and clears a copied secret when the app is in the
              background by then (vault/Deadlines.kt). Only the system binds it. -->

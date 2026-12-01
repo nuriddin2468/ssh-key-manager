@@ -18,6 +18,9 @@ sealed interface Route {
 
     data object Settings : Route
 
+    /** Autofill in other apps: on or off, how it works, the apps allowed. */
+    data object Autofill : Route
+
     /** The servers the phone carries, and its open sessions. */
     data object Servers : Route
 

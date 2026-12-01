@@ -148,6 +148,13 @@ An Android Autofill service that offers the vault's logins in other apps and in 
 matching web domains with the same rules as the browser extension and apps by package name
 and signing certificate; filling needs the vault unlocked.
 
+Done in [#88](https://github.com/nuriddin2468/ssh-key-manager/pull/88): the matching in the core
+(`crates/sshkm-mobile/src/vault/autofill`: web domains only from browsers on an allowlist, by
+package and signing certificate; apps by `androidapp://<package>`, asked about at the first fill
+of each login, the app's certificates kept on the phone, never synced), the service, the fill
+activity and Settings → Autofill (see `mobile/android/README.md`). Saving logins from other apps
+and passkeys are not part of it.
+
 ### G. Environments and servers, to look at
 
 Environments (variables, values one at a time, copy) and servers (hosts the phone carries,

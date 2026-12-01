@@ -25,6 +25,7 @@
 //! without values, a value only when the user shows or copies it
 //! ([`PhoneVault::env_value`]).
 
+pub mod autofill;
 mod envs;
 mod logins;
 mod servers;
@@ -40,6 +41,10 @@ use sshkm_core::vault::{self, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
+pub use self::autofill::{
+    AllowedApp, AppTrust, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,
+    FillTarget, FillValues,
+};
 pub use self::envs::{
     EnvPart, EnvProject, EnvSection, EnvVariableInfo, Environment, EnvironmentDetail,
 };

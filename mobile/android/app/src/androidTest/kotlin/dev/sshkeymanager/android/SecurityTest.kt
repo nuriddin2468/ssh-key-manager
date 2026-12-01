@@ -156,8 +156,10 @@ class SecurityTest {
         fields[0].performTextInput("phone master")
         fields[1].performTextInput("phone master")
         compose.onNodeWithText(string(R.string.setup_action)).performClick()
-        // The session's state, not the core's: the session counts the vault
-        // open (and schedules its lock) once it set that state.
+        // The session's own state, not the core's: the core is open a
+        // moment before the session knows (it writes the password policy
+        // and reads the vault's id first), and leaving before then
+        // schedules nothing yet.
         compose.waitUntil(30_000) { app.graph.session.vaultState.value == VaultState.Unlocked }
 
         compose.runOnUiThread { app.graph.session.appBackground() }

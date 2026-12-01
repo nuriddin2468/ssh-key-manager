@@ -6532,6 +6532,8 @@ dependencies = [
  "base64ct",
  "p256 0.13.2",
  "russh",
+ "serde",
+ "serde_json",
  "sshkm-core",
  "sshkm-ssh",
  "tempfile",

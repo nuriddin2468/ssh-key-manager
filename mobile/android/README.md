@@ -181,6 +181,62 @@ master password.
   checked as the screen comes back. App classes holding a secret print
   without it.
 
+## Autofill in other apps
+
+`VaultAutofillService` offers the vault's logins in other apps and
+browsers once the user picks it as the phone's autofill service (Settings →
+Autofill in the app opens Android's chooser). What may be offered where is
+the core's call (see `crates/sshkm-mobile`, autofill): web domains only from
+browsers on its allowlist, checked by package and signing certificate;
+apps by `androidapp://<package>` logins, asked about at the first fill of
+each login, with the app's certificates kept on this phone.
+
+- **Suggestions carry no value.** The dropdown (and the keyboard's strip on
+  Android 11+) shows a login's title and user name, and "Search the vault".
+  Picking one opens `AutofillActivity`, which checks again with the app's
+  certificates read from the system then, asks when the core says to, reads
+  that one login's password, and returns it to Android as the
+  suggestion's authentication result.
+- **One silent fill per suggestion**: each carries a ticket taken when it
+  first opens the activity (`LaunchTickets`). The app that asked gets the
+  picked suggestion's `IntentSender` and could send it again; then even a
+  login that fills without asking asks first.
+- **Locked vault**: one "Unlock" suggestion; the activity shows the app's
+  own lock screen (the same rules: weekly master password, after a
+  restart), then fills the login that fits, or lets the user pick.
+  A process started for the request answers this at once, without loading
+  the core (which can take longer than the few seconds Android waits): in a
+  new process the vault is locked.
+- **The activity** is not exported (only the suggestions' immutable
+  `PendingIntent`s start it), its window is `FLAG_SECURE` like every
+  other, and no autofill service sees its fields. It is see-through: a
+  login that needs no question fills without a screen of its own. So the
+  app below can't cover its questions: Android 12+ hides other apps'
+  overlays while it shows (`HIDE_OVERLAY_WINDOWS`); before that, touches
+  through another app's window are dropped, in its dialogs too.
+- **Why nothing is filled** is said, in the dropdown and the activity: an
+  app signed by someone else than before, an unverified app, an app with a
+  browser's name but not its certificate, an `https` login on an `http`
+  page, or a list of allowed apps that can't be read ("Autofill needs
+  attention"; Settings → Autofill → _Reset allowed apps_).
+- **Nothing is saved** from other apps, and passkeys (Credential Manager)
+  are not offered.
+- The manifest's `<queries>` names the browsers on the core's allowlist, and
+  the apps with a launcher icon, so Android 11+ lets the service read the
+  certificates of the app asking (without it, every app would be refused as
+  unverified); a unit test keeps the browser lists the same.
+- `AutofillTest` drives another app's login form with UiAutomator, with the
+  app as the phone's autofill service. The other app is the `:otherapp`
+  module, installed on its own as a real app is (the test APK would be
+  visible to the app whatever it declares): `plain`, and `fakebrowser` with
+  Cromite's package name and the debug key. `connectedDebugAndroidTest`
+  installs both first and removes them after; the fake never replaces a
+  real Cromite (its test is skipped then). `AutofillTicketTest` opens the
+  fill activity as a suggestion does, to check a suggestion fills silently
+  once. It turns the keyboard's suggestion strip off
+  (`VaultAutofillService.inlineSuggestions`): UiAutomator can read the
+  dropdown, not the strip.
+
 ## The hosts the phone carries
 
 The host blocks and `known_hosts` lines computers sync are two text files
@@ -305,12 +361,14 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   devices/              My devices: NsdManager, syncing, the review
   biometric/            Keystore key, the fingerprint prompt, fingerprint unlock
   clipboard/            copying secrets
+  autofill/             the autofill service, its activity, the fields finder, Settings → Autofill
   setup/ unlock/ logins/ generator/ settings/   screens and their view models
   envs/                 the environments, read only
   terminal/             the phone's key, sessions, their service, the servers, their details, terminal and key screens
   ui/                   the app's root and back stack, shared components, theme
 app/src/debug/          the test vault, hosts and servers (debug builds only)
 app/src/release/        the same entry point, empty
+otherapp/               another app for the autofill tests (never published)
 app/src/main/res/
   values/ values-ru/ values-uz/   strings
   xml/data_extraction_rules.xml

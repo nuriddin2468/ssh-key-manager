@@ -1,0 +1,390 @@
+//! The QR code a computer shows to add a phone to the user's devices
+//! (`docs/phone-sync.md`): where the computer listens, its device key, and a
+//! one-time token both mix into the handshake ([`Invite::session_key`],
+//! [`super::session::connect_invited`]).
+//!
+//! The code is a short text, `sshkm:add?v=1&k=…&t=…&p=…&a=…,…`:
+//!
+//! - `v`: the format's version, `1`;
+//! - `k`: the computer's device key, 32 bytes, unpadded base64url;
+//! - `t`: the token, 16 random bytes, unpadded base64url;
+//! - `p`: the port, in decimal;
+//! - `a`: one to four of the computer's IPv4 addresses on the local network.
+//!
+//! [`Invite::parse`] is strict, since the phone connects to nothing but what a
+//! code that passed names: exactly these fields, each once and in canonical
+//! form, and only addresses on the phone's local network ([`on_local_network`]).
+//! A code of another version is [`Error::Unsupported`]: the phone's app needs
+//! the new version. Whatever else is wrong, the whole code is refused.
+
+use std::fmt;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+use base64ct::{Base64UrlUnpadded, Encoding};
+use hkdf::Hkdf;
+use rand_core::{OsRng, RngCore};
+use sha2::Sha256;
+use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
+
+use super::PeerKey;
+use super::net::on_local_network;
+use crate::{Error, Result};
+
+/// What every code starts with.
+pub const PREFIX: &str = "sshkm:add?";
+/// The version of the format this app makes and reads.
+pub const VERSION: &str = "1";
+/// Most addresses a code names.
+pub const MAX_ADDRESSES: usize = 4;
+/// Bytes of the token.
+pub const TOKEN_LEN: usize = 16;
+/// Longest code this app reads: what the fields above can take, with room.
+const MAX_TEXT: usize = 256;
+
+const PSK_SALT: &[u8] = b"sshkm invite";
+const PSK_INFO: &[u8] = b"v1";
+
+/// What a computer's QR code says.
+pub struct Invite {
+    key: PeerKey,
+    token: Zeroizing<[u8; TOKEN_LEN]>,
+    port: u16,
+    addresses: Vec<Ipv4Addr>,
+}
+
+impl Invite {
+    /// A new code for the computer with device key `key`, listening on
+    /// `port` at `addresses` (the first [`MAX_ADDRESSES`] different ones on
+    /// the local network, as `subnets` says, are kept), with a new random
+    /// token.
+    pub fn new(
+        key: PeerKey,
+        port: u16,
+        addresses: &[Ipv4Addr],
+        subnets: &[(IpAddr, u8)],
+    ) -> Result<Self> {
+        if port == 0 {
+            return Err(Error::invalid("an invite needs a port"));
+        }
+        let mut kept: Vec<Ipv4Addr> = Vec::new();
+        for address in addresses {
+            if kept.len() < MAX_ADDRESSES
+                && !kept.contains(address)
+                && on_local_network(IpAddr::V4(*address), subnets)
+            {
+                kept.push(*address);
+            }
+        }
+        if kept.is_empty() {
+            return Err(Error::invalid(
+                "this computer has no address on the local network",
+            ));
+        }
+        let mut token = Zeroizing::new([0; TOKEN_LEN]);
+        OsRng.fill_bytes(token.as_mut());
+        Ok(Self {
+            key,
+            token,
+            port,
+            addresses: kept,
+        })
+    }
+
+    /// The code as the QR carries it. It holds the token: shown only as the
+    /// QR code, never logged.
+    pub fn text(&self) -> Zeroizing<String> {
+        let addresses: Vec<String> = self.addresses.iter().map(Ipv4Addr::to_string).collect();
+        Zeroizing::new(format!(
+            "{PREFIX}v={VERSION}&k={}&t={}&p={}&a={}",
+            Base64UrlUnpadded::encode_string(self.key.as_bytes()),
+            Base64UrlUnpadded::encode_string(self.token.as_ref()),
+            self.port,
+            addresses.join(","),
+        ))
+    }
+
+    /// Reads a code a phone scanned, if it is one this app makes, naming only
+    /// addresses on the local network of the device that reads it
+    /// (`subnets`, as for [`on_local_network`]).
+    pub fn parse(text: &str, subnets: &[(IpAddr, u8)]) -> Result<Self> {
+        if text.len() > MAX_TEXT {
+            return Err(refused("too long"));
+        }
+        let query = text
+            .strip_prefix(PREFIX)
+            .ok_or_else(|| refused("not one"))?;
+        let pairs = query
+            .split('&')
+            .map(|pair| pair.split_once('=').ok_or_else(|| refused("a field")))
+            .collect::<Result<Vec<_>>>()?;
+        // A code of another version may have other fields: this app needs
+        // the new version, whatever else it says.
+        match pairs
+            .iter()
+            .filter(|(name, _)| *name == "v")
+            .map(|(_, value)| *value)
+            .collect::<Vec<_>>()[..]
+        {
+            [VERSION] => {}
+            [version] if !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) => {
+                return Err(Error::Unsupported(
+                    "a code from another version of the app".into(),
+                ));
+            }
+            _ => return Err(refused("the version")),
+        }
+        let mut fields: [Option<&str>; 4] = [None; 4];
+        for (name, value) in pairs {
+            let slot = match name {
+                "v" => continue,
+                "k" => 0,
+                "t" => 1,
+                "p" => 2,
+                "a" => 3,
+                _ => return Err(refused("an unknown field")),
+            };
+            if fields[slot].replace(value).is_some() {
+                return Err(refused("a field twice"));
+            }
+        }
+        let [Some(key), Some(token), Some(port), Some(addresses)] = fields else {
+            return Err(refused("a field missing"));
+        };
+        let key = PeerKey::from_bytes(&decode::<32>(key)?)?;
+        let token = Zeroizing::new(decode::<TOKEN_LEN>(token)?);
+        let port = port
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p != 0 && p.to_string() == port)
+            .ok_or_else(|| refused("the port"))?;
+        let mut kept: Vec<Ipv4Addr> = Vec::new();
+        for address in addresses.split(',') {
+            let ip = address
+                .parse::<Ipv4Addr>()
+                .ok()
+                .filter(|ip| ip.to_string() == address)
+                .ok_or_else(|| refused("an address"))?;
+            if kept.contains(&ip) || !on_local_network(IpAddr::V4(ip), subnets) {
+                return Err(refused("an address"));
+            }
+            kept.push(ip);
+        }
+        if kept.len() > MAX_ADDRESSES {
+            return Err(refused("too many addresses"));
+        }
+        Ok(Self {
+            key,
+            token,
+            port,
+            addresses: kept,
+        })
+    }
+
+    /// The computer's device key: the phone checks the session's peer is it.
+    pub fn key(&self) -> PeerKey {
+        self.key
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub fn addresses(&self) -> &[Ipv4Addr] {
+        &self.addresses
+    }
+
+    /// Where to connect, in the order the code names them.
+    pub fn socket_addresses(&self) -> Vec<SocketAddr> {
+        self.addresses
+            .iter()
+            .map(|ip| SocketAddr::new(IpAddr::V4(*ip), self.port))
+            .collect()
+    }
+
+    /// The key both sides mix into the handshake: only someone who read the
+    /// code completes it.
+    pub fn session_key(&self) -> Zeroizing<[u8; 32]> {
+        let hkdf = Hkdf::<Sha256>::new(Some(PSK_SALT), self.token.as_ref());
+        let mut key = Zeroizing::new([0; 32]);
+        hkdf.expand(PSK_INFO, key.as_mut())
+            .unwrap_or_else(|_| unreachable!("32 bytes is a valid length"));
+        key
+    }
+
+    /// Whether `other` is this code: the same computer, token and place.
+    pub fn same(&self, other: &Self) -> bool {
+        self.key == other.key
+            && bool::from(self.token.as_slice().ct_eq(other.token.as_slice()))
+            && self.port == other.port
+            && self.addresses == other.addresses
+    }
+}
+
+impl fmt::Debug for Invite {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Invite")
+            .field("key", &self.key)
+            .field("port", &self.port)
+            .field("addresses", &self.addresses)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Exactly `N` bytes from their unpadded base64url, written as this app
+/// writes them.
+fn decode<const N: usize>(text: &str) -> Result<[u8; N]> {
+    let mut bytes = [0; N];
+    let decoded = Base64UrlUnpadded::decode(text, &mut bytes).map_err(|_| refused("base64"))?;
+    if decoded.len() != N || Base64UrlUnpadded::encode_string(&bytes) != text {
+        return Err(refused("a length"));
+    }
+    Ok(bytes)
+}
+
+fn refused(what: &str) -> Error {
+    Error::invalid(format!("not a code this app makes: {what}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::p2p::Identity;
+
+    fn subnets() -> Vec<(IpAddr, u8)> {
+        vec![("192.168.1.20".parse().unwrap(), 24)]
+    }
+
+    fn invite() -> Invite {
+        Invite::new(
+            Identity::generate().unwrap().public(),
+            51234,
+            &["192.168.1.24".parse().unwrap(), "10.0.0.5".parse().unwrap()],
+            &subnets(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_code_reads_back_as_made() {
+        let made = invite();
+        let text = made.text();
+        assert!(text.starts_with("sshkm:add?v=1&k="), "{}", *text);
+        assert!(text.len() < 150, "{}", text.len());
+        let read = Invite::parse(&text, &subnets()).unwrap();
+        assert!(read.same(&made));
+        assert_eq!(read.key(), made.key());
+        assert_eq!(
+            read.socket_addresses(),
+            [
+                "192.168.1.24:51234".parse().unwrap(),
+                "10.0.0.5:51234".parse::<SocketAddr>().unwrap()
+            ]
+        );
+        assert_eq!(*read.session_key(), *made.session_key());
+        // Each code has a token of its own, so a key of its own.
+        assert_ne!(*invite().session_key(), *made.session_key());
+        // The token stays out of `Debug`.
+        let token = Base64UrlUnpadded::encode_string(made.token.as_ref());
+        assert!(!format!("{made:?}").contains(&token));
+    }
+
+    #[test]
+    fn a_new_code_keeps_only_local_addresses_and_four_at_most() {
+        let key = Identity::generate().unwrap().public();
+        let all: Vec<Ipv4Addr> = [
+            "8.8.8.8",
+            "127.0.0.1",
+            "192.168.1.2",
+            "192.168.1.2",
+            "10.0.0.1",
+            "10.0.0.2",
+            "10.0.0.3",
+            "10.0.0.4",
+        ]
+        .iter()
+        .map(|ip| ip.parse().unwrap())
+        .collect();
+        let made = Invite::new(key, 1, &all, &[]).unwrap();
+        assert_eq!(
+            made.addresses(),
+            ["192.168.1.2", "10.0.0.1", "10.0.0.2", "10.0.0.3"]
+                .map(|ip| ip.parse::<Ipv4Addr>().unwrap())
+        );
+        assert!(Invite::new(key, 1, &["8.8.8.8".parse().unwrap()], &[]).is_err());
+        assert!(Invite::new(key, 0, &["10.0.0.1".parse().unwrap()], &[]).is_err());
+    }
+
+    #[test]
+    fn anything_but_a_code_as_made_is_refused() {
+        let text = invite().text();
+        let (head, _) = text.split_once("&a=").unwrap();
+        let key = Base64UrlUnpadded::encode_string(&[7; 32]);
+        let token = Base64UrlUnpadded::encode_string(&[9; 16]);
+        let ok = format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24");
+        assert!(Invite::parse(&ok, &subnets()).is_ok());
+        let refused = [
+            String::new(),
+            "https://example.com".into(),
+            format!("SSHKM:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24&x=1"),
+            format!("sshkm:add?v=1&k={key}&k={key}&t={token}&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a="),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24&"),
+            format!("sshkm:add?v=1&k={key}=&t={token}&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}A&t={token}&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}A&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k=&t={token}&p=80&a=192.168.1.24"),
+            // Standard base64 and padding aren't how the app writes them.
+            format!(
+                "sshkm:add?v=1&k={}&t={token}&p=80&a=192.168.1.24",
+                base64ct::Base64::encode_string(&[0xfb; 32])
+            ),
+            format!("sshkm:add?v=1&k={key}&t={token}==&p=80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=0&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=080&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=65536&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=+80&a=192.168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.001.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=example.local"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=fe80::1"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192.168.1.24:22"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=192%2e168.1.24"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=8.8.8.8"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=127.0.0.1"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=255.255.255.255"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=224.0.0.251"),
+            format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=10.0.0.1,10.0.0.1"),
+            format!(
+                "sshkm:add?v=1&k={key}&t={token}&p=80&a=10.0.0.1,10.0.0.2,10.0.0.3,10.0.0.4,10.0.0.5"
+            ),
+            format!("{head}&a=192.168.1.24{}", ",10.0.0.1".repeat(40)),
+        ];
+        for text in refused {
+            let error = Invite::parse(&text, &subnets()).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::InvalidInput, "{text}");
+        }
+        // A public address only in a network the phone is on.
+        let public = format!("sshkm:add?v=1&k={key}&t={token}&p=80&a=130.89.7.200");
+        assert!(Invite::parse(&public, &subnets()).is_err());
+        assert!(Invite::parse(&public, &[("130.89.4.17".parse().unwrap(), 22)]).is_ok());
+    }
+
+    #[test]
+    fn a_code_of_another_version_needs_the_new_app() {
+        for text in ["sshkm:add?v=2&k=x", "sshkm:add?v=2", "sshkm:add?x=1&v=10"] {
+            let error = Invite::parse(text, &subnets()).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::Unsupported, "{text}");
+        }
+        for text in [
+            "sshkm:add?k=x",
+            "sshkm:add?v=1&v=2",
+            "sshkm:add?v=",
+            "sshkm:add?v=x",
+        ] {
+            let error = Invite::parse(text, &subnets()).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::InvalidInput, "{text}");
+        }
+    }
+}

@@ -139,6 +139,10 @@ real `~/.ssh`. Its modules:
     random key the vault keeps (`sshkm.own.key`).
   - Large values (a vault file, a long manifest) go as their size and SHA-256, then
     in parts, so a message never passes 1 MiB.
+  - `invite` is the QR code a computer shows to add a phone: making and strictly
+    reading its text, and the key its handshake mixes in (`session::connect_invited`,
+    `accept_invited`).
+  - `net` says which addresses are on the local network, for both apps.
   - `conversation` is what two devices say once the session is open, the same in the
     desktop app and on the phone: pairing and sending an item (`transfer`), adding
     one of the user's devices and giving a new one the vault (`own`), and a sync
@@ -287,6 +291,10 @@ translates.
     in memory until its user sets a master password (`Vault::join`).
   - `presence` announces this computer to the user's devices while the vault is
     unlocked, on a port that only takes a sync, and finds theirs.
+  - `invite` shows the QR code a phone scans (dev builds until the Android app is
+    out): a port of its own for one phone, the handshake with the code's key, then
+    adding the phone as one of the user's devices; the window stays out of screen
+    captures while the code shows.
   - A sync (the core's `conversation::sync`) writes `~/.ssh/config` and `known_hosts`
     only if they are as it found them, and the vault after a backup; `store` keeps the
     snapshot per device in `sync/` in the app's data folder, and `sync_prompt` builds

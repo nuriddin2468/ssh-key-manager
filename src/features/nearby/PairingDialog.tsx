@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Laptop, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Laptop, Smartphone, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -146,7 +146,9 @@ export function PairingDialog() {
   const description = aboutItem
     ? t('nearby.send.description')
     : device
-      ? t('nearby.own.description')
+      ? current.phone
+        ? t('nearby.own.descriptionPhone')
+        : t('nearby.own.description')
       : t('nearby.pairing.description');
 
   return (
@@ -157,7 +159,11 @@ export function PairingDialog() {
           closable={!active}
           icon={
             <Tile tone="orange" size={44} glow>
-              <Laptop className="size-5" strokeWidth={2} />
+              {current.phone ? (
+                <Smartphone className="size-5" strokeWidth={2} />
+              ) : (
+                <Laptop className="size-5" strokeWidth={2} />
+              )}
             </Tile>
           }
           title={title}

@@ -7,6 +7,8 @@
 //!   It announces nothing otherwise, but to the user's own devices
 //!   ([`presence`]).
 //! - **Looking.** While the Nearby page is open, the app browses for others.
+//! - **Adding a phone.** While the "Add a phone" dialog is open, a QR code
+//!   names a port of its own, which serves one phone ([`invite`]).
 //! - **Chats.** While Nearby is open, with contacts and the user's devices
 //!   online too ([`chat`]); outside the one conversation at a time below.
 //! - **Conversations.** One at a time, started from either side: a Noise
@@ -32,6 +34,7 @@
 //! has a deadline; until then it holds up no other.
 
 pub mod chat;
+mod invite;
 pub mod items;
 mod presence;
 pub mod prompt;
@@ -60,6 +63,7 @@ use sshkm_core::p2p::conversation::{
     conversation_after,
 };
 use sshkm_core::p2p::deadline::Deadline;
+use sshkm_core::p2p::net::on_local_network;
 use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState, clean_name};
 use sshkm_core::p2p::{self, Identity, Message, PeerKey, Session};
 use sshkm_core::paths::home_dir;
@@ -76,6 +80,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
+pub use self::invite::{InviteCode, PHONES};
 use self::items::{ReceivedGroup, SendRequest};
 pub use self::presence::OWN_SERVICE_TYPE;
 use self::presence::{OwnFound, Presence};
@@ -138,6 +143,10 @@ pub struct NearbyStatus {
     /// It stopped being visible early: other devices broke off pairing
     /// with it too many times before a code showed.
     pub hidden_after_attempts: bool,
+    /// This build offers adding a phone ([`PHONES`]).
+    pub phones: bool,
+    /// While a QR code for a phone shows: until when (RFC 3339).
+    pub invite_until: Option<String>,
     /// Reachable by the user's devices while the vault is unlocked: the
     /// setting.
     pub reachable: bool,
@@ -175,6 +184,8 @@ pub struct Pairing {
     /// This side connected.
     pub outgoing: bool,
     pub kind: ConversationKind,
+    /// The other device is a phone that scanned this computer's QR code.
+    pub phone: bool,
     pub phase: PairingPhase,
 }
 
@@ -211,6 +222,8 @@ pub struct MyDevice {
     pub added: String,
     /// It is this computer.
     pub this: bool,
+    /// It is a phone.
+    pub phone: bool,
     /// When this computer last synced with it: RFC 3339, UTC.
     pub last_sync: Option<String>,
     /// Found on the network now.
@@ -259,6 +272,8 @@ struct Inner {
     looking: bool,
     devices: BTreeMap<String, Found>,
     presence: Option<Presence>,
+    /// The QR code a phone may scan, while it shows.
+    invite: Option<invite::Invited>,
     /// The user's devices found, by mDNS name.
     own_found: BTreeMap<String, OwnFound>,
     pairing: Option<Slot>,
@@ -423,6 +438,11 @@ impl Nearby {
                 .and_then(|visible| Some(SocketAddr::new(local_ip()?, visible.port).to_string())),
             joining: inner.visible.as_ref().is_some_and(|visible| visible.join),
             hidden_after_attempts: inner.hidden_after_attempts,
+            phones: PHONES,
+            invite_until: inner
+                .invite
+                .as_ref()
+                .and_then(|invited| invited.until.format(&Rfc3339).ok()),
             reachable: inner.settings.reachable != Some(false),
             present: inner.presence.is_some(),
             own_found,
@@ -915,6 +935,7 @@ impl Nearby {
                     .and_then(|key| store::load(&self.data_dir, &key).synced);
                 MyDevice {
                     this: device.key == me,
+                    phone: device.kind == vault::DeviceKind::Phone,
                     reachable: found.contains(&device.key),
                     learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),
                     key: device.key,
@@ -1032,7 +1053,8 @@ impl Nearby {
         if self.lock().pairing.as_ref().is_some_and(Slot::active) {
             return;
         }
-        let Some(handshaking) = self.handshaking(only_sync, from) else {
+        let port = if only_sync { Port::Own } else { Port::Visible };
+        let Some(handshaking) = self.handshaking(port, from) else {
             return;
         };
         let nearby = Arc::clone(self);
@@ -1080,16 +1102,16 @@ impl Nearby {
         });
     }
 
-    /// A place for a connection from `from` in its first steps on the port
-    /// own devices use (`own`) or the other, if one is free.
-    fn handshaking(self: &Arc<Self>, own: bool, from: IpAddr) -> Option<Handshaking> {
+    /// A place for a connection from `from` in its first steps on `port`,
+    /// if one is free.
+    fn handshaking(self: &Arc<Self>, port: Port, from: IpAddr) -> Option<Handshaking> {
         self.handshakes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .take(own, from)
+            .take(port, from)
             .then(|| Handshaking {
                 nearby: Arc::clone(self),
-                own,
+                port,
                 from,
             })
     }
@@ -1189,6 +1211,7 @@ impl Nearby {
                 peer: None,
                 outgoing,
                 kind,
+                phone: false,
                 phase: PairingPhase::Connecting,
             },
             answer: Some(sender),
@@ -1278,6 +1301,10 @@ impl Nearby {
                     conversation_after(&mut session, &side, Some(goal.purpose()), hello)
                 }
                 Role::Answers { .. } => conversation_after(&mut session, &side, None, hello),
+                // The one conversation the invite's port serves.
+                Role::Invited => {
+                    conversation_after(&mut session, &side, Some(Purpose::AddDevice), None)
+                }
             }
         };
         let end = if cancelled.load(Ordering::SeqCst) && matches!(end, PairingPhase::Failed { .. })
@@ -1528,23 +1555,37 @@ enum Role {
     Answers {
         only_sync: bool,
     },
+    /// A phone that scanned this computer's QR code connected to it; this
+    /// computer starts the handshake, then adds the phone
+    /// ([`invite`]).
+    Invited,
+}
+
+/// The ports this computer listens on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Port {
+    /// The one others reach while this computer is visible.
+    Visible,
+    /// The one the user's devices reach it on.
+    Own,
+    /// The one a QR code names, for a phone.
+    Invite,
 }
 
 /// The connections in their first steps: on each port, and from each
 /// address.
 #[derive(Default)]
 struct Pending {
-    /// On the port others reach while this computer is visible (`0`), and
-    /// on the one the user's devices use (`1`).
-    ports: [usize; 2],
+    /// On each [`Port`], in its order.
+    ports: [usize; 3],
     addresses: HashMap<IpAddr, usize>,
 }
 
 impl Pending {
-    /// Counts one more from `from` on the own devices' port (`own`) or the
-    /// other, if neither that port nor that address has all it may.
-    fn take(&mut self, own: bool, from: IpAddr) -> bool {
-        let port = &mut self.ports[usize::from(own)];
+    /// Counts one more from `from` on `port`, if neither that port nor that
+    /// address has all it may.
+    fn take(&mut self, port: Port, from: IpAddr) -> bool {
+        let port = &mut self.ports[port as usize];
         let address = self.addresses.entry(from).or_default();
         if *port >= MAX_HANDSHAKES || *address >= MAX_HANDSHAKES_PER_ADDRESS {
             if *address == 0 {
@@ -1558,8 +1599,8 @@ impl Pending {
     }
 
     /// One fewer, of those [`Self::take`] counted.
-    fn release(&mut self, own: bool, from: IpAddr) {
-        let port = &mut self.ports[usize::from(own)];
+    fn release(&mut self, port: Port, from: IpAddr) {
+        let port = &mut self.ports[port as usize];
         *port = port.saturating_sub(1);
         if let Some(address) = self.addresses.get_mut(&from) {
             *address = address.saturating_sub(1);
@@ -1573,7 +1614,7 @@ impl Pending {
 /// A connection in its first steps, counted while this lives.
 struct Handshaking {
     nearby: Arc<Nearby>,
-    own: bool,
+    port: Port,
     from: IpAddr,
 }
 
@@ -1583,7 +1624,7 @@ impl Drop for Handshaking {
             .handshakes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .release(self.own, self.from);
+            .release(self.port, self.from);
     }
 }
 
@@ -1612,6 +1653,8 @@ fn handshake_within<T>(
         (Role::Connects(_), Some(key)) => p2p::connect_own(stream, identity, key),
         (Role::Answers { .. }, None) => p2p::accept(stream, identity),
         (Role::Answers { .. }, Some(key)) => p2p::accept_own(stream, identity, key),
+        (Role::Invited, Some(key)) => p2p::connect_invited(stream, identity, key),
+        (Role::Invited, None) => return Err(PairingFailure::Broken),
     }
     .map_err(|_| PairingFailure::Broken)?;
     let next = then(&mut session)?;
@@ -1935,9 +1978,19 @@ impl Device for AppSide<'_> {
             .map_err(|_| PairingFailure::Broken)?
             .public();
         let my_name = self.name();
+        let phone = self
+            .nearby
+            .slot(self.id)
+            .as_mut()
+            .is_some_and(|slot| slot.view.phone);
         self.write(|vault| {
             let mine = vault.add_own_device(&me, &my_name)?;
-            Ok(vault.add_own_device(&peer, name)? || mine)
+            let theirs = if phone {
+                vault.add_own_phone(&peer, name)?
+            } else {
+                vault.add_own_device(&peer, name)?
+            };
+            Ok(theirs || mine)
         })?;
         if let Some(app) = self.nearby.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
@@ -2193,55 +2246,6 @@ fn local_subnets() -> Vec<(IpAddr, u8)> {
         .unwrap_or_default()
 }
 
-/// Whether `ip` is another computer on the local network: a private
-/// (`10/8`, `172.16/12`, `192.168/16`) or link-local IPv4 address, a unique
-/// local (`fc00::/7`) or link-local IPv6 one, or one in a network this
-/// computer has an address in (`subnets`), as some networks give out
-/// public addresses. Never a loopback, unspecified, multicast or broadcast
-/// address, nor anything beyond this computer's networks.
-fn on_local_network(ip: IpAddr, subnets: &[(IpAddr, u8)]) -> bool {
-    let ip = match ip {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(IpAddr::V6(v6), IpAddr::V4),
-        IpAddr::V4(_) => ip,
-    };
-    match ip {
-        IpAddr::V4(v4)
-            if v4.is_loopback()
-                || v4.is_unspecified()
-                || v4.is_multicast()
-                || v4.is_broadcast() =>
-        {
-            false
-        }
-        IpAddr::V6(v6) if v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() => false,
-        IpAddr::V4(v4) if v4.is_private() || v4.is_link_local() => true,
-        IpAddr::V6(v6)
-            if v6.segments()[0] & 0xfe00 == 0xfc00 || v6.segments()[0] & 0xffc0 == 0xfe80 =>
-        {
-            true
-        }
-        _ => subnets
-            .iter()
-            .any(|(net, prefix)| same_network(ip, *net, *prefix)),
-    }
-}
-
-/// Whether `a` and `b` are in one network whose prefix has `prefix` bits.
-/// One wider than a `/16` (IPv4) or a `/48` (IPv6) is no local network.
-fn same_network(a: IpAddr, b: IpAddr, prefix: u8) -> bool {
-    match (a, b) {
-        (IpAddr::V4(a), IpAddr::V4(b)) if (16..=32).contains(&prefix) => {
-            let mask = u32::MAX << (32 - u32::from(prefix));
-            u32::from(a) & mask == u32::from(b) & mask
-        }
-        (IpAddr::V6(a), IpAddr::V6(b)) if (48..=128).contains(&prefix) => {
-            let mask = u128::MAX << (128 - u32::from(prefix));
-            u128::from(a) & mask == u128::from(b) & mask
-        }
-        _ => false,
-    }
-}
-
 /// The mDNS daemon, started on first use.
 fn mdns(inner: &mut Inner) -> AppResult<ServiceDaemon> {
     if let Some(daemon) = &inner.mdns {
@@ -2339,54 +2343,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_computers_on_the_local_network_are_reached() {
-        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
-        let none: [(IpAddr, u8); 0] = [];
-        for local in [
-            "192.168.1.24",
-            "10.0.4.12",
-            "172.16.0.9",
-            "172.31.255.1",
-            "169.254.10.1",
-            "fd00::7",
-            "fe80::1",
-            "::ffff:192.168.1.24",
-        ] {
-            assert!(on_local_network(ip(local), &none), "{local}");
-        }
-        for beyond in [
-            "8.8.8.8",
-            "203.0.113.9",
-            "172.32.0.1",
-            "100.64.0.1",
-            "2001:db8::1",
-            "::ffff:8.8.8.8",
-            // Not another computer.
-            "127.0.0.1",
-            "::1",
-            "0.0.0.0",
-            "::",
-            "224.0.0.251",
-            "255.255.255.255",
-            "ff02::fb",
-        ] {
-            assert!(!on_local_network(ip(beyond), &none), "{beyond}");
-        }
-        // A network with public addresses that this computer is on is local
-        // too; one wider than a /16 doesn't count.
-        let subnets = [(ip("130.89.4.17"), 22), (ip("2001:db8:5::17"), 64)];
-        assert!(on_local_network(ip("130.89.7.200"), &subnets));
-        assert!(!on_local_network(ip("130.89.8.1"), &subnets));
-        assert!(on_local_network(ip("2001:db8:5::99"), &subnets));
-        assert!(!on_local_network(ip("2001:db8:6::99"), &subnets));
-        assert!(!on_local_network(
-            ip("130.1.2.3"),
-            &[(ip("130.89.4.17"), 8)]
-        ));
-        assert!(!on_local_network(ip("127.0.0.2"), &[(ip("127.0.0.1"), 8)]));
-    }
-
     fn pending(nearby: &Nearby) -> (usize, usize) {
         let pending = nearby.handshakes.lock().unwrap();
         (pending.ports[0], pending.ports[1])
@@ -2445,13 +2401,17 @@ mod tests {
         let mut pending = Pending::default();
         let other = |n: u8| IpAddr::V4(Ipv4Addr::new(10, 0, 0, n));
         for n in 0..u8::try_from(MAX_HANDSHAKES).unwrap() {
-            assert!(pending.take(false, other(n)));
+            assert!(pending.take(Port::Visible, other(n)));
         }
-        assert!(!pending.take(false, other(99)));
-        assert!(pending.take(true, other(99)));
-        pending.release(false, other(0));
-        assert!(pending.take(false, other(99)));
-        assert!(!pending.take(false, other(99)), "two from that address");
+        assert!(!pending.take(Port::Visible, other(99)));
+        assert!(pending.take(Port::Own, other(99)));
+        assert!(pending.take(Port::Invite, other(50)));
+        pending.release(Port::Visible, other(0));
+        assert!(pending.take(Port::Visible, other(99)));
+        assert!(
+            !pending.take(Port::Visible, other(99)),
+            "two from that address"
+        );
         assert_eq!(pending.addresses.get(&other(0)), None);
     }
 

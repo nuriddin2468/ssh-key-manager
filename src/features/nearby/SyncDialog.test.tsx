@@ -23,6 +23,8 @@ function status(pairing: Pairing | null): NearbyStatus {
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
+    phones: false,
+    inviteUntil: null,
     reachable: true,
     present: true,
     ownFound: [],
@@ -36,6 +38,7 @@ const deciding: Pairing = {
   peer: 'iMac',
   outgoing: true,
   kind: 'sync',
+  phone: false,
   phase: {
     type: 'decide',
     review: {
@@ -219,6 +222,7 @@ describe('SyncDialog', () => {
         peer: 'iMac',
         outgoing: true,
         kind: 'sync',
+        phone: false,
         phase: {
           type: 'synced',
           summary: {
@@ -260,6 +264,7 @@ describe('SyncDialog', () => {
         peer: 'iMac',
         outgoing: true,
         kind: 'sync',
+        phone: false,
         phase: {
           type: 'synced',
           summary: {

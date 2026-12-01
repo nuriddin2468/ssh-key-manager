@@ -13,6 +13,10 @@ added: string,
  */
 this: boolean, 
 /**
+ * It is a phone.
+ */
+phone: boolean, 
+/**
  * When this computer last synced with it: RFC 3339, UTC.
  */
 lastSync: string | null, 

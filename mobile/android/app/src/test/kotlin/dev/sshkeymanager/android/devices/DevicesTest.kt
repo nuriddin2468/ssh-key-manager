@@ -109,6 +109,10 @@ class DevicesTest {
         var cancelled = 0
         var renamed: String? = null
         var devices = listOf(me, mac)
+        val retired = AtomicInteger()
+
+        /** What a computer that connects talks to. */
+        @Volatile var incoming: SyncUi? = null
 
         override fun myDevices() = devices
 
@@ -121,6 +125,7 @@ class DevicesTest {
 
         override fun listen(networks: List<LocalNetwork>, ui: SyncUi): Int {
             listening = true
+            incoming = ui
             return 4000
         }
 
@@ -133,6 +138,10 @@ class DevicesTest {
         }
 
         override fun syncValue(item: String, field: String, theirs: Boolean) = if (theirs) "there" else "here"
+
+        override fun retireOld() {
+            retired.incrementAndGet()
+        }
 
         override fun rename(name: String): String {
             renamed = name
@@ -445,5 +454,108 @@ class DevicesTest {
             val model = model(FakeSync { error("not reached") }, FakeDiscovery())
             model.sync("mac")
             assertEquals(SyncState.Idle, model.uiState.value.sync)
+        }
+
+    @Test
+    fun `a device key that can't be read crashes nothing, off a sync too`() =
+        runTest(main.dispatcher) {
+            val unreadable = java.security.KeyStoreException("keystore is busy")
+            val bridge =
+                object : FakeSync({ throw unreadable }) {
+                    override fun myDevices(): List<MyDevice> = throw unreadable
+
+                    override fun presenceName(): String = throw unreadable
+
+                    override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>): List<FoundDevice> =
+                        throw unreadable
+
+                    override fun listen(networks: List<LocalNetwork>, ui: SyncUi): Int = throw unreadable
+
+                    override fun stopListening() = throw unreadable
+
+                    override fun cancel() = throw unreadable
+                }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery)
+            model.show()
+            assertEquals("keystore is busy", model.reaches { it.keyProblem != null }.keyProblem)
+            // One of the user's computers is announced: NsdManager's thread.
+            discovery.onChange!!(listOf(FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2")))
+            assertTrue(model.uiState.value.found.isEmpty())
+            model.cancel()
+            model.hide()
+        }
+
+    @Test
+    fun `a sync begun as another ends keeps the screen, and the vault awake`() =
+        runTest(main.dispatcher) {
+            lateinit var bridge: FakeSync
+            bridge =
+                FakeSync { _ ->
+                    // The computer connects as soon as this sync's turn is over.
+                    bridge.incoming!!.started("Mac mini", true)
+                    SyncEnd.Synced("MacBook Pro", report)
+                }
+            val discovery = FakeDiscovery()
+            val uses = AtomicInteger()
+            val model = model(bridge, discovery, uses)
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            withContext(Dispatchers.Default) { Thread.sleep(300) }
+            assertEquals(SyncState.Running("Mac mini", true), model.uiState.value.sync)
+            // The incoming sync still counts as use.
+            val before = uses.get()
+            withContext(Dispatchers.Default) { Thread.sleep(200) }
+            assertTrue(uses.get() > before)
+            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report))
+            assertEquals("Mac mini", (model.reaches { it.sync is SyncState.Done }.sync as SyncState.Done).peer)
+            model.hide()
+        }
+
+    @Test
+    fun `a second tap on Go on answers nothing else`() =
+        runTest(main.dispatcher) {
+            var hostsAnswer: Boolean? = null
+            val bridge =
+                FakeSync { ui ->
+                    ui.decide("MacBook Pro", review)
+                    hostsAnswer = ui.allowRiskyHosts("MacBook Pro", review.riskyHosts)
+                    SyncEnd.Synced("MacBook Pro", report)
+                }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery)
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Review }
+            model.decide(choices)
+            model.reaches { it.sync is SyncState.AskHosts }
+            model.decide(choices)
+            model.allowVariables(true)
+            withContext(Dispatchers.Default) { Thread.sleep(200) }
+            assertTrue(model.uiState.value.sync is SyncState.AskHosts)
+            model.allowHosts(false)
+            model.reaches { it.sync is SyncState.Done }
+            assertEquals(false, hostsAnswer)
+            model.hide()
+        }
+
+    @Test
+    fun `old records are retired once this phone is one of the user's devices`() =
+        runTest(main.dispatcher) {
+            val added = FakeSync { error("not reached") }
+            val model = model(added, FakeDiscovery())
+            model.showAndSettle()
+            assertTrue(added.retired.get() >= 1)
+            model.hide()
+
+            val notYet = FakeSync { error("not reached") }
+            notYet.devices = listOf(mac)
+            val other = model(notYet, FakeDiscovery())
+            other.show()
+            other.reaches { it.loaded }
+            assertEquals(0, notYet.retired.get())
+            other.hide()
         }
 }

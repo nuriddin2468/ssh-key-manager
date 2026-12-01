@@ -16,9 +16,11 @@ import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
+import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -57,22 +59,50 @@ interface SyncBridge {
 
     /** Renames this phone, as the user's devices will see it. */
     fun rename(name: String): String
+
+    /** Retires the records of device keys this phone had before, once it is one of the user's devices again. */
+    fun retireOld()
 }
 
-class RustSync(private val device: () -> PhoneDevice, private val names: DeviceNames) : SyncBridge {
+/**
+ * The core's `PhoneDevice`: `device` makes it on first use (and may throw,
+ * when its key can't be read now); `made` is it only once made, for what has
+ * nothing to do without it (stopping, cancelling). Nothing here throws but
+ * for that key, and `recognize` doesn't even then: it runs on NsdManager's
+ * thread.
+ */
+class RustSync(
+    private val device: () -> PhoneDevice,
+    private val made: () -> PhoneDevice?,
+    private val names: DeviceNames,
+    private val identity: DeviceIdentity,
+) : SyncBridge {
     override fun myDevices() = device().myDevices()
 
     override fun presenceName() = device().presenceName()
 
-    override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) = device().recognize(services, networks)
+    override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
+        runCatching { device().recognize(services, networks) }.getOrDefault(emptyList())
 
     override fun sync(device: FoundDevice, ui: SyncUi) = device().sync(device, ui)
 
     override fun listen(networks: List<LocalNetwork>, ui: SyncUi) = device().listen(networks, ui).toInt()
 
-    override fun stopListening() = device().stopListening()
+    override fun stopListening() {
+        made()?.stopListening()
+    }
 
-    override fun cancel() = device().cancel()
+    override fun cancel() {
+        made()?.cancel()
+    }
+
+    override fun retireOld() {
+        val old = identity.retiring()
+        if (old.isEmpty()) return
+        val device = device()
+        old.forEach { key -> runCatching { device.retire(key) } }
+        identity.retired()
+    }
 
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
 
@@ -192,7 +222,8 @@ class DevicesViewModel(
     private fun look() {
         discovery.start(
             onChange = { services ->
-                val found = bridge.recognize(services, networks.current())
+                // NsdManager's thread: nothing may be thrown here.
+                val found = runCatching { bridge.recognize(services, networks.current()) }.getOrDefault(emptyList())
                 state.update { it.copy(found = found.associateBy { device -> device.key }) }
             },
             onDenied = { state.update { it.copy(denied = true, reachable = false) } },
@@ -218,7 +249,7 @@ class DevicesViewModel(
                                 port = runCatching { bridge.listen(networks.current(), talk) }.getOrNull()
                                 // Left meanwhile: what this opened closes.
                                 if (!isActive) {
-                                    if (port != null) bridge.stopListening()
+                                    if (port != null) runCatching { bridge.stopListening() }
                                     return@withLock
                                 }
                             }
@@ -261,12 +292,19 @@ class DevicesViewModel(
         presence = null
         discovery.stop()
         discovery.withdraw()
-        bridge.stopListening()
+        runCatching { bridge.stopListening() }
         state.update { it.copy(reachable = false, found = emptyMap()) }
     }
 
     private suspend fun reload() {
-        val read = withContext(io) { runCatching { bridge.myDevices() } }
+        val read =
+            withContext(io) {
+                runCatching { bridge.myDevices() }.onSuccess { devices ->
+                    // One of the user's devices again with a new key: the
+                    // old key's record goes.
+                    if (devices.any { it.`this` }) runCatching { bridge.retireOld() }
+                }
+            }
         state.update {
             read.fold(
                 onSuccess = { devices -> it.copy(devices = devices, loaded = true, keyProblem = null) },
@@ -285,7 +323,7 @@ class DevicesViewModel(
         val device = state.value.found[key] ?: return
         if (state.value.sync.busy) return
         state.update { it.copy(sync = SyncState.Running(null, incoming = false)) }
-        talk.begin()
+        val token = talk.begin()
         viewModelScope.launch {
             val end =
                 withContext(io) {
@@ -299,17 +337,23 @@ class DevicesViewModel(
                         SyncEnd.Failed(null, Failure.CANCELLED)
                     }
                 }
-            finished(end)
+            finished(end, token)
         }
     }
 
-    private suspend fun finished(end: SyncEnd) {
+    /**
+     * The sync of `token` ended. A sync that began since (one of the user's
+     * devices connected as soon as this one's turn was over) keeps the
+     * screen; this one's result isn't shown over it.
+     */
+    private suspend fun finished(end: SyncEnd, token: Long) {
         // Whatever still waits for this user's answer gets "no": the sync is over.
-        talk.end()
+        talk.end(token)
         // The list and the vault's screens first, then how it ended.
         onUse()
         reload()
         onChanged()
+        if (talk.running()) return
         state.update {
             it.copy(
                 sync =
@@ -322,18 +366,21 @@ class DevicesViewModel(
         }
     }
 
-    /** This user's choices on the review; null cancels the sync. */
+    /** This user's choices on the review; null cancels the sync. A second tap, after the review went, is nothing. */
     fun decide(choices: SyncChoices?) {
-        state.update { it.copy(sync = SyncState.Running((it.sync as? SyncState.Review)?.peer, incoming = false)) }
-        talk.answer(choices)
+        val review = state.value.sync as? SyncState.Review ?: return
+        state.update { it.copy(sync = SyncState.Running(review.peer, incoming = false)) }
+        talk.answer(Question.REVIEW, choices)
     }
 
     fun allowHosts(allow: Boolean) {
-        talk.answer(allow)
+        if (state.value.sync !is SyncState.AskHosts) return
+        talk.answer(Question.HOSTS, allow)
     }
 
     fun allowVariables(allow: Boolean) {
-        talk.answer(allow)
+        if (state.value.sync !is SyncState.AskVariables) return
+        talk.answer(Question.VARIABLES, allow)
     }
 
     /** One value of a conflict under review (`field`, its id), when the user asks to see it; null if it can't be shown. */
@@ -356,7 +403,7 @@ class DevicesViewModel(
 
     fun cancel() {
         talk.cancelQuestion()
-        bridge.cancel()
+        runCatching { bridge.cancel() }
     }
 
     fun dismiss() {
@@ -381,78 +428,100 @@ class DevicesViewModel(
             }
     }
 
+    /** What the core asks the user during a sync. */
+    private enum class Question { REVIEW, HOSTS, VARIABLES }
+
+    /** A question waiting for its answer. */
+    private class Waiting(val question: Question, val answer: CompletableFuture<Any?>)
+
     /**
      * The core's questions during a sync, answered by the user on the main
      * thread: the core's thread waits here, never the main thread. Each
-     * question has an answer of its own, given once: by the user, or with
-     * "no" ([end]) when the sync is over or cancelled. A question of a sync
-     * that is over is answered "no" at once.
+     * question has an answer of its own, given once and only to it: by the
+     * user, or with "no" ([end]) when its sync is over or cancelled. A
+     * question of a sync that is over is answered "no" at once. Each sync
+     * has its own token, so a sync's end touches nothing of one begun since.
      */
     private inner class Conversation : SyncUi {
-        private val waiting = AtomicReference<CompletableFuture<Any?>?>(null)
-        private val running = AtomicBoolean(false)
+        private val waiting = AtomicReference<Waiting?>(null)
+        private val tokens = AtomicLong(0)
 
-        /** A sync begins. */
-        fun begin() {
-            running.set(true)
+        /** The token of the sync going on; 0 for none. */
+        private val current = AtomicLong(0)
+
+        /** The token of the sync a computer began, for its end. */
+        @Volatile private var incoming = 0L
+
+        /** A sync begins: its token. */
+        fun begin(): Long {
+            val token = tokens.incrementAndGet()
+            current.set(token)
             keepAwake()
+            return token
         }
 
-        /** The sync is over: what waits for an answer gets "no". */
-        fun end() {
-            running.set(false)
+        /** The sync of `token` is over, if it is the one going on: what waits for an answer gets "no". */
+        fun end(token: Long) {
+            if (!current.compareAndSet(token, 0)) return
             awake?.cancel()
             awake = null
-            waiting.getAndSet(null)?.complete(null)
+            waiting.getAndSet(null)?.answer?.complete(null)
         }
 
+        /** A sync is going on. */
+        fun running(): Boolean = current.get() != 0L
+
         /** Asks the user (`show`) and waits for the answer; null for "no". */
-        private fun ask(show: () -> Unit): Any? {
-            val answer = CompletableFuture<Any?>()
-            waiting.getAndSet(answer)?.complete(null)
-            if (!running.get()) {
+        private fun ask(question: Question, show: () -> Unit): Any? {
+            val asked = Waiting(question, CompletableFuture())
+            waiting.getAndSet(asked)?.answer?.complete(null)
+            if (!running()) {
                 // The sync ended before its question came.
-                waiting.compareAndSet(answer, null)
+                waiting.compareAndSet(asked, null)
                 return null
             }
             onUse()
             show()
-            return answer.get()
+            return asked.answer.get()
         }
 
-        fun answer(value: Any?) {
-            waiting.getAndSet(null)?.complete(value)
+        /** The user's answer to `question`, if it is the one waiting. */
+        fun answer(question: Question, value: Any?) {
+            val asked = waiting.get() ?: return
+            if (asked.question == question && waiting.compareAndSet(asked, null)) asked.answer.complete(value)
         }
 
         fun cancelQuestion() {
-            waiting.getAndSet(null)?.complete(null)
+            waiting.getAndSet(null)?.answer?.complete(null)
         }
 
         override fun started(peer: String?, incoming: Boolean) {
-            if (incoming) begin()
+            if (incoming) this.incoming = begin()
             onUse()
             state.update { it.copy(sync = SyncState.Running(peer, incoming)) }
         }
 
         override fun decide(peer: String, review: SyncReview): SyncChoices? =
-            ask { state.update { it.copy(sync = SyncState.Review(peer, review)) } } as? SyncChoices
+            ask(Question.REVIEW) { state.update { it.copy(sync = SyncState.Review(peer, review)) } } as? SyncChoices
 
         override fun allowRiskyHosts(peer: String, hosts: List<RiskyHost>): Boolean {
-            val allowed = ask { state.update { it.copy(sync = SyncState.AskHosts(peer, hosts)) } } == true
+            val allowed = ask(Question.HOSTS) { state.update { it.copy(sync = SyncState.AskHosts(peer, hosts)) } } == true
             state.update { if (it.sync is SyncState.AskHosts) it.copy(sync = SyncState.Running(peer, false)) else it }
             return allowed
         }
 
         override fun allowRiskyVariables(peer: String, environments: List<RiskyEnvironment>): Boolean {
-            val allowed = ask { state.update { it.copy(sync = SyncState.AskVariables(peer, environments)) } } == true
+            val allowed =
+                ask(Question.VARIABLES) { state.update { it.copy(sync = SyncState.AskVariables(peer, environments)) } } == true
             state.update { if (it.sync is SyncState.AskVariables) it.copy(sync = SyncState.Running(peer, false)) else it }
             return allowed
         }
 
         override fun ended(end: SyncEnd) {
-            // An incoming sync: no answer waits past it.
-            end()
-            viewModelScope.launch { finished(end) }
+            // A sync a computer began: no answer waits past it.
+            val token = incoming
+            end(token)
+            viewModelScope.launch { finished(end, token) }
         }
     }
 

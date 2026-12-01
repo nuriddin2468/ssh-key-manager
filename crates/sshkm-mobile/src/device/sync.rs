@@ -561,6 +561,30 @@ impl PhoneDevice {
         }
     }
 
+    /// Retires the record of a device key this phone had before
+    /// (`old_key`, standard base64) and made anew since: it goes from the
+    /// user's devices, as when the user removes a device, and the next sync
+    /// tells them. Only a phone's record, never this phone's own, and only
+    /// once this phone is one of the user's devices with its new key.
+    /// Returns whether it went.
+    pub fn retire(&self, old_key: &str) -> Result<bool, CoreError> {
+        let me = self.identity.public();
+        if old_key == me.to_string() {
+            return Ok(false);
+        }
+        self.vault.change_when(|vault| {
+            let phone = vault
+                .own_devices()
+                .iter()
+                .any(|device| device.key == old_key && device.kind == DeviceKind::Phone);
+            if !phone || !vault.is_own_device(&me) {
+                return Ok((false, false));
+            }
+            let removed = vault.remove_own_device(old_key)?;
+            Ok((removed, removed))
+        })
+    }
+
     /// The port the phone listens on, if it does.
     pub fn listening_port(&self) -> Option<u16> {
         lock(&self.listening)

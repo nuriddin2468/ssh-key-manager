@@ -123,26 +123,34 @@ class AppGraph(private val app: Application) {
     /**
      * This phone as one of the user's devices (step E): its device key, from
      * Keystore, on first use. Reading it may take a moment: first use is off
-     * the main thread (pairing, sync).
+     * the main thread (pairing, sync). A key that can't be read now throws,
+     * and the next use tries again.
      */
-    val device: PhoneDevice by lazy {
-        val key = identity.load()
-        try {
-            val name = prefs.deviceName ?: DeviceIdentity.phoneName(app)
-            PhoneDevice(deviceFolder(app).path, key, name, phoneVault, hostStore)
-        } finally {
-            key.fill(0)
+    private val made =
+        lazy {
+            val key = identity.load()
+            try {
+                val name = prefs.deviceName ?: DeviceIdentity.phoneName(app)
+                PhoneDevice(deviceFolder(app).path, key, name, phoneVault, hostStore).also {
+                    identity.remember(it.key())
+                }
+            } finally {
+                key.fill(0)
+            }
         }
-    }
+    val device: PhoneDevice by made
+
+    /** The device, if it was made already; never makes it. */
+    private fun madeDevice(): PhoneDevice? = if (made.isInitialized()) made.value else null
 
     /** The phone's own networks, to keep to the local network. */
     val networks: Networks = PhoneNetworks(app)
 
     /** Adding this phone by a computer's QR code. */
-    val pairing: PairingBridge = RustPairing { device }
+    val pairing: PairingBridge = RustPairing({ device }, ::madeDevice)
 
     /** Syncing with the user's devices, and finding them on the Wi-Fi. */
-    val syncing: SyncBridge = RustSync({ device }, prefs)
+    val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity)
 
     /** Whether the phone may use the local network: asked for on Android 17. */
     val localNetwork = LocalNetworkAccess {

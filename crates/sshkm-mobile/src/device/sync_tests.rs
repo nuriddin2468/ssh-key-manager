@@ -1029,3 +1029,40 @@ fn handshake_failures_are_told_apart() {
     assert_eq!(sync::handshake_failure(&broken()), Failure::Broken);
     assert_eq!(pairing::handshake_failure(broken()), Failure::WrongComputer);
 }
+
+#[test]
+fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
+    let pair = paired();
+    let old = pair.phone.key();
+    // The same phone, its device key made anew: not one of the devices yet.
+    let renewed = PhoneDevice::new(
+        pair.phone.folder.to_string_lossy().into_owned(),
+        new_device_key().unwrap(),
+        "Galaxy A56",
+        Arc::clone(&pair.phone.vault),
+        Arc::clone(&pair.phone.hosts),
+    )
+    .unwrap();
+    assert!(!renewed.retire(&old).unwrap());
+    // Added again from a computer.
+    let key = renewed.identity.public();
+    pair.phone
+        .vault
+        .change(|vault| vault.add_own_phone(&key, "Galaxy A56"))
+        .unwrap();
+    // Never a computer's record, nor its own.
+    assert!(!renewed.retire(&pair.computer.key()).unwrap());
+    assert!(!renewed.retire(&renewed.key()).unwrap());
+    assert!(renewed.retire(&old).unwrap());
+    let keys: Vec<String> = renewed
+        .my_devices()
+        .unwrap()
+        .into_iter()
+        .map(|device| device.key)
+        .collect();
+    assert!(!keys.contains(&old));
+    assert!(keys.contains(&renewed.key()));
+    assert!(keys.contains(&pair.computer.key()));
+    // Once is enough.
+    assert!(!renewed.retire(&old).unwrap());
+}

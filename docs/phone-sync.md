@@ -217,9 +217,11 @@ in Android Keystore (StrongBox where the phone has it; no user authentication, s
 comes before there is a vault to unlock), unwrapped when the app starts and handed to the
 core, which keeps it. It names the phone to its computers, as a computer's key
 in its system credential store does. It is written in full (fsync) before it replaces the
-old file, and made anew only when it is truly gone (no file, Keystore without the wrapping
-key, a file the key doesn't decrypt); Keystore failing for a moment is shown with its cause
-and tried again. A phone with a new key, or removed from the user's devices, keeps its vault
+old file, and made anew only when it is certainly gone (no file, Keystore without the
+wrapping key when asked twice, a file cut short or that the key doesn't decrypt; the old
+file is kept aside); Keystore failing for a moment is shown with its cause and tried again.
+Once the phone is added again with its new key, the record of the old one is retired
+(`PhoneDevice::retire`: only a phone's record, never its own). A phone with a new key, or removed from the user's devices, keeps its vault
 and is added again from a computer: Devices → "Add this phone again", the same QR code
 flow, ending with this user's yes (`allow_added`). Its name: the phone's own device name
 (`Settings.Global.DEVICE_NAME`, e.g. "Galaxy A56"), else the model; the user can rename it on

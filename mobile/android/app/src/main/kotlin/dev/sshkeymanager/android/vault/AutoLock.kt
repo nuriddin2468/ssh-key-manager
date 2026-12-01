@@ -32,7 +32,8 @@ enum class LockAfter(val millis: Long) {
  * (`SystemClock.elapsedRealtime`).
  */
 class AutoLock(private val now: () -> Long) {
-    private var lastUse = now()
+    // Touched from other threads too: a sync's keep-awake, the terminal.
+    @Volatile private var lastUse = now()
 
     /** The user did something in the app. */
     fun touch() {

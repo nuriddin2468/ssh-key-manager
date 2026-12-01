@@ -112,12 +112,15 @@ master password.
   `noBackupFilesDir/device/key`, wrapped by an AES-GCM key in Keystore
   (StrongBox when the phone has it, no user authentication: the phone pairs
   before there is a vault), written in full (fsync) before it replaces the
-  old file. Only a key that is truly gone is made anew (no file, Keystore
-  without the wrapping key, a file the key doesn't decrypt); Keystore failing
-  for a moment is shown with its cause, and the next try reads the same key.
-  A phone with a new key, or one removed from the user's devices, is told so
-  on My devices, with "Add this phone again": the same QR code flow from a
-  computer, ending with this user's yes (it keeps its vault).
+  old file. Only a key that is certainly gone is made anew: no file, Keystore
+  without the wrapping key when asked twice a moment apart, or a file cut
+  short or that the key doesn't decrypt (`DeviceIdentity`'s rules, each with
+  a test). The old file is kept aside then, never overwritten. Keystore
+  failing for a moment is shown with its cause, crashes nothing, and the next
+  try reads the same key. A phone with a new key, or one removed from the
+  user's devices, is told so on My devices, with "Add this phone again": the
+  same QR code flow from a computer, ending with this user's yes (it keeps
+  its vault). Once added again, the record of its old key is retired.
 - **My devices** (the logins list's menu) lists the user's devices and syncs
   with one found on the network; this phone can be renamed there (kept for
   the next start, told to the computers in the next conversation). While it

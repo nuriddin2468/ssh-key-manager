@@ -41,14 +41,22 @@ interface PairingBridge {
     fun cancel()
 }
 
-class RustPairing(private val device: () -> PhoneDevice) : PairingBridge {
+/**
+ * The core's `PhoneDevice`: `device` makes it on first use (and may throw,
+ * when its key can't be read now); `made` is it only once made, for what has
+ * nothing to do without it.
+ */
+class RustPairing(private val device: () -> PhoneDevice, private val made: () -> PhoneDevice?) : PairingBridge {
     private class Code(val code: ScannedCode) : CheckedCode
 
     override fun read(text: String, networks: List<LocalNetwork>): CheckedCode = Code(readCode(text, networks))
 
     override fun pair(code: CheckedCode, ui: ConversationUi): PairingEnd = device().pair((code as Code).code, ui)
 
-    override fun cancel() = device().cancel()
+    // Nothing to cancel before the device was made.
+    override fun cancel() {
+        made()?.cancel()
+    }
 }
 
 /** What was wrong with a scanned code. */

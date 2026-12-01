@@ -190,8 +190,11 @@ impl SyncStore for Computer {
 pub(super) struct PhoneUser {
     answer: Answer,
     allows_added: bool,
-    steps: Mutex<Vec<(Option<String>, Step)>>,
+    pub(super) steps: Mutex<Vec<(Option<String>, Step)>>,
     asked_added: Mutex<Vec<(String, String)>>,
+    /// What the user gives, one each time the core asks, to confirm giving
+    /// the vault; none left is a cancel.
+    pub(super) authorizations: Mutex<std::collections::VecDeque<Authorization>>,
 }
 
 impl PhoneUser {
@@ -201,6 +204,7 @@ impl PhoneUser {
             allows_added: true,
             steps: Mutex::default(),
             asked_added: Mutex::default(),
+            authorizations: Mutex::default(),
         }
     }
 
@@ -229,6 +233,14 @@ impl ConversationUi for PhoneUser {
     fn allow_added(&self, computer: String, code: String) -> bool {
         self.asked_added.lock().unwrap().push((computer, code));
         self.allows_added
+    }
+
+    fn authorization(&self, _wait_ms: u32) -> Authorization {
+        self.authorizations
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Authorization::Cancel)
     }
 }
 

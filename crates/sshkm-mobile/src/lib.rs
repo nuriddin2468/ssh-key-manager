@@ -30,10 +30,11 @@ mod test_server;
 mod vault;
 
 pub use device::{
-    Answer, ConflictField, ConversationUi, Counts, Failure, FoundDevice, FoundService,
-    HostConflict, LocalNetwork, MyDevice, PairingEnd, PhoneDevice, Retirement, RiskyEnvironment,
-    RiskyHost, RiskyVariable, ScannedCode, Step, SyncChoices, SyncEnd, SyncReport, SyncReview,
-    SyncUi, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced, new_device_key, read_code,
+    Answer, Authorization, CodeKind, ConflictField, ConversationUi, Counts, Failure, FoundDevice,
+    FoundService, HostConflict, LocalNetwork, MyDevice, PairingEnd, PhoneDevice, Retirement,
+    RiskyEnvironment, RiskyHost, RiskyVariable, ScannedCode, Step, SyncChoices, SyncEnd,
+    SyncReport, SyncReview, SyncUi, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced,
+    new_device_key, read_code,
 };
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};

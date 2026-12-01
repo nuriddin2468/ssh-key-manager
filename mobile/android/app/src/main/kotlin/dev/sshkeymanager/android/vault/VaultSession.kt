@@ -192,6 +192,15 @@ class VaultSession(
         withContext(vaultThread) { opened(offer = null) }
     }
 
+    /**
+     * The fingerprint slot's key after a fingerprint, for `use` (once; wiped
+     * after): the proof the core checks of a yes only the user may give,
+     * such as giving the vault to a new computer. Throws `PromptException`
+     * or `FingerprintException`.
+     */
+    suspend fun <T> withFingerprintKey(prompter: Prompter, text: PromptText, use: (String, ByteArray) -> T): T =
+        fingerprint.release(prompter, text, use)
+
     /** Whether fingerprint unlock is on for the open vault, and possible on this phone. */
     fun fingerprintStatus(): Pair<Availability, Boolean> = fingerprint.availability() to fingerprint.isOn(vaultId)
 

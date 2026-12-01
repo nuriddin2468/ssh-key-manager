@@ -125,6 +125,40 @@ class FingerprintUnlock(
         }
     }
 
+    /**
+     * The fingerprint slot's key after a fingerprint, for `use`, which gets
+     * it once (it is wiped after): the proof the core checks that the user
+     * confirmed something only they may do, such as giving the vault to a
+     * new computer. The vault stays as it is.
+     */
+    suspend fun <T> release(prompter: Prompter, text: PromptText, use: (slotId: String, key: ByteArray) -> T): T {
+        val link = links.link() ?: throw FingerprintException(FingerprintException.Reason.OFF)
+        val cipher =
+            withContext(io) {
+                try {
+                    keys.unwrapCipher(alias(link.vaultId), link.iv)
+                } catch (_: KeyInvalidatedException) {
+                    throw turnOff(link, OffReason.CHANGED)
+                } catch (_: KeyGoneException) {
+                    throw turnOff(link, OffReason.GONE)
+                }
+            }
+        val authenticated = prompter.authenticate(cipher, text)
+        return withContext(io) {
+            val key =
+                try {
+                    authenticated.doFinal(link.wrapped)
+                } catch (_: AEADBadTagException) {
+                    throw turnOff(link, OffReason.GONE)
+                }
+            try {
+                use(link.slotId, key)
+            } finally {
+                key.fill(0)
+            }
+        }
+    }
+
     /** Opens the vault after a fingerprint. */
     suspend fun unlock(prompter: Prompter, text: PromptText) {
         val link = links.link() ?: throw FingerprintException(FingerprintException.Reason.OFF)

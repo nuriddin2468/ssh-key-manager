@@ -647,7 +647,7 @@ impl PhoneDevice {
 impl PhoneDevice {
     /// Why there is no [`Self::session_key`]: the vault is locked (or
     /// missing), or this phone isn't one of the user's devices.
-    fn unkeyed(&self) -> Failure {
+    pub(super) fn unkeyed(&self) -> Failure {
         if self.vault.read(|_| Ok(())).is_err() {
             Failure::VaultLocked
         } else {

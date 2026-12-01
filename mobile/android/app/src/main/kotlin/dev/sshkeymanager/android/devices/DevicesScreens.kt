@@ -76,7 +76,12 @@ import kotlinx.coroutines.launch
  * phone looks for them and they can reach it.
  */
 @Composable
-fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddAgain: () -> Unit) {
+fun DevicesScreen(
+    viewModel: DevicesViewModel,
+    onBack: () -> Unit,
+    onAddAgain: () -> Unit,
+    onGiveVault: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LocalNetworkPermission(asked = state.needsPermission, onAnswer = viewModel::permissionAnswered)
     var renaming by remember { mutableStateOf(false) }
@@ -93,7 +98,7 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddAgain: (
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            viewModel.hide()
+            viewModel.leave()
         }
     }
     val sync = state.sync
@@ -144,6 +149,9 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddAgain: (
                     )
                 })
             }
+            state.waitingFor?.let { computer ->
+                if (!sync.busy) WaitingForComputer(computer, onStop = viewModel::stopWaiting)
+            }
             SyncStatus(sync, onCancel = viewModel::cancel, onDismiss = viewModel::dismiss)
             val others = state.devices.filter { !it.`this` }
             if (others.isEmpty()) {
@@ -166,6 +174,11 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddAgain: (
                 )
             }
             if (state.added) {
+                OutlinedButton(
+                    onClick = onGiveVault,
+                    enabled = !sync.busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.devices_give)) }
                 TextButton(onClick = onAddAgain, enabled = !sync.busy, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.devices_add_again))
                 }
@@ -208,6 +221,36 @@ private fun LocalNetworkPermission(asked: Boolean, onAnswer: (Boolean) -> Unit) 
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onAnswer)
     LaunchedEffect(asked) {
         if (asked) request.launch(ACCESS_LOCAL_NETWORK)
+    }
+}
+
+/** The new computer this phone gave its vault to syncs with it next: the phone stays reachable meanwhile. */
+@Composable
+private fun WaitingForComputer(computer: String, onStop: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.devices_waiting, computer), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.devices_waiting_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.devices_waiting_stop))
+            }
+        }
     }
 }
 

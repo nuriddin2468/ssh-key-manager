@@ -57,7 +57,10 @@ import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.devices.DevicesScreen
 import dev.sshkeymanager.android.devices.DevicesViewModel
+import dev.sshkeymanager.android.biometric.Availability
+import dev.sshkeymanager.android.pairing.GiveConfirm
 import dev.sshkeymanager.android.pairing.PairingFlow
+import dev.sshkeymanager.android.pairing.givePromptText
 import dev.sshkeymanager.android.pairing.PairingViewModel
 import dev.sshkeymanager.android.setup.DebugCard
 import dev.sshkeymanager.android.setup.ReceivedScreen
@@ -172,11 +175,30 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                 access = graph.localNetwork,
                                 onUse = session::touch,
                                 onChanged = { session.changed() },
+                                firstSync = graph.firstSync,
                             )
                         },
                         onBack = back,
                         onAddAgain = { navigator.push(Route.AddAgain) },
+                        onGiveVault = { navigator.push(Route.GiveVault) },
                     )
+                Route.GiveVault -> {
+                    val text = givePromptText()
+                    val (availability, on) = remember { session.fingerprintStatus() }
+                    PairingFlow(
+                        viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}, giving = true) },
+                        debugCard = null,
+                        onLeave = back,
+                        give =
+                            GiveConfirm(fingerprint = on && availability == Availability.AVAILABLE) { use ->
+                                session.withFingerprintKey(prompter, text, use)
+                            },
+                        onGiven = { computer ->
+                            graph.firstSync.expect(computer)
+                            navigator.pop()
+                        },
+                    )
+                }
                 Route.AddAgain ->
                     PairingFlow(
                         viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}) },

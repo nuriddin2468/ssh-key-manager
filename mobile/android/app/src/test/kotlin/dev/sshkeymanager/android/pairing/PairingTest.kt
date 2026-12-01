@@ -5,6 +5,8 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.sshkeymanager.android.MainDispatcherRule
 import dev.sshkeymanager.android.core.Answer
+import dev.sshkeymanager.android.core.Authorization
+import dev.sshkeymanager.android.core.CodeKind
 import dev.sshkeymanager.android.core.ConversationUi
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
@@ -47,11 +49,16 @@ class PairingTest {
             return when (text) {
                 "newer" -> throw CoreException.Failed(ErrorCode.UNSUPPORTED, "test")
                 "junk" -> throw CoreException.Failed(ErrorCode.INVALID_INPUT, "test")
-                else -> object : CheckedCode {}
+                else ->
+                    object : CheckedCode {
+                        override val kind = if (text.startsWith("sshkm:join")) CodeKind.JOIN else CodeKind.ADD
+                    }
             }
         }
 
         override fun pair(code: CheckedCode, ui: ConversationUi) = script(ui)
+
+        override fun give(code: CheckedCode, ui: ConversationUi) = script(ui)
 
         override fun cancel() {
             cancelled++
@@ -202,4 +209,86 @@ class PairingTest {
         assertNull(QrDecoder.decode(ByteArray(stride * height) { 0x80.toByte() }, stride, width, height))
         assertNull(QrDecoder.decode(ByteArray(10), stride, width, height))
     }
+
+    private fun giving(bridge: PairingBridge) = PairingViewModel(bridge, Home, onReceived = {}, io = Dispatchers.IO, giving = true)
+
+    /** Waits for the user's yes to giving, as the core does. */
+    private fun ConversationUi.waitForYes(): Authorization {
+        repeat(100) {
+            val said = authorization(100u)
+            if (said !is Authorization.NotYet) return said
+        }
+        return Authorization.NotYet
+    }
+
+    @Test
+    fun `each flow takes its own kind of code and says what the other kind is`() =
+        runTest(main.dispatcher) {
+            val adding = model(FakePairing { error("not reached") })
+            adding.scan()
+            adding.onScanned("sshkm:join?v=1&…")
+            assertEquals(PairingState.Scanning(WrongCode.JOIN_CODE), adding.uiState.value)
+
+            val model = giving(FakePairing { error("not reached") })
+            model.scan()
+            model.onScanned("sshkm:add?v=1&…")
+            assertEquals(PairingState.Scanning(WrongCode.ADD_CODE), model.uiState.value)
+        }
+
+    @Test
+    fun `giving the vault asks for a yes the core checks, and asks again after a wrong one`() =
+        runTest(main.dispatcher) {
+            val yeses = LinkedBlockingQueue<Authorization>()
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Compare("482913"))
+                    ui.waitForAnswer()
+                    ui.show("Mac mini", Step.Authorize(false))
+                    yeses.put(ui.waitForYes())
+                    // The core found it wrong.
+                    ui.show("Mac mini", Step.Authorize(true))
+                    yeses.put(ui.waitForYes())
+                    ui.show("Mac mini", Step.Transfer(50uL, 100uL))
+                    PairingEnd.Added("Mac mini")
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Working && it.step is Step.Compare }
+            model.codesMatch(true)
+            assertEquals(PairingState.Authorize("Mac mini", wrong = false), model.reaches { it is PairingState.Authorize })
+            model.giveWithPassword("not it")
+            assertEquals(
+                Authorization.MasterPassword("not it"),
+                withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) },
+            )
+            assertEquals(PairingState.Authorize("Mac mini", wrong = true), model.reaches { it is PairingState.Authorize })
+
+            // The fingerprint's key: a copy goes to the core.
+            val key = ByteArray(32) { 7 }
+            model.giveWithKey("slot", key)
+            val given = withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) } as Authorization.DeviceKey
+            assertEquals("slot", given.slotId)
+            assertTrue(given.key.all { it == 7.toByte() })
+            assertEquals(PairingState.Given("Mac mini"), model.reaches { it is PairingState.Given })
+        }
+
+    @Test
+    fun `not giving it cancels`() =
+        runTest(main.dispatcher) {
+            var said: Authorization? = null
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Authorize(false))
+                    said = ui.waitForYes()
+                    PairingEnd.Failed(Failure.CANCELLED)
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Authorize }
+            model.cancel()
+            model.reaches { it == PairingState.Intro }
+            assertEquals(Authorization.Cancel, said)
+        }
 }

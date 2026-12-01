@@ -66,12 +66,34 @@ import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import java.util.concurrent.Executors
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import dev.sshkeymanager.android.biometric.FingerprintException
+import dev.sshkeymanager.android.biometric.PromptException
+import dev.sshkeymanager.android.biometric.PromptText
+import kotlinx.coroutines.launch
+
+/**
+ * How this user confirms giving the vault to a new computer: with the
+ * fingerprint, if fingerprint unlock is on (`withFingerprint` shows the
+ * prompt and hands the key Keystore released to `use`), or the master
+ * password.
+ */
+class GiveConfirm(
+    val fingerprint: Boolean,
+    val withFingerprint: suspend (use: (slotId: String, key: ByteArray) -> Unit) -> Unit,
+)
 
 /**
  * Adding this phone to the user's devices: the first screen of a phone
  * without a vault, or (`again`) for a phone with the vault that isn't one of
  * them any more, which `onLeave` leaves. `debugCard` is the debug build's
- * test vault.
+ * test vault. With `give`, the other way round: setting up a new computer,
+ * which gets this phone's vault; `onGiven` names it once it has.
  */
 @Composable
 fun PairingFlow(
@@ -79,6 +101,8 @@ fun PairingFlow(
     debugCard: (@Composable () -> Unit)?,
     again: Boolean = false,
     onLeave: (() -> Unit)? = null,
+    give: GiveConfirm? = null,
+    onGiven: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BackHandler(enabled = state !is PairingState.Intro || onLeave != null) {
@@ -91,10 +115,22 @@ fun PairingFlow(
     Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         ScreenColumn(Modifier.padding(padding), spacing = 20) {
             when (val current = state) {
-                PairingState.Intro -> Intro(again, onScan = viewModel::scan, onLeave = onLeave, debugCard = debugCard)
+                PairingState.Intro ->
+                    if (give != null) {
+                        GiveIntro(onScan = viewModel::scan, onLeave = onLeave)
+                    } else {
+                        Intro(again, onScan = viewModel::scan, onLeave = onLeave, debugCard = debugCard)
+                    }
                 is PairingState.Scanning -> Scanner(current.wrong, onCode = viewModel::onScanned, onCancel = viewModel::cancel)
                 is PairingState.Working ->
-                    Working(current, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
+                    Working(current, giving = give != null, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
+                is PairingState.Authorize ->
+                    Authorize(current, give ?: GiveConfirm(false) {}, viewModel)
+                is PairingState.Given ->
+                    Ended(stringResource(R.string.give_done_title, current.computer), ok = true, body = stringResource(R.string.give_done_body)) {
+                        viewModel.done()
+                        onGiven(current.computer)
+                    }
                 is PairingState.ConfirmAdded -> ConfirmAdded(current, onAnswer = viewModel::allowAdded)
                 is PairingState.Added -> Ended(stringResource(R.string.pair_added, current.computer), ok = true, onDone = finish)
                 is PairingState.Failed -> Failed(current.reason, onRetry = viewModel::scan, onBack = viewModel::done)
@@ -123,8 +159,75 @@ private fun Intro(again: Boolean, onScan: () -> Unit, onLeave: (() -> Unit)?, de
     debugCard?.invoke()
 }
 
+/** Setting up a new computer: what to do there, then "Scan the code". */
 @Composable
-private fun StepsCard() {
+private fun GiveIntro(onScan: () -> Unit, onLeave: (() -> Unit)?) {
+    AppTile()
+    Heading(stringResource(R.string.give_title), stringResource(R.string.give_body))
+    StepsCard(listOf(R.string.give_step1, R.string.give_step2, R.string.give_step3))
+    Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.pair_scan))
+    }
+    onLeave?.let { SecondaryButton(stringResource(R.string.action_back), onClick = it) }
+}
+
+/**
+ * "Give your vault to {computer}?": the fingerprint, or the master password,
+ * which the core checks; a plain yes doesn't count.
+ */
+@Composable
+private fun Authorize(state: PairingState.Authorize, give: GiveConfirm, viewModel: PairingViewModel) {
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var promptFailed by remember { mutableStateOf(false) }
+    Heading(stringResource(R.string.give_confirm_title, state.computer), stringResource(R.string.give_confirm_body, state.computer))
+    if (state.wrong || promptFailed) {
+        Text(
+            stringResource(if (state.wrong) R.string.give_confirm_wrong else R.string.give_confirm_prompt_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    if (give.fingerprint) {
+        Button(
+            onClick = {
+                promptFailed = false
+                scope.launch {
+                    try {
+                        give.withFingerprint { slotId, key -> viewModel.giveWithKey(slotId, key) }
+                    } catch (_: PromptException) {
+                        promptFailed = true
+                    } catch (_: FingerprintException) {
+                        promptFailed = true
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text(stringResource(R.string.give_confirm_fingerprint)) }
+    }
+    OutlinedTextField(
+        value = password,
+        onValueChange = { password = it },
+        label = { Text(stringResource(R.string.give_confirm_master)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    OutlinedButton(
+        onClick = {
+            viewModel.giveWithPassword(password)
+            password = ""
+        },
+        enabled = password.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) { Text(stringResource(R.string.give_confirm_with_master)) }
+    SecondaryButton(stringResource(R.string.give_confirm_dont), onClick = viewModel::cancel)
+}
+
+@Composable
+private fun StepsCard(steps: List<Int> = listOf(R.string.pair_step1, R.string.pair_step2, R.string.pair_step3)) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -137,7 +240,7 @@ private fun StepsCard() {
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
-            listOf(R.string.pair_step1, R.string.pair_step2, R.string.pair_step3).forEachIndexed { index, step ->
+            steps.forEachIndexed { index, step ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "${index + 1}.",
@@ -197,7 +300,15 @@ private fun Scanner(wrong: WrongCode?, onCode: (String) -> Unit, onCancel: () ->
     }
     if (wrong != null) {
         Text(
-            text = stringResource(if (wrong == WrongCode.NEWER) R.string.scan_newer else R.string.scan_not_code),
+            text =
+                stringResource(
+                    when (wrong) {
+                        WrongCode.NEWER -> R.string.scan_newer
+                        WrongCode.ADD_CODE -> R.string.scan_add_code
+                        WrongCode.JOIN_CODE -> R.string.scan_join_code
+                        WrongCode.NOT_A_CODE -> R.string.scan_not_code
+                    },
+                ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -246,7 +357,7 @@ private const val ANDROID_17 = 37
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 @Composable
-private fun Working(state: PairingState.Working, onAnswer: (Boolean) -> Unit, onCancel: () -> Unit) {
+private fun Working(state: PairingState.Working, giving: Boolean, onAnswer: (Boolean) -> Unit, onCancel: () -> Unit) {
     val computer = state.computer
     when (val step = state.step) {
         Step.Connecting -> Progress(stringResource(R.string.pair_connecting))
@@ -268,11 +379,16 @@ private fun Working(state: PairingState.Working, onAnswer: (Boolean) -> Unit, on
             Code(step.code)
             Progress(stringResource(R.string.pair_waiting, computer.orEmpty()))
         }
-        Step.Approving -> Progress(stringResource(R.string.pair_approving, computer.orEmpty()))
+        Step.Approving ->
+            Progress(
+                if (giving) stringResource(R.string.give_checking) else stringResource(R.string.pair_approving, computer.orEmpty()),
+            )
+        // Shown as its own screen (PairingState.Authorize).
+        is Step.Authorize -> Progress(stringResource(R.string.give_checking))
         is Step.Transfer -> {
             val percent = if (step.total == 0uL) 0 else (step.done * 100uL / step.total).toInt()
             Text(
-                stringResource(R.string.pair_transfer, percent),
+                stringResource(if (giving) R.string.give_transfer else R.string.pair_transfer, percent),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
@@ -340,14 +456,23 @@ private fun Failed(reason: Failure, onRetry: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Ended(text: String, ok: Boolean, onDone: () -> Unit) {
-    Heading(text)
+private fun Ended(text: String, ok: Boolean, body: String? = null, onDone: () -> Unit) {
+    if (body != null) Heading(text, body) else Heading(text)
     if (ok) {
         Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.pair_done))
         }
     }
 }
+
+/** What the fingerprint prompt says when it confirms giving the vault. */
+@Composable
+fun givePromptText() =
+    PromptText(
+        title = stringResource(R.string.give_prompt_title),
+        subtitle = null,
+        cancel = stringResource(R.string.give_prompt_cancel),
+    )
 
 /** What to tell the user about why adding the phone didn't go through. */
 @StringRes

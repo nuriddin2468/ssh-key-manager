@@ -9,6 +9,13 @@
 //! the phone checks the computer's device key is the one the code names.
 //! Then the computer adds the phone as it adds a computer: the six digits
 //! on both screens, its user's Touch ID or master password, and the vault.
+//!
+//! A computer without a vault shows a code of the other kind (a join code,
+//! [`CodeKind::Join`]): the phone gives it the vault ([`PhoneDevice::give`]).
+//! The phone starts that handshake, with a prologue and a key of its own,
+//! and checks the computer's key before it sends its own; then the six
+//! digits, this user's fingerprint or master password (checked here), and
+//! the vault file and its secret, which never leave Rust otherwise.
 
 use std::io::ErrorKind;
 use std::net::{IpAddr, TcpStream};
@@ -16,11 +23,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sshkm_core::Error;
-use sshkm_core::p2p::conversation::{IO_TIMEOUT, PairingPhase, conversation};
+use sshkm_core::p2p::conversation::{IO_TIMEOUT, PairingPhase, Purpose, conversation};
 use sshkm_core::p2p::deadline::Deadline;
-use sshkm_core::p2p::invite::Invite;
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::p2p::net::same_network;
-use sshkm_core::p2p::{Session, accept_invited};
+use sshkm_core::p2p::{Session, accept_invited, connect_joining};
 
 use super::side::PhoneSide;
 use super::{ConversationUi, Failure, PairingEnd, PhoneDevice};
@@ -39,6 +46,16 @@ pub struct LocalNetwork {
     pub prefix: u8,
 }
 
+/// What a computer's code is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CodeKind {
+    /// "Add a phone": the computer, with the vault, adds this phone.
+    Add,
+    /// "Get it from my phone": the computer, without a vault, gets it from
+    /// this phone.
+    Join,
+}
+
 /// A computer's QR code the phone read and checked.
 #[derive(Debug, uniffi::Object)]
 pub struct ScannedCode {
@@ -51,7 +68,18 @@ pub struct ScannedCode {
     pub(super) reachable: Vec<std::net::SocketAddr>,
 }
 
-/// Reads a QR code's text, if it is a computer's "Add a phone" code naming
+#[uniffi::export]
+impl ScannedCode {
+    /// What the code is for: the app checks it is the kind its flow takes.
+    pub fn kind(&self) -> CodeKind {
+        match self.invite.kind() {
+            InviteKind::Add => CodeKind::Add,
+            InviteKind::Join => CodeKind::Join,
+        }
+    }
+}
+
+/// Reads a QR code's text, if it is a computer's code (either kind) naming
 /// only addresses on the phone's local network (`networks`). One of a newer
 /// version fails with `Unsupported` (the app needs updating), anything else
 /// with `InvalidInput`.
@@ -90,6 +118,12 @@ impl PhoneDevice {
         reason = "UniFFI passes objects as Arc"
     )]
     pub fn pair(&self, code: Arc<ScannedCode>, ui: Arc<dyn ConversationUi>) -> PairingEnd {
+        // A join code is for giving the vault: never this conversation.
+        if code.kind() != CodeKind::Add {
+            return PairingEnd::Failed {
+                reason: Failure::Unsupported,
+            };
+        }
         let Some(_turn) = self.turn() else {
             return PairingEnd::Failed {
                 reason: Failure::Busy,
@@ -108,9 +142,70 @@ impl PhoneDevice {
         };
         self.settle(end)
     }
+
+    /// Gives this phone's vault to the computer without one that showed
+    /// `code` (a join code), the user answering through `ui`: the code
+    /// compare, then the fingerprint or the master password, checked here.
+    /// The computer becomes one of the user's devices: `Added` names it.
+    /// Blocks until it ends: run it off the main thread.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes objects as Arc"
+    )]
+    pub fn give(&self, code: Arc<ScannedCode>, ui: Arc<dyn ConversationUi>) -> PairingEnd {
+        if code.kind() != CodeKind::Join {
+            return PairingEnd::Failed {
+                reason: Failure::Unsupported,
+            };
+        }
+        let Some(_turn) = self.turn() else {
+            return PairingEnd::Failed {
+                reason: Failure::Busy,
+            };
+        };
+        // Only one of the user's devices gives the vault, with it open.
+        if self.session_key().is_none() {
+            return PairingEnd::Failed {
+                reason: self.unkeyed(),
+            };
+        }
+        ui.show(None, super::Step::Connecting);
+        let end = match connect(&code, || self.is_cancelled()) {
+            Ok(stream) => {
+                self.hold(&stream);
+                match handshake_joining(stream, &self.identity, &code.invite) {
+                    Ok(session) => self.given(session, ui.as_ref()),
+                    Err(reason) => PairingEnd::Failed { reason },
+                }
+            }
+            Err(reason) => PairingEnd::Failed { reason },
+        };
+        self.settle(end)
+    }
 }
 
 impl PhoneDevice {
+    /// The rest of giving the vault, on an open session: the core's
+    /// add-device conversation, from the side that connected.
+    pub(super) fn given(
+        &self,
+        mut session: Session<impl sshkm_core::p2p::connection::Connection>,
+        ui: &dyn ConversationUi,
+    ) -> PairingEnd {
+        let side = PhoneSide::giving(self, ui);
+        let end = conversation(&mut session, &side, Some(Purpose::AddDevice));
+        let computer = side.peer().unwrap_or_default();
+        match end {
+            PairingPhase::Added { .. } => PairingEnd::Added { computer },
+            PairingPhase::Failed { reason } => PairingEnd::Failed {
+                reason: reason.into(),
+            },
+            _ => PairingEnd::Failed {
+                reason: Failure::Broken,
+            },
+        }
+    }
+
     /// How it ended, for the user: whatever failed after they cancelled,
     /// failed because they did.
     pub(super) fn settle(&self, end: PairingEnd) -> PairingEnd {
@@ -196,6 +291,24 @@ fn handshake(
     let _ = stream.set_nodelay(true);
     let stream = Deadline::new(stream, HANDSHAKE_TIMEOUT);
     let session = accept_invited(stream, identity, &invite.session_key(), invite.key())
+        .map_err(handshake_failure)?;
+    let session = session.map_stream(Deadline::into_inner);
+    let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
+    let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
+    Ok(session)
+}
+
+/// The handshake of a join code, this phone starting it: the computer must
+/// prove it holds the device key the code names before this phone sends its
+/// own.
+fn handshake_joining(
+    stream: TcpStream,
+    identity: &sshkm_core::p2p::Identity,
+    invite: &Invite,
+) -> Result<Session<TcpStream>, Failure> {
+    let _ = stream.set_nodelay(true);
+    let stream = Deadline::new(stream, HANDSHAKE_TIMEOUT);
+    let session = connect_joining(stream, identity, &invite.session_key(), invite.key())
         .map_err(handshake_failure)?;
     let session = session.map_stream(Deadline::into_inner);
     let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));

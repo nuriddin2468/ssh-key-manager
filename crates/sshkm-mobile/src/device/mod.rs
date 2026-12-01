@@ -32,7 +32,7 @@ use sshkm_core::p2p::protocol::clean_name;
 use sshkm_core::{ErrorCode, SecretString};
 use zeroize::Zeroizing;
 
-pub use self::pairing::{LocalNetwork, ScannedCode, read_code};
+pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
     RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview,
@@ -66,6 +66,10 @@ pub enum Step {
     Waiting { code: String },
     /// The computer's user confirms with Touch ID or the master password.
     Approving,
+    /// This phone gives its vault to the computer: its user confirms with
+    /// the fingerprint or the master password ([`ConversationUi::authorization`]);
+    /// `wrong` once one that didn't check out came.
+    Authorize { wrong: bool },
     /// The vault comes: bytes so far, and in all.
     Transfer { done: u64, total: u64 },
 }
@@ -97,6 +101,35 @@ pub trait ConversationUi: Send + Sync {
     /// already, to become one of their devices with `computer`, which shows
     /// `code`.
     fn allow_added(&self, computer: String, code: String) -> bool;
+    /// The user's yes to giving this phone's vault, if one comes within
+    /// `wait_ms`: what the fingerprint released, or the master password.
+    /// The core checks it; a plain yes doesn't count.
+    fn authorization(&self, wait_ms: u32) -> Authorization;
+}
+
+/// What the user gave to confirm giving this phone's vault.
+#[derive(uniffi::Enum)]
+pub enum Authorization {
+    /// No answer yet.
+    NotYet,
+    /// The user doesn't give it.
+    Cancel,
+    /// The key of the vault's fingerprint slot (`slot_id`), which Keystore
+    /// released after the fingerprint.
+    DeviceKey { slot_id: String, key: Vec<u8> },
+    /// The master password.
+    MasterPassword { password: String },
+}
+
+impl std::fmt::Debug for Authorization {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NotYet => "NotYet",
+            Self::Cancel => "Cancel",
+            Self::DeviceKey { .. } => "DeviceKey",
+            Self::MasterPassword { .. } => "MasterPassword",
+        })
+    }
 }
 
 /// Why a conversation ended without what it was for.

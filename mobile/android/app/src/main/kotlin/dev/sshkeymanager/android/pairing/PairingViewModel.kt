@@ -3,6 +3,8 @@ package dev.sshkeymanager.android.pairing
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.core.Answer
+import dev.sshkeymanager.android.core.Authorization
+import dev.sshkeymanager.android.core.CodeKind
 import dev.sshkeymanager.android.core.ConversationUi
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
@@ -27,7 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** A computer's QR code the core read and checked; what it says stays in the core. */
-interface CheckedCode
+interface CheckedCode {
+    /** What the code is for: adding this phone, or giving a computer the vault. */
+    val kind: CodeKind
+}
 
 /** What pairing asks of the core (`PhoneDevice`); tests stand in for it. */
 interface PairingBridge {
@@ -36,6 +41,9 @@ interface PairingBridge {
 
     /** Pairs with the code's computer; blocks until it ends. */
     fun pair(code: CheckedCode, ui: ConversationUi): PairingEnd
+
+    /** Gives this phone's vault to the code's computer, which has none; blocks until it ends. */
+    fun give(code: CheckedCode, ui: ConversationUi): PairingEnd
 
     /** Ends the pairing going on: it fails `CANCELLED`. */
     fun cancel()
@@ -47,11 +55,15 @@ interface PairingBridge {
  * nothing to do without it.
  */
 class RustPairing(private val device: () -> PhoneDevice, private val made: () -> PhoneDevice?) : PairingBridge {
-    private class Code(val code: ScannedCode) : CheckedCode
+    private class Code(val code: ScannedCode) : CheckedCode {
+        override val kind: CodeKind = code.kind()
+    }
 
     override fun read(text: String, networks: List<LocalNetwork>): CheckedCode = Code(readCode(text, networks))
 
     override fun pair(code: CheckedCode, ui: ConversationUi): PairingEnd = device().pair((code as Code).code, ui)
+
+    override fun give(code: CheckedCode, ui: ConversationUi): PairingEnd = device().give((code as Code).code, ui)
 
     // Nothing to cancel before the device was made.
     override fun cancel() {
@@ -66,6 +78,12 @@ enum class WrongCode {
 
     /** One from a newer version of the app. */
     NEWER,
+
+    /** A computer's "Add a phone" code, scanned to set up a new computer. */
+    ADD_CODE,
+
+    /** A new computer's "Get it from my phone" code, scanned to add this phone. */
+    JOIN_CODE,
 }
 
 /** Where adding this phone stands. */
@@ -81,6 +99,16 @@ sealed interface PairingState {
     /** This phone has the computer's vault already: the user says whether it becomes one of their devices. */
     data class ConfirmAdded(val computer: String, val code: String) : PairingState
 
+    /**
+     * Giving the vault to `computer`: the user confirms with the fingerprint
+     * or the master password, which the core checks; `wrong` once one didn't
+     * check out.
+     */
+    data class Authorize(val computer: String, val wrong: Boolean) : PairingState
+
+    /** `computer` has this phone's vault now, and syncs with the phone next. */
+    data class Given(val computer: String) : PairingState
+
     /** This phone, which had the vault, is one of the user's devices now. */
     data class Added(val computer: String) : PairingState
 
@@ -91,7 +119,8 @@ sealed interface PairingState {
 }
 
 /**
- * Adding this phone by a computer's QR code. The conversation runs in the
+ * Adding this phone by a computer's QR code, or (`giving`) giving a new
+ * computer this phone's vault by its code. The conversation runs in the
  * core on [io], one call that blocks until it ends; the core asks the user
  * through [Conversation]. A vault that came waits in the core for this
  * phone's master password: [onReceived] reads the vault's state again, and
@@ -102,6 +131,7 @@ class PairingViewModel(
     private val networks: Networks,
     private val onReceived: suspend () -> Unit,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val giving: Boolean = false,
 ) : ViewModel() {
     private val state = MutableStateFlow<PairingState>(PairingState.Intro)
     val uiState: StateFlow<PairingState> = state.asStateFlow()
@@ -123,13 +153,25 @@ class PairingViewModel(
                 state.value = PairingState.Scanning(wrong)
                 return
             }
+        // Each flow takes its own kind of code; the other kind says what it is.
+        val wanted = if (giving) CodeKind.JOIN else CodeKind.ADD
+        if (code.kind != wanted) {
+            state.value = PairingState.Scanning(if (giving) WrongCode.ADD_CODE else WrongCode.JOIN_CODE)
+            return
+        }
         start(code)
     }
 
     private fun start(code: CheckedCode) {
         val talk =
             Conversation(
-                onStep = { computer, step -> state.value = PairingState.Working(computer, step) },
+                onStep = { computer, step ->
+                    state.value =
+                        when (step) {
+                            is Step.Authorize -> PairingState.Authorize(computer.orEmpty(), step.wrong)
+                            else -> PairingState.Working(computer, step)
+                        }
+                },
                 onAskAdded = { computer, shown -> state.value = PairingState.ConfirmAdded(computer, shown) },
             )
         conversation = talk
@@ -138,7 +180,7 @@ class PairingViewModel(
             val end =
                 withContext(io) {
                     try {
-                        bridge.pair(code, talk)
+                        if (giving) bridge.give(code, talk) else bridge.pair(code, talk)
                     } catch (error: CoreException) {
                         PairingEnd.Failed(Failure.BROKEN)
                     } catch (error: Exception) {
@@ -154,7 +196,8 @@ class PairingViewModel(
                     onReceived()
                     state.value = PairingState.Intro
                 }
-                is PairingEnd.Added -> state.value = PairingState.Added(end.computer)
+                is PairingEnd.Added ->
+                    state.value = if (giving) PairingState.Given(end.computer) else PairingState.Added(end.computer)
                 is PairingEnd.Failed ->
                     state.value = if (end.reason == Failure.CANCELLED) PairingState.Intro else PairingState.Failed(end.reason)
             }
@@ -173,6 +216,24 @@ class PairingViewModel(
         val talk = conversation ?: return
         state.value = PairingState.Working(null, Step.Approving)
         talk.allow(allow)
+    }
+
+    /**
+     * The user's yes to giving the vault: the fingerprint slot's key, which
+     * Keystore released after the fingerprint (copied here; the caller wipes
+     * its own), for the core to check.
+     */
+    fun giveWithKey(slotId: String, key: ByteArray) {
+        val talk = conversation ?: return
+        state.update { if (it is PairingState.Authorize) PairingState.Working(it.computer, Step.Approving) else it }
+        talk.authorize(Authorization.DeviceKey(slotId, key.copyOf()))
+    }
+
+    /** The user's yes to giving the vault, with the master password, for the core to check. */
+    fun giveWithPassword(password: String) {
+        val talk = conversation ?: return
+        state.update { if (it is PairingState.Authorize) PairingState.Working(it.computer, Step.Approving) else it }
+        talk.authorize(Authorization.MasterPassword(password))
     }
 
     /** Stops what is going on and goes back to the first screen. */
@@ -209,6 +270,10 @@ class Conversation(
 ) : ConversationUi {
     private val answers = LinkedBlockingQueue<Answer>()
     private val added = LinkedBlockingQueue<Boolean>()
+    private val authorizations = LinkedBlockingQueue<Authorization>()
+
+    /** The fingerprint's key last handed over, wiped at the next question. */
+    private var handed: ByteArray? = null
 
     override fun show(peer: String?, step: Step) = onStep(peer, step)
 
@@ -217,6 +282,18 @@ class Conversation(
     override fun allowAdded(computer: String, code: String): Boolean {
         onAskAdded(computer, code)
         return added.take()
+    }
+
+    override fun authorization(waitMs: UInt): Authorization {
+        handed?.fill(0)
+        handed = null
+        val given = authorizations.poll(waitMs.toLong(), TimeUnit.MILLISECONDS) ?: return Authorization.NotYet
+        if (given is Authorization.DeviceKey) handed = given.key
+        return given
+    }
+
+    fun authorize(authorization: Authorization) {
+        authorizations.offer(authorization)
     }
 
     fun say(answer: Answer) {
@@ -230,5 +307,6 @@ class Conversation(
     fun cancel() {
         answers.offer(Answer.CANCEL)
         added.offer(false)
+        authorizations.offer(Authorization.Cancel)
     }
 }

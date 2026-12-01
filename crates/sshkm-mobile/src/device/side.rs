@@ -38,7 +38,7 @@ use sshkm_core::{ExposeSecret, SecretString, fsutil};
 use zeroize::Zeroizing;
 
 use super::sync::{RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncUi};
-use super::{Answer, ConversationUi, PhoneDevice, Step};
+use super::{Answer, Authorization, ConversationUi, PhoneDevice, Step};
 use crate::hosts::HostsWrite;
 use crate::vault::lock;
 
@@ -46,6 +46,9 @@ use crate::vault::lock;
 enum Asks<'a> {
     /// Being added by the computer whose QR code the phone scanned.
     Pairing(&'a dyn ConversationUi),
+    /// Giving the vault to the computer without one whose join code the
+    /// phone scanned.
+    Giving(&'a dyn ConversationUi),
     /// A sync with one of the user's devices.
     Sync(Arc<dyn SyncUi>),
 }
@@ -66,6 +69,12 @@ impl<'a> PhoneSide<'a> {
     /// The side of a phone being added by the computer that showed the code.
     pub(crate) fn adding(device: &'a PhoneDevice, ui: &'a dyn ConversationUi) -> Self {
         Self::new(device, Asks::Pairing(ui))
+    }
+
+    /// The side of a phone giving its vault to the computer that showed the
+    /// join code.
+    pub(crate) fn giving(device: &'a PhoneDevice, ui: &'a dyn ConversationUi) -> Self {
+        Self::new(device, Asks::Giving(ui))
     }
 
     /// The side of a phone syncing with one of the user's devices.
@@ -106,7 +115,7 @@ impl<'a> PhoneSide<'a> {
     fn sync_ui(&self) -> Option<&Arc<dyn SyncUi>> {
         match &self.asks {
             Asks::Sync(ui) => Some(ui),
-            Asks::Pairing(_) => None,
+            Asks::Pairing(_) | Asks::Giving(_) => None,
         }
     }
 
@@ -140,11 +149,12 @@ impl User for PhoneSide<'_> {
             self.ask_to_decide(review);
             return;
         }
-        let Asks::Pairing(ui) = &self.asks else {
+        let (Asks::Pairing(ui) | Asks::Giving(ui)) = &self.asks else {
             return;
         };
         let step = match phase {
             PairingPhase::Connecting => Step::Connecting,
+            PairingPhase::Authorize { .. } => Step::Authorize { wrong: false },
             PairingPhase::Compare { code } => {
                 *lock(&self.code) = Some(code.clone());
                 Step::Compare { code: code.clone() }
@@ -162,7 +172,7 @@ impl User for PhoneSide<'_> {
     }
 
     fn answer(&self, wait: Duration) -> Result<Option<bool>, PairingFailure> {
-        let Asks::Pairing(ui) = &self.asks else {
+        let (Asks::Pairing(ui) | Asks::Giving(ui)) = &self.asks else {
             return Err(PairingFailure::Cancelled);
         };
         let wait = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
@@ -172,6 +182,31 @@ impl User for PhoneSide<'_> {
             Answer::NotYet => Ok(None),
             Answer::Cancel => Err(PairingFailure::Cancelled),
         }
+    }
+
+    /// The user's yes to giving the vault: what the fingerprint released, or
+    /// the master password, checked against the vault here. One that
+    /// doesn't check out is no yes: the user is told, and tries again.
+    fn authorized(&self, wait: Duration) -> Result<bool, PairingFailure> {
+        let Asks::Giving(ui) = &self.asks else {
+            return Err(PairingFailure::Cancelled);
+        };
+        let wait = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+        let checked = match ui.authorization(wait) {
+            Authorization::NotYet => return Ok(false),
+            Authorization::Cancel => return Err(PairingFailure::Cancelled),
+            Authorization::DeviceKey { slot_id, key } => {
+                self.device.vault.verify_device_unlock(&slot_id, key)
+            }
+            Authorization::MasterPassword { password } => {
+                self.device.vault.verify_master_password(password)
+            }
+        };
+        if checked.is_ok() {
+            return Ok(true);
+        }
+        ui.show(self.peer(), Step::Authorize { wrong: true });
+        Ok(false)
     }
 
     fn allow_added(&self) -> bool {
@@ -264,9 +299,8 @@ impl Device for PhoneSide<'_> {
 
     fn takes(&self, intent: Option<Intent>) -> Result<(), PairingFailure> {
         match (&self.asks, intent) {
-            (Asks::Pairing(_), Some(Intent::AddDevice)) | (Asks::Sync(_), Some(Intent::Sync)) => {
-                Ok(())
-            }
+            (Asks::Pairing(_) | Asks::Giving(_), Some(Intent::AddDevice))
+            | (Asks::Sync(_), Some(Intent::Sync)) => Ok(()),
             _ => Err(PairingFailure::Unsupported),
         }
     }
@@ -317,6 +351,19 @@ impl Device for PhoneSide<'_> {
         self.read(|_| EntrySync::On {
             version: ENTRY_SYNC_VERSION,
         })
+    }
+
+    /// The vault file and its secret, for a new computer: from the open
+    /// vault, not compressed, so the computer reads it within bounds. They
+    /// go from here to the session, never to the app.
+    fn share_vault(&self) -> Result<(Zeroizing<Vec<u8>>, SecretText), PairingFailure> {
+        self.vault(|vault| {
+            let secret = vault.share_secret();
+            vault
+                .moved_copy()
+                .map(|file| (file, SecretText::new(secret.expose_secret())))
+        })?
+        .map_err(|_| PairingFailure::NotSaved)
     }
 
     fn add_device(&self, peer: PeerKey, name: &str) -> Result<(), PairingFailure> {

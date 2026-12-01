@@ -250,6 +250,24 @@ impl PhoneVault {
         self.read(|vault| vault.verify_master_password(&master))
     }
 
+    /// Checks the key of a fingerprint slot (`slot_id`) that Keystore
+    /// released after the fingerprint opens this vault, without changing
+    /// anything: the proof that the user confirmed with their fingerprint.
+    /// The key is wiped here when done.
+    pub fn verify_device_unlock(&self, slot_id: &str, key: Vec<u8>) -> Result<(), CoreError> {
+        let key = Zeroizing::new(key);
+        let key: Zeroizing<[u8; 32]> = Zeroizing::new(
+            key.as_slice()
+                .try_into()
+                .map_err(|_| failed(ErrorCode::InvalidInput, "a device key is 32 bytes"))?,
+        );
+        // The vault on disk, opened with the slot's key and dropped: the open
+        // one stays as it is.
+        self.read(|_| Ok(()))?;
+        Vault::unlock_with_device(&self.paths, slot_id, &key).map(drop)?;
+        Ok(())
+    }
+
     /// Adds a fingerprint slot for this phone. The key comes back once, for
     /// the app to wrap with Keystore.
     pub fn enable_device_unlock(&self) -> Result<DeviceUnlockKey, CoreError> {

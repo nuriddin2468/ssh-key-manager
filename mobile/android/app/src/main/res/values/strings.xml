@@ -311,7 +311,10 @@
     <string name="server_user_vault">From its vault entry</string>
     <string name="server_user_asked">Asked when you connect</string>
     <string name="server_jump">Jump host</string>
-    <string name="server_jumps">Jump hosts</string>
+    <string name="server_jump_n">Jump host %1$d</string>
+    <string name="server_hop_user_typed">User typed on this phone for %1$s</string>
+    <string name="server_hop_user_vault">User from the vault entry of %1$s</string>
+    <string name="server_hop_user_asked">User asked when you connect</string>
     <string name="server_keys">Server keys</string>
     <string name="server_keys_none">None yet. The first time the phone connects, it shows you the server’s key to check.</string>
     <string name="server_key_revoked">%1$s · revoked, never accepted</string>

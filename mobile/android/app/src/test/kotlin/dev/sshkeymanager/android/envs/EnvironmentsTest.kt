@@ -176,14 +176,14 @@ class EnvironmentViewModelTest {
         }
 
     @Test
-    fun `copying a secret marks it sensitive, a plain value isn't, as on computers`() =
+    fun `a secret's copy is cleared after a while, a plain value's isn't, as on computers`() =
         runTest(main.dispatcher) {
             val model = model()
             model.copy("DATABASE_URL")
-            assertEquals(FakeClipboard.Clip("DATABASE_URL", "postgres://db/shop", secret = true), fixture.clipboard.clips.last())
+            assertEquals(FakeClipboard.Clip("DATABASE_URL", "postgres://db/shop", clear = true), fixture.clipboard.clips.last())
             assertEquals(Notice.Copied("DATABASE_URL", Clipboard.CLEAR_SECONDS), model.notice.first())
             model.copy("PORT")
-            assertEquals(FakeClipboard.Clip("PORT", "8080", secret = false), fixture.clipboard.clips.last())
+            assertEquals(FakeClipboard.Clip("PORT", "8080", clear = false), fixture.clipboard.clips.last())
             assertEquals(Notice.Copied("PORT", null), model.notice.first())
             // Copying shows nothing.
             assertNull(model.uiState.value.shown)

@@ -111,9 +111,11 @@ button (`src/release/.../DebugTools.kt`) nor the function.
 - **One thread for the core's vault**: every call into it runs on one
   background thread, in order; the main thread never waits for an unlock or
   a save to finish.
-- **Copying** a password or a code marks the clip sensitive
-  (`EXTRA_IS_SENSITIVE`) and clears it after 30 seconds, unless something
-  else was copied meanwhile (while the app can still tell).
+- **Copying** anything marks the clip sensitive (`EXTRA_IS_SENSITIVE`), so
+  keyboards' clipboard history leaves it out, as computers keep every copy
+  out of clipboard history. A password, a code or a secret variable is also
+  cleared after 30 seconds, unless something else was copied meanwhile
+  (while the app can still tell).
 - **The keyboard** learns nothing anywhere in the app
   (`IME_FLAG_NO_PERSONALIZED_LEARNING`); secret fields also get a password
   keyboard without suggestions or autocorrect, and accessibility services
@@ -211,9 +213,9 @@ environment shows its variables without values, with what each is (secret,
 shared and by how many environments, empty, or with a shared value that is
 gone). A value is read from the core when the user shows it, one at a time,
 and hides after 30 seconds, when the environment changes and when the
-screen goes. Copying a secret variable marks the clip sensitive and clears
-it after 30 seconds, as a password's; a plain one is copied as computers
-copy it. No `.env` files and no editing on the phone.
+screen goes. Every copy is marked sensitive; a secret variable's is also
+cleared after 30 seconds, as a password's, and a plain one's stays, as on
+computers. No `.env` files and no editing on the phone.
 
 ## Testing
 

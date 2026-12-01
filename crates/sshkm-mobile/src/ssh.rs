@@ -665,13 +665,24 @@ pub struct SshServerKey {
 /// The keys the carried `known_hosts` has for `host` on `port`, the ones
 /// the terminal checks a server's key against: by the name connected to
 /// (`HostName`, or the alias), `[host]:port` when the port isn't 22, hashed
-/// lines too. Each key once (by mark and fingerprint), in file order.
+/// lines too. Each key once (by mark and fingerprint), in file order. A key
+/// revoked for the host shows as revoked only, whatever other lines say:
+/// the terminal refuses it.
 // UniFFI hands arguments over as owned values.
 #[allow(clippy::needless_pass_by_value)]
 #[uniffi::export]
 pub fn ssh_server_keys(known_hosts: String, host: String, port: u16) -> Vec<SshServerKey> {
+    let entries = KnownHosts::parse(&known_hosts).matches(&host, port);
+    let revoked: HashSet<String> = entries
+        .iter()
+        .filter(|entry| entry.marker == HostMarker::Revoked)
+        .map(|entry| entry.fingerprint.clone())
+        .collect();
     let mut keys: Vec<SshServerKey> = Vec::new();
-    for entry in KnownHosts::parse(&known_hosts).matches(&host, port) {
+    for entry in entries {
+        if entry.marker != HostMarker::Revoked && revoked.contains(&entry.fingerprint) {
+            continue;
+        }
         let key = SshServerKey {
             key_type: entry.key_type,
             fingerprint: entry.fingerprint,
@@ -1549,6 +1560,21 @@ mod tests {
                 server_key("ssh-ed25519", PRINT_B, SshKeyMark::Revoked),
                 server_key("ssh-ed25519", PRINT_D, SshKeyMark::CertAuthority),
                 server_key("ssh-ed25519", PRINT_C, SshKeyMark::Trusted),
+            ]
+        );
+        // A key revoked for the host is listed as revoked only, though a
+        // plain line trusts it too: the terminal refuses it.
+        let both = format!(
+            "web.example.com ssh-ed25519 {KEY_B}\n\
+             web.example.com ssh-ed25519 {KEY_A}\n\
+             @revoked web.example.com ssh-ed25519 {KEY_B}\n\
+             @revoked other.example.com ssh-ed25519 {KEY_A}\n"
+        );
+        assert_eq!(
+            ssh_server_keys(both, "web.example.com".into(), 22),
+            vec![
+                server_key("ssh-ed25519", PRINT_A, SshKeyMark::Trusted),
+                server_key("ssh-ed25519", PRINT_B, SshKeyMark::Revoked),
             ]
         );
         // On another port, `[host]:port` is looked up.

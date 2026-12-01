@@ -19,11 +19,12 @@ import kotlinx.coroutines.launch
 /** Copies text for the user; tests stand in for it. */
 interface Clipboard {
     /**
-     * Copies `text`. A secret is marked sensitive (keyboards and the
-     * system's preview don't show or keep it) and cleared after
+     * Copies `text`, marked sensitive: keyboards' clipboard history and the
+     * system's preview leave it out, as computers keep every copy out of
+     * clipboard history. With `clear` (a secret), it is also cleared after
      * [CLEAR_SECONDS]; returns the seconds until then, or `null`.
      */
-    fun copy(label: String, text: String, secret: Boolean): Int?
+    fun copy(label: String, text: String, clear: Boolean): Int?
 
     /** Clears the clipboard if it still holds a secret copied here. */
     fun clearSecret()
@@ -35,12 +36,13 @@ interface Clipboard {
 }
 
 /**
- * The system clipboard. A copied secret is marked sensitive
- * ([ClipDescription.EXTRA_IS_SENSITIVE]) and carries a random mark, so that
- * clearing it later leaves alone whatever the user copied since — when the
- * app can still read the clipboard. In the background it can't (Android 10
- * and newer), and then clears it regardless: a password left there is worse
- * than a lost clip.
+ * The system clipboard. Every copy is marked sensitive
+ * ([ClipDescription.EXTRA_IS_SENSITIVE]). A secret to clear carries a random
+ * mark too, so that clearing it later leaves alone whatever the user copied
+ * since — when the app can still read the clipboard. In the background it
+ * can't (Android 10 and newer), and then clears it regardless: a password
+ * left there is worse than a lost clip. A later copy from the app replaces
+ * the secret, and nothing is cleared for it then, as on computers.
  */
 class SecretClipboard(
     context: Context,
@@ -51,10 +53,13 @@ class SecretClipboard(
     private val prefs: SharedPreferences = context.getSharedPreferences("clipboard", Context.MODE_PRIVATE)
     private var timer: Job? = null
 
-    override fun copy(label: String, text: String, secret: Boolean): Int? {
+    override fun copy(label: String, text: String, clear: Boolean): Int? {
         val manager = manager ?: return null
         val clip = ClipData.newPlainText(label, text)
-        if (!secret) {
+        if (!clear) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(IS_SENSITIVE, true) }
+            // It replaces a secret copied before, which has nothing left to clear.
+            forget()
             manager.setPrimaryClip(clip)
             return null
         }
@@ -80,15 +85,20 @@ class SecretClipboard(
     override fun clearSecret() {
         val mark = prefs.getLong(MARK, NO_MARK)
         if (mark == NO_MARK) return
-        prefs.edit(commit = true) { remove(MARK) }
-        timer?.cancel()
-        timer = null
-        deadlines.cancel(Deadline.CLEAR_CLIPBOARD)
+        forget()
         val manager = manager ?: return
         // Null when it is empty, or when the app may not read it now.
         val description = manager.primaryClipDescription
         val ours = description == null || description.extras?.getLong(MARK, NO_MARK) == mark
         if (ours) manager.clearPrimaryClip()
+    }
+
+    /** Nothing left to clear: the mark, the timer and the job go. */
+    private fun forget() {
+        if (prefs.contains(MARK)) prefs.edit(commit = true) { remove(MARK) }
+        timer?.cancel()
+        timer = null
+        deadlines.cancel(Deadline.CLEAR_CLIPBOARD)
     }
 
     companion object {

@@ -44,9 +44,9 @@ data class EnvironmentState(
  * read from the core when the user asks to see it, one at a time (showing
  * another hides it), and dropped when it's hidden, [SHOWN_MILLIS] after it
  * was shown, when the environment changes, when the screen goes and when
- * the vault locks. Copying reads it again and holds it nowhere here; a
- * secret variable's copy is marked sensitive and cleared, as a password's
- * is, a plain one's is not, as on computers.
+ * the vault locks. Copying reads it again and holds it nowhere here; every
+ * copy is marked sensitive (kept out of clipboard history), and a secret
+ * variable's is cleared after a while, as a password's is, as on computers.
  *
  * Times are on `now`, a clock that keeps counting while the phone sleeps
  * (`SystemClock.elapsedRealtime`); the screen calls [refresh] every second
@@ -135,13 +135,13 @@ class EnvironmentViewModel(
         state.update { it.copy(shown = null) }
     }
 
-    /** Copies the value of `name`: marked sensitive and cleared for a secret variable, as on computers. */
+    /** Copies the value of `name`, marked sensitive; cleared after a while for a secret variable, as on computers. */
     fun copy(name: String) {
         val variable = variable(name)?.takeIf(::hasValue) ?: return
         viewModelScope.launch {
             try {
                 val value = session.read { envValue(id, variable.name) }
-                notices.send(Notice.Copied(name, clipboard.copy(name, value, secret = variable.secret)))
+                notices.send(Notice.Copied(name, clipboard.copy(name, value, clear = variable.secret)))
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {

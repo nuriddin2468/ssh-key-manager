@@ -315,7 +315,10 @@
     <string name="server_user_vault">Из его записи в хранилище</string>
     <string name="server_user_asked">Спрашивается при подключении</string>
     <string name="server_jump">Промежуточный хост</string>
-    <string name="server_jumps">Промежуточные хосты</string>
+    <string name="server_jump_n">Промежуточный хост %1$d</string>
+    <string name="server_hop_user_typed">Пользователь введён на этом телефоне для %1$s</string>
+    <string name="server_hop_user_vault">Пользователь из записи %1$s в хранилище</string>
+    <string name="server_hop_user_asked">Пользователь спрашивается при подключении</string>
     <string name="server_keys">Ключи сервера</string>
     <string name="server_keys_none">Пока нет. При первом подключении телефон покажет ключ сервера, чтобы вы его проверили.</string>
     <string name="server_key_revoked">%1$s · отозван, никогда не принимается</string>

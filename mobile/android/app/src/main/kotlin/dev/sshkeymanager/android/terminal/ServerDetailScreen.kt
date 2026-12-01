@@ -57,6 +57,8 @@ fun ServerDetailScreen(
     onOpenLogin: (String) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Collected, so Connect follows sessions opening and closing elsewhere.
+    val tabs by sessions.tabs.collectAsStateWithLifecycle()
     // Read again when back from the terminal (a key trusted there) or the app.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.load() }
     val context = LocalContext.current
@@ -78,12 +80,12 @@ fun ServerDetailScreen(
                                     askNotifications()
                                     sessions.open(alias)?.let { onOpenSession(it.id) }
                                 },
-                                enabled = sessions.canOpen,
+                                enabled = tabs.size < TerminalSessions.MAX_SESSIONS,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 8.dp),
                             ) {
                                 Text(stringResource(R.string.server_connect))
                             }
-                            Connection(way, state.user)
+                            Connection(alias, way, state)
                             Keys(state.keys)
                         }
                         is SshServerState.NotAvailable -> {
@@ -121,36 +123,46 @@ private fun Notice(text: String) {
 @Composable
 private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-/** The host name, port and user of the server, and the jump hosts on the way, as the terminal uses them. */
+/**
+ * The host name, port and user of the server, and the jump hosts on the
+ * way, each with the user the terminal signs in to it as.
+ */
 @Composable
-private fun Connection(way: SshServerState.Available, user: User?) {
+private fun Connection(alias: String, way: SshServerState.Available, state: ServerDetailViewModel.State) {
     val target = way.hops.last()
+    val user = state.userOf(target)
     SectionHeading(stringResource(R.string.server_connection))
     FieldRow(label = stringResource(R.string.server_host), value = target.host, onCopy = null)
     Divider()
     FieldRow(label = stringResource(R.string.server_port), value = target.port.toString(), onCopy = null)
     Divider()
-    if (user != null) {
-        FieldRow(
-            label = stringResource(R.string.server_user),
-            value = user.name ?: stringResource(R.string.server_user_asked),
-            onCopy = null,
-            note =
-                when (user.source) {
-                    User.Source.TYPED -> stringResource(R.string.server_user_typed)
-                    User.Source.VAULT -> stringResource(R.string.server_user_vault)
-                    User.Source.SETTINGS, User.Source.ASKED -> null
-                },
-        )
-    }
+    FieldRow(
+        label = stringResource(R.string.server_user),
+        value = user.name ?: stringResource(R.string.server_user_asked),
+        onCopy = null,
+        note =
+            when (user.source) {
+                User.Source.TYPED -> stringResource(R.string.server_user_typed)
+                User.Source.VAULT -> stringResource(R.string.server_user_vault)
+                User.Source.SETTINGS, User.Source.ASKED -> null
+            },
+    )
+    // In the order the phone goes through them, each with its user.
     val jumps = way.hops.dropLast(1)
-    if (jumps.isNotEmpty()) {
+    jumps.forEachIndexed { index, hop ->
+        val hopUser = state.userOf(hop)
         Divider()
         FieldRow(
-            label = stringResource(if (jumps.size == 1) R.string.server_jump else R.string.server_jumps),
-            // In the order the phone goes through them.
-            value = jumps.joinToString("\n") { "${it.alias} · ${address(it)}" },
+            label = if (jumps.size == 1) stringResource(R.string.server_jump) else stringResource(R.string.server_jump_n, index + 1),
+            value = "${hop.alias} · ${address(hop.copy(user = hopUser.name))}",
             onCopy = null,
+            note =
+                when (hopUser.source) {
+                    User.Source.SETTINGS -> null
+                    User.Source.TYPED -> stringResource(R.string.server_hop_user_typed, alias)
+                    User.Source.VAULT -> stringResource(R.string.server_hop_user_vault, alias)
+                    User.Source.ASKED -> stringResource(R.string.server_hop_user_asked)
+                },
         )
     }
 }

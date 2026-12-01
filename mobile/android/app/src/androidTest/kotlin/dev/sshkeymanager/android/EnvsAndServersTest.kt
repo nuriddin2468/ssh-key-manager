@@ -15,7 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.sshkeymanager.android.clipboard.SecretClipboard
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -91,11 +90,13 @@ class EnvsAndServersTest {
         compose.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text == "made-up-stripe-key-4eC39HqLyjWD" }
         assertTrue(clipboard.primaryClipDescription!!.extras!!.getBoolean(SecretClipboard.IS_SENSITIVE))
 
-        // A plain value is copied as computers copy it: not marked, not cleared.
+        // A plain value is copied as computers copy it: kept out of
+        // clipboard history too, and not cleared.
         compose.onNodeWithContentDescription(string(R.string.action_copy, "PORT")).performScrollTo().performClick()
         compose.waitUntil(10_000) { clipboard.primaryClip?.getItemAt(0)?.text == "8080" }
-        assertFalse(clipboard.primaryClipDescription?.extras?.getBoolean(SecretClipboard.IS_SENSITIVE) ?: false)
+        assertTrue(clipboard.primaryClipDescription!!.extras!!.getBoolean(SecretClipboard.IS_SENSITIVE))
         compose.runOnUiThread { fresh.app.graph.clipboard.clearSecret() }
+        assertEquals("8080", clipboard.primaryClip?.getItemAt(0)?.text)
     }
 
     @Test

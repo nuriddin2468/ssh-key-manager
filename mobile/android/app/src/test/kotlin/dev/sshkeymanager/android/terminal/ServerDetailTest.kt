@@ -81,6 +81,23 @@ class ServerDetailTest {
     }
 
     @Test
+    fun `a jump host without a user signs in as the one name the terminal picks`() {
+        // The server names its user; the jump host doesn't, so the terminal
+        // picks one for it: typed, else the vault entry's, else asked.
+        val noUser = bastion.copy(user = null)
+        val withUser = db.copy(user = "postgres")
+        val server = SshServer("db", SshServerState.Available(listOf(noUser, withUser)))
+        val state = ServerDetailViewModel.State(loading = false, server = server, login = login)
+        assertEquals(User("postgres", User.Source.SETTINGS), state.user)
+        assertEquals(User("deploy", User.Source.VAULT), state.userOf(noUser))
+        assertEquals(User("admin", User.Source.TYPED), state.copy(typedUser = "admin").userOf(noUser))
+        assertEquals(User(null, User.Source.ASKED), state.copy(login = null).userOf(noUser))
+        // One with its own user keeps it.
+        assertEquals(User("ops", User.Source.SETTINGS), state.userOf(bastion))
+        assertEquals(listOf(noUser, withUser), state.hops)
+    }
+
+    @Test
     fun `a server the phone can't connect to has no keys looked up, and keeps its vault login`() {
         val state = model("build").state.value
         assertTrue(state.server?.state is SshServerState.NotAvailable)

@@ -3,6 +3,7 @@ package dev.sshkeymanager.android.terminal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.core.ServerLogin
+import dev.sshkeymanager.android.core.SshHop
 import dev.sshkeymanager.android.core.SshServer
 import dev.sshkeymanager.android.core.SshServerKey
 import dev.sshkeymanager.android.core.SshServerState
@@ -45,15 +46,26 @@ class ServerDetailViewModel(
         /** The carried hosts couldn't be read. */
         val unreadable: Boolean = false,
     ) {
-        /** Whom the terminal signs in as and where that comes from, as [TerminalSessions] picks it. */
+        /** The machines on the way, jump hosts first; empty when the phone can't connect. */
+        val hops: List<SshHop>
+            get() = (server?.state as? SshServerState.Available)?.hops.orEmpty()
+
+        /** Whom the terminal signs in to the server itself as; `null` when the phone can't connect. */
         val user: User?
-            get() {
-                val target = (server?.state as? SshServerState.Available)?.hops?.lastOrNull() ?: return null
-                target.user?.let { return User(it, User.Source.SETTINGS) }
-                typedUser?.let { return User(it, User.Source.TYPED) }
-                login?.username?.takeIf { it.isNotBlank() }?.let { return User(it, User.Source.VAULT) }
-                return User(null, User.Source.ASKED)
-            }
+            get() = hops.lastOrNull()?.let(::userOf)
+
+        /**
+         * Whom the terminal signs in to `hop` as and where that comes from,
+         * as [TerminalSessions] picks it: the hop's own `User`, else one
+         * name for every hop without one, the one typed for the server on
+         * this phone, else its vault entry's, else asked.
+         */
+        fun userOf(hop: SshHop): User {
+            hop.user?.let { return User(it, User.Source.SETTINGS) }
+            typedUser?.let { return User(it, User.Source.TYPED) }
+            login?.username?.takeIf { it.isNotBlank() }?.let { return User(it, User.Source.VAULT) }
+            return User(null, User.Source.ASKED)
+        }
     }
 
     /** A user name and where it comes from; `name` is `null` when the user is asked for one. */

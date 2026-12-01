@@ -327,14 +327,14 @@ class FakeDeadlines : Deadlines {
 }
 
 class FakeClipboard : Clipboard {
-    data class Clip(val label: String, val text: String, val secret: Boolean)
+    data class Clip(val label: String, val text: String, val clear: Boolean)
 
     val clips = mutableListOf<Clip>()
     var cleared = 0
 
-    override fun copy(label: String, text: String, secret: Boolean): Int? {
-        clips += Clip(label, text, secret)
-        return if (secret) Clipboard.CLEAR_SECONDS else null
+    override fun copy(label: String, text: String, clear: Boolean): Int? {
+        clips += Clip(label, text, clear)
+        return if (clear) Clipboard.CLEAR_SECONDS else null
     }
 
     override fun clearSecret() {

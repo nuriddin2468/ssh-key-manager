@@ -309,7 +309,10 @@
     <string name="server_user_vault">Ombordagi yozuvidan</string>
     <string name="server_user_asked">Ulanishda soʻraladi</string>
     <string name="server_jump">Oraliq host</string>
-    <string name="server_jumps">Oraliq hostlar</string>
+    <string name="server_jump_n">Oraliq host %1$d</string>
+    <string name="server_hop_user_typed">Foydalanuvchi shu telefonda %1$s uchun kiritilgan</string>
+    <string name="server_hop_user_vault">Foydalanuvchi ombordagi %1$s yozuvidan</string>
+    <string name="server_hop_user_asked">Foydalanuvchi ulanishda soʻraladi</string>
     <string name="server_keys">Server kalitlari</string>
     <string name="server_keys_none">Hozircha yoʻq. Telefon birinchi marta ulanganda, tekshirishingiz uchun server kalitini koʻrsatadi.</string>
     <string name="server_key_revoked">%1$s · bekor qilingan, hech qachon qabul qilinmaydi</string>

@@ -7,6 +7,8 @@
 //! reading them, adding a server key and the files on disk are the real
 //! ones.
 
+use std::fmt::Write as _;
+
 use sshkm_core::ErrorCode;
 
 use super::{HostStore, lock};
@@ -65,6 +67,26 @@ impl HostStore {
             });
         }
         self.commit(generation, &current, Some(CONFIG), Some(KNOWN_HOSTS), false)?;
+        Ok(())
+    }
+
+    /// Debug builds only, for the app's tests on a device: adds the host
+    /// `test-server` (user `tester`) on 127.0.0.1 at `port`, where the
+    /// debug build's own `TestSshServer` listens. A `test-server` block
+    /// there already is left, and named again after it: `ssh` takes the
+    /// first, so call this once per carried hosts.
+    pub fn seed_test_server(&self, port: u16) -> Result<(), CoreError> {
+        let _guard = lock();
+        let (generation, current) = self.load()?;
+        let mut config = current.config.clone();
+        if !config.is_empty() && !config.ends_with('\n') {
+            config.push('\n');
+        }
+        let _ = write!(
+            config,
+            "\nHost test-server\n    HostName 127.0.0.1\n    Port {port}\n    User tester\n"
+        );
+        self.commit(generation, &current, Some(&config), None, false)?;
         Ok(())
     }
 }

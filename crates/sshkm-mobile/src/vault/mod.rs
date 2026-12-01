@@ -22,6 +22,7 @@
 //! at once with [`Vault::save`], which keeps a backup of the previous file.
 
 mod logins;
+mod servers;
 #[cfg(feature = "test-vault")]
 mod test_vault;
 #[cfg(test)]
@@ -35,6 +36,7 @@ use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
 pub use self::logins::{Login, LoginDetail, LoginInput, OtpCode, ProjectLabel};
+pub use self::servers::ServerLogin;
 use crate::CoreError;
 
 /// The database's file name in the vault's folder; the key slots are

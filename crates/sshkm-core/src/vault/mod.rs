@@ -101,6 +101,25 @@ pub fn is_otp_field(name: &str) -> bool {
         || name.starts_with("hmacotp-secret")
 }
 
+/// The entry that holds the password of the server `alias` (a `Host` name):
+/// of the host entries outside the recycle bin that name it, the one made
+/// first (one without a time, from an older file, counts as older still;
+/// then by id). Titles don't decide, so an entry made later, one another
+/// device sent say, never takes the place of the one this vault had. The
+/// desktop app and the phone both bind a server to its entry this way.
+pub fn host_entry<'a>(entries: &'a [EntrySummary], alias: &str) -> Option<&'a EntrySummary> {
+    entries
+        .iter()
+        .filter(|e| !e.in_trash && e.kind == EntryKind::Host && e.host.as_deref() == Some(alias))
+        .min_by(|a, b| {
+            a.created
+                .is_some()
+                .cmp(&b.created.is_some())
+                .then_with(|| a.created.cmp(&b.created))
+                .then_with(|| a.id.cmp(&b.id))
+        })
+}
+
 /// What Windows Hello signs to unlock the vault `vault_id` on a computer; see
 /// [`bound_device_key`].
 pub fn device_challenge(vault_id: &str) -> Vec<u8> {

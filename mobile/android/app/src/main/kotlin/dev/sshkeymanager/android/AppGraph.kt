@@ -161,7 +161,7 @@ class AppGraph(private val app: Application) {
     val pairing: PairingBridge = RustPairing({ device }, ::madeDevice)
 
     /** Syncing with the user's devices, and finding them on the Wi-Fi. */
-    val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity)
+    val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys)
 
     /** Whether the phone may use the local network: asked for on Android 17. */
     val localNetwork = LocalNetworkAccess {

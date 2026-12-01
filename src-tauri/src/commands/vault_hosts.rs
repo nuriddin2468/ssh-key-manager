@@ -2,6 +2,7 @@
 //! a public key with the saved password, the current 2FA code and any saved
 //! key passphrases, none of which pass through the UI.
 
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -12,10 +13,13 @@ use sshkm_core::{ExposeSecret, SecretString};
 use tauri::{AppHandle, State};
 
 use super::config::{checked, connection_test, with_typed_passphrase};
-use super::remote::{check_alias, install_key, read_server_keys, run_ssh};
+use super::remote::{
+    KeysChange, change_server_keys, check_alias, install_key, plain_line, read_server_keys, run_ssh,
+};
 use super::{Shared, blocking};
 use crate::askpass::Secrets;
 use crate::error::AppResult;
+use crate::nearby::SharedNearby;
 use crate::state::AppState;
 use crate::types::{ConnectionTest, KeyInstall, ServerKeys, ServerKeysAction};
 
@@ -60,20 +64,58 @@ pub async fn vault_install_public_key(
 }
 
 /// [`server_keys`](super::remote::server_keys), signing in with the saved
-/// password and 2FA code.
+/// password and 2FA code; with `key_only`, by a key of this computer's alone
+/// (password and keyboard-interactive logins off, saved key passphrases
+/// offered), so the change happens only where this computer gets in by its
+/// own key.
+///
+/// A phone's key (`AddPhoneKey`) is read from the phone's device record,
+/// never taken from the page.
 #[tauri::command]
 pub async fn vault_server_keys(
     app: AppHandle,
     state: State<'_, Shared>,
+    nearby: State<'_, SharedNearby>,
     alias: String,
     action: ServerKeysAction,
+    key_only: Option<bool>,
 ) -> AppResult<ServerKeys> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         check_alias(&alias)?;
-        let secrets = saved_secrets(state, &app, &alias)?;
-        read_server_keys(state, &alias, &action, secrets)
+        let secrets = login_secrets(
+            saved_secrets(state, &app, &alias)?,
+            key_only.unwrap_or(false),
+        );
+        match &action {
+            ServerKeysAction::AddPhoneKey {
+                device,
+                fingerprint,
+                compared,
+            } => {
+                let line = nearby.phone_key_to_install(device, fingerprint, *compared)?;
+                change_server_keys(
+                    state,
+                    &alias,
+                    &KeysChange::Install(plain_line(&line)?),
+                    secrets,
+                )
+            }
+            _ => read_server_keys(state, &alias, &action, secrets),
+        }
     })
     .await
+}
+
+/// What a run signs in with: everything saved for the host, or with
+/// `key_only` its key passphrases alone, so `ssh` gets in by a key of this
+/// computer's or not at all.
+fn login_secrets(secrets: Secrets, key_only: bool) -> Secrets {
+    if key_only {
+        secrets.without_login_secrets()
+    } else {
+        secrets
+    }
 }
 
 /// Tests that `alias` lets the user in with a key alone: password and
@@ -164,4 +206,33 @@ pub(crate) fn fresh_code(vault: &Vault, id: &str) -> AppResult<SecretString> {
     }
     thread::sleep(Duration::from_secs(valid_for + 1));
     Ok(SecretString::from(vault.otp_code(id)?.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::remote::askpass_options;
+
+    #[test]
+    fn key_only_signs_in_by_a_key_alone() {
+        let saved = || {
+            Secrets::new(Some("pw".into()), Some("123456".into()))
+                .with_passphrase("/k", "pp".into())
+        };
+        let off = |secrets: &Secrets, option: &str| {
+            askpass_options(secrets)
+                .windows(2)
+                .any(|pair| pair == ["-o", option])
+        };
+        let only = login_secrets(saved(), true);
+        assert!(only.password.is_none() && only.one_time_code.is_none());
+        // Its own keys' saved passphrases still go with it.
+        assert_eq!(only.passphrases.len(), 1);
+        assert!(off(&only, "PasswordAuthentication=no"));
+        assert!(off(&only, "KbdInteractiveAuthentication=no"));
+
+        let all = login_secrets(saved(), false);
+        assert!(all.password.is_some() && all.one_time_code.is_some());
+        assert!(!off(&all, "PasswordAuthentication=no"));
+    }
 }

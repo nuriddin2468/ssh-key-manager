@@ -491,7 +491,7 @@
     <string name="phone_key_copy">Copy</string>
     <string name="phone_key_share">Share</string>
     <string name="phone_key_copied">Public key copied</string>
-    <string name="phone_key_how">To sign in with it, add this line to ~/.ssh/authorized_keys on the server. Soon a computer that reaches the server will add it for you.</string>
+    <string name="phone_key_how">Once the phone syncs with your computers, each offers to put this key on the servers it reaches. Or add this line to ~/.ssh/authorized_keys on a server yourself.</string>
     <string name="phone_key_none_title">This phone has no key yet</string>
     <string name="phone_key_none_body">The first connection makes it, or make it now to put it on your servers first. It stays in the phone’s secure hardware.</string>
     <string name="phone_key_make">Make this phone’s key</string>

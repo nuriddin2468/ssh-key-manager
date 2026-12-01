@@ -628,6 +628,8 @@ const uz = {
       removeText:
         'U boshqa kompyuterlaringiz bilan sinxronlanmay qoʻyadi. Undagi ombor nusxasi va serverlardagi kalitlari oʻz holicha qoladi.',
       removeConfirm: 'Olib tashlash',
+      keyChanged: 'Kaliti oʻzgardi',
+      removeItem: 'Qurilmalarimdan olib tashlash',
       removed: '{{name}} qurilmalaringizdan olib tashlandi.',
       empty:
         'Hozircha faqat shu kompyuter. Boshqasini qoʻshish uchun unda SSH Key Manager’ni ochib, «Omborni boshqa kompyuterimdan olish»ni tanlang.',
@@ -638,6 +640,79 @@ const uz = {
       addWith: '{{name}}ni qurilmam sifatida qoʻshish',
       more: '{{name}} uchun yana',
       what: 'Ombor, xostlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki.',
+    },
+    phoneKey: {
+      menu: 'Kalitini serverlarga qoʻshish…',
+      key: '{{type}} kaliti',
+      compare:
+        'Telefon «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi. Ular mos kelishini tekshiring.',
+      phoneCannot: 'Telefon ulana olmaydi: {{directive}}',
+      running: 'Kirilmoqda…',
+      changed:
+        'Bu kompyuter {{name}} uchun avval koʻrgan kalit bu emas. Avval uni telefonda tekshiring.',
+      compared: '{{name}} «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi',
+      outcome: {
+        added: 'Kalit qoʻshildi',
+        present: 'Kalit allaqachon bor edi',
+        removed: 'Kalit olib tashlandi',
+        absent: 'Kalit yoʻq edi',
+        notOwnKey:
+          'Oʻzgartirilmadi: bu kompyuter bu yerga oʻz kaliti bilan kirmaydi. Telefon kalitini serverda oʻzingiz olib tashlang.',
+        keyChanged:
+          'Oʻzgartirilmadi: bu oyna ochiq turganida telefon kaliti oʻzgardi. Yopib, qaytadan qarang.',
+        server: 'Kirildi, lekin authorized_keys oʻzgarmadi: {{output}}',
+      },
+      addTitle: '{{name}} kalitini serverlaringizga qoʻshish',
+      addText:
+        'Shunda {{name}} ularga oʻz kaliti bilan kiradi. Kalitni qoʻshmaguningizcha serverda hech narsa oʻzgarmaydi.',
+      removeTitle: '{{name}} kalitini serverlaringizdan olib tashlash',
+      removeText:
+        '{{name}} yoʻqolgan deb belgilandi. Uning kaliti belgilangan serverlardan olib tashlanadi.',
+      addHosts:
+        'Bu kompyuterning ~/.ssh/config faylidagi serverlar. Telefon ulana oladiganlari belgilangan.',
+      removeHosts: 'Server faqat bu kompyuter unga oʻz kaliti bilan kirsa oʻzgaradi.',
+      noHosts: 'Bu kompyuterning ~/.ssh/config faylida xostlar yoʻq.',
+      add_one: '{{count}} ta serverga qoʻshish',
+      add_other: '{{count}} ta serverga qoʻshish',
+      remove_one: '{{count}} ta serverdan olib tashlash',
+      remove_other: '{{count}} ta serverdan olib tashlash',
+      retry_one: '{{count}} tasini qayta urinish',
+      retry_other: '{{count}} tasini qayta urinish',
+      selected_one: '{{count}} ta server tanlandi',
+      selected_other: '{{count}} ta server tanlandi',
+      summary: '{{count}} tadan {{done}} tasi bajarildi',
+      notNow: 'Hozir emas',
+      done: 'Tayyor',
+    },
+    phoneLost: {
+      menu: 'Telefon yoʻqoldi…',
+      title: '{{name}} yoʻqolgan deb belgilansinmi?',
+      text: 'U darhol qurilmalaringiz bilan sinxronlanmay qoʻyadi, boshqa qurilmalaringiz esa bu haqda keyingi sinxronlashda bilib oladi. Uning kaliti belgilangan serverlardan olib tashlanadi.',
+      noKey:
+        '{{name}}da hali SSH kaliti yoʻq, shuning uchun serverlardan olib tashlanadigan narsa yoʻq.',
+      confirm: 'Yoʻqolgan deb belgilash',
+      confirmKey_one: 'Belgilash va kalitini {{count}} ta serverdan olib tashlash',
+      confirmKey_other: 'Belgilash va kalitini {{count}} ta serverdan olib tashlash',
+      doneTitle: '{{name}} yoʻqolgan deb belgilandi',
+      nextTitle: '{{name}}da omboringiz bor edi',
+      passwords:
+        'Ombordagi barcha parollar unda edi. Ularni eng muhimlaridan boshlab almashtiring.',
+      recovery:
+        'Soʻng yangi tiklash kalitini yarating, shunda telefondagisi omborni ochmaydi. Shundan keyin boshqa qurilmalaringiz omborni qaytadan olishi kerak boʻladi.',
+    },
+    keyNotice: {
+      title: '{{name}}ning oʻz SSH kaliti bor',
+      text: 'Uni bu kompyuter kira oladigan serverlarga qoʻshing, shunda telefon ularga shu kalit bilan kiradi.',
+      changedTitle: '{{name}} kaliti oʻzgardi',
+      changedText:
+        'Bu kompyuter avval koʻrgan kalit bu emas. U biror serverga qoʻshilishidan oldin barmoq izini telefondagisi bilan solishtiring.',
+      compare: 'Solishtirish…',
+    },
+    lostNotice: {
+      title: '{{name}} yoʻqolgan deb belgilandi',
+      text: 'Uning kaliti hali bu kompyuter kira oladigan serverlarda. Uni ulardan olib tashlang.',
+      action: 'Kalitini olib tashlash…',
+      dismiss: 'Oʻtkazib yuborish',
     },
     phone: {
       add: 'Telefon qoʻshish',

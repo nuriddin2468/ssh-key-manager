@@ -19,6 +19,8 @@ import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.terminal.PhoneKeyState
+import dev.sshkeymanager.android.terminal.PhoneKeys
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -63,6 +65,13 @@ interface SyncBridge {
 
     /** Retires the records of device keys this phone had before, once it is one of the user's devices again. */
     fun retireOld()
+
+    /**
+     * Puts this phone's SSH key in its device record, making the key first
+     * if the phone can, so the user's computers offer to put it on their
+     * servers. Nothing changes until the phone is one of the user's devices.
+     */
+    fun publishKey()
 }
 
 /**
@@ -77,6 +86,7 @@ class RustSync(
     private val made: () -> PhoneDevice?,
     private val names: DeviceNames,
     private val identity: DeviceIdentity,
+    private val keys: PhoneKeys,
 ) : SyncBridge {
     override fun myDevices() = device().myDevices()
 
@@ -85,9 +95,10 @@ class RustSync(
     override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
         runCatching { device().recognize(services, networks) }.getOrDefault(emptyList())
 
-    override fun sync(device: FoundDevice, ui: SyncUi) = device().sync(device, ui)
+    // The key goes along with the record the sync sends.
+    override fun sync(device: FoundDevice, ui: SyncUi) = device().also { publishKey() }.sync(device, ui)
 
-    override fun listen(networks: List<LocalNetwork>, ui: SyncUi) = device().listen(networks, ui).toInt()
+    override fun listen(networks: List<LocalNetwork>, ui: SyncUi) = device().also { publishKey() }.listen(networks, ui).toInt()
 
     override fun stopListening() {
         made()?.stopListening()
@@ -110,6 +121,15 @@ class RustSync(
                 }
             }
         identity.retired(handled)
+    }
+
+    override fun publishKey() {
+        // Never in a sync's way: a key that can't be made or written now
+        // goes with a later sync.
+        runCatching {
+            val key = keys.create() as? PhoneKeyState.Ready ?: return
+            device().putSshKey(key.publicKey)
+        }
     }
 
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
@@ -310,9 +330,12 @@ class DevicesViewModel(
         val read =
             withContext(io) {
                 runCatching { bridge.myDevices() }.onSuccess { devices ->
-                    // One of the user's devices again with a new key: the
-                    // old key's record goes.
-                    if (devices.any { it.`this` }) runCatching { bridge.retireOld() }
+                    if (devices.any { it.`this` }) {
+                        // One of the user's devices again with a new key: the
+                        // old key's record goes.
+                        runCatching { bridge.retireOld() }
+                        bridge.publishKey()
+                    }
                 }
             }
         state.update {

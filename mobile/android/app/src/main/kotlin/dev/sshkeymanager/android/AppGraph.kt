@@ -3,6 +3,8 @@ package dev.sshkeymanager.android
 import android.app.Application
 import android.os.SystemClock
 import android.provider.Settings
+import dev.sshkeymanager.android.autofill.AutofillBridge
+import dev.sshkeymanager.android.autofill.RustAutofillBridge
 import dev.sshkeymanager.android.biometric.FingerprintUnlock
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.Clipboard
@@ -45,6 +47,9 @@ class AppGraph(private val app: Application) {
     /** The core's vault object, kept for the debug build's test vault. */
     val phoneVault = PhoneVault(vaultFolder(app).path)
     val vault: VaultBridge = RustVaultBridge(phoneVault)
+
+    /** Autofill's questions to the same vault; run them through [session]. */
+    val autofill: AutofillBridge = RustAutofillBridge(phoneVault)
 
     /**
      * The host blocks and server keys the phone carries, which a sync with a
@@ -126,6 +131,9 @@ class AppGraph(private val app: Application) {
          * the app's storage that Android never backs up.
          */
         fun vaultFolder(app: Application) = File(app.noBackupFilesDir, "vault")
+
+        /** Whether the phone has a vault, read from the disk alone (the core names the file `vault.kdbx`). */
+        fun hasVault(app: Application) = File(vaultFolder(app), "vault.kdbx").exists()
 
         /**
          * The carried hosts' folder: `current`, the files of the generation it

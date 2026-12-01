@@ -52,6 +52,42 @@ A change that fails, in the core or when saving, leaves the vault in memory
 as it is on disk. Records holding a secret (`LoginInput`, `OtpCode`,
 `DeviceUnlockKey`) leave it out of their `Debug` output.
 
+### Autofill (`vault/autofill`, step F)
+
+Which logins another app or web page may be offered, and filling one. The
+app's autofill service says who asks (`FillRequester`: the package Android
+vouches for, the SHA-256 of the certificates it is signed with now and of
+those a key rotation replaced, and the web domain and scheme its fields
+report); the core decides what to believe of it.
+
+- **A web page** only in a browser on the allowlist (`browsers.rs`), by
+  package name *and* signing certificate. Logins match as in the browser
+  extension (`sshkm_core::browser::Origin`, `Vault::logins_for`): same
+  registrable domain exactly (PSL), never an `https` login on an `http`
+  page (not even picked in search), same port. Android gives no port, so a
+  page is on its scheme's default one; a browser that gives no scheme
+  means `http`.
+- **A fake browser**, a browser's package name with another certificate,
+  gets nothing.
+- **An app** otherwise, whatever domain it reports: logins whose address is
+  `androidapp://<package>` (as KeePassDX writes it) and those the user let
+  it have before. The first fill of each login into an app needs the user's
+  yes; the first yes for a package records its certificates in
+  `autofill-apps.json` next to the vault (this phone only: no backup, never
+  synced, no secret in it). A package signed otherwise later gets nothing,
+  unless its key rotation vouches for the recorded certificate; forgetting
+  the app in Settings starts over. A file that can't be read (damaged, or a
+  newer version's) stops every app and is never overwritten, until
+  `autofillResetApps()` moves it aside.
+
+| Kotlin | What it does |
+|---|---|
+| `autofillMatches(requester)` | `FillMatches(target, offers)`: `FillTarget.Page`, `.BrowserScreen` (a browser screen that isn't a web page) or `.App(packageName, trust)`; offers hold no secret. |
+| `autofillCheck(requester, id)` | `FillCheck`: `Allowed`, `AskApp` (first fill into this app), `AskSite(savedFor)` (another site's login, asked every time), `Refused(reason)` (`AppChanged`, `AppUnverified`, `FakeBrowser`, `InsecurePage`). |
+| `autofillFill(requester, id, confirmed, withPassword)` | One login's `FillValues`, after the same checks; `confirmed` is the user's yes, recorded for an app. |
+| `autofillApps()`, `autofillForgetApp(packageName)` | The apps the user let have logins, and forgetting one (`PARSE` while the list can't be read). |
+| `autofillResetApps()` | Starts that list over: the unreadable file is moved aside (`autofill-apps.damaged.json`). |
+
 ### The hosts the phone carries (`HostStore`, step H)
 
 The host blocks (`ssh_config` text) and `known_hosts` lines computers sync,

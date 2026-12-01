@@ -25,6 +25,14 @@ class SshkmApplication : Application() {
             current = value
         }
 
+    /**
+     * The graph if this process has made it already. `null` in a process
+     * just started, where the vault is locked: autofill answers then
+     * without loading the core, which takes longer than Android waits.
+     */
+    val graphIfMade: AppGraph?
+        @Synchronized get() = current
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(SecureWindows)

@@ -1,3 +1,4 @@
+import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -95,6 +96,7 @@ kotlin {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.autofill)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -118,6 +120,87 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.compose.ui.test.junit4)
+}
+
+// --- The other apps the autofill tests fill into ------------------------------
+//
+// `:otherapp` is installed on the device before the tests (the one
+// ANDROID_SERIAL names, as for the tests themselves) and removed after them.
+// Its fake browser has Cromite's package name: it never replaces a real
+// Cromite (`adb install -r` over an app signed by another key fails, and the
+// run goes on without it; its test is skipped), and only a fake this build
+// installed is removed.
+
+/** Installs or removes `:otherapp`'s fake browser, see above. */
+abstract class FakeBrowser : DefaultTask() {
+    @get:Inject abstract val exec: ExecOperations
+
+    @get:Internal abstract val adb: RegularFileProperty
+    @get:Internal abstract val apk: RegularFileProperty
+
+    /** Written when this build installed the fake, so that only then it is removed. */
+    @get:Internal abstract val installed: RegularFileProperty
+
+    @get:Input abstract val install: Property<Boolean>
+
+    @TaskAction
+    fun run() {
+        val adb = adb.get().asFile.path
+        val installed = installed.get().asFile
+        if (install.get()) {
+            val output = ByteArrayOutputStream()
+            val result =
+                exec.exec {
+                    commandLine(adb, "install", "-r", "-t", apk.get().asFile.path)
+                    standardOutput = output
+                    errorOutput = output
+                    isIgnoreExitValue = true
+                }
+            if (result.exitValue == 0) {
+                installed.parentFile.mkdirs()
+                installed.writeText(FAKE_PACKAGE)
+            } else {
+                logger.lifecycle("$FAKE_PACKAGE not installed (a real Cromite, or no single device): its autofill test is skipped.")
+            }
+        } else if (installed.exists()) {
+            exec.exec {
+                commandLine(adb, "uninstall", FAKE_PACKAGE)
+                isIgnoreExitValue = true
+            }
+            installed.delete()
+        }
+    }
+
+    companion object {
+        const val FAKE_PACKAGE = "org.cromite.cromite"
+    }
+}
+
+val fakeBrowserApk: RegularFile =
+    rootProject.layout.projectDirectory.file("otherapp/build/outputs/apk/fakebrowser/debug/otherapp-fakebrowser-debug.apk")
+val fakeBrowserInstalled: Provider<RegularFile> = layout.buildDirectory.file("otherapp/fake-browser-installed")
+
+val installFakeBrowser =
+    tasks.register<FakeBrowser>("installFakeBrowser") {
+        description = "Installs :otherapp's fake browser for the autofill tests, never over a real Cromite."
+        dependsOn(":otherapp:assembleFakebrowserDebug")
+        adb = androidComponents.sdkComponents.adb
+        apk = fakeBrowserApk
+        installed = fakeBrowserInstalled
+        install = true
+    }
+val uninstallFakeBrowser =
+    tasks.register<FakeBrowser>("uninstallFakeBrowser") {
+        description = "Removes the fake browser installFakeBrowser installed."
+        adb = androidComponents.sdkComponents.adb
+        apk = fakeBrowserApk
+        installed = fakeBrowserInstalled
+        install = false
+    }
+
+tasks.matching { it.name == "connectedDebugAndroidTest" }.configureEach {
+    dependsOn(":otherapp:installPlainDebug", installFakeBrowser)
+    finalizedBy(uninstallFakeBrowser, ":otherapp:uninstallPlainDebug")
 }
 
 // --- The Rust core -----------------------------------------------------------

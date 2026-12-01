@@ -83,6 +83,19 @@ class AutofillTest {
         username.click()
     }
 
+    /**
+     * The suggestion `text` under the user name field. A form that was just
+     * installed can take Android longer than it waits to describe its
+     * screen, and no request reaches the service: focus the field again
+     * then, as a user would.
+     */
+    private fun suggestion(text: String, packageName: String = FORM_PACKAGE): UiObject2 =
+        device.wait(Until.findObject(By.text(text)), TIMEOUT / 2) ?: run {
+            field("login_password", packageName).click()
+            field("login_username", packageName).click()
+            waitFor(text)
+        }
+
     private fun waitFor(text: String): UiObject2 = checkNotNull(device.wait(Until.findObject(By.text(text)), TIMEOUT)) { "no \"$text\" on screen" }
 
     private fun field(name: String, packageName: String = FORM_PACKAGE): UiObject2 = device.findObject(By.res(packageName, name))
@@ -97,13 +110,13 @@ class AutofillTest {
     fun theFirstFillIntoAnAppAsksThenTheNextFillsAtOnce() {
         openForm()
         // The dropdown shows the login's title and user name, nothing else of it.
-        waitFor(FORM_LOGIN).click()
+        suggestion(FORM_LOGIN).click()
         waitFor(string(R.string.autofill_confirm_app_title, FORM_LOGIN, FORM_LABEL))
         waitFor(string(R.string.autofill_fill)).click()
         assertFilled("tester", "test-secret")
 
         openForm()
-        waitFor(FORM_LOGIN).click()
+        suggestion(FORM_LOGIN).click()
         assertFilled("tester", "test-secret")
         assertFalse(device.hasObject(By.text(string(R.string.autofill_fill))))
     }
@@ -113,7 +126,7 @@ class AutofillTest {
         runBlocking { app.graph.session.lock().join() }
         openForm()
         assertFalse(device.hasObject(By.text(FORM_LOGIN)))
-        waitFor(string(R.string.autofill_locked_title)).click()
+        suggestion(string(R.string.autofill_locked_title)).click()
         // The app's own lock screen.
         waitFor(string(R.string.unlock_title))
         device.findObject(By.clazz("android.widget.EditText")).text = MASTER
@@ -127,7 +140,7 @@ class AutofillTest {
     fun anAppClaimingAWebPageGetsNothingForIt() {
         // The test vault has a GitHub login; this app is no browser.
         openForm(webDomain = "github.com")
-        waitFor(string(R.string.autofill_search_title))
+        suggestion(string(R.string.autofill_search_title))
         assertFalse(device.hasObject(By.text("GitHub")))
     }
 
@@ -135,7 +148,7 @@ class AutofillTest {
     fun anAppWithABrowsersNameButAnotherCertificateGetsNothing() {
         // Cromite's package name, the debug key's certificate.
         openForm(webDomain = "github.com", packageName = FAKE_BROWSER)
-        waitFor(string(R.string.autofill_refused_title)).click()
+        suggestion(string(R.string.autofill_refused_title), FAKE_BROWSER).click()
         waitFor(string(R.string.autofill_refused_fake_browser, FORM_LABEL, FAKE_BROWSER))
         assertFalse(device.hasObject(By.text("GitHub")))
         waitFor(string(R.string.action_close)).click()
@@ -145,7 +158,7 @@ class AutofillTest {
     @Test
     fun noMatchMeansSearchInsideTheApp() {
         openForm()
-        waitFor(string(R.string.autofill_search_title)).click()
+        suggestion(string(R.string.autofill_search_title)).click()
         waitFor(string(R.string.autofill_pick_title))
         device.findObject(By.clazz("android.widget.EditText")).text = "Mail"
         waitFor("me@example.com").click()
@@ -163,7 +176,7 @@ class AutofillTest {
             """{"version":1,"apps":{"$FORM_PACKAGE":{"certificates":["${"0".repeat(64)}"],"logins":["$id"],"since":1}}}""",
         )
         openForm()
-        waitFor(string(R.string.autofill_refused_title)).click()
+        suggestion(string(R.string.autofill_refused_title)).click()
         waitFor(string(R.string.autofill_refused_dialog_title))
         waitFor(string(R.string.action_close)).click()
         assertFalse(device.hasObject(By.text(FORM_LOGIN)))

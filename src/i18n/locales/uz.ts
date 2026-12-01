@@ -658,7 +658,7 @@ const uz = {
         description:
           'Telefon shu kompyuterga omborni, soʻng serverlaringiz va ularning kalitlarini beradi.',
         step1:
-          'Telefoningizda SSH Key Manager’ni oching, «Qurilmalarim»ga oʻting va «Yangi kompyuterni sozlash»ni bosing.',
+          'Telefoningizda SSH Key Manager’ni oching, «Mening qurilmalarim»ga oʻting va «Yangi kompyuterni sozlash»ni bosing.',
       },
     },
     own: {

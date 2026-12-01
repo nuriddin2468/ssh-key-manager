@@ -181,6 +181,7 @@ pub(super) fn closed(kind: ErrorKind) -> bool {
             | ErrorKind::ConnectionReset
             | ErrorKind::ConnectionAborted
             | ErrorKind::BrokenPipe
+            | ErrorKind::NotConnected
             | ErrorKind::UnexpectedEof
     )
 }

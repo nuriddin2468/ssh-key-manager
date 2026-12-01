@@ -977,7 +977,13 @@ fn a_sync_says_why_it_could_not_begin() {
     // away.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let at = listener.local_addr().unwrap();
-    let hangs_up = thread::spawn(move || drop(listener.accept()));
+    // It reads the phone's first message, then hangs up: what the phone
+    // meets is the close, not a write cut short (which macOS reports in
+    // ways of its own).
+    let hangs_up = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 256]);
+    });
     assert_eq!(
         failed(pair.phone.sync_at(&[at], None, &nobody_asks())),
         Failure::PeerLeft
@@ -1009,6 +1015,7 @@ fn handshake_failures_are_told_apart() {
         ErrorKind::ConnectionReset,
         ErrorKind::ConnectionAborted,
         ErrorKind::BrokenPipe,
+        ErrorKind::NotConnected,
         ErrorKind::UnexpectedEof,
     ] {
         assert_eq!(sync::handshake_failure(&io(kind)), Failure::PeerLeft);

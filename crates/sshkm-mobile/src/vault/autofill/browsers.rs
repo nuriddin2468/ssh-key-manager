@@ -5,7 +5,8 @@
 //! game could draw a login form and say it is `github.com`. A domain is
 //! believed only from a browser on this list, checked by package name *and*
 //! by the certificate the installed app is signed with now. Anything else is
-//! an app, whatever domain it reports.
+//! an app, whatever domain it reports, and an app with a browser's package
+//! name but another certificate gets nothing at all.
 //!
 //! The certificates are SHA-256 fingerprints of the browsers' release
 //! signing certificates, from Google's list of browsers that Android's
@@ -145,6 +146,14 @@ const fn browser(
         package,
         certificates,
     }
+}
+
+/// Whether `package` is the package name of a browser on the list, however
+/// the app is signed.
+pub fn is_browser_package(package: &str) -> bool {
+    KNOWN_BROWSERS
+        .iter()
+        .any(|browser| browser.package == package)
 }
 
 /// The browser `package` is, if it is on the list *and* one of the

@@ -101,6 +101,11 @@ impl Origin {
         })
     }
 
+    /// Whether it is `https`.
+    pub fn is_secure(&self) -> bool {
+        self.secure
+    }
+
     /// The host, as ASCII.
     pub fn host(&self) -> &str {
         &self.host

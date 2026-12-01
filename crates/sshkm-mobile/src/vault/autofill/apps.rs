@@ -24,6 +24,10 @@
 //! - they hold no secret: package names, certificate fingerprints, entry
 //!   ids. Losing them (a new vault, clearing the app's data) only means
 //!   asking again.
+//!
+//! A file that can't be read (damaged, or written by a newer version) makes
+//! every app wait: no app is filled, and nothing overwrites it, until the
+//! user resets the list in Settings, which moves the file aside.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -45,6 +49,9 @@ pub enum AppTrust {
     Changed,
     /// Android didn't say how it is signed: it gets nothing.
     Unverified,
+    /// It has the package name of a browser on the allowlist, but not that
+    /// browser's certificate: a fake, which gets nothing.
+    FakeBrowser,
 }
 
 /// An app the user let have logins, as Settings lists it.
@@ -176,7 +183,7 @@ impl AllowedApps {
     ) -> Result<()> {
         match self.trust(package, signers, past)? {
             AppTrust::New | AppTrust::Known => {}
-            AppTrust::Changed | AppTrust::Unverified => {
+            AppTrust::Changed | AppTrust::Unverified | AppTrust::FakeBrowser => {
                 return Err(Error::InvalidInput(
                     "this app isn't the one the user allowed".into(),
                 ));
@@ -213,12 +220,31 @@ impl AllowedApps {
 
     /// Forgets an app: its next fill asks again, and records how it is
     /// signed then. Returns whether it was there. A file that can't be read
-    /// is replaced, so forgetting always works.
+    /// (damaged, or from a newer version of the app) is left as it is, and
+    /// the error returned: [`Self::reset`] is the way out.
     pub fn forget(&self, package: &str) -> Result<bool> {
-        let mut stored = self.load().unwrap_or_default();
+        let mut stored = self.load()?;
         let removed = stored.apps.remove(package).is_some();
-        self.save(stored)?;
+        if removed {
+            self.save(stored)?;
+        }
         Ok(removed)
+    }
+
+    /// Starts over with no app allowed, for a file that can't be read: it is
+    /// moved aside (`autofill-apps.damaged.json`, replacing an earlier one),
+    /// not deleted, so a newer version of the app could still read it. Every
+    /// app is asked again at its next fill.
+    pub fn reset(&self) -> Result<()> {
+        let aside = self.path.with_file_name(DAMAGED_FILE);
+        match std::fs::rename(&self.path, &aside) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(Error::Io {
+                context: self.path.display().to_string(),
+                source,
+            }),
+        }
     }
 
     fn load(&self) -> Result<Stored> {
@@ -278,5 +304,9 @@ fn now() -> u64 {
 
 /// The file's place in the vault's folder.
 pub fn file_in(folder: &Path) -> PathBuf {
-    folder.join("autofill-apps.json")
+    folder.join(FILE)
 }
+
+const FILE: &str = "autofill-apps.json";
+/// Where [`AllowedApps::reset`] moves a file that can't be read.
+const DAMAGED_FILE: &str = "autofill-apps.damaged.json";

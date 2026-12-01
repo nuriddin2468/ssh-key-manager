@@ -13,7 +13,11 @@
 //!   registrable domain exactly, never an `https` login on an `http` page,
 //!   same port ([`sshkm_core::browser::Origin`], [`Vault::logins_for`]).
 //!   Android gives no port, so a page counts as on its scheme's default
-//!   port, and when a browser gives no scheme the page counts as `https`.
+//!   port, and when a browser gives no scheme the page counts as `http`. An
+//!   `https` login is never filled into an `http` page, not even picked in
+//!   search.
+//! - **A fake browser**: a browser's package name signed by someone else
+//!   gets nothing, whatever the user says.
 //! - **An app** otherwise, whatever domain it reports. Its logins are those
 //!   that name its package (`androidapp://<package>`) and those the user let
 //!   it have before; the first fill of a login into an app asks, and the
@@ -117,9 +121,23 @@ pub enum FillCheck {
     /// browser screen that isn't a web page: ask every time. `saved_for` is
     /// the host or address the login is saved for, empty if none.
     AskSite { saved_for: String },
+    /// Never, whatever the user says.
+    Refused { reason: FillRefusal },
+}
+
+/// Why a login is never filled there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FillRefusal {
     /// The app is signed by someone else than when the user first let it
-    /// have a login, or Android didn't say how: never.
-    Refused,
+    /// have a login.
+    AppChanged,
+    /// Android didn't say how the app is signed.
+    AppUnverified,
+    /// The app has a browser's package name but not its certificate.
+    FakeBrowser,
+    /// The page is `http` and the login is saved for `https`: anyone on the
+    /// network could make that page.
+    InsecurePage,
 }
 
 /// A login's values for the fields. Its `Debug` leaves the password out.
@@ -214,9 +232,9 @@ impl PhoneVault {
         self.read(|vault| {
             let resolved = resolve(requester, &allowed)?;
             match check(vault, &allowed, &resolved, id)? {
-                FillCheck::Refused => {
+                FillCheck::Refused { .. } => {
                     return Err(sshkm_core::Error::InvalidInput(
-                        "this app isn't the one the user allowed".into(),
+                        "this login is never filled here".into(),
                     ));
                 }
                 FillCheck::AskApp | FillCheck::AskSite { .. } if !confirmed => {
@@ -267,10 +285,18 @@ impl PhoneVault {
     }
 
     /// Forgets an app the user let have logins: its next fill asks again.
-    /// Needs the vault open.
+    /// `Parse` while the list can't be read. Needs the vault open.
     pub fn autofill_forget_app(&self, package_name: &str) -> Result<(), CoreError> {
         let allowed = self.allowed_apps();
         self.read(|_| allowed.forget(package_name).map(drop))
+    }
+
+    /// Starts the list of allowed apps over when it can't be read (`Parse`
+    /// from the calls above): the file is moved aside, and every app is
+    /// asked again. Needs the vault open.
+    pub fn autofill_reset_apps(&self) -> Result<(), CoreError> {
+        let allowed = self.allowed_apps();
+        self.read(|_| allowed.reset())
     }
 }
 
@@ -294,7 +320,11 @@ fn resolve(requester: FillRequester, allowed: &AllowedApps) -> sshkm_core::Resul
         });
     }
     let past = apps::certificates(&requester.past_signers);
-    let trust = allowed.trust(&requester.package_name, &signers, &past)?;
+    let trust = if browsers::is_browser_package(&requester.package_name) {
+        AppTrust::FakeBrowser
+    } else {
+        allowed.trust(&requester.package_name, &signers, &past)?
+    };
     Ok(Resolved::App {
         package: requester.package_name,
         trust,
@@ -304,11 +334,12 @@ fn resolve(requester: FillRequester, allowed: &AllowedApps) -> sshkm_core::Resul
 }
 
 /// The origin of a page a browser reports: its domain (a host, without a
-/// port, as Android gives it) and scheme, `https` when it gives none.
-/// `None` for anything but a web page's host.
+/// port, as Android gives it) and scheme, `http` when it gives none, so an
+/// `https` login is never offered on a page that may not be. `None` for
+/// anything but a web page's host.
 fn page_origin(domain: &str, scheme: Option<&str>) -> Option<Origin> {
     let scheme = match scheme.map(str::trim) {
-        None | Some("") => "https",
+        None | Some("") => "http",
         Some(s) if s.eq_ignore_ascii_case("https") => "https",
         Some(s) if s.eq_ignore_ascii_case("http") => "http",
         Some(_) => return None,
@@ -351,7 +382,7 @@ fn app_offers(
     package: &str,
     trust: AppTrust,
 ) -> sshkm_core::Result<Vec<FillOffer>> {
-    if matches!(trust, AppTrust::Changed | AppTrust::Unverified) {
+    if refusal(trust).is_some() {
         return Ok(Vec::new());
     }
     let let_have = if trust == AppTrust::Known {
@@ -397,15 +428,34 @@ fn check(
     }
     Ok(match resolved {
         Resolved::Page { page, .. } if page.fit(&entry.url).is_some() => FillCheck::Allowed,
+        Resolved::Page { page, .. } if downgrades(page, &entry.url) => FillCheck::Refused {
+            reason: FillRefusal::InsecurePage,
+        },
         Resolved::Page { .. } | Resolved::BrowserScreen(_) => FillCheck::AskSite {
             saved_for: saved_for(&entry.url),
         },
-        Resolved::App { package, trust, .. } => match trust {
-            AppTrust::Changed | AppTrust::Unverified => FillCheck::Refused,
-            AppTrust::Known if allowed.logins(package)?.contains(id) => FillCheck::Allowed,
-            AppTrust::New | AppTrust::Known => FillCheck::AskApp,
+        Resolved::App { package, trust, .. } => match (trust, refusal(*trust)) {
+            (_, Some(reason)) => FillCheck::Refused { reason },
+            (AppTrust::Known, None) if allowed.logins(package)?.contains(id) => FillCheck::Allowed,
+            (_, None) => FillCheck::AskApp,
         },
     })
+}
+
+/// Why an app this trusted gets nothing, if it doesn't.
+fn refusal(trust: AppTrust) -> Option<FillRefusal> {
+    match trust {
+        AppTrust::New | AppTrust::Known => None,
+        AppTrust::Changed => Some(FillRefusal::AppChanged),
+        AppTrust::Unverified => Some(FillRefusal::AppUnverified),
+        AppTrust::FakeBrowser => Some(FillRefusal::FakeBrowser),
+    }
+}
+
+/// Whether filling a login saved at `address` into `page` would take it
+/// from `https` to `http`, which the browser extension never does either.
+fn downgrades(page: &Origin, address: &str) -> bool {
+    !page.is_secure() && Origin::of_saved(address).is_some_and(|saved| saved.is_secure())
 }
 
 /// What a login is saved for, to show: its web address's host, the package

@@ -36,7 +36,8 @@ use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
 pub use self::autofill::{
-    AllowedApp, AppTrust, FillCheck, FillMatches, FillOffer, FillRequester, FillTarget, FillValues,
+    AllowedApp, AppTrust, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,
+    FillTarget, FillValues,
 };
 pub use self::logins::{Login, LoginDetail, LoginInput, OtpCode, ProjectLabel};
 use crate::CoreError;

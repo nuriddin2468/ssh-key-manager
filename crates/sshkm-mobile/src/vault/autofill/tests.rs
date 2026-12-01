@@ -32,6 +32,7 @@ struct Ids {
     mail: String,
     trashed_bank: String,
     server: String,
+    intranet: String,
 }
 
 fn login(title: &str, username: &str, url: &str, password: &str) -> EntryInput {
@@ -88,6 +89,14 @@ fn phone() -> Phone {
                 "me",
                 "androidapp://com.example.bank",
                 "old",
+            ))
+            .unwrap(),
+        intranet: vault
+            .add_entry(&login(
+                "Intranet",
+                "me",
+                "http://wiki.intranet.example",
+                "intranet secret",
             ))
             .unwrap(),
         server: vault
@@ -239,7 +248,12 @@ fn a_page_in_a_known_browser_gets_its_site_logins() {
     assert!(!gist.offers[0].exact);
 
     // Firefox, as the browser with its own certificate.
-    let firefox = browser("org.mozilla.firefox", FIREFOX_CERT, "github.com", None);
+    let firefox = browser(
+        "org.mozilla.firefox",
+        FIREFOX_CERT,
+        "github.com",
+        Some("https"),
+    );
     assert_eq!(
         titles(&phone.vault.autofill_matches(firefox).unwrap()),
         ["GitHub"]
@@ -257,13 +271,6 @@ fn any_other_app_claiming_a_domain_gets_nothing_for_it() {
             "github.com",
             Some("https"),
         ),
-        // Chrome's package name, signed by someone else.
-        browser(
-            "com.android.chrome",
-            OTHER_CERT,
-            "github.com",
-            Some("https"),
-        ),
         // Chrome's certificate on another package.
         browser(
             "com.example.fakebrowser",
@@ -271,16 +278,14 @@ fn any_other_app_claiming_a_domain_gets_nothing_for_it() {
             "github.com",
             Some("https"),
         ),
-        // Chrome's certificate only in the signing history.
-        FillRequester {
-            signers: vec![OTHER_CERT.into()],
-            past_signers: vec![CHROME_CERT.into()],
-            ..chrome("github.com")
-        },
     ] {
         let matches = phone.vault.autofill_matches(requester.clone()).unwrap();
-        assert!(
-            matches!(matches.target, FillTarget::App { .. }),
+        assert_eq!(
+            matches.target,
+            FillTarget::App {
+                package_name: "com.example.fakebrowser".into(),
+                trust: AppTrust::New
+            },
             "{requester:?}"
         );
         assert_none_because(&matches.offers, &format!("{requester:?}"));
@@ -294,6 +299,54 @@ fn any_other_app_claiming_a_domain_gets_nothing_for_it() {
             "{requester:?}"
         );
     }
+}
+
+#[test]
+fn a_browsers_package_signed_by_someone_else_gets_nothing() {
+    let phone = phone();
+    for requester in [
+        // Chrome's package name, signed by someone else.
+        browser(
+            "com.android.chrome",
+            OTHER_CERT,
+            "github.com",
+            Some("https"),
+        ),
+        // Chrome's certificate only in the signing history.
+        FillRequester {
+            signers: vec![OTHER_CERT.into()],
+            past_signers: vec![CHROME_CERT.into()],
+            ..chrome("github.com")
+        },
+        // Without a page.
+        app("org.mozilla.firefox", OTHER_CERT),
+    ] {
+        let matches = phone.vault.autofill_matches(requester.clone()).unwrap();
+        assert_eq!(
+            matches.target,
+            FillTarget::App {
+                package_name: requester.package_name.clone(),
+                trust: AppTrust::FakeBrowser
+            },
+            "{requester:?}"
+        );
+        assert_none_because(&matches.offers, &format!("{requester:?}"));
+        for id in [&phone.ids.github, &phone.ids.mail] {
+            assert_eq!(
+                phone.vault.autofill_check(requester.clone(), id).unwrap(),
+                FillCheck::Refused {
+                    reason: FillRefusal::FakeBrowser
+                },
+                "{requester:?}"
+            );
+            // Not even with the user's yes, and nothing is recorded.
+            assert_eq!(
+                code(phone.vault.autofill_fill(requester.clone(), id, true, true)),
+                ErrorCode::InvalidInput
+            );
+        }
+    }
+    assert_none(&phone.vault.autofill_apps().unwrap());
 }
 
 #[test]
@@ -322,11 +375,28 @@ fn pages_match_by_the_extensions_rules() {
         Some("http"),
     );
     assert_none(&phone.vault.autofill_matches(http).unwrap().offers);
-    // No scheme: https.
+    // No scheme: http, so no https login.
     let no_scheme = browser("com.android.chrome", CHROME_CERT, "github.com", None);
+    let matches = phone.vault.autofill_matches(no_scheme.clone()).unwrap();
     assert_eq!(
-        titles(&phone.vault.autofill_matches(no_scheme).unwrap()),
-        ["GitHub"]
+        matches.target,
+        FillTarget::Page {
+            browser: "Chrome".into(),
+            origin: "http://github.com".into(),
+            host: "github.com".into(),
+        }
+    );
+    assert_none(&matches.offers);
+    // An http login is offered there.
+    let intranet = browser(
+        "com.android.chrome",
+        CHROME_CERT,
+        "wiki.intranet.example",
+        None,
+    );
+    assert_eq!(
+        titles(&phone.vault.autofill_matches(intranet).unwrap()),
+        ["Intranet"]
     );
     // A saved address without a scheme means https, as in the extension.
     assert_eq!(
@@ -440,6 +510,67 @@ fn a_page_fills_its_login_and_asks_for_another_sites() {
         ["GitHub"]
     );
     assert!(!phone.vault.folder().join("autofill-apps.json").exists());
+}
+
+#[test]
+fn an_https_login_never_goes_into_an_http_page() {
+    let phone = phone();
+    for page in [
+        browser(
+            "com.android.chrome",
+            CHROME_CERT,
+            "github.com",
+            Some("http"),
+        ),
+        // No scheme counts as http.
+        browser("com.android.chrome", CHROME_CERT, "github.com", None),
+        // Another site, http too.
+        browser(
+            "com.android.chrome",
+            CHROME_CERT,
+            "evil.example",
+            Some("http"),
+        ),
+    ] {
+        // Picked in search: refused, not asked, even for its own site.
+        for id in [&phone.ids.github, &phone.ids.mail] {
+            assert_eq!(
+                phone.vault.autofill_check(page.clone(), id).unwrap(),
+                FillCheck::Refused {
+                    reason: FillRefusal::InsecurePage
+                },
+                "{page:?}"
+            );
+            assert_eq!(
+                code(phone.vault.autofill_fill(page.clone(), id, true, true)),
+                ErrorCode::InvalidInput
+            );
+        }
+        // A login without a web address still asks.
+        assert!(matches!(
+            phone
+                .vault
+                .autofill_check(page.clone(), &phone.ids.bank)
+                .unwrap(),
+            FillCheck::AskSite { .. }
+        ));
+    }
+    // An http login on another http site asks, as on any other site.
+    let other = browser(
+        "com.android.chrome",
+        CHROME_CERT,
+        "evil.example",
+        Some("http"),
+    );
+    assert_eq!(
+        phone
+            .vault
+            .autofill_check(other, &phone.ids.intranet)
+            .unwrap(),
+        FillCheck::AskSite {
+            saved_for: "wiki.intranet.example".into()
+        }
+    );
 }
 
 // --- Apps --------------------------------------------------------------------
@@ -583,7 +714,9 @@ fn another_certificate_for_the_package_gets_nothing() {
     for id in [&phone.ids.bank, &phone.ids.bank_too, &phone.ids.github] {
         assert_eq!(
             phone.vault.autofill_check(fake.clone(), id).unwrap(),
-            FillCheck::Refused
+            FillCheck::Refused {
+                reason: FillRefusal::AppChanged
+            }
         );
         // Not even with the user's yes.
         assert_eq!(
@@ -623,7 +756,9 @@ fn another_certificate_for_the_package_gets_nothing() {
             .vault
             .autofill_check(app(BANK, BANK_CERT), &phone.ids.bank)
             .unwrap(),
-        FillCheck::Refused
+        FillCheck::Refused {
+            reason: FillRefusal::AppChanged
+        }
     );
 }
 
@@ -673,7 +808,9 @@ fn an_app_android_says_nothing_about_gets_nothing() {
                 .vault
                 .autofill_check(requester.clone(), &phone.ids.bank)
                 .unwrap(),
-            FillCheck::Refused
+            FillCheck::Refused {
+                reason: FillRefusal::AppUnverified
+            }
         );
         assert!(
             phone
@@ -751,24 +888,59 @@ fn allowed_apps_are_kept_next_to_the_vault() {
         again
             .autofill_check(app(BANK, OTHER_CERT), &phone.ids.bank)
             .unwrap(),
-        FillCheck::Refused
+        FillCheck::Refused {
+            reason: FillRefusal::AppChanged
+        }
     );
+}
 
-    // A damaged file refuses apps rather than forgetting them; forgetting
-    // one starts it over.
-    std::fs::write(file.path(), b"{ not json").unwrap();
-    assert_eq!(
-        code(phone.vault.autofill_matches(app(BANK, BANK_CERT))),
-        ErrorCode::Parse
-    );
-    phone.vault.autofill_forget_app(BANK).unwrap();
-    assert_eq!(
-        phone
-            .vault
-            .autofill_check(app(BANK, OTHER_CERT), &phone.ids.bank)
-            .unwrap(),
-        FillCheck::AskApp
-    );
+#[test]
+fn a_list_that_cant_be_read_stops_apps_until_it_is_reset() {
+    let phone = phone();
+    phone
+        .vault
+        .autofill_fill(app(BANK, BANK_CERT), &phone.ids.bank, true, true)
+        .unwrap();
+    let file = phone.vault.allowed_apps();
+    let aside = phone.vault.folder().join("autofill-apps.damaged.json");
+    for unreadable in [
+        b"{ not json".to_vec(),
+        // A newer version's list, after a downgrade.
+        br#"{"version":2,"apps":{}}"#.to_vec(),
+    ] {
+        std::fs::write(file.path(), &unreadable).unwrap();
+        // Apps get nothing, and no app is forgotten by accident.
+        assert_eq!(
+            code(phone.vault.autofill_matches(app(BANK, BANK_CERT))),
+            ErrorCode::Parse
+        );
+        assert_eq!(code(phone.vault.autofill_apps()), ErrorCode::Parse);
+        assert_eq!(
+            code(phone.vault.autofill_forget_app(BANK)),
+            ErrorCode::Parse
+        );
+        assert_eq!(std::fs::read(file.path()).unwrap(), unreadable);
+        // Browsers don't need the list.
+        assert_eq!(
+            titles(&phone.vault.autofill_matches(chrome("github.com")).unwrap()),
+            ["GitHub"]
+        );
+
+        // Reset: moved aside, every app asked again.
+        phone.vault.autofill_reset_apps().unwrap();
+        assert!(!file.path().exists());
+        assert_eq!(std::fs::read(&aside).unwrap(), unreadable);
+        assert_none(&phone.vault.autofill_apps().unwrap());
+        assert_eq!(
+            phone
+                .vault
+                .autofill_check(app(BANK, OTHER_CERT), &phone.ids.bank)
+                .unwrap(),
+            FillCheck::AskApp
+        );
+    }
+    // Resetting nothing is fine.
+    phone.vault.autofill_reset_apps().unwrap();
 }
 
 #[test]

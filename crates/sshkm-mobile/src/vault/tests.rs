@@ -345,4 +345,28 @@ fn the_test_vault_is_received_like_one_from_a_computer() {
             .collect::<Vec<_>>(),
         [("Personal", 2), ("Work", 2)]
     );
+    let sections = phone.environments().unwrap();
+    assert_eq!(
+        sections
+            .iter()
+            .map(|section| (
+                section.project.as_ref().map(|p| p.name.as_str()),
+                section
+                    .parts
+                    .iter()
+                    .map(|part| (part.part.as_str(), part.environments.len()))
+                    .collect::<Vec<_>>()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (None, vec![("Personal", 1)]),
+            (Some("Work"), vec![("api", 3), ("web", 2)])
+        ]
+    );
+    let staging = &sections[1].parts[0].environments[1];
+    let detail = phone.environment(&staging.id).unwrap();
+    assert!(detail.variables.iter().any(|var| var.shared_by == Some(2)));
+    let web_prod = &sections[1].parts[1].environments[1];
+    let detail = phone.environment(&web_prod.id).unwrap();
+    assert!(detail.variables.iter().any(|var| var.unresolved));
 }

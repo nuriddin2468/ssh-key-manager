@@ -12,6 +12,8 @@ import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.DeviceUnlockKey
 import dev.sshkeymanager.android.core.EntryKind
+import dev.sshkeymanager.android.core.EnvSection
+import dev.sshkeymanager.android.core.EnvironmentDetail
 import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Login
 import dev.sshkeymanager.android.core.LoginDetail
@@ -19,6 +21,7 @@ import dev.sshkeymanager.android.core.LoginInput
 import dev.sshkeymanager.android.core.OtpCode
 import dev.sshkeymanager.android.core.ProjectColor
 import dev.sshkeymanager.android.core.ProjectLabel
+import dev.sshkeymanager.android.core.ServerLogin
 import dev.sshkeymanager.android.core.VaultInfo
 import dev.sshkeymanager.android.core.VaultStatus
 import dev.sshkeymanager.android.vault.AutoLock
@@ -184,6 +187,42 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
         logins[id] = (logins[id] ?: throw failed(ErrorCode.NOT_FOUND)).copy(inTrash = false)
     }
 
+    /** The environments as the core lists them. */
+    var envSections = listOf<EnvSection>()
+
+    /** Each environment's detail, by id. */
+    val envDetails = mutableMapOf<String, EnvironmentDetail>()
+
+    /** Values by environment id and variable name. */
+    val envValues = mutableMapOf<Pair<String, String>, String>()
+    var envValueCalls = 0
+
+    /** Logins for servers, by `Host` name. */
+    val serverLogins = mutableMapOf<String, ServerLogin>()
+
+    override fun environments(): List<EnvSection> {
+        open()
+        return envSections
+    }
+
+    override fun environment(id: String): EnvironmentDetail {
+        open()
+        return envDetails[id] ?: throw failed(ErrorCode.NOT_FOUND)
+    }
+
+    override fun envValue(id: String, name: String): String {
+        open()
+        envValueCalls++
+        val variable = envDetails[id]?.variables?.firstOrNull { it.name == name } ?: throw failed(ErrorCode.NOT_FOUND)
+        if (variable.unresolved) throw failed(ErrorCode.NOT_FOUND)
+        return envValues[id to name].orEmpty()
+    }
+
+    override fun serverLogin(alias: String): ServerLogin? {
+        open()
+        return serverLogins[alias]
+    }
+
     fun put(login: Login, password: String = "", otp: String? = null) {
         logins[login.id] = login.copy(hasPassword = password.isNotEmpty(), hasOtp = otp != null)
         if (password.isNotEmpty()) passwords[login.id] = password
@@ -288,14 +327,14 @@ class FakeDeadlines : Deadlines {
 }
 
 class FakeClipboard : Clipboard {
-    data class Clip(val label: String, val text: String, val secret: Boolean)
+    data class Clip(val label: String, val text: String, val clear: Boolean)
 
     val clips = mutableListOf<Clip>()
     var cleared = 0
 
-    override fun copy(label: String, text: String, secret: Boolean): Int? {
-        clips += Clip(label, text, secret)
-        return if (secret) Clipboard.CLEAR_SECONDS else null
+    override fun copy(label: String, text: String, clear: Boolean): Int? {
+        clips += Clip(label, text, clear)
+        return if (clear) Clipboard.CLEAR_SECONDS else null
     }
 
     override fun clearSecret() {

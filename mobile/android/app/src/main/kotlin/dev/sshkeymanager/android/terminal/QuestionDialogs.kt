@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,9 +92,9 @@ private fun where(host: SshUnknownHost): String = if (host.port.toInt() == 22) h
 
 /** A key's fingerprint under its label, to compare with what the server's admin says. */
 @Composable
-fun Fingerprint(label: String, fingerprint: String) {
+fun Fingerprint(label: String, fingerprint: String, labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Column(Modifier.semantics(mergeDescendants = true) {}) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = labelColor)
         Text(
             fingerprint,
             style = SecretTextStyle.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize, lineHeight = MaterialTheme.typography.bodyMedium.lineHeight),

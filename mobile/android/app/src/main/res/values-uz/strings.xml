@@ -364,4 +364,55 @@
     </plurals>
     <string name="terminal_notification_public">SSH seanslari ochiq</string>
     <string name="terminal_disconnect_all">Hammasini uzish</string>
+
+    <!-- A server's details -->
+    <string name="server_details">%1$s tafsilotlari</string>
+    <string name="server_connect">Ulanish</string>
+    <string name="server_connection">Ulanish sozlamalari</string>
+    <string name="server_host">Host nomi</string>
+    <string name="server_port">Port</string>
+    <string name="server_user">Foydalanuvchi</string>
+    <string name="server_user_typed">Shu telefonda kiritilgan</string>
+    <string name="server_user_vault">Ombordagi yozuvidan</string>
+    <string name="server_user_asked">Ulanishda soʻraladi</string>
+    <string name="server_jump">Oraliq host</string>
+    <string name="server_jump_n">Oraliq host %1$d</string>
+    <string name="server_hop_user_typed">Foydalanuvchi shu telefonda %1$s uchun kiritilgan</string>
+    <string name="server_hop_user_vault">Foydalanuvchi ombordagi %1$s yozuvidan</string>
+    <string name="server_hop_user_asked">Foydalanuvchi ulanishda soʻraladi</string>
+    <string name="server_keys">Server kalitlari</string>
+    <string name="server_keys_none">Hozircha yoʻq. Telefon birinchi marta ulanganda, tekshirishingiz uchun server kalitini koʻrsatadi.</string>
+    <string name="server_key_revoked">%1$s · bekor qilingan, hech qachon qabul qilinmaydi</string>
+    <string name="server_key_ca">%1$s · sertifikat markazi, telefonda ishlatilmaydi</string>
+    <string name="server_login">Ombordagi yozuv</string>
+    <string name="server_login_none">Omborda bu server uchun yozuv yoʻq.</string>
+    <string name="server_login_open">Yozuvni ochish</string>
+    <string name="server_gone">Bu server endi telefonda yoʻq.</string>
+
+    <!-- Environments -->
+    <string name="menu_environments">Muhitlar</string>
+    <string name="envs_title">Muhitlar</string>
+    <string name="envs_personal">Shaxsiy</string>
+    <string name="envs_no_part">Qismsiz</string>
+    <string name="envs_empty_title">Hozircha muhitlar yoʻq</string>
+    <string name="envs_empty_body">Muhitlar kompyuterlaringizdan ombor bilan birga keladi. Ularni oʻsha yerda qoʻshasiz va oʻzgartirasiz, bu yerda esa koʻrib, qiymatlarini nusxalashingiz mumkin.</string>
+    <plurals name="envs_variables">
+        <item quantity="one">%1$d ta oʻzgaruvchi</item>
+        <item quantity="other">%1$d ta oʻzgaruvchi</item>
+    </plurals>
+    <plurals name="envs_variables_secret">
+        <item quantity="one">%1$d ta oʻzgaruvchi · %2$d tasi maxfiy</item>
+        <item quantity="other">%1$d ta oʻzgaruvchi · %2$d tasi maxfiy</item>
+    </plurals>
+    <string name="envs_variables_heading">Oʻzgaruvchilar</string>
+    <string name="envs_no_variables">Bu muhitda oʻzgaruvchilar yoʻq.</string>
+    <string name="envs_secret">Maxfiy</string>
+    <plurals name="envs_shared">
+        <item quantity="one">Umumiy qiymat, %1$d ta muhitda ishlatiladi</item>
+        <item quantity="other">Umumiy qiymat, %1$d ta muhitda ishlatiladi</item>
+    </plurals>
+    <string name="envs_empty_value">Boʻsh</string>
+    <string name="envs_unresolved">Qiymati yoʻq: ilova ishlata olmaydigan ombor yozuviga havola qiladi (oʻchirilgan yoki umumiy qiymat emas). Kompyuterda unga oʻz qiymatini bering.</string>
+    <string name="envs_read_only">Telefonda muhitlarni faqat koʻrish mumkin. Muhitni oʻzgartirish uchun kompyuterda SSH Key Manager’dan foydalaning.</string>
+    <string name="envs_gone">Bu muhit endi omborda yoʻq.</string>
 </resources>

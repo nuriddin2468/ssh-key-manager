@@ -46,10 +46,14 @@ Host emulator-host
     Port 2222
 ";
 
-/// Server keys for two of them, as computers would have trusted them.
+/// Server keys for three of them, as computers would have trusted them:
+/// `web-1` with an old key revoked, `db-staging`'s address hashed (as
+/// `HashKnownHosts yes` writes it).
 pub(super) const KNOWN_HOSTS: &str = "\
 web-1.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILNpUlCmc71TvkrCE07soVdo7+tyEZwe3P1W0f4j58mS
+@revoked web-1.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMmwLn+iA+tZ+42SwyYAyJGZ51y5ZqhOFNVgacsBbq0X
 [bastion.example.com]:2222 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto=
+|1|RP9Si7nd9P3MRBakAtzpkIrmDL4=|nHzpvsLinr20+QUBmt0IzPio1iM= ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAh7T+2sRV2tu5Cjnof8DsOiJIFNcqX4p62PKLK0HkE/3XhhoD7ewaEVkPboIJBvKST28HPV9pbrluDXCHQKBjU=
 ";
 
 #[uniffi::export]

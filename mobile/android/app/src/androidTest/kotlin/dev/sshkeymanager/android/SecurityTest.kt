@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
+import dev.sshkeymanager.android.clipboard.SecretClipboard
 import dev.sshkeymanager.android.vault.Deadline
 import java.security.GeneralSecurityException
 import java.security.KeyStore
@@ -105,7 +106,7 @@ class SecurityTest {
     fun aCopiedSecretIsSensitiveAndCleared() {
         val clipboard = app.getSystemService(ClipboardManager::class.java)
         val jobs = app.getSystemService(JobScheduler::class.java)
-        compose.runOnUiThread { app.graph.clipboard.copy("Password", "hunter2", secret = true) }
+        compose.runOnUiThread { app.graph.clipboard.copy("Password", "hunter2", clear = true) }
         val description = clipboard.primaryClipDescription!!
         val sensitive =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE"
@@ -118,9 +119,23 @@ class SecurityTest {
     }
 
     @Test
+    fun aPlainCopyIsSensitiveAndStays() {
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        val jobs = app.getSystemService(JobScheduler::class.java)
+        compose.runOnUiThread { app.graph.clipboard.copy("Password", "hunter2", clear = true) }
+        // A user name after it: kept out of clipboard history as well, and
+        // the password's clearing goes, as the password is no longer there.
+        compose.runOnUiThread { app.graph.clipboard.copy("User name", "octo", clear = false) }
+        assertTrue(clipboard.primaryClipDescription!!.extras!!.getBoolean(SecretClipboard.IS_SENSITIVE))
+        assertNull(jobs.getPendingJob(Deadline.CLEAR_CLIPBOARD.jobId))
+        compose.runOnUiThread { app.graph.clipboard.clearSecret() }
+        assertEquals("octo", clipboard.primaryClip?.getItemAt(0)?.text)
+    }
+
+    @Test
     fun somethingCopiedSinceIsLeftAlone() {
         val clipboard = app.getSystemService(ClipboardManager::class.java)
-        compose.runOnUiThread { app.graph.clipboard.copy("Password", "hunter2", secret = true) }
+        compose.runOnUiThread { app.graph.clipboard.copy("Password", "hunter2", clear = true) }
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("note", "the user's own"))
         compose.runOnUiThread { app.graph.clipboard.clearSecret() }
         assertEquals("the user's own", clipboard.primaryClip?.getItemAt(0)?.text)

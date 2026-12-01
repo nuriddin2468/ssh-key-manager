@@ -54,7 +54,7 @@ class SecurityTest {
 
     /** Loads the test vault and waits for the master password screen. */
     private fun toSetup() {
-        // The first screen shows once the vault's state is read.
+        // The first screen comes once the vault's files were looked at, off the main thread.
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText(string(R.string.novault_debug_action)).fetchSemanticsNodes().isNotEmpty()
         }

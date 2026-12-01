@@ -130,16 +130,18 @@ jobs:
       - name: Lint, test and build the APK
         working-directory: mobile/android
         run: ./gradlew lint test assembleDebug
-      # Debug builds can load a made-up vault and made-up hosts (the Rust
-      # features `test-vault` and `test-hosts`, and their Kotlin bindings); a
-      # release build must have none of them. One ABI is enough to tell.
-      - name: Build the release APK, without the test vault and hosts
+      # Debug builds can load a made-up vault and made-up hosts and run an
+      # SSH server for their own tests (the Rust features `test-vault`,
+      # `test-hosts` and `test-server`, and their Kotlin bindings); a release
+      # build must have none of them. One ABI is enough to tell.
+      - name: Build the release APK, without the test vault, hosts and server
         working-directory: mobile/android
         run: |
           ./gradlew -PrustAbis=arm64-v8a assembleRelease
           bindings=kotlin/dev/sshkeymanager/android/core/sshkm_mobile.kt
           library=jniLibs/arm64-v8a/libsshkm_mobile.so
-          for name in receiveTestVault:receive_test_vault seedTestHosts:seed_test_hosts; do
+          for name in receiveTestVault:receive_test_vault seedTestHosts:seed_test_hosts \
+            seedTestServer:seed_test_server TestSshServer:testsshserver; do
             kotlin="${name%%:*}" rust="${name##*:}"
             # The check finds it where it is...
             grep -q "$kotlin" "app/build/rust/debug/$bindings"

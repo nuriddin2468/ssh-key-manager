@@ -18,6 +18,15 @@ sealed interface Route {
 
     data object Settings : Route
 
+    /** The servers the phone carries, and its open sessions. */
+    data object Servers : Route
+
+    /** One terminal session. */
+    data class Terminal(val tab: Long) : Route
+
+    /** This phone's SSH key. */
+    data object PhoneKey : Route
+
     /** The user's devices, and syncing with them (step E). */
     data object Devices : Route
 

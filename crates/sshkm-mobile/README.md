@@ -42,6 +42,7 @@ as a new computer does (`Vault::join`). Until it is unlocked nothing but
 | `otpCode(id)` | The current 2FA code and the seconds it stays valid; the 2FA secret never crosses. |
 | `addLogin(input)`, `updateLogin(id, input)` | Saved at once with a backup of the previous file. `LoginInput.password = null` keeps the password; `otp = ""` removes the 2FA secret. An edit keeps the entry's kind, host and key. |
 | `trashLogin(id)`, `restoreLogin(id)` | To the recycle bin and back, as on computers. |
+| `serverLogin(alias)` | `ServerLogin(id, title, username, hasPassword, hasOtp)`, no secret: the login a computer saved for a server, found as the desktop finds it (`sshkm_core::vault::host_entry`: host entries outside the recycle bin naming the alias, the oldest first). The terminal signs in as its user name. |
 | `receiveTestVault(scratch)` | **Debug builds only** (the `test-vault` feature): a made-up vault, received as if a computer had sent it. |
 
 A change that fails, in the core or when saving, leaves the vault in memory
@@ -116,11 +117,11 @@ carries as text; the client runs on a tokio runtime of the bridge's own.
 
 | Kotlin | What it does |
 |---|---|
-| `sshOpenShell(SshConnectRequest(...), callbacks)` | `suspend`: connects (jump hosts included), signs in and opens a shell (`xterm-256color`, `cols` × `rows`). Returns `SshShell`. |
-| `SshCallbacks` | The app's side, implemented in Kotlin: `suspend sign(SshSignRequest)` returns Keystore's DER `SHA256withECDSA` signature; `suspend unknownHost(SshUnknownHost)` returns the user's yes or no; `hostKeyTrusted(line)` hands over the `known_hosts` line to store after a yes (on the connection's thread: return at once, never block); `suspend answer(SshAuthPrompt)` returns one answer per prompt (`kind`: password, one-time code, other; `attempt` counts repeats, at most 3) or `null` to cancel. Every method may throw: `SshCallbackException.Cancelled` or a `CancellationException` cancels the connection, anything else fails it (`SshException.App`). |
+| `sshOpenShell(SshConnectRequest(...), callbacks, vault)` | `suspend`: connects (jump hosts included), signs in and opens a shell (`xterm-256color`, `cols` × `rows`). Returns `SshShell`. With the phone's `vault` (unlocked), the password and current one-time code saved for each machine on the way (`serverLogin`) answer its prompts the first time, in Rust: those secrets never reach Kotlin. A code about to expire (under 5 s) waits for the next, as on the desktop. |
+| `SshCallbacks` | The app's side, implemented in Kotlin: `suspend sign(SshSignRequest)` returns Keystore's DER `SHA256withECDSA` signature; `suspend unknownHost(SshUnknownHost)` returns the user's yes or no; `hostKeyTrusted(line)` hands over the `known_hosts` line to store after a yes (on the connection's thread: return at once, never block); `suspend answer(SshAuthPrompt)` returns one answer per prompt (`kind`: password, one-time code, other; `attempt` counts repeats, at most 3; `savedRefused`: what the vault filled in for one of them was refused) or `null` to cancel; it is asked only what the vault couldn't answer. Every method may throw: `SshCallbackException.Cancelled` or a `CancellationException` cancels the connection, anything else fails it (`SshException.App`). |
 | `SshShell.nextEvent()` | `suspend`: `Output(data)`, or `Closed(exitStatus, exitSignal, connectionLost)`. Keep one coroutine asking while the shell is open, even off screen: while nobody asks, the whole connection waits, keepalives included. |
-| `SshShell.write(data)`, `resize(cols, rows)` | Return at once; go out in the order of the calls. Typed bytes are wiped after they go. |
-| `SshShell.keepalive()`, `disconnect()` | `suspend`. `disconnect` ends the shell and the connection; `close()` (`AutoCloseable`) frees the object, as for every UniFFI object. |
+| `SshShell.write(data)`, `resize(cols, rows)` | `suspend`: return once it went out (`Disconnected` when it can't). They go out in the order of the calls, whoever makes them, so one writer that awaits each keeps typing, pasting and sizes in order and is held back by a slow connection instead of queueing without bound. Typed bytes are wiped after they go. |
+| `SshShell.keepalive()`, `disconnect()` | `suspend`. `keepalive` asks every machine on the way for an answer and returns once each answered (`Disconnected` if the connection ended); while the network is gone it doesn't return, so bound the wait. `disconnect` ends the shell and the connection; `close()` (`AutoCloseable`) frees the object, as for every UniFFI object. |
 | `sshRoute(hostsConfig, destination)` | The machines on the way, without connecting; `SshException.NotAvailable` for a host the phone can't connect to. |
 | `sshPublicKeyFromSpki(der, comment)` | The phone's OpenSSH public key line from Keystore's `PublicKey.getEncoded()`. |
 | `sshKeyFingerprint(publicKey)` | Its `SHA256:…` fingerprint. |
@@ -147,5 +148,14 @@ cargo run -p sshkm-mobile --features bindgen --bin uniffi-bindgen -- \
   --language kotlin --out-dir out/kotlin
 ```
 
+### The debug build's SSH server (`test-server`)
+
+**Debug builds only**: `TestSshServer.start(TestServerOptions(hostKeySeed,
+password, code, publicKey))` listens on 127.0.0.1 (`port()`,
+`fingerprint()`, `stop()`), so the app's tests on a device connect for real:
+the unknown-host question, the phone's key, a password then a one-time code,
+and a shell that echoes, answers `size` with the terminal's size and ends on
+`exit`. `HostStore.seedTestServer(alias, port)` adds a host for it.
+
 `cargo test -p sshkm-mobile --all-features` tests the API on the computer,
-the test vault and test hosts included.
+the test vault, hosts and server included.

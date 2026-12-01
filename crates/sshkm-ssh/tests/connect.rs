@@ -980,6 +980,42 @@ async fn shell_through(
     shell
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keepalive_waits_for_the_answer() {
+    let server = TestServer::start(key_server(18)).await;
+    let proxy = common::Proxy::start(server.port).await;
+    let shell = shell_through(&proxy, &server, None).await;
+    // Answered: it returns.
+    tokio::time::timeout(Duration::from_secs(5), shell.keepalive())
+        .await
+        .expect("an answered keepalive returns")
+        .unwrap();
+    // The network froze: no answer, so it doesn't return.
+    proxy.freeze();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(2), shell.keepalive())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_keepalive_on_an_ended_connection_says_so() {
+    let server = TestServer::start(key_server(19)).await;
+    let proxy = common::Proxy::start(server.port).await;
+    let shell = shell_through(&proxy, &server, None).await;
+    shell.close().await;
+    // Whether the ask can't go out or its connection ends before the answer
+    // (russh answers that ping as if answered): Disconnected, not Ok.
+    let result = tokio::time::timeout(Duration::from_secs(5), shell.keepalive())
+        .await
+        .expect("an ended connection answers at once");
+    assert!(
+        matches!(result, Err(Error::Disconnected { .. })),
+        "{result:?}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn keepalives_end_a_connection_the_network_dropped() {
     let server = TestServer::start(key_server(17)).await;

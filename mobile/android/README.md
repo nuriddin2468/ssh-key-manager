@@ -7,7 +7,9 @@ and its steps are in [docs/mobile.md](../../docs/mobile.md).
 Application id `dev.sshkeymanager.android`, Android 10 (API 29) and newer,
 UI in English, Russian and Uzbek. No third-party SDKs: AndroidX, Kotlin, and
 JNA, which UniFFI's Kotlin bindings call the Rust library through, and ZXing's
-core, the QR decoder (plain Java, no Google Play services).
+core, the QR decoder (plain Java, no Google Play services). The terminal draws
+with Termux's terminal emulator and view (Apache 2.0), vendored as sources in
+`termux/` (see its README).
 
 ## What you need
 
@@ -65,12 +67,17 @@ newer.
 - No backup of app data: `allowBackup="false"`, and data extraction rules
   that exclude every domain from cloud backup and device-to-device transfer.
   The vault lives in `noBackupFilesDir` besides.
-- Permissions, each for a step: `USE_BIOMETRIC` for fingerprint unlock
-  (granted at install); for becoming one of the user's devices and syncing
-  (step E, `docs/phone-sync.md`) `CAMERA` and, on Android 17,
+- Permissions, each for a step: `USE_BIOMETRIC` for fingerprint unlock and
+  the phone's SSH key; for the terminal, `INTERNET`,
+  `ACCESS_NETWORK_STATE` (a changed network), `FOREGROUND_SERVICE` and
+  `FOREGROUND_SERVICE_SPECIAL_USE` (open sessions in the background), all
+  granted at install, and `POST_NOTIFICATIONS` (Android 13+), asked once
+  when a session first opens, for the notification that says sessions are
+  open; they run without it. For becoming one of the user's devices and
+  syncing (step E, `docs/phone-sync.md`): `CAMERA` and, on Android 17,
   `ACCESS_LOCAL_NETWORK` (both asked at runtime, when the user scans a code or
-  opens My devices), and `INTERNET`, `ACCESS_NETWORK_STATE` and
-  `CHANGE_WIFI_MULTICAST_STATE` (granted at install). The merged manifest also
+  opens My devices), and `CHANGE_WIFI_MULTICAST_STATE` (granted at install;
+  `INTERNET` and `ACCESS_NETWORK_STATE` serve sync too). The merged manifest also
   has androidx.core's signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
   which only the app holds, and a job service only the system may bind
   (`BIND_JOB_SERVICE`).
@@ -175,10 +182,72 @@ a server key the user trusted. **Debug builds** carry made-up hosts along
 with the test vault (the `test-hosts` Cargo feature, debug variant only);
 release builds have neither.
 
+## The terminal
+
+Servers (the overflow menu of Logins) lists the carried hosts, one row per
+name, with the plain reason when one isn't available on the phone, and the
+sessions open now. When the carried hosts can't be read, it says so and
+offers "Reset carried hosts" (`HostStore.reset`): the damaged files move
+aside and the next sync brings the hosts back, without clearing the app's
+data and the vault with it. A session is Termux's emulator and view on an SSH shell
+of the core (`terminal/TerminalTab.kt`).
+
+- **The phone's key**: P-256 in Android Keystore (StrongBox when the phone
+  has it), never exportable, made on first use (`terminal/PhoneKey.kt`).
+  Every signature needs the user, through BiometricPrompt with a
+  `CryptoObject`: the fingerprint or the screen lock on Android 11 and
+  newer, the fingerprint on Android 10, whose prompt can't take the screen
+  lock with a key. A new fingerprint doesn't invalidate it (it is on
+  servers already); turning off the screen lock does, and the key screen
+  says to make a new one. Without a screen lock there is no key, and
+  servers take a password. "This phone's key" (Servers' top bar) shows the
+  OpenSSH line to copy or share until a computer can put it on servers
+  (step J).
+- **Server keys**: an unknown one is asked about with its fingerprint; a
+  yes adds the line to the carried `known_hosts`, which syncs to computers.
+  A changed one is a hard stop showing both fingerprints, fixed on a
+  computer.
+- **Signing in**: the phone's key first. Passwords and one-time codes come
+  from the vault login a computer saved for the server (the desktop's
+  binding, `sshkm_core::vault::host_entry`), filled in by the core while
+  the vault is unlocked, once; else a dialog asks, saying when a saved
+  answer was refused. A server whose settings name no user takes the name
+  the user typed for it before, else the vault login's, else asks; a typed
+  name is kept on this phone once it signed in, and "Sign in as another
+  user" (the terminal's menu, and after a refused sign-in) asks again.
+- **Reading and writing**: one coroutine per session reads the shell for as
+  long as it is open, on screen or not (the core's channel is its only
+  buffer, and the connection waits while nobody reads); one writer sends
+  what is typed, pasted and each new size in order, awaiting each, and
+  wipes typed bytes once sent.
+- **Keys and keyboard**: a row of extra keys (Ctrl and Alt hold for the next
+  key, Esc, Tab, arrows, `|`, `~`, `/`, `-`), paste in the top bar, text
+  selection and copy (marked sensitive), pinch to zoom. A server may set
+  the clipboard (OSC 52) only while its terminal is on screen with the app
+  in front. Keys and touches count as using the app (for the vault's
+  lock); what the server sends, and the emulator's answers to it, don't.
+  A reconnect leaves a full-screen program's modes (the alternate screen,
+  mouse reporting) and keeps the scrollback. The keyboard is a
+  password-style one that learns nothing (`IME_FLAG_NO_PERSONALIZED_LEARNING`
+  in Termux's view).
+- **In the background**: a foreground service of type `specialUse` while a
+  session is connected or connecting (`terminal/TerminalService.kt`, which
+  says why no other type fits), with a notification naming the servers and
+  "Disconnect all". Nothing stops it from outside: after the last session
+  it stops itself, after `startForeground`, so a session that fails at once
+  can't get the process ended. When the network changes, each session asks its
+  servers for an answer and, without one in 10 seconds, ends with
+  "Connection lost" and a Reconnect button. Sessions outlive the vault's
+  lock; their screens go with it, as every screen does.
+- **Debug builds** run two SSH servers of their own on the phone once
+  Servers opens (`test-server` feature): `test-server` takes any key the
+  phone proves it holds, `test-password` asks for the password
+  `test-password` and then the code `123456`.
+
 ## Testing
 
-CI also builds the release APK and checks that it has no test vault and no
-test hosts.
+CI also builds the release APK and checks that it has no test vault, test
+hosts or test server.
 
 `./gradlew test` runs the view models and the session over fakes of the
 core, Keystore and the fingerprint prompt. `connectedDebugAndroidTest` runs
@@ -188,6 +257,9 @@ job checks. The Keystore key test runs only on a device with a screen lock
 and a fingerprint; on an emulator set them up with
 `adb shell locksettings set-pin 1234`, Settings → Security → Fingerprint, and
 `adb emu finger touch 1`, which also stands in for the finger in the prompt.
+The phone's key test types the screen lock's PIN into the system's prompt
+(1234, or `-Pandroid.testInstrumentationRunnerArguments.pin=…`), and the
+terminal test connects to the debug build's own SSH server.
 
 ## Layout
 
@@ -203,10 +275,12 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   biometric/            Keystore key, the fingerprint prompt, fingerprint unlock
   clipboard/            copying secrets
   setup/ unlock/ logins/ generator/ settings/   screens and their view models
+  terminal/             the phone's key, sessions, their service, the servers, terminal and key screens
   ui/                   the app's root and back stack, shared components, theme
-app/src/debug/          the test vault and hosts (debug builds only)
+app/src/debug/          the test vault, hosts and servers (debug builds only)
 app/src/release/        the same entry point, empty
 app/src/main/res/
   values/ values-ru/ values-uz/   strings
   xml/data_extraction_rules.xml
+termux/                 Termux's terminal emulator and view, vendored (Apache 2.0)
 ```

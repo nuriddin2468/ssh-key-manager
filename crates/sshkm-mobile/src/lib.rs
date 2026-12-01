@@ -24,6 +24,8 @@ mod generator;
 mod hosts;
 mod scaffolding;
 pub mod ssh;
+#[cfg(any(test, feature = "test-server"))]
+mod test_server;
 mod vault;
 
 pub use device::{
@@ -40,5 +42,5 @@ pub use scaffolding::core_version;
 pub use scaffolding::UniFfiTag;
 pub use vault::{
     DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
-    ReceivedVault, VaultInfo, VaultStatus,
+    ReceivedVault, ServerLogin, VaultInfo, VaultStatus,
 };

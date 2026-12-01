@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Added for SSH Key Manager: the text selection menu in Uzbek. -->
+<resources>
+  <string name="paste_text">Joylash</string>
+  <string name="copy_text">Nusxalash</string>
+  <string name="text_selection_more">Yana…</string>
+</resources>

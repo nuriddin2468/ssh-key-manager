@@ -71,6 +71,21 @@ class HostStoreBridgeTest {
         assertEquals("", store.read().knownHosts)
     }
 
+    @Test
+    fun aDamagedStoreStartsAgainEmptyAfterAReset() {
+        store.seedTestHosts()
+        File(folder, "current").writeText("9\n")
+        try {
+            store.read()
+            fail("a damaged store was read")
+        } catch (error: CoreException.Failed) {
+            assertEquals(ErrorCode.NOT_FOUND, error.code)
+        }
+        store.reset()
+        assertEquals("", store.read().config)
+        assertTrue(File(folder.parentFile, "hosts.damaged/current").exists())
+    }
+
     /** The permission bits of a file or folder. */
     private fun mode(file: File) = Os.stat(file.path).st_mode and 0b111_111_111
 }

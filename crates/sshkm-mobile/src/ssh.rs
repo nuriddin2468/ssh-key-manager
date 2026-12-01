@@ -5,11 +5,14 @@
 //! Kotlin calls [`ssh_open_shell`] with an implementation of
 //! [`SshCallbacks`], whose methods are `suspend` functions there: signing
 //! with the Keystore key (behind the screen lock), trusting an unknown
-//! server key, answering password and one-time-code prompts from the vault
-//! or the user. The shell it returns gives output with
-//! [`SshShell::next_event`] (one coroutine that keeps asking while the shell
-//! is open) and takes input and a new size (in call order), keepalives and
-//! `disconnect`.
+//! server key, answering password and one-time-code prompts the vault
+//! can't. Given the phone's vault, the bridge answers a server's password
+//! and one-time-code prompts from the login saved for it first, in Rust,
+//! once ([`PhoneVault::server_password`]): those secrets never reach
+//! Kotlin. The shell it returns gives output with [`SshShell::next_event`]
+//! (one coroutine that keeps asking while the shell is open) and takes
+//! input and a new size (in call order, each awaited until it went out),
+//! keepalives and `disconnect`.
 //!
 //! The SSH client runs on a runtime of its own (two threads), so Kotlin's
 //! dispatchers never carry it; cancelling a Kotlin call stops the Rust work
@@ -18,17 +21,27 @@
 //! Kotlin's strings aren't, and neither are keyboard-interactive answers
 //! inside russh (see `sshkm-ssh`'s README).
 
+use std::collections::HashSet;
 use std::future::Future;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
-use sshkm_core::config::SshConfig;
+use sshkm_core::ExposeSecret;
+use sshkm_core::config::{HostKind, SshConfig};
 use sshkm_ssh::{self as ssh, Connection, Route};
 use tokio::runtime::Runtime;
+use tokio::sync::oneshot;
 use zeroize::Zeroizing;
 
+use crate::PhoneVault;
+
+/// A one-time code valid for less than this many seconds may be stale by
+/// the time the server checks it: the bridge waits for the next one, as the
+/// desktop app does.
+const MIN_CODE_LIFE: u64 = 5;
+
 /// The runtime the SSH client runs on.
-static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
+pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .thread_name("sshkm-ssh")
@@ -105,7 +118,7 @@ pub struct SshUnknownHost {
 }
 
 /// What a prompt asks for, so the app can fill it from the vault.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum SshPromptKind {
     Password,
     OneTimeCode,
@@ -145,6 +158,9 @@ pub struct SshAuthPrompt {
     pub prompts: Vec<SshPrompt>,
     /// 1 the first time; more after the server refused the answers.
     pub attempt: u32,
+    /// What the vault filled in for one of these questions before was
+    /// refused (the saved password is wrong, say): the user types it now.
+    pub saved_refused: bool,
 }
 
 /// Why the app didn't sign.
@@ -206,14 +222,72 @@ pub trait SshCallbacks: Send + Sync {
     async fn answer(&self, prompt: SshAuthPrompt) -> Result<Option<Vec<String>>, SshCallbackError>;
 }
 
-/// Hands the client's questions to Kotlin.
-struct Bridge(Arc<dyn SshCallbacks>);
+/// Hands the client's questions to Kotlin, after the vault.
+struct Bridge {
+    app: Arc<dyn SshCallbacks>,
+    vault: Option<Arc<PhoneVault>>,
+    /// The questions the vault answered on this connection: the machine
+    /// and what was asked.
+    filled: Mutex<HashSet<(String, SshPromptKind)>>,
+}
+
+impl Bridge {
+    /// The vault's answers to every question of `prompt`, the first time
+    /// they are asked: the password and current one-time code saved for the
+    /// machine. `None` when it can't answer them all: the app asks.
+    async fn answers_from_vault(&self, prompt: &ssh::AuthPrompt) -> Option<Vec<Zeroizing<String>>> {
+        let vault = self.vault.as_ref()?;
+        if prompt.attempt != 1 || prompt.prompts.is_empty() {
+            return None;
+        }
+        let mut answers = Vec::with_capacity(prompt.prompts.len());
+        for question in &prompt.prompts {
+            let answer = match question.kind {
+                ssh::ServerPrompt::Password => vault.server_password(&prompt.alias)?,
+                ssh::ServerPrompt::OneTimeCode => {
+                    let (code, valid_for) = vault.server_code(&prompt.alias)?;
+                    if valid_for < MIN_CODE_LIFE {
+                        tokio::time::sleep(Duration::from_secs(valid_for + 1)).await;
+                        vault.server_code(&prompt.alias)?.0
+                    } else {
+                        code
+                    }
+                }
+                ssh::ServerPrompt::Other => return None,
+            };
+            answers.push(Zeroizing::new(answer.expose_secret().to_owned()));
+        }
+        let mut filled = self.filled.lock().unwrap_or_else(PoisonError::into_inner);
+        for question in &prompt.prompts {
+            filled.insert((prompt.alias.clone(), kind_of(question.kind)));
+        }
+        Some(answers)
+    }
+
+    /// Whether the vault answered one of `prompt`'s questions before.
+    fn saved_refused(&self, prompt: &ssh::AuthPrompt) -> bool {
+        let filled = self.filled.lock().unwrap_or_else(PoisonError::into_inner);
+        prompt.attempt > 1
+            && prompt
+                .prompts
+                .iter()
+                .any(|question| filled.contains(&(prompt.alias.clone(), kind_of(question.kind))))
+    }
+}
+
+fn kind_of(kind: ssh::ServerPrompt) -> SshPromptKind {
+    match kind {
+        ssh::ServerPrompt::Password => SshPromptKind::Password,
+        ssh::ServerPrompt::OneTimeCode => SshPromptKind::OneTimeCode,
+        ssh::ServerPrompt::Other => SshPromptKind::Other,
+    }
+}
 
 #[async_trait::async_trait]
 impl ssh::Callbacks for Bridge {
     async fn sign(&self, request: ssh::SignRequest) -> Result<Vec<u8>, ssh::CallbackError> {
         Ok(self
-            .0
+            .app
             .sign(SshSignRequest {
                 alias: request.alias,
                 user: request.user,
@@ -224,7 +298,7 @@ impl ssh::Callbacks for Bridge {
 
     async fn unknown_host(&self, key: ssh::UnknownHostKey) -> Result<bool, ssh::CallbackError> {
         Ok(self
-            .0
+            .app
             .unknown_host(SshUnknownHost {
                 alias: key.alias,
                 host: key.host,
@@ -237,13 +311,17 @@ impl ssh::Callbacks for Bridge {
     }
 
     fn host_key_trusted(&self, line: String) -> Result<(), ssh::CallbackError> {
-        Ok(self.0.host_key_trusted(line)?)
+        Ok(self.app.host_key_trusted(line)?)
     }
 
     async fn answer(
         &self,
         prompt: ssh::AuthPrompt,
     ) -> Result<Option<Vec<Zeroizing<String>>>, ssh::CallbackError> {
+        if let Some(answers) = self.answers_from_vault(&prompt).await {
+            return Ok(Some(answers));
+        }
+        let saved_refused = self.saved_refused(&prompt);
         let prompt = SshAuthPrompt {
             alias: prompt.alias,
             host: prompt.host,
@@ -261,18 +339,15 @@ impl ssh::Callbacks for Bridge {
                 .map(|p| SshPrompt {
                     text: p.text,
                     echo: p.echo,
-                    kind: match p.kind {
-                        ssh::ServerPrompt::Password => SshPromptKind::Password,
-                        ssh::ServerPrompt::OneTimeCode => SshPromptKind::OneTimeCode,
-                        ssh::ServerPrompt::Other => SshPromptKind::Other,
-                    },
+                    kind: kind_of(p.kind),
                 })
                 .collect(),
             attempt: prompt.attempt,
+            saved_refused,
         };
         // The strings move into wiped wrappers. UniFFI's buffer they were
         // read from, and Kotlin's own strings, aren't wiped.
-        let answers = self.0.answer(prompt).await?;
+        let answers = self.app.answer(prompt).await?;
         Ok(answers.map(|answers| answers.into_iter().map(Zeroizing::new).collect()))
     }
 }
@@ -488,6 +563,82 @@ pub fn ssh_route(hosts_config: String, destination: String) -> Result<Vec<SshHop
         .collect())
 }
 
+/// Whether the phone can connect to a server it carries.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SshServerState {
+    /// The machines on the way: jump hosts first, the server last.
+    Available { hops: Vec<SshHop> },
+    /// A line of the server's settings or of a machine on the way
+    /// (`alias`) would need `ssh` itself.
+    NotAvailable {
+        alias: String,
+        reason: SshNotAvailable,
+    },
+    /// Settings that lead nowhere: a circle of jump hosts, too many, a bad
+    /// value. `detail` is English for developers.
+    BadSettings { alias: String, detail: String },
+}
+
+/// A server the phone carries: one name of a `Host` line (no pattern).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshServer {
+    pub alias: String,
+    pub state: SshServerState,
+}
+
+/// The servers of the carried host blocks, in their order: every name of a
+/// `Host` line that is no pattern (`*`, `?`, `!`), once, with the way to it
+/// or why the phone can't connect.
+// UniFFI hands arguments over as owned values.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn ssh_servers(hosts_config: String) -> Vec<SshServer> {
+    let config = SshConfig::parse(&hosts_config);
+    let mut seen = HashSet::new();
+    let mut servers = Vec::new();
+    for block in config.hosts() {
+        if block.kind != HostKind::Host {
+            continue;
+        }
+        for name in &block.patterns {
+            if name.contains(['*', '?', '!']) || !seen.insert(name.clone()) {
+                continue;
+            }
+            let state = match Route::resolve(&config, name) {
+                Ok(route) => SshServerState::Available {
+                    hops: route
+                        .hops
+                        .into_iter()
+                        .map(|hop| SshHop {
+                            alias: hop.alias,
+                            host: hop.host,
+                            port: hop.port,
+                            user: hop.user,
+                        })
+                        .collect(),
+                },
+                Err(error) => match SshError::from(error) {
+                    SshError::NotAvailable { alias, reason } => {
+                        SshServerState::NotAvailable { alias, reason }
+                    }
+                    SshError::BadSettings { alias, detail } => {
+                        SshServerState::BadSettings { alias, detail }
+                    }
+                    other => SshServerState::BadSettings {
+                        alias: name.clone(),
+                        detail: other.to_string(),
+                    },
+                },
+            };
+            servers.push(SshServer {
+                alias: name.clone(),
+                state,
+            });
+        }
+    }
+    servers
+}
+
 /// The phone's public key as an OpenSSH line, from what Android's
 /// `PublicKey.getEncoded()` gives (X.509 `SubjectPublicKeyInfo`, P-256).
 // UniFFI hands arguments over as owned values.
@@ -508,11 +659,14 @@ pub fn ssh_key_fingerprint(public_key: String) -> Result<String, SshError> {
 }
 
 /// Connects to `request.destination` and opens a shell on a terminal of
-/// `cols` × `rows` (`TERM=xterm-256color`).
+/// `cols` × `rows` (`TERM=xterm-256color`). With the phone's `vault`, the
+/// password and one-time code saved for a machine on the way answer its
+/// prompts the first time, without asking `callbacks`.
 #[uniffi::export]
 pub async fn ssh_open_shell(
     request: SshConnectRequest,
     callbacks: Arc<dyn SshCallbacks>,
+    vault: Option<Arc<PhoneVault>>,
 ) -> Result<Arc<SshShell>, SshError> {
     let key = request
         .public_key
@@ -532,7 +686,11 @@ pub async fn ssh_open_shell(
         cols: request.cols,
         rows: request.rows,
     };
-    let callbacks: Arc<dyn ssh::Callbacks> = Arc::new(Bridge(callbacks));
+    let callbacks: Arc<dyn ssh::Callbacks> = Arc::new(Bridge {
+        app: callbacks,
+        vault,
+        filled: Mutex::new(HashSet::new()),
+    });
     let shell = on_runtime(async move {
         let connection = Connection::connect(
             &request.hosts_config,
@@ -562,11 +720,12 @@ pub enum SshShellEvent {
     },
 }
 
-/// What the user does to the shell, in the order they do it.
+/// What the user does to the shell, in the order they do it, and where to
+/// say it went out.
 enum Input {
     /// Typed or pasted; wiped once sent (it may be a password for `sudo`).
-    Data(Zeroizing<Vec<u8>>),
-    Resize(ssh::PtySize),
+    Data(Zeroizing<Vec<u8>>, oneshot::Sender<bool>),
+    Resize(ssh::PtySize, oneshot::Sender<bool>),
 }
 
 /// An open shell. Reading runs on its own; input goes out in the order it
@@ -585,11 +744,14 @@ impl SshShell {
         // Ends when the shell can't take more, or when the object is freed.
         RUNTIME.spawn(async move {
             while let Some(input) = queue.recv().await {
-                let sent = match input {
-                    Input::Data(data) => writer.write(&data).await,
-                    Input::Resize(size) => writer.resize(size).await,
+                let (sent, done) = match input {
+                    Input::Data(data, done) => (writer.write(&data).await, done),
+                    Input::Resize(size, done) => (writer.resize(size).await, done),
                 };
+                // Whoever waits may have stopped waiting; it went out anyway.
+                let _ = done.send(sent.is_ok());
                 if sent.is_err() {
+                    // What is still queued is dropped: its callers hear so.
                     break;
                 }
             }
@@ -597,10 +759,20 @@ impl SshShell {
         Self { shell, input }
     }
 
-    fn send(&self, input: Input) -> Result<(), SshError> {
-        self.input.send(input).map_err(|_| SshError::Disconnected {
+    /// Queues `input` and waits until it went out.
+    async fn send(
+        &self,
+        input: impl FnOnce(oneshot::Sender<bool>) -> Input,
+    ) -> Result<(), SshError> {
+        let closed = || SshError::Disconnected {
             detail: "the shell is closed".to_owned(),
-        })
+        };
+        let (done, sent) = oneshot::channel();
+        self.input.send(input(done)).map_err(|_| closed())?;
+        match sent.await {
+            Ok(true) => Ok(()),
+            _ => Err(closed()),
+        }
     }
 }
 
@@ -627,15 +799,19 @@ impl SshShell {
         }
     }
 
-    /// Sends what the user typed or pasted. Returns at once; input goes out
-    /// in the order of these calls (and of `resize`).
-    pub fn write(&self, data: Vec<u8>) -> Result<(), SshError> {
-        self.send(Input::Data(Zeroizing::new(data)))
+    /// Sends what the user typed or pasted, and returns once it went out
+    /// (`Disconnected` if it can't). Input goes out in the order of these
+    /// calls and of `resize`, whoever makes them; cancelling the wait
+    /// doesn't take it back.
+    pub async fn write(&self, data: Vec<u8>) -> Result<(), SshError> {
+        let data = Zeroizing::new(data);
+        self.send(|done| Input::Data(data, done)).await
     }
 
     /// The terminal's new size, in characters, in order with `write`.
-    pub fn resize(&self, cols: u32, rows: u32) -> Result<(), SshError> {
-        self.send(Input::Resize(ssh::PtySize { cols, rows }))
+    pub async fn resize(&self, cols: u32, rows: u32) -> Result<(), SshError> {
+        self.send(|done| Input::Resize(ssh::PtySize { cols, rows }, done))
+            .await
     }
 
     /// Asks every machine on the way for an answer now (when the app comes
@@ -865,6 +1041,7 @@ mod tests {
         let error = block_on(ssh_open_shell(
             request("odd", config.into()),
             Arc::new(Declining::default()),
+            None,
         ))
         .unwrap_err();
         assert!(matches!(error, SshError::NotAvailable { .. }), "{error:?}");
@@ -893,17 +1070,28 @@ mod tests {
     fn input_goes_out_in_the_order_given() {
         let port = serve(Echo::default);
         let config = format!("Host echo\n  HostName 127.0.0.1\n  Port {port}\n");
-        let shell = block_on(ssh_open_shell(request("echo", config), Arc::new(Trusting))).unwrap();
-        // Calls that return at once, as a terminal's key handler makes them.
+        let shell = block_on(ssh_open_shell(
+            request("echo", config),
+            Arc::new(Trusting),
+            None,
+        ))
+        .unwrap();
+        // Several callers at once: the order the calls were made in holds.
         let mut expected = Vec::new();
-        for i in 0..200u8 {
-            let byte = b'a' + i % 26;
-            shell.write(vec![byte]).unwrap();
-            expected.push(byte);
-            if i % 50 == 0 {
-                shell.resize(80 + u32::from(i), 24).unwrap();
+        block_on(async {
+            for i in 0..50u8 {
+                let (a, b) = (b'a' + i % 26, b'A' + i % 26);
+                let (first, size, second) = tokio::join!(
+                    shell.write(vec![a]),
+                    shell.resize(80 + u32::from(i), 24),
+                    shell.write(vec![b]),
+                );
+                first.unwrap();
+                size.unwrap();
+                second.unwrap();
+                expected.extend([a, b]);
             }
-        }
+        });
         let mut echoed = Vec::new();
         block_on(async {
             while echoed.len() < expected.len() {
@@ -918,6 +1106,11 @@ mod tests {
         assert!(matches!(
             block_on(shell.next_event()),
             SshShellEvent::Closed { .. }
+        ));
+        // Input after the end says so.
+        assert!(matches!(
+            block_on(shell.write(b"late".to_vec())),
+            Err(SshError::Disconnected { .. })
         ));
     }
 
@@ -967,7 +1160,8 @@ mod tests {
         });
         let app = Arc::new(Declining::default());
         let config = format!("Host web\n  HostName 127.0.0.1\n  Port {port}\n");
-        let error = block_on(ssh_open_shell(request("web", config), app.clone())).unwrap_err();
+        let error =
+            block_on(ssh_open_shell(request("web", config), app.clone(), None)).unwrap_err();
         assert!(
             matches!(&error, SshError::UnknownHostDeclined { alias } if alias == "web"),
             "{error:?}"
@@ -977,5 +1171,290 @@ mod tests {
         assert_eq!(asked[0].fingerprint, fingerprint);
         assert_eq!(asked[0].port, port);
         assert_eq!(asked[0].key_type, "ssh-ed25519");
+    }
+
+    /// A phone whose vault has a login for the server `box`, unlocked.
+    fn phone_with_login(password: &str, otp: Option<&str>) -> (tempfile::TempDir, Arc<PhoneVault>) {
+        use sshkm_core::SecretString;
+        use sshkm_core::vault::{EntryInput, EntryKind, Vault, VaultPaths};
+        let dir = tempfile::TempDir::new().unwrap();
+        let computer = dir.path().join("computer");
+        std::fs::create_dir(&computer).unwrap();
+        let paths = VaultPaths::new(computer.join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("computer")).unwrap();
+        vault
+            .add_entry(&EntryInput {
+                title: "Box".into(),
+                username: "deploy".into(),
+                password: Some(SecretString::from(password)),
+                otp: otp.map(SecretString::from),
+                kind: EntryKind::Host,
+                host: Some("box".into()),
+                ..EntryInput::default()
+            })
+            .unwrap();
+        vault.save(&computer.join("backups")).unwrap();
+        let phone = PhoneVault::new(dir.path().join("phone").to_string_lossy().into_owned());
+        phone
+            .receive(vault.saved_bytes().unwrap().to_vec(), vault.share_secret())
+            .unwrap();
+        phone.set_master_password("phone".into()).unwrap();
+        (dir, phone)
+    }
+
+    /// Trusts the server and answers prompts with `answer`, remembering them.
+    #[derive(Default)]
+    struct Answering {
+        answer: Option<String>,
+        asked: StdMutex<Vec<SshAuthPrompt>>,
+    }
+
+    #[async_trait::async_trait]
+    impl SshCallbacks for Answering {
+        async fn sign(&self, _request: SshSignRequest) -> Result<Vec<u8>, SshCallbackError> {
+            Err(SshCallbackError::Cancelled)
+        }
+        async fn unknown_host(&self, _host: SshUnknownHost) -> Result<bool, SshCallbackError> {
+            Ok(true)
+        }
+        fn host_key_trusted(&self, _line: String) -> Result<(), SshCallbackError> {
+            Ok(())
+        }
+        async fn answer(
+            &self,
+            prompt: SshAuthPrompt,
+        ) -> Result<Option<Vec<String>>, SshCallbackError> {
+            let answers = vec![self.answer.clone().unwrap_or_default(); prompt.prompts.len()];
+            self.asked.lock().unwrap().push(prompt);
+            Ok(self.answer.as_ref().map(|_| answers))
+        }
+    }
+
+    fn password_server(password: &str) -> crate::test_server::TestSshServer {
+        let server =
+            crate::test_server::TestSshServer::start(crate::test_server::TestServerOptions {
+                host_key_seed: 7,
+                password: Some(password.into()),
+                code: None,
+                public_key: None,
+                any_key: false,
+                port: 0,
+            })
+            .unwrap();
+        Arc::try_unwrap(server).unwrap()
+    }
+
+    fn to_box(port: u16) -> SshConnectRequest {
+        request(
+            "box",
+            format!("Host box\n  HostName 127.0.0.1\n  Port {port}\n  User deploy\n"),
+        )
+    }
+
+    #[test]
+    fn the_vault_answers_a_servers_password_and_the_app_never_sees_it() {
+        let (_dir, phone) = phone_with_login("hunter2", None);
+        let server = password_server("hunter2");
+        let app = Arc::new(Answering::default());
+        let shell = block_on(ssh_open_shell(
+            to_box(server.port()),
+            app.clone(),
+            Some(Arc::clone(&phone)),
+        ))
+        .unwrap();
+        assert_eq!(app.asked.lock().unwrap().len(), 0);
+        block_on(shell.disconnect());
+    }
+
+    #[test]
+    fn a_refused_saved_password_is_asked_of_the_user_once() {
+        let (_dir, phone) = phone_with_login("an old password", None);
+        let server = password_server("hunter2");
+        let app = Arc::new(Answering {
+            answer: Some("hunter2".into()),
+            ..Answering::default()
+        });
+        let shell = block_on(ssh_open_shell(
+            to_box(server.port()),
+            app.clone(),
+            Some(Arc::clone(&phone)),
+        ))
+        .unwrap();
+        let asked = app.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0].attempt, 2);
+        assert!(asked[0].saved_refused);
+        assert_eq!(asked[0].prompts[0].kind, SshPromptKind::Password);
+        drop(asked);
+        block_on(shell.disconnect());
+    }
+
+    #[test]
+    fn a_locked_vault_or_none_leaves_it_to_the_user() {
+        let (_dir, phone) = phone_with_login("hunter2", None);
+        phone.lock();
+        let server = password_server("hunter2");
+        for vault in [Some(Arc::clone(&phone)), None] {
+            let app = Arc::new(Answering {
+                answer: Some("hunter2".into()),
+                ..Answering::default()
+            });
+            let shell =
+                block_on(ssh_open_shell(to_box(server.port()), app.clone(), vault)).unwrap();
+            let asked = app.asked.lock().unwrap();
+            assert_eq!(asked.len(), 1);
+            assert_eq!(asked[0].attempt, 1);
+            assert!(!asked[0].saved_refused);
+            drop(asked);
+            block_on(shell.disconnect());
+        }
+    }
+
+    #[test]
+    fn the_vault_answers_a_password_and_a_code_in_one_round() {
+        const SECRET: &str = "JBSWY3DPEHPK3PXP";
+        let (_dir, phone) = phone_with_login("hunter2", Some(SECRET));
+        let login = phone.server_login("box").unwrap().unwrap();
+        assert_eq!(login.username, "deploy");
+        assert!(login.has_password && login.has_otp);
+        assert_eq!(phone.server_login("elsewhere").unwrap(), None);
+
+        let bridge = Bridge {
+            app: Arc::new(Declining::default()),
+            vault: Some(Arc::clone(&phone)),
+            filled: Mutex::new(HashSet::new()),
+        };
+        let prompt = |attempt, kinds: &[ssh::ServerPrompt]| ssh::AuthPrompt {
+            alias: "box".into(),
+            host: "127.0.0.1".into(),
+            port: 22,
+            user: "deploy".into(),
+            method: ssh::AuthMethod::KeyboardInteractive,
+            name: String::new(),
+            instructions: String::new(),
+            prompts: kinds
+                .iter()
+                .map(|kind| ssh::PromptItem {
+                    text: "?".into(),
+                    echo: false,
+                    kind: *kind,
+                })
+                .collect(),
+            attempt,
+        };
+        let both = [ssh::ServerPrompt::Password, ssh::ServerPrompt::OneTimeCode];
+        let answers = block_on(bridge.answers_from_vault(&prompt(1, &both))).unwrap();
+        let code = phone.otp_code(&login.id).unwrap().code;
+        assert_eq!(answers[0].as_str(), "hunter2");
+        assert_eq!(answers[1].as_str(), code);
+        // Not again, and not a question it has no answer for.
+        assert!(block_on(bridge.answers_from_vault(&prompt(2, &both))).is_none());
+        assert!(bridge.saved_refused(&prompt(2, &both)));
+        let other = [ssh::ServerPrompt::Password, ssh::ServerPrompt::Other];
+        assert!(block_on(bridge.answers_from_vault(&prompt(1, &other))).is_none());
+    }
+
+    /// Signs with a P-256 key the way Keystore does (DER), and trusts the
+    /// server.
+    struct Signing(p256::ecdsa::SigningKey);
+
+    #[async_trait::async_trait]
+    impl SshCallbacks for Signing {
+        async fn sign(&self, request: SshSignRequest) -> Result<Vec<u8>, SshCallbackError> {
+            use p256::ecdsa::signature::Signer as _;
+            let signature: p256::ecdsa::Signature = self.0.sign(&request.data);
+            Ok(signature.to_der().as_bytes().to_vec())
+        }
+        async fn unknown_host(&self, _host: SshUnknownHost) -> Result<bool, SshCallbackError> {
+            Ok(true)
+        }
+        fn host_key_trusted(&self, _line: String) -> Result<(), SshCallbackError> {
+            Ok(())
+        }
+        async fn answer(
+            &self,
+            _prompt: SshAuthPrompt,
+        ) -> Result<Option<Vec<String>>, SshCallbackError> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn the_test_server_takes_the_phones_key_and_runs_a_shell() {
+        use p256::pkcs8::EncodePublicKey;
+        let key = p256::ecdsa::SigningKey::from_bytes(&[3; 32].into()).unwrap();
+        let der = key.verifying_key().to_public_key_der().unwrap();
+        let public_key = ssh_public_key_from_spki(der.as_bytes().to_vec(), "phone".into()).unwrap();
+        let server =
+            crate::test_server::TestSshServer::start(crate::test_server::TestServerOptions {
+                host_key_seed: 1,
+                password: None,
+                code: None,
+                public_key: Some(public_key.clone()),
+                any_key: false,
+                port: 0,
+            })
+            .unwrap();
+        assert!(server.fingerprint().starts_with("SHA256:"));
+        let mut request = to_box(server.port());
+        request.public_key = Some(public_key);
+        let shell = block_on(ssh_open_shell(request, Arc::new(Signing(key)), None)).unwrap();
+        let read_until = |needle: &str| {
+            let mut seen = Vec::new();
+            block_on(async {
+                while !String::from_utf8_lossy(&seen).contains(needle) {
+                    match shell.next_event().await {
+                        SshShellEvent::Output { data } => seen.extend(data),
+                        closed @ SshShellEvent::Closed { .. } => return Some(closed),
+                    }
+                }
+                None
+            })
+        };
+        assert_eq!(read_until("$ "), None);
+        block_on(shell.resize(100, 30)).unwrap();
+        block_on(shell.write(b"size\r".to_vec())).unwrap();
+        assert_eq!(read_until("100x30"), None);
+        assert!(server.received().ends_with(b"size\r"));
+        block_on(shell.write(b"exit\r".to_vec())).unwrap();
+        assert!(matches!(
+            read_until("never"),
+            Some(SshShellEvent::Closed {
+                exit_status: Some(0),
+                connection_lost: false,
+                ..
+            })
+        ));
+        server.stop();
+    }
+
+    #[test]
+    fn servers_are_the_names_of_host_lines_with_the_way_to_them() {
+        let config = "Host db\n  HostName 10.0.0.9\n  ProxyJump bastion\n\
+                      Host bastion bastion-2\n  User jump\n\
+                      Host *.example.com !skip\n  User x\n\
+                      Host odd\n  ProxyCommand nc %h %p\n\
+                      Host loop\n  ProxyJump loop\n\
+                      Match host db\n  User y\n\
+                      Host db\n  User twice\n";
+        let servers = ssh_servers(config.into());
+        let names: Vec<&str> = servers.iter().map(|s| s.alias.as_str()).collect();
+        assert_eq!(names, ["db", "bastion", "bastion-2", "odd", "loop"]);
+        match &servers[0].state {
+            SshServerState::Available { hops } => {
+                assert_eq!(hops.len(), 2);
+                assert_eq!(hops[0].alias, "bastion");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            &servers[3].state,
+            SshServerState::NotAvailable { alias, reason: SshNotAvailable::RunsProgram { .. } } if alias == "odd"
+        ));
+        assert!(
+            matches!(&servers[4].state, SshServerState::BadSettings { .. }),
+            "{:?}",
+            servers[4]
+        );
     }
 }

@@ -181,7 +181,8 @@ fingerprint or the screen lock), Servers, the terminal on Termux's emulator and 
 ### I. A new computer from the phone
 
 A computer without a vault gets the vault, hosts and server keys from the phone (the
-moved-vault flow, confirmed on the phone with the fingerprint).
+moved-vault flow, confirmed on the phone with the fingerprint). Design:
+[phone-sync.md](phone-sync.md#a-new-computer-from-the-phone-step-i).
 
 ### J. The phone's key on servers, and a lost phone
 

@@ -98,6 +98,9 @@ pub const DEVICES_EVENT: &str = "nearby-devices";
 /// The mDNS service type the app announces and looks for.
 pub const SERVICE_TYPE: &str = "_sshkm._tcp.local.";
 const VISIBLE_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long a computer given the vault by a phone looks for it, for the
+/// first sync that brings the hosts and server keys.
+const FIRST_SYNC_FOR: Duration = Duration::from_secs(5 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a connection has for its first steps (the handshake and, on
 /// the side connected to, the other's `Hello`), however slowly its bytes
@@ -144,6 +147,9 @@ pub struct NearbyStatus {
     pub phones: bool,
     /// While a QR code for a phone shows: until when (RFC 3339).
     pub invite_until: Option<String>,
+    /// Given the vault by this phone, by its name: this computer looks for
+    /// it, for the first sync, which brings the hosts and server keys.
+    pub first_sync: Option<String>,
     /// Reachable by the user's devices while the vault is unlocked: the
     /// setting.
     pub reachable: bool,
@@ -184,6 +190,18 @@ pub struct Pairing {
     /// The other device is a phone that scanned this computer's QR code.
     pub phone: bool,
     pub phase: PairingPhase,
+    /// A vault that came and waits for this computer's master password:
+    /// what it holds, for the user to tell it is theirs.
+    pub received: Option<ReceivedVault>,
+}
+
+/// What a vault that came holds, by count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub struct ReceivedVault {
+    pub logins: u32,
+    pub servers: u32,
 }
 
 /// What a conversation is for.
@@ -277,6 +295,9 @@ struct Inner {
     /// Counts the calls to show or stop showing a code: one that a later
     /// call overtook while it made its code doesn't show it.
     invite_generation: u64,
+    /// The phone that gave this computer the vault, until the first sync
+    /// with it started or its time is up.
+    first_sync: Option<FirstSync>,
     /// The user's devices found, by mDNS name.
     own_found: BTreeMap<String, OwnFound>,
     pairing: Option<Slot>,
@@ -285,6 +306,12 @@ struct Inner {
     broken_off: u32,
     /// Visibility ended because of them.
     hidden_after_attempts: bool,
+}
+
+/// The phone a first sync is to be with.
+struct FirstSync {
+    key: PeerKey,
+    name: String,
 }
 
 struct Visible {
@@ -363,6 +390,11 @@ struct Slot {
     peer_vault: Option<Arc<PeerVault>>,
     /// How many values the user asked to see in this sync's review.
     values_shown: u32,
+    /// The conversation of a join code: this computer, without a vault, is
+    /// given one.
+    joining: bool,
+    /// The other device's key, once the handshake proved it.
+    peer_key: Option<PeerKey>,
 }
 
 impl Slot {
@@ -450,6 +482,7 @@ impl Nearby {
                 .invite
                 .as_ref()
                 .and_then(|invited| invited.until.format(&Rfc3339).ok()),
+            first_sync: inner.first_sync.as_ref().map(|first| first.name.clone()),
             reachable: inner.settings.reachable != Some(false),
             present: inner.presence.is_some(),
             own_found,
@@ -850,8 +883,19 @@ impl Nearby {
                 crate::device_unlock::retire_stored_key(state.vault.data_dir(), &mut vault);
                 state.vault.set_unlocked(vault);
                 self.hide();
-                if let Some(slot) = self.slot(id).as_mut() {
+                let phone = self.slot(id).as_mut().and_then(|slot| {
                     slot.view.phase = PairingPhase::Joined;
+                    slot.view.received = None;
+                    let peer = slot.view.peer.clone().unwrap_or_default();
+                    slot.view
+                        .phone
+                        .then_some(slot.peer_key.map(|key| (key, peer)))
+                        .flatten()
+                });
+                // A phone gave it: the hosts and server keys come with the
+                // first sync with it, which this computer starts.
+                if let Some((key, name)) = phone {
+                    self.first_sync_with(key, name);
                 }
                 self.changed();
                 if let Some(app) = self.app.get() {
@@ -868,6 +912,46 @@ impl Nearby {
                 Err(error)
             }
         }
+    }
+
+    /// Looks for the phone of `key`, which gave this computer the vault,
+    /// among the user's devices on the network, for [`FIRST_SYNC_FOR`], and
+    /// syncs with it once found: the first sync brings the hosts and server
+    /// keys. The phone stays reachable for as long after it gave the vault.
+    fn first_sync_with(self: &Arc<Self>, key: PeerKey, name: String) {
+        self.lock().first_sync = Some(FirstSync { key, name });
+        self.changed();
+        let nearby = Arc::clone(self);
+        thread::spawn(move || {
+            let until = Instant::now() + FIRST_SYNC_FOR;
+            let target = key.to_string();
+            while Instant::now() < until {
+                let (wanted, found) = {
+                    let inner = nearby.lock();
+                    (
+                        inner
+                            .first_sync
+                            .as_ref()
+                            .is_some_and(|first| first.key == key),
+                        inner.own_found.values().any(|found| found.key == key),
+                    )
+                };
+                if !wanted || (found && nearby.sync(Some(&target)).is_ok()) {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(2));
+            }
+            let mut inner = nearby.lock();
+            if inner
+                .first_sync
+                .as_ref()
+                .is_some_and(|first| first.key == key)
+            {
+                inner.first_sync = None;
+            }
+            drop(inner);
+            nearby.changed();
+        });
     }
 
     /// Gives the conversation an answer to the step it is at. One that
@@ -1236,6 +1320,7 @@ impl Nearby {
                 kind,
                 phone,
                 phase: PairingPhase::Connecting,
+                received: None,
             },
             answer: Some(sender),
             socket: None,
@@ -1245,6 +1330,8 @@ impl Nearby {
             code: None,
             peer_vault: None,
             values_shown: 0,
+            joining: false,
+            peer_key: None,
         });
         drop(inner);
         self.changed();
@@ -1303,6 +1390,9 @@ impl Nearby {
         cancelled: &Arc<AtomicBool>,
         hello: Option<Message>,
     ) {
+        if let Some(slot) = self.slot(id).as_mut() {
+            slot.peer_key = Some(session.remote());
+        }
         let end = {
             let side = AppSide {
                 nearby: self,
@@ -1328,6 +1418,9 @@ impl Nearby {
                 Role::Invited => {
                     conversation_after(&mut session, &side, Some(Purpose::AddDevice), None)
                 }
+                // The phone says what it came for; a computer without a
+                // vault takes only being given one (`Device::check_intent`).
+                Role::Joined => conversation_after(&mut session, &side, None, None),
             }
         };
         let end = if cancelled.load(Ordering::SeqCst) && matches!(end, PairingPhase::Failed { .. })
@@ -1509,6 +1602,18 @@ impl Nearby {
         }
     }
 
+    /// For being given the vault: this computer has none, open or on disk.
+    fn require_no_vault(&self) -> AppResult<()> {
+        let state = self.state()?;
+        if state.vault.is_unlocked() || state.vault.paths().database.exists() {
+            return Err(AppError::new(
+                ErrorCode::AlreadyExists,
+                "this computer has a vault already",
+            ));
+        }
+        Ok(())
+    }
+
     fn state(&self) -> AppResult<Shared> {
         let app = self.app()?;
         app.try_state::<Shared>()
@@ -1583,6 +1688,10 @@ enum Role {
     /// computer starts the handshake, then adds the phone
     /// ([`invite`]).
     Invited,
+    /// A phone that scanned this computer's join code connected to it, to
+    /// give this computer, which has no vault, the vault: the phone starts
+    /// the handshake and the conversation ([`invite`]).
+    Joined,
 }
 
 /// The ports this computer listens on.
@@ -1678,7 +1787,8 @@ fn handshake_within<T>(
         (Role::Answers { .. }, None) => p2p::accept(stream, identity),
         (Role::Answers { .. }, Some(key)) => p2p::accept_own(stream, identity, key),
         (Role::Invited, Some(key)) => p2p::connect_invited(stream, identity, key),
-        (Role::Invited, None) => return Err(PairingFailure::Broken),
+        (Role::Joined, Some(key)) => p2p::accept_joining(stream, identity, key),
+        (Role::Invited | Role::Joined, None) => return Err(PairingFailure::Broken),
     }
     .map_err(|_| PairingFailure::Broken)?;
     let next = then(&mut session)?;
@@ -1774,12 +1884,15 @@ impl AppSide<'_> {
         Ok(Hasher::new(identity.derive_key(VAULT_BASE_LABEL)))
     }
 
+    /// This computer, without a vault, is being given one: visible to be
+    /// given it, or by a phone through a join code.
     fn joining(&self) -> bool {
-        self.nearby
-            .lock()
-            .visible
-            .as_ref()
-            .is_some_and(|visible| visible.join)
+        let inner = self.nearby.lock();
+        inner.visible.as_ref().is_some_and(|visible| visible.join)
+            || inner
+                .pairing
+                .as_ref()
+                .is_some_and(|slot| slot.view.id == self.id && slot.joining)
     }
 
     /// The user's answer to the step the conversation is at, if one comes
@@ -2041,8 +2154,16 @@ impl Device for AppSide<'_> {
     ) -> Result<(), PairingFailure> {
         // Checked already by the conversation (`check_moved`).
         let secret = SecretString::from(secret.expose().to_owned());
+        // What it holds, for the user to tell it is theirs before it is
+        // kept: someone who read the code first could give their own.
+        let received =
+            vault::describe_shared(&file, &secret).map_err(|_| PairingFailure::NotSaved)?;
         let mut slot = self.nearby.slot(self.id);
         let slot = slot.as_mut().ok_or(PairingFailure::Cancelled)?;
+        slot.view.received = Some(ReceivedVault {
+            logins: received.logins,
+            servers: received.servers,
+        });
         slot.pending = Some(PendingVault { file, secret });
         Ok(())
     }
@@ -2857,5 +2978,57 @@ mod tests {
             }
         }
         panic!("the announcement was not found");
+    }
+
+    #[test]
+    fn a_vault_that_came_says_what_it_holds_and_goes_unless_kept() {
+        use sshkm_core::p2p::protocol::SecretText;
+        use sshkm_core::vault::{EntryInput, VaultPaths};
+        let dir = tempfile::tempdir().unwrap();
+        let (mut vault, _) = Vault::create(
+            &VaultPaths::new(dir.path().join("vault.kdbx")),
+            &SecretString::from("master"),
+        )
+        .unwrap();
+        for title in ["Mail", "Bank"] {
+            vault
+                .add_entry(&EntryInput {
+                    title: title.into(),
+                    ..EntryInput::default()
+                })
+                .unwrap();
+        }
+        vault.save(&dir.path().join("backups")).unwrap();
+        let file = vault.saved_bytes().unwrap();
+        let secret = SecretText::new(vault.share_secret().expose_secret().to_owned());
+
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let (id, answers, cancelled) = nearby.claim(false, ConversationKind::Device).unwrap();
+        let side = side(&nearby, id, answers, &cancelled);
+        side.take_vault(file, secret).unwrap();
+        at(&nearby, id, PairingPhase::SetMaster);
+        let pairing = nearby.status().pairing.unwrap();
+        assert_eq!(
+            pairing.received,
+            Some(ReceivedVault {
+                logins: 2,
+                servers: 0
+            })
+        );
+        // "This isn't my vault": closing drops it, as it was only in memory.
+        nearby.close(id);
+        assert!(nearby.status().pairing.is_none());
+        assert!(nearby.lock().pairing.is_none());
+    }
+
+    #[test]
+    fn a_computer_given_the_vault_by_a_phone_says_it_looks_for_it() {
+        let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+        let phone = Identity::generate().unwrap().public();
+        nearby.first_sync_with(phone, "Galaxy A56".into());
+        assert_eq!(nearby.status().first_sync.as_deref(), Some("Galaxy A56"));
+        // Stopped (or done): it says so no more, and the watcher ends.
+        nearby.lock().first_sync = None;
+        assert_eq!(nearby.status().first_sync, None);
     }
 }

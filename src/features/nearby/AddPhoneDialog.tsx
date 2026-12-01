@@ -1,6 +1,8 @@
-// "Add a phone": the QR code a phone scans to become one of the user's
-// devices (docs/phone-sync.md). Once a phone has scanned it and connected,
-// the pairing dialog takes over with the usual steps.
+// The QR code a phone scans (docs/phone-sync.md): "Add a phone", for the
+// phone to become one of the user's devices, or, on a computer without a
+// vault, "Get my vault from a phone", for the phone to give it. Once a phone
+// has scanned it and connected, the pairing dialog takes over with the
+// usual steps.
 
 import { MonitorOff, RefreshCw, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -26,7 +28,16 @@ import { useCountdown } from './useCountdown';
 /** Modules of light around the code, as the QR standard asks. */
 const QUIET = 4;
 
-export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AddPhoneDialog({
+  open,
+  onClose,
+  join = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** This computer, without a vault, gets it from the phone. */
+  join?: boolean;
+}) {
   const { t } = useTranslation();
   const status = useNearby().data;
   const [code, setCode] = useState<InviteCode | null>(null);
@@ -43,13 +54,14 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
   // Counts the requests for a code: only the latest one's answer counts, as
   // the computer shows only the latest call's code.
   const latest = useRef(0);
-  const stop = () => void api.nearbyInvite(false).catch(() => undefined);
+  const invite = join ? api.nearbyJoinInvite : api.nearbyInvite;
+  const stop = () => void invite(false).catch(() => undefined);
 
   const show = async () => {
     const request = ++latest.current;
     setLoading(true);
     try {
-      const shown = await api.nearbyInvite(true);
+      const shown = await invite(true);
       if (request !== latest.current) return;
       if (wanted.current) setCode(shown);
       else if (shown) stop();
@@ -77,6 +89,7 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   // Unmounted while a code shows (the page left, the vault locked): it stops.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on unmount; the kind of code doesn't change meanwhile
   useEffect(
     () => () => {
       if (wanted.current) {
@@ -107,8 +120,8 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
               <Smartphone className="size-5" strokeWidth={2} />
             </Tile>
           }
-          title={t('nearby.phone.title')}
-          description={t('nearby.phone.description')}
+          title={t(join ? 'nearby.phone.join.title' : 'nearby.phone.title')}
+          description={t(join ? 'nearby.phone.join.description' : 'nearby.phone.description')}
         />
         <DialogBody>
           <div className="flex flex-col items-center gap-4">
@@ -144,7 +157,7 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
               {live && left !== null ? t('nearby.phone.left', { time: clock(left) }) : null}
             </p>
             <ol className="flex w-full list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-5 text-fg-2 marker:text-subtle">
-              <li>{t('nearby.phone.step1')}</li>
+              <li>{t(join ? 'nearby.phone.join.step1' : 'nearby.phone.step1')}</li>
               <li>{t('nearby.phone.step2')}</li>
             </ol>
             <p className="w-full text-[12.5px] leading-[18px] text-subtle">

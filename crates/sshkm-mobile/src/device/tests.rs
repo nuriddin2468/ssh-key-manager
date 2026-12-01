@@ -13,7 +13,7 @@ use sshkm_core::p2p::connection::{Connection, pipe};
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, conversation,
 };
-use sshkm_core::p2p::invite::Invite;
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::p2p::protocol::{Item, SecretText, VaultState};
 use sshkm_core::p2p::{Identity, PeerKey, accept_invited, connect_invited};
 use sshkm_core::vault::{DeviceKind, EntryInput, Vault, VaultPaths};
@@ -575,6 +575,7 @@ fn one_conversation_at_a_time() {
     assert!(phone.turn().is_none());
     let code = read_code(
         &Invite::new(
+            InviteKind::Add,
             Identity::generate().unwrap().public(),
             4000,
             &["192.168.1.24".parse().unwrap()],
@@ -599,6 +600,7 @@ fn one_conversation_at_a_time() {
 fn a_code_is_read_strictly_and_its_own_network_s_address_first() {
     let key = Identity::generate().unwrap().public();
     let invite = Invite::new(
+        InviteKind::Add,
         key,
         51234,
         &["10.0.0.5".parse().unwrap(), "192.168.1.24".parse().unwrap()],

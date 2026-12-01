@@ -641,6 +641,13 @@ const en = {
       wifi: 'Your phone needs to be on the same Wi‑Fi as this computer.',
       share:
         'Keep this code out of screen shares and recordings: anyone on this network who sees it can try to connect.',
+      join: {
+        button: 'Get my vault from a phone',
+        title: 'Get your vault from your phone',
+        description: 'Your phone gives this computer the vault, then your servers and their keys.',
+        step1:
+          'On your phone, open SSH Key Manager, go to My devices and tap “Set up a new computer”.',
+      },
     },
     own: {
       titleOut: 'Add {{peer}} to my devices',
@@ -665,6 +672,20 @@ const en = {
       addedVault: '{{peer}} has your vault now and sets its own master password.',
       joined: 'The vault is on this computer and unlocked. Sync to bring your hosts here.',
       syncNow: 'Sync now',
+      descriptionFromPhone:
+        'Take a vault only from your own phone, and only if both screens show the same code.',
+      receivedFrom: 'From {{peer}}: {{logins}}, {{servers}}.',
+      logins_one: '{{count}} login',
+      logins_other: '{{count}} logins',
+      servers_one: '{{count}} server',
+      servers_other: '{{count}} servers',
+      notMine: 'This isn’t my vault',
+      notMineTitle: 'Delete the vault that came?',
+      notMineBody:
+        'It was only in memory: nothing of it stays on this computer. Then get your own vault from your own device.',
+      notMineConfirm: 'Delete it',
+      joinedPhone: 'The vault is on this computer and unlocked.',
+      firstSync: 'Bringing your servers and their keys from {{peer}}…',
     },
     sync: {
       title: 'Sync with {{peer}}',

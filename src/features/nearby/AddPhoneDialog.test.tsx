@@ -12,6 +12,7 @@ import { setStatus } from './queries';
 const api = vi.hoisted(() => ({
   nearbyStatus: vi.fn(),
   nearbyInvite: vi.fn(),
+  nearbyJoinInvite: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 
@@ -24,6 +25,7 @@ function status(inviteUntil: string | null, pairing: Pairing | null = null): Nea
     hiddenAfterAttempts: false,
     phones: true,
     inviteUntil,
+    firstSync: null,
     reachable: true,
     present: true,
     ownFound: [],
@@ -180,6 +182,7 @@ describe('AddPhoneDialog', () => {
           outgoing: true,
           kind: 'device',
           phone: true,
+          received: null,
           phase: { type: 'compare', code: '482913' },
         }),
       ),
@@ -187,5 +190,32 @@ describe('AddPhoneDialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     // The code isn't asked to stop: the computer stopped listening itself.
     expect(api.nearbyInvite).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a computer without a vault, shows a code for the phone to give it, and stops that one', async () => {
+    const until = inFiveMinutes();
+    queryClient.setQueryData(['nearby', 'status'], status(null));
+    api.nearbyJoinInvite.mockImplementation(async (on: boolean) => {
+      setStatus(status(on ? until : null));
+      return on ? code(until) : null;
+    });
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AddPhoneDialog join open onClose={onClose} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Get your vault from your phone' });
+    expect(await within(dialog).findByRole('img', { name: 'QR code for your phone' })).toBeTruthy();
+    expect(within(dialog).getByText(/tap “Set up a new computer”/)).toBeTruthy();
+    expect(api.nearbyJoinInvite).toHaveBeenCalledWith(true);
+    expect(api.nearbyInvite).not.toHaveBeenCalled();
+
+    const buttons = within(dialog).getAllByRole('button', { name: 'Close' });
+    await userEvent.click(buttons[buttons.length - 1] as HTMLElement);
+    expect(api.nearbyJoinInvite).toHaveBeenLastCalledWith(false);
+    expect(onClose).toHaveBeenCalled();
   });
 });

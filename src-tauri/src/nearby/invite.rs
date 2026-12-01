@@ -1,4 +1,6 @@
-//! Adding a phone: the QR code it scans (`docs/phone-sync.md`).
+//! The QR codes a phone scans (`docs/phone-sync.md`): adding the phone to
+//! the user's devices ([`InviteKind::Add`]), or, on a computer without a
+//! vault, getting the vault from the phone ([`InviteKind::Join`]).
 //!
 //! While the "Add a phone" dialog is open, the app listens on a port of its
 //! own and shows a QR code naming it, with this computer's device key and a
@@ -30,7 +32,7 @@ use qrcode::{Color, EcLevel, QrCode};
 use serde::Serialize;
 use sshkm_core::ErrorCode;
 use sshkm_core::p2p::Identity;
-use sshkm_core::p2p::invite::Invite;
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use tauri::Manager;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -55,6 +57,14 @@ pub(super) struct Invited {
     stop: Arc<AtomicBool>,
 }
 
+/// What a code's conversation is.
+fn role(kind: InviteKind) -> Role {
+    match kind {
+        InviteKind::Add => Role::Invited,
+        InviteKind::Join => Role::Joined,
+    }
+}
+
 /// The QR code the page draws: `size` modules a side, the dark ones as an
 /// SVG path, without the quiet zone around it.
 #[derive(Debug, Clone, Serialize)]
@@ -68,9 +78,20 @@ pub struct InviteCode {
 }
 
 impl Nearby {
-    /// Shows a new code for a phone to scan, in place of the one shown, or
-    /// stops showing it.
+    /// Shows a new code for a phone to scan, to add it to the user's
+    /// devices, in place of the one shown, or stops showing it.
     pub fn invite(self: &Arc<Self>, on: bool) -> AppResult<Option<InviteCode>> {
+        self.show_code(InviteKind::Add, on)
+    }
+
+    /// On a computer without a vault: shows a new code for a phone to scan,
+    /// to give this computer the vault, in place of the one shown, or stops
+    /// showing it.
+    pub fn join_invite(self: &Arc<Self>, on: bool) -> AppResult<Option<InviteCode>> {
+        self.show_code(InviteKind::Join, on)
+    }
+
+    fn show_code(self: &Arc<Self>, kind: InviteKind, on: bool) -> AppResult<Option<InviteCode>> {
         if !on {
             self.end_invite();
             self.changed();
@@ -80,13 +101,18 @@ impl Nearby {
         if !PHONES {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
-                "adding a phone comes with the Android app",
+                "phones come with the Android app",
             ));
         }
         let identity = self.identity()?;
-        self.require_vault()?;
-        // The phone gets the key own devices share with the vault file.
-        self.ensure_own_key()?;
+        match kind {
+            InviteKind::Add => {
+                self.require_vault()?;
+                // The phone gets the key own devices share with the vault file.
+                self.ensure_own_key()?;
+            }
+            InviteKind::Join => self.require_no_vault()?,
+        }
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
@@ -95,8 +121,8 @@ impl Nearby {
             _ => None,
         };
         let (addresses, subnets) = choose(&candidates(), route);
-        let invite =
-            Invite::new(identity.public(), port, &addresses, &subnets).map_err(AppError::from)?;
+        let invite = Invite::new(kind, identity.public(), port, &addresses, &subnets)
+            .map_err(AppError::from)?;
         let (size, path) = draw(&invite.text())?;
         let until = OffsetDateTime::now_utc() + INVITE_FOR;
         let stop = Arc::new(AtomicBool::new(false));
@@ -113,7 +139,9 @@ impl Nearby {
         let key = invite.session_key();
         let nearby = Arc::clone(self);
         let deadline = Instant::now() + INVITE_FOR;
-        thread::spawn(move || nearby.listen_invited(&listener, &stop, deadline, &key, &identity));
+        thread::spawn(move || {
+            nearby.listen_invited(kind, &listener, &stop, deadline, &key, &identity);
+        });
         self.changed();
         Ok(Some(InviteCode {
             size,
@@ -222,6 +250,7 @@ impl Nearby {
 
     fn listen_invited(
         self: Arc<Self>,
+        kind: InviteKind,
         listener: &TcpListener,
         stop: &Arc<AtomicBool>,
         deadline: Instant,
@@ -231,7 +260,9 @@ impl Nearby {
         let used = Arc::new(AtomicBool::new(false));
         while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
             match listener.accept() {
-                Ok((stream, from)) => self.invited_call(stream, from, key, identity, stop, &used),
+                Ok((stream, from)) => {
+                    self.invited_call(kind, stream, from, key, identity, stop, &used);
+                }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(150));
                 }
@@ -246,12 +277,15 @@ impl Nearby {
     }
 
     /// A phone connected from `from`: the handshake with the code's key,
-    /// then, for the first that completes it, adding it as one of the user's
-    /// devices. One from outside the local network, or while another
+    /// then, for the first that completes it, the code's conversation:
+    /// adding it as one of the user's devices, or being given the vault by
+    /// it. One from outside the local network, or while another
     /// conversation is going on, is closed before the handshake and doesn't
     /// use the code.
+    #[allow(clippy::too_many_arguments, reason = "one call's own state")]
     fn invited_call(
         self: &Arc<Self>,
+        kind: InviteKind,
         stream: TcpStream,
         from: SocketAddr,
         key: &Zeroizing<[u8; 32]>,
@@ -280,7 +314,7 @@ impl Nearby {
             let session = handshake_within(
                 stream,
                 &identity,
-                &Role::Invited,
+                &role(kind),
                 Some(&key),
                 HANDSHAKE_TIMEOUT,
                 |_| Ok(()),
@@ -289,7 +323,7 @@ impl Nearby {
             let Ok((session, ())) = session else {
                 return;
             };
-            let Some((id, answers, cancelled)) = nearby.admit(&stop, &used) else {
+            let Some((id, answers, cancelled)) = nearby.admit(kind, &stop, &used) else {
                 return;
             };
             if let Some(slot) = nearby.slot(id).as_mut() {
@@ -297,7 +331,7 @@ impl Nearby {
             }
             // The code goes once the phone's conversation shows.
             nearby.end_invite_of(&stop);
-            nearby.talk(id, session, &Role::Invited, answers, &cancelled, None);
+            nearby.talk(id, session, &role(kind), answers, &cancelled, None);
         });
     }
 }
@@ -310,6 +344,7 @@ impl Nearby {
     /// phones that both got through the handshake only the first gets one.
     fn admit(
         &self,
+        kind: InviteKind,
         stop: &AtomicBool,
         used: &AtomicBool,
     ) -> Option<(
@@ -317,10 +352,22 @@ impl Nearby {
         std::sync::mpsc::Receiver<super::Answer>,
         Arc<AtomicBool>,
     )> {
-        self.claim_with(true, ConversationKind::Device, true, || {
-            !stop.load(Ordering::SeqCst) && !used.swap(true, Ordering::SeqCst)
-        })
-        .ok()
+        // Adding the phone, this computer starts the conversation; being
+        // given the vault, the phone does.
+        let claimed = self
+            .claim_with(
+                kind == InviteKind::Add,
+                ConversationKind::Device,
+                true,
+                || !stop.load(Ordering::SeqCst) && !used.swap(true, Ordering::SeqCst),
+            )
+            .ok()?;
+        if kind == InviteKind::Join
+            && let Some(slot) = self.slot(claimed.0).as_mut()
+        {
+            slot.joining = true;
+        }
+        Some(claimed)
     }
 }
 
@@ -427,8 +474,8 @@ fn draw(text: &str) -> AppResult<(u32, String)> {
 
 #[cfg(test)]
 mod tests {
-    use sshkm_core::p2p::accept_invited;
     use sshkm_core::p2p::conversation::{PairingFailure, PairingPhase};
+    use sshkm_core::p2p::{accept_invited, connect_joining};
 
     use super::*;
 
@@ -466,10 +513,16 @@ mod tests {
     impl Shown {
         /// A phone connecting from `from`: its end of the connection.
         fn call(&self, from: &str) -> TcpStream {
+            self.call_for(InviteKind::Add, from)
+        }
+
+        /// [`Self::call`] to a code of `kind`.
+        fn call_for(&self, kind: InviteKind, from: &str) -> TcpStream {
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             let phone = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
             let (stream, _) = listener.accept().unwrap();
             self.nearby.invited_call(
+                kind,
                 stream,
                 from.parse().unwrap(),
                 &self.key,
@@ -516,6 +569,66 @@ mod tests {
             assert!(session.recv().is_err());
         }
         assert_eq!(shown.nearby.status().pairing.map(|p| p.id), Some(id));
+    }
+
+    #[test]
+    fn the_first_phone_through_a_join_code_gives_this_computer_the_vault() {
+        let shown = shown();
+        let phone = Identity::generate().unwrap();
+        // The phone starts the handshake: it gives, and it checks this
+        // computer is the one the code names.
+        let session = connect_joining(
+            shown.call_for(InviteKind::Join, "192.168.1.5:40000"),
+            &phone,
+            &shown.key,
+            shown.identity.public(),
+        );
+        assert!(session.is_ok());
+        thread::sleep(Duration::from_millis(300));
+        assert!(shown.used.load(Ordering::SeqCst));
+        assert!(shown.stop.load(Ordering::SeqCst));
+        assert_eq!(shown.nearby.status().invite_until, None);
+        // A conversation with a phone that came to give: this computer,
+        // without a vault, is being given one.
+        let inner = shown.nearby.lock();
+        let slot = inner.pairing.as_ref().unwrap();
+        assert!(slot.view.phone);
+        assert!(!slot.view.outgoing);
+        assert_eq!(slot.view.kind, ConversationKind::Device);
+        assert!(slot.joining);
+        assert_eq!(slot.peer_key, Some(phone.public()));
+    }
+
+    #[test]
+    fn a_join_code_takes_neither_a_stranger_nor_the_other_handshake() {
+        let shown = shown();
+        // Without the code's key.
+        let stranger = Identity::generate().unwrap();
+        let attempt = connect_joining(
+            shown.call_for(InviteKind::Join, "192.168.1.7:40000"),
+            &stranger,
+            &[4; 32],
+            shown.identity.public(),
+        );
+        assert!(attempt.is_err());
+        // With the key, but an add code's handshake.
+        let phone = Identity::generate().unwrap();
+        let call = shown.call_for(InviteKind::Join, "192.168.1.8:40000");
+        call.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        assert!(accept_invited(call, &phone, &shown.key, shown.identity.public()).is_err());
+        thread::sleep(Duration::from_millis(200));
+        assert!(!shown.used.load(Ordering::SeqCst));
+        assert!(shown.nearby.status().pairing.is_none());
+        // The phone with the code still gets through.
+        assert!(
+            connect_joining(
+                shown.call_for(InviteKind::Join, "192.168.1.9:40000"),
+                &phone,
+                &shown.key,
+                shown.identity.public(),
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -624,12 +737,12 @@ mod tests {
         assert_eq!(subnets, [("130.89.4.17".parse().unwrap(), 22)]);
         // The core keeps them all, the public one by its network.
         let key = Identity::generate().unwrap().public();
-        let invite = Invite::new(key, 4000, &addresses, &subnets).unwrap();
+        let invite = Invite::new(InviteKind::Add, key, 4000, &addresses, &subnets).unwrap();
         assert_eq!(invite.addresses().len(), 4);
 
         // Only tunnels: no code at all, rather than one no phone could use.
         let (none, _) = choose(&[candidate("100.101.102.103", 32, false, true)], None);
-        assert!(Invite::new(key, 4000, &none, &[]).is_err());
+        assert!(Invite::new(InviteKind::Add, key, 4000, &none, &[]).is_err());
     }
 
     #[test]
@@ -664,7 +777,10 @@ mod tests {
     #[test]
     fn a_code_admits_one_conversation_however_phones_race() {
         let shown = shown();
-        let (id, ..) = shown.nearby.admit(&shown.stop, &shown.used).unwrap();
+        let (id, ..) = shown
+            .nearby
+            .admit(InviteKind::Add, &shown.stop, &shown.used)
+            .unwrap();
         assert!(shown.nearby.status().pairing.unwrap().phone);
         // That conversation ends before a second phone, through the
         // handshake meanwhile, gets this far: still none for it.
@@ -674,19 +790,33 @@ mod tests {
                 reason: PairingFailure::PeerLeft,
             },
         );
-        assert!(shown.nearby.admit(&shown.stop, &shown.used).is_none());
+        assert!(
+            shown
+                .nearby
+                .admit(InviteKind::Add, &shown.stop, &shown.used)
+                .is_none()
+        );
     }
 
     #[test]
     fn a_sync_that_took_the_slot_leaves_the_code_unused() {
         let busy = shown();
         let _sync = busy.nearby.claim(true, ConversationKind::Sync).unwrap();
-        assert!(busy.nearby.admit(&busy.stop, &busy.used).is_none());
+        assert!(
+            busy.nearby
+                .admit(InviteKind::Add, &busy.stop, &busy.used)
+                .is_none()
+        );
         assert!(!busy.used.load(Ordering::SeqCst));
         // A closed code admits nobody, and isn't used either.
         let closed = shown();
         closed.stop.store(true, Ordering::SeqCst);
-        assert!(closed.nearby.admit(&closed.stop, &closed.used).is_none());
+        assert!(
+            closed
+                .nearby
+                .admit(InviteKind::Add, &closed.stop, &closed.used)
+                .is_none()
+        );
         assert!(!closed.used.load(Ordering::SeqCst));
     }
 

@@ -395,6 +395,7 @@ export const api = {
   nearbyJoin: (on: boolean) => call<NearbyStatus>('nearby_join', { on }),
   /** Shows a new QR code for a phone to scan to become one of the user's devices, or stops showing it. */
   nearbyInvite: (on: boolean) => call<InviteCode | null>('nearby_invite', { on }),
+  nearbyJoinInvite: (on: boolean) => call<InviteCode | null>('nearby_join_invite', { on }),
   /** Makes a device found nearby one of the user's devices, giving it the vault if it has none. */
   nearbyAddDevice: (target: string) => call<number>('nearby_add_device', { target }),
   /** The yes to adding a device: with the master password, or Touch ID / Windows Hello without one. */

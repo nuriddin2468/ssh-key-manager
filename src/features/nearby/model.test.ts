@@ -47,6 +47,7 @@ describe('isActive', () => {
     outgoing: true,
     kind: 'pair',
     phone: false,
+    received: null,
     phase,
   });
 

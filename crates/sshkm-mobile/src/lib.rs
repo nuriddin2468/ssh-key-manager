@@ -5,8 +5,9 @@
 //! the features only computers use. [UniFFI] writes the Kotlin side from what
 //! is exported here: records, enums, errors and functions. The API grows with
 //! the steps of `docs/mobile.md`: the core's version, the vault's password
-//! generator, the vault on the phone ([`PhoneVault`]), SSH ([`ssh`]), and
-//! the phone as one of the user's devices ([`PhoneDevice`]).
+//! generator, the vault on the phone ([`PhoneVault`]), the hosts it carries
+//! ([`HostStore`]), SSH ([`ssh`]), and the phone as one of the user's
+//! devices ([`PhoneDevice`]).
 //!
 //! Secrets cross the bridge one at a time, when the user asks for them, and
 //! are never logged.
@@ -20,6 +21,7 @@
 mod device;
 mod error;
 mod generator;
+mod hosts;
 mod scaffolding;
 pub mod ssh;
 mod vault;
@@ -32,6 +34,7 @@ pub use device::{
 };
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};
+pub use hosts::{CarriedHosts, HostStore, HostsWrite};
 pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;

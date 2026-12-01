@@ -52,6 +52,39 @@ as it is on disk. Records holding a secret (`LoginInput`, `OtpCode`,
 computer it came from, how many logins and servers), and `discardReceived()`
 throws it away ("This isn't my vault").
 
+### The hosts the phone carries (`HostStore`, step H)
+
+The host blocks (`ssh_config` text) and `known_hosts` lines computers sync,
+kept as two private text files in a folder of the app's storage, for the
+terminal to connect with. Both are empty until a computer sends some
+(step E).
+
+| Kotlin | What it does |
+|---|---|
+| `HostStore(folder)` | The store in `folder`; reads nothing yet. |
+| `read()` | `CarriedHosts(config, knownHosts)`: the text to pass to `sshOpenShell` and `sshRoute`. |
+| `addKnownHost(line)` | Adds the line `SshCallbacks.hostKeyTrusted` handed over after the user's yes; it syncs to computers. Checked again: one plain key for one host (no marker, hashed name or pattern). `false` when the key is there already. |
+| `reset()` | For a store `read()` can't read (a file missing, damaged or too large, which makes every call and every sync fail): moves the folder aside (`hosts.damaged` next to it, replacing an earlier one) and starts empty; the next sync brings the hosts back. Nothing else of the app's data is touched. |
+| `seedTestHosts()` | **Debug builds only** (the `test-hosts` feature): made-up hosts of each kind (a jump host, another port, one that runs a program) and two server keys, as if a computer had sent them. Refused (`ALREADY_EXISTS`) when the phone carries any. |
+
+A sync replaces the files Rust-side with `HostStore::replace(&HostsWrite)`:
+either or both, each only if it is still at the revision the sync read
+(`CarriedHosts::config_revision`, `known_revision`, the ones `SshConfig` and
+`KnownHosts` compute), else `CONFLICT` and nothing is written; with
+`keep_backup`, the host blocks get a backup the rotation never removes first,
+as on a computer. Every change backs up the files it replaces in `backups/`.
+
+On disk, `current` names a generation, and its folder holds `config` and
+`known_hosts`. A change writes both into the next generation's folder, then
+points `current` at it with one atomic rename, so the store always reads
+one pair: the old or the new, never one of each. Folders are 0700, files
+0600; each file is bounded as on computers (4 MiB of host blocks, 32 MiB of
+server keys), when written and when read. One lock covers every store in the
+process: it holds because the app has one process (its activity, the
+terminal's foreground service and the sync; none declares
+`android:process`). A component in a process of its own would need a file
+lock first.
+
 ### The phone as one of the user's devices (`PhoneDevice`, step E)
 
 Pairing by a computer's QR code and syncing with the user's devices, as in
@@ -61,9 +94,9 @@ ends: run it off the main thread. One conversation at a time.
 | Kotlin | What it does |
 |---|---|
 | `newDeviceKey()` | A new device key (64 bytes) for the app to wrap with Keystore at once. |
-| `PhoneDevice(folder, deviceKey, name, vault)` | This phone with its device key (wiped here), its name, `folder` for what sync keeps (`sync/`, `hosts/`). |
+| `PhoneDevice(folder, deviceKey, name, vault, hosts)` | This phone with its device key (wiped here), its name, `folder` for what sync keeps (`sync/`), its vault and the `HostStore` a sync writes the carried hosts to. |
 | `key()`, `name()`, `setName(name)` | The device key's public half; the name the user's devices see. |
-| `readCode(text, networks)` | `ScannedCode` if `text` is a computer's "Add a phone" code naming only addresses on the phone's networks; `Unsupported` for a newer app's. |
+| `readCode(text, networks)` | `ScannedCode` if `text` is a computer's "Add a phone" code with an address on the phone's networks (the only ones it connects to); `Unsupported` for a newer app's. |
 | `pair(code, ui)` | Becomes one of the user's devices with the code's computer: `PairingEnd.Received(computer)` (the vault waits for the master password), `Added(computer)`, or `Failed(Failure)` (`CODE_CLOSED`, `NOT_REACHED`, `WRONG_COMPUTER`, …). |
 | `ConversationUi` | The app's side of pairing: `show(peer, Step)`, `answer(waitMs)` (`Answer`), `allowAdded(computer, code)`. May block. |
 | `cancel()` | Ends the pairing or sync going on: it fails `CANCELLED`. |
@@ -115,4 +148,4 @@ cargo run -p sshkm-mobile --features bindgen --bin uniffi-bindgen -- \
 ```
 
 `cargo test -p sshkm-mobile --all-features` tests the API on the computer,
-the test vault included.
+the test vault and test hosts included.

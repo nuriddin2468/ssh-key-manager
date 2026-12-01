@@ -104,6 +104,21 @@ pub fn run(program: &str, args: &[&str], timeout: Duration) -> std::io::Result<O
     run_command(&mut command, None, timeout)
 }
 
+/// [`command`] for the system `ssh`, with the options a dev profile gives it
+/// first ([`crate::profile::ssh_options`]; none outside one).
+pub fn ssh() -> Command {
+    let mut command = command("ssh");
+    command.args(crate::profile::ssh_options());
+    command
+}
+
+/// Runs `ssh args…` ([`ssh`]), killing it after `timeout`.
+pub fn run_ssh(args: &[&str], timeout: Duration) -> std::io::Result<Output> {
+    let mut command = ssh();
+    command.args(args);
+    run_command(&mut command, None, timeout)
+}
+
 /// Runs a prepared command (see [`command`]), killing it after `timeout`.
 /// `input`, if any, is written to its stdin, which is then closed.
 pub fn run_command(

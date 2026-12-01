@@ -384,9 +384,10 @@ fn delete_key_material(link: &DeviceLink) {
     let _ = biometrics::delete_bound_key(&hello_name(&link.vault_id));
 }
 
-/// The Windows Hello key of a vault on this computer, as Windows names it.
+/// The Windows Hello key of a vault on this computer, as Windows names it
+/// (a dev profile's names of its own: [`crate::profile`]).
 fn hello_name(vault_id: &str) -> String {
-    format!("SSH Key Manager vault {vault_id}")
+    format!("{} {vault_id}", crate::profile::keychain_service(SERVICE))
 }
 
 /// macOS: SHA-256 (hex) of the current Touch ID enrolment.

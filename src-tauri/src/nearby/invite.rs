@@ -12,7 +12,8 @@
 //!
 //! While the code shows, the window is kept out of screen captures and
 //! screen sharing where the system allows it (macOS, Windows), and put back
-//! once the code is gone, whatever ended it.
+//! once the code is gone, whatever ended it: each change is applied on the
+//! main thread, one after another, as the state is then ([`Nearby::protect`]).
 //!
 //! Only builds with debug assertions offer it ([`PHONES`]) until the
 //! Android app is published.
@@ -70,12 +71,12 @@ impl Nearby {
     /// Shows a new code for a phone to scan, in place of the one shown, or
     /// stops showing it.
     pub fn invite(self: &Arc<Self>, on: bool) -> AppResult<Option<InviteCode>> {
-        let generation = self.begin_invite();
         if !on {
             self.end_invite();
             self.changed();
             return Ok(None);
         }
+        let generation = self.begin_invite();
         if !PHONES {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
@@ -108,7 +109,7 @@ impl Nearby {
         if !self.place_invite(generation, invited) {
             return Ok(None);
         }
-        self.protect(true);
+        self.protect();
         let key = invite.session_key();
         let nearby = Arc::clone(self);
         let deadline = Instant::now() + INVITE_FOR;
@@ -146,13 +147,18 @@ impl Nearby {
     }
 
     /// Stops showing the code, if one shows (the dialog closed, the vault
-    /// locked).
+    /// locked). It counts as a call: a show still making its code (past the
+    /// vault's check) shows nothing.
     pub(super) fn end_invite(&self) {
-        let invited = self.lock().invite.take();
+        let invited = {
+            let mut inner = self.lock();
+            inner.invite_generation += 1;
+            inner.invite.take()
+        };
         if let Some(invited) = invited {
             invited.stop.store(true, Ordering::SeqCst);
-            self.protect(false);
         }
+        self.protect();
     }
 
     /// Stops showing the code whose listening `stop` ends, if it is still
@@ -168,22 +174,42 @@ impl Nearby {
             current.then(|| inner.invite.take()).flatten()
         };
         if ended.is_some() {
-            self.protect(false);
+            self.protect();
             self.changed();
         }
     }
 
-    /// Keeps the main window out of screen captures and sharing, or lets
-    /// them see it again. Linux has no such property: the dialog says so.
-    fn protect(&self, on: bool) {
-        if let Some(window) = self
-            .app
-            .get()
-            .and_then(|app| app.get_webview_window("main"))
-            && let Err(error) = window.set_content_protected(on)
-        {
+    /// Keeps the main window out of screen captures and sharing while a
+    /// code shows, and lets them see it again once none does. Linux has no
+    /// such property: the dialog says so.
+    ///
+    /// Called after each change of the code shown. The window changes on the
+    /// main thread, which runs these one after another, each as the state is
+    /// when it runs: the last leaves the window as the state is, whatever
+    /// order the changes and calls came in.
+    fn protect(&self) {
+        let Some(app) = self.app.get() else {
+            return;
+        };
+        let handle = app.clone();
+        let posted = app.run_on_main_thread(move || {
+            let shown = handle
+                .try_state::<Arc<Nearby>>()
+                .is_some_and(|nearby| nearby.code_shows());
+            if let Some(window) = handle.get_webview_window("main")
+                && let Err(error) = window.set_content_protected(shown)
+            {
+                log::warn!("nearby: could not change the window's capture protection: {error}");
+            }
+        });
+        if let Err(error) = posted {
             log::warn!("nearby: could not change the window's capture protection: {error}");
         }
+    }
+
+    /// A code shows: the window is to be kept out of captures.
+    fn code_shows(&self) -> bool {
+        self.lock().invite.is_some()
     }
 
     fn listen_invited(
@@ -660,5 +686,45 @@ mod tests {
         shown.nearby.end_invite();
         assert!(shown.stop.load(Ordering::SeqCst));
         assert_eq!(shown.nearby.status().invite_until, None);
+        assert!(!shown.nearby.code_shows());
+    }
+
+    #[test]
+    fn a_show_in_flight_when_the_vault_locks_shows_nothing() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        // A show got past the vault's check and makes its code...
+        let show = nearby.begin_invite();
+        // ...when the vault locks.
+        nearby.end_invite();
+        let late = Invited {
+            until: OffsetDateTime::now_utc() + INVITE_FOR,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        let late_stop = Arc::clone(&late.stop);
+        assert!(!nearby.place_invite(show, late));
+        assert!(late_stop.load(Ordering::SeqCst));
+        assert!(!nearby.code_shows());
+        assert_eq!(nearby.status().invite_until, None);
+    }
+
+    #[test]
+    fn the_window_is_protected_exactly_while_a_code_shows() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let invited = || Invited {
+            until: OffsetDateTime::now_utc() + INVITE_FOR,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        let first = invited();
+        let first_stop = Arc::clone(&first.stop);
+        assert!(nearby.place_invite(nearby.begin_invite(), first));
+        assert!(nearby.code_shows());
+        // A new code replaces it; the old one's listening ends late, and
+        // leaves the new code (and the window's protection) as they are.
+        assert!(nearby.place_invite(nearby.begin_invite(), invited()));
+        nearby.end_invite_of(&first_stop);
+        assert!(nearby.code_shows());
+        // The dialog closes: none shows, whatever came before.
+        nearby.end_invite();
+        assert!(!nearby.code_shows());
     }
 }

@@ -6,9 +6,13 @@
 #   and its own single-instance lock: it runs next to the installed app;
 # - its own home folder for ~/.ssh and project folders (SSHKM_DEV_HOME,
 #   which only builds with debug assertions read);
+# - the system ssh it runs reads that home's .ssh/config and known_hosts
+#   (-F, -o UserKnownHostsFile), not the user's;
 # - its own names in the system's credential store (SSHKM_DEV_PROFILE): it
 #   never reads or overwrites the installed app's device key or its
 #   Touch ID / Windows Hello keys;
+# - browser autofill off (SSHKM_DEV_PROFILE): the bridge's endpoint and the
+#   browsers' registrations are the installed app's;
 # - no ssh-agent (SSH_AUTH_SOCK is empty).
 #
 #   scripts/dev-profile.sh e2e          # pnpm tauri dev in the profile "e2e"
@@ -24,6 +28,10 @@ case "$name" in
   *[!a-z0-9-]* | "") echo "a profile name is lowercase letters, digits and dashes" >&2; exit 1 ;;
 esac
 root="${SSHKM_PROFILES:-$HOME/.sshkm-dev-profiles}/$name"
+# ssh is told the profile's known_hosts in double quotes.
+case "$root" in
+  *\"* | *\\*) echo "the profiles' folder can't have a double quote or a backslash in it" >&2; exit 1 ;;
+esac
 mkdir -p "$root/home/.ssh"
 chmod 700 "$root" "$root/home" "$root/home/.ssh"
 

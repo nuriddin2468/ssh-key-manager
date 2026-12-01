@@ -6,7 +6,8 @@ use std::process::{Command, Stdio};
 use crate::commands::remote::check_alias;
 use crate::error::AppResult;
 
-/// Opens a new window of the system terminal running `ssh -- <alias>`:
+/// Opens a new window of the system terminal running `ssh -- <alias>` (a
+/// dev profile's options first: [`crate::profile::ssh_options`]):
 /// Terminal.app on macOS, Windows Terminal (or a console window) on Windows,
 /// the desktop's terminal emulator on Linux.
 pub fn open_external(alias: &str) -> AppResult<()> {
@@ -45,9 +46,14 @@ mod platform {
             .prefix("sshkm-terminal-")
             .tempdir()?;
         let script = dir.path().join(format!("{alias}.command"));
+        let mut options = String::new();
+        for option in crate::profile::ssh_options() {
+            options.push_str(&quoted(&option.to_string_lossy()));
+            options.push(' ');
+        }
         std::fs::write(
             &script,
-            format!("#!/bin/sh\nclear\nexec ssh -- '{alias}'\n"),
+            format!("#!/bin/sh\nclear\nexec ssh {options}-- '{alias}'\n"),
         )?;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))?;
         spawn_detached(
@@ -60,6 +66,22 @@ mod platform {
             drop(dir);
         });
         Ok(())
+    }
+
+    /// `text` as one word of `sh`.
+    fn quoted(text: &str) -> String {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::quoted;
+
+        #[test]
+        fn a_word_stays_one_word() {
+            assert_eq!(quoted("-F"), "'-F'");
+            assert_eq!(quoted("/a b/it's"), "'/a b/it'\\''s'");
+        }
     }
 }
 
@@ -85,8 +107,12 @@ mod platform {
             }
             command.env("NoDefaultCurrentDirectoryInExePath", "1");
         };
+        let options = crate::profile::ssh_options();
         let mut terminal = Command::new("wt.exe");
-        terminal.args(["new-tab", "ssh.exe", "--", alias]);
+        terminal
+            .args(["new-tab", "ssh.exe"])
+            .args(&options)
+            .args(["--", alias]);
         safe(&mut terminal);
         if spawn_detached(&mut terminal).is_ok() {
             return Ok(());
@@ -94,7 +120,9 @@ mod platform {
         // `start` opens the new console; `cmd` itself stays hidden.
         let mut console = Command::new(sshkm_core::paths::system32("cmd.exe"));
         console
-            .args(["/c", "start", "", "ssh.exe", "--", alias])
+            .args(["/c", "start", "", "ssh.exe"])
+            .args(&options)
+            .args(["--", alias])
             .creation_flags(CREATE_NO_WINDOW);
         safe(&mut console);
         spawn_detached(&mut console)?;
@@ -129,7 +157,11 @@ mod platform {
     pub fn open(alias: &str) -> AppResult<()> {
         for (program, run) in TERMINALS {
             let mut command = Command::new(program);
-            command.args(run).args(["ssh", "--", alias]);
+            command
+                .args(run)
+                .arg("ssh")
+                .args(crate::profile::ssh_options())
+                .args(["--", alias]);
             match spawn_detached(&mut command) {
                 Ok(()) => return Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}

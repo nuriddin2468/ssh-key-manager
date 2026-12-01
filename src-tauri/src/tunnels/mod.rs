@@ -424,7 +424,7 @@ impl Tunnels {
         } else {
             None
         };
-        let mut command = process::command("ssh");
+        let mut command = process::ssh();
         askpass.configure(&mut command);
         command
             .stdout(Stdio::null())

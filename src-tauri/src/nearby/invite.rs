@@ -104,14 +104,14 @@ impl Nearby {
                 "phones come with the Android app",
             ));
         }
-        let identity = self.identity()?;
         match kind {
-            InviteKind::Add => {
-                self.require_vault()?;
-                // The phone gets the key own devices share with the vault file.
-                self.ensure_own_key()?;
-            }
+            InviteKind::Add => self.require_vault()?,
             InviteKind::Join => self.require_no_vault()?,
+        }
+        let identity = self.identity()?;
+        if kind == InviteKind::Add {
+            // The phone gets the key own devices share with the vault file.
+            self.ensure_own_key()?;
         }
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         listener.set_nonblocking(true)?;
@@ -259,6 +259,11 @@ impl Nearby {
     ) {
         let used = Arc::new(AtomicBool::new(false));
         while !stop.load(Ordering::SeqCst) && Instant::now() < deadline {
+            // A join code is for a computer without a vault: one appeared
+            // (opened, created, or put on disk another way), and the code goes.
+            if kind == InviteKind::Join && self.vault_here() {
+                break;
+            }
             match listener.accept() {
                 Ok((stream, from)) => {
                     self.invited_call(kind, stream, from, key, identity, stop, &used);
@@ -353,21 +358,15 @@ impl Nearby {
         Arc<AtomicBool>,
     )> {
         // Adding the phone, this computer starts the conversation; being
-        // given the vault, the phone does.
-        let claimed = self
-            .claim_with(
-                kind == InviteKind::Add,
-                ConversationKind::Device,
-                true,
-                || !stop.load(Ordering::SeqCst) && !used.swap(true, Ordering::SeqCst),
-            )
-            .ok()?;
-        if kind == InviteKind::Join
-            && let Some(slot) = self.slot(claimed.0).as_mut()
-        {
-            slot.joining = true;
-        }
-        Some(claimed)
+        // given the vault, the phone does, and only while this computer has
+        // none.
+        let joining = kind == InviteKind::Join;
+        self.claim_with(!joining, ConversationKind::Device, true, joining, || {
+            !stop.load(Ordering::SeqCst)
+                && (!joining || !self.vault_here())
+                && !used.swap(true, Ordering::SeqCst)
+        })
+        .ok()
     }
 }
 
@@ -597,6 +596,58 @@ mod tests {
         assert_eq!(slot.view.kind, ConversationKind::Device);
         assert!(slot.joining);
         assert_eq!(slot.peer_key, Some(phone.public()));
+    }
+
+    #[test]
+    fn a_join_code_shows_only_on_a_computer_without_a_vault() {
+        // A vault open, or one on disk (locked, or come by a cloud folder).
+        for (open, on_disk) in [(true, false), (false, true)] {
+            let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+            *nearby.test_vault.lock().unwrap() = Some((open, on_disk));
+            let refused = nearby.join_invite(true).unwrap_err();
+            assert_eq!(refused.code(), ErrorCode::AlreadyExists, "{open} {on_disk}");
+            assert_eq!(nearby.status().invite_until, None);
+        }
+    }
+
+    #[test]
+    fn a_vault_that_appears_ends_the_join_code_and_admits_no_phone() {
+        let shown = shown();
+        *shown.nearby.test_vault.lock().unwrap() = Some((false, true));
+        // A phone through the handshake meanwhile gets no conversation, and
+        // the code isn't used.
+        assert!(
+            shown
+                .nearby
+                .admit(InviteKind::Join, &shown.stop, &shown.used)
+                .is_none()
+        );
+        assert!(!shown.used.load(Ordering::SeqCst));
+        assert!(shown.nearby.status().pairing.is_none());
+        // The code's listening ends, and the code goes.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let nearby = Arc::clone(&shown.nearby);
+        let (stop, key, identity) = (
+            Arc::clone(&shown.stop),
+            shown.key.clone(),
+            Arc::clone(&shown.identity),
+        );
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let listening = thread::spawn(move || {
+            nearby.listen_invited(
+                InviteKind::Join,
+                &listener,
+                &stop,
+                deadline,
+                &key,
+                &identity,
+            );
+        });
+        listening.join().unwrap();
+        assert!(Instant::now() < deadline);
+        assert!(shown.stop.load(Ordering::SeqCst));
+        assert_eq!(shown.nearby.status().invite_until, None);
     }
 
     #[test]

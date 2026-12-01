@@ -566,4 +566,5 @@
     <string name="envs_unresolved">No value: it refers to a vault entry the app can’t use (deleted, or not a shared value). Give it a value of its own on a computer.</string>
     <string name="envs_read_only">Environments are read only on the phone. To change one, use SSH Key Manager on a computer.</string>
     <string name="envs_gone">This environment is no longer in the vault.</string>
+    <string name="pair_failure_join_code">This code is a new computer’s: it gets the vault from a phone that has one. To add this phone, show the code under “Add a phone” on a computer that has your vault.</string>
 </resources>

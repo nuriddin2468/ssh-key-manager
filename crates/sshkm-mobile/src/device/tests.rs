@@ -597,6 +597,34 @@ fn one_conversation_at_a_time() {
 }
 
 #[test]
+fn a_new_computer_s_code_is_named_as_such_not_tried() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let join = Invite::new(
+        InviteKind::Join,
+        Identity::generate().unwrap().public(),
+        4000,
+        &["192.168.1.24".parse().unwrap()],
+        &[],
+    )
+    .unwrap();
+    let home = vec![LocalNetwork {
+        address: "192.168.1.40".into(),
+        prefix: 24,
+    }];
+    let code = read_code(&join.text(), home).unwrap();
+    let user = Arc::new(PhoneUser::new(Answer::Matches));
+    assert_eq!(
+        phone.pair(code, Arc::clone(&user) as Arc<dyn ConversationUi>),
+        PairingEnd::Failed {
+            reason: Failure::JoinCode
+        }
+    );
+    // Nothing was tried.
+    assert!(user.steps.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_code_is_read_strictly_and_its_own_network_s_address_first() {
     let key = Identity::generate().unwrap().public();
     let invite = Invite::new(

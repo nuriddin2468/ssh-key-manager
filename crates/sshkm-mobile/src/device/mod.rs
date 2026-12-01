@@ -136,6 +136,9 @@ pub enum Failure {
     /// This phone isn't one of the user's devices (any more: it was
     /// removed, or has a new device key), or the other device isn't.
     NotOwn,
+    /// The code is a new computer's (a join code), which gets the vault
+    /// from a phone, not one that adds this phone.
+    JoinCode,
 }
 
 impl From<PairingFailure> for Failure {

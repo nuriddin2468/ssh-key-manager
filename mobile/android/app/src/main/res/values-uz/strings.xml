@@ -564,4 +564,5 @@
     <string name="envs_unresolved">Qiymati yoʻq: ilova ishlata olmaydigan ombor yozuviga havola qiladi (oʻchirilgan yoki umumiy qiymat emas). Kompyuterda unga oʻz qiymatini bering.</string>
     <string name="envs_read_only">Telefonda muhitlarni faqat koʻrish mumkin. Muhitni oʻzgartirish uchun kompyuterda SSH Key Manager’dan foydalaning.</string>
     <string name="envs_gone">Bu muhit endi omborda yoʻq.</string>
+    <string name="pair_failure_join_code">Bu yangi kompyuterning kodi: u omborni ombori bor telefondan oladi. Bu telefonni qoʻshish uchun omboringiz bor kompyuterda «Telefon qoʻshish» kodini koʻrsating.</string>
 </resources>

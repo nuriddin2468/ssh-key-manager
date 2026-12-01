@@ -2,6 +2,7 @@ package dev.sshkeymanager.android.autofill
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.autofill.AutofillManager
@@ -18,14 +19,24 @@ import dev.sshkeymanager.android.ui.theme.SshkmTheme
  * a login, asks when the core says to, and hands Android the one login's
  * values as the suggestion's authentication result.
  *
- * Not exported: only the suggestions' own `PendingIntent`s start it. Its
- * window is secure, as every window of the app ([SshkmApplication]), and no
- * autofill service sees its fields.
+ * Not exported: only the suggestions' own `PendingIntent`s start it, and
+ * each suggestion fills silently once ([LaunchTickets]). Its window is
+ * secure, as every window of the app ([SshkmApplication]), and no autofill
+ * service sees its fields.
+ *
+ * It is see-through, over the app that asked, so that app must not be able
+ * to draw over its questions and have the user tap *Fill* unknowingly: on
+ * Android 12+ other apps' overlays are hidden while it shows, and on every
+ * version a touch that passed through another app's window is dropped (also
+ * in its dialogs, [ObscuredTouchesDropped]).
  */
 class AutofillActivity : ComponentActivity() {
     private val graph get() = (application as SshkmApplication).graph
 
     private val launch: FillLaunch? by lazy { FillLaunch.from(intent) }
+
+    /** The suggestion's ticket was taken now: its first opening (see [LaunchTickets]). */
+    private var fresh = false
 
     private val viewModel: FillViewModel by viewModels {
         val launch = checkNotNull(launch)
@@ -37,6 +48,7 @@ class AutofillActivity : ComponentActivity() {
                     mode = launch.mode,
                     loginId = launch.loginId,
                     withPassword = launch.passwordId != null,
+                    fresh = fresh,
                     requesterOf = { Requesters(packageManager).of(launch.packageName, launch.webDomain, launch.webScheme) },
                     labelOf = AppLabels(this@AutofillActivity)::of,
                 )
@@ -52,6 +64,11 @@ class AutofillActivity : ComponentActivity() {
             cancel()
             return
         }
+        // Made again (rotation, or back after the process ended): the view
+        // model kept what it knew, or the fill asks.
+        if (savedInstanceState == null) fresh = LaunchTickets.take(launch.ticket)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
+        window.decorView.filterTouchesWhenObscured = true
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             SshkmTheme {

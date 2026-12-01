@@ -20,6 +20,8 @@ data class FillLaunch(
     val webScheme: String?,
     val usernameId: AutofillId?,
     val passwordId: AutofillId?,
+    /** This suggestion's single-use ticket ([LaunchTickets]). */
+    val ticket: String?,
 ) {
     enum class Mode {
         /** The vault was locked: unlock, then fill the login that fits, or let the user pick. */
@@ -41,6 +43,7 @@ data class FillLaunch(
             .putExtra(SCHEME, webScheme)
             .putExtra(USERNAME, usernameId)
             .putExtra(PASSWORD, passwordId)
+            .putExtra(TICKET, ticket)
 
     companion object {
         private const val MODE = "mode"
@@ -50,6 +53,7 @@ data class FillLaunch(
         private const val SCHEME = "scheme"
         private const val USERNAME = "username"
         private const val PASSWORD = "password"
+        private const val TICKET = "ticket"
 
         /** The launch an intent carries, or `null` if it carries none. */
         fun from(intent: Intent): FillLaunch? {
@@ -66,6 +70,7 @@ data class FillLaunch(
                 webScheme = intent.getStringExtra(SCHEME),
                 usernameId = username,
                 passwordId = password,
+                ticket = intent.getStringExtra(TICKET),
             )
         }
 

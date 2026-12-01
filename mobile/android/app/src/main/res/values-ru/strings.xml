@@ -219,6 +219,16 @@
     <string name="autofill_forget_label">Удалить приложение «%1$s»</string>
     <string name="autofill_forgotten">Приложение «%1$s» удалено из списка. В следующий раз вас спросят снова.</string>
 
+    <string name="autofill_refused_fake_browser">Приложение «%1$s» (%2$s) называется как браузер, но подписано не его разработчиком. Возможно, это подделка, поэтому логин не вставлен.</string>
+    <string name="autofill_refused_insecure">%1$s — незащищённая страница (http), а этот логин сохранён для защищённого сайта (https). Логины никогда не вставляются на незащищённые страницы.</string>
+    <string name="autofill_confirm_again_body">Эту подсказку открыли повторно. Вставляйте, только если вы сами только что её выбрали.</string>
+    <string name="autofill_attention_title">Автозаполнению нужно внимание</string>
+    <string name="autofill_attention_subtitle">Нажмите, чтобы узнать почему</string>
+    <string name="autofill_apps_damaged">Список разрешённых приложений не читается, поэтому ни одно приложение не получит логин. Сбросьте его в SSH Key Manager в разделе «Настройки → Автозаполнение».</string>
+    <string name="autofill_apps_damaged_settings">Список разрешённых приложений не читается, поэтому ни одно приложение не получит логин, пока вы его не сбросите. После этого каждое приложение спросит снова.</string>
+    <string name="autofill_apps_reset">Сбросить разрешённые приложения</string>
+    <string name="autofill_apps_reset_done">Разрешённые приложения сброшены. Каждое приложение спросит снова.</string>
+
     <!-- Errors -->
     <string name="error_conflict">Хранилище тем временем изменилось, поэтому изменения не сохранены. Попробуйте снова.</string>
     <string name="error_storage">Не удалось записать в память телефона. Освободите место и попробуйте снова.</string>

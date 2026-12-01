@@ -25,6 +25,9 @@ interface AutofillBridge {
     fun apps(): List<AllowedApp>
 
     fun forgetApp(packageName: String)
+
+    /** Starts the list of allowed apps over when it can't be read. */
+    fun resetApps()
 }
 
 class RustAutofillBridge(private val vault: PhoneVault) : AutofillBridge {
@@ -38,4 +41,6 @@ class RustAutofillBridge(private val vault: PhoneVault) : AutofillBridge {
     override fun apps() = vault.autofillApps()
 
     override fun forgetApp(packageName: String) = vault.autofillForgetApp(packageName)
+
+    override fun resetApps() = vault.autofillResetApps()
 }

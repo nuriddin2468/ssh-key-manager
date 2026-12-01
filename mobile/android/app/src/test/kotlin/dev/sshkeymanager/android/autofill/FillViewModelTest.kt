@@ -9,6 +9,7 @@ import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.FillCheck
 import dev.sshkeymanager.android.core.FillMatches
 import dev.sshkeymanager.android.core.FillOffer
+import dev.sshkeymanager.android.core.FillRefusal
 import dev.sshkeymanager.android.core.FillRequester
 import dev.sshkeymanager.android.core.FillTarget
 import dev.sshkeymanager.android.core.FillValues
@@ -35,9 +36,12 @@ class FakeAutofill : AutofillBridge {
     val requesters = mutableListOf<FillRequester>()
     val allowed = mutableListOf<AllowedApp>()
     var lockedNext = false
+    var unreadable = false
+    var resets = 0
 
     override fun matches(requester: FillRequester): FillMatches {
         if (lockedNext) throw failed(ErrorCode.VAULT_LOCKED)
+        if (unreadable && target is FillTarget.App) throw failed(ErrorCode.PARSE)
         requesters += requester
         return FillMatches(target, offers)
     }
@@ -50,10 +54,17 @@ class FakeAutofill : AutofillBridge {
         return FillValues("user-$id", if (withPassword) "secret-$id" else null)
     }
 
-    override fun apps(): List<AllowedApp> = allowed.toList()
+    override fun apps(): List<AllowedApp> = if (unreadable) throw failed(ErrorCode.PARSE) else allowed.toList()
 
     override fun forgetApp(packageName: String) {
+        if (unreadable) throw failed(ErrorCode.PARSE)
         allowed.removeAll { it.packageName == packageName }
+    }
+
+    override fun resetApps() {
+        resets++
+        unreadable = false
+        allowed.clear()
     }
 
     companion object {
@@ -76,13 +87,14 @@ class FillViewModelTest {
         }
     }
 
-    private fun model(mode: FillLaunch.Mode, loginId: String? = null, withPassword: Boolean = true) =
+    private fun model(mode: FillLaunch.Mode, loginId: String? = null, withPassword: Boolean = true, fresh: Boolean = true) =
         FillViewModel(
             session = fixture.session,
             autofill = autofill,
             mode = mode,
             loginId = loginId,
             withPassword = withPassword,
+            fresh = fresh,
             requesterOf = {
                 requesterReads++
                 FillRequester(FakeAutofill.BANK, listOf("aa".repeat(32)), emptyList(), null, null)
@@ -100,7 +112,42 @@ class FillViewModelTest {
             assertEquals("user-1", filled.username)
             assertEquals("secret-1", filled.password)
             assertEquals(listOf("1 confirmed=false password=true"), autofill.fills)
-            assertEquals(1, requesterReads)
+            // Read again at each step: the matches, the check, the fill.
+            assertEquals(3, requesterReads)
+        }
+
+    @Test
+    fun `a suggestion opened again asks even for a login that fills without asking`() =
+        runTest(main.dispatcher) {
+            autofill.checks["1"] = FillCheck.Allowed
+            val model = model(FillLaunch.Mode.LOGIN, "1", fresh = false)
+            model.start()
+            val confirm = model.step.value as FillStep.Confirm
+            assertEquals(Ask.Again, confirm.ask)
+            assertTrue(autofill.fills.isEmpty())
+            model.confirm()
+            assertEquals("secret-1", model.filled.first().password)
+        }
+
+    @Test
+    fun `a list of allowed apps that can't be read says so`() =
+        runTest(main.dispatcher) {
+            autofill.unreadable = true
+            val model = model(FillLaunch.Mode.SEARCH)
+            model.start()
+            assertEquals(FillStep.Failed(dev.sshkeymanager.android.R.string.autofill_apps_damaged), model.step.value)
+        }
+
+    @Test
+    fun `an https login picked for an http page is refused`() =
+        runTest(main.dispatcher) {
+            autofill.target = FillTarget.Page("Chrome", "http://github.com", "github.com")
+            autofill.checks["3"] = FillCheck.Refused(FillRefusal.INSECURE_PAGE)
+            val model = model(FillLaunch.Mode.SEARCH)
+            model.start()
+            model.pick("3")
+            assertEquals(FillStep.Refused(Where.Page("github.com"), FillRefusal.INSECURE_PAGE), model.step.value)
+            assertTrue(autofill.fills.isEmpty())
         }
 
     @Test
@@ -177,12 +224,16 @@ class FillViewModelTest {
     @Test
     fun `an app signed by someone else gets the refusal, not the list`() =
         runTest(main.dispatcher) {
-            for (trust in listOf(AppTrust.CHANGED, AppTrust.UNVERIFIED)) {
+            for ((trust, reason) in listOf(
+                AppTrust.CHANGED to FillRefusal.APP_CHANGED,
+                AppTrust.UNVERIFIED to FillRefusal.APP_UNVERIFIED,
+                AppTrust.FAKE_BROWSER to FillRefusal.FAKE_BROWSER,
+            )) {
                 autofill.target = FillTarget.App(FakeAutofill.BANK, trust)
                 for (mode in FillLaunch.Mode.entries) {
                     val model = model(mode, "1")
                     model.start()
-                    assertEquals(FillStep.Refused(Where.App("Bank", FakeAutofill.BANK), trust), model.step.value)
+                    assertEquals(FillStep.Refused(Where.App("Bank", FakeAutofill.BANK), reason), model.step.value)
                 }
             }
             assertTrue(autofill.fills.isEmpty())

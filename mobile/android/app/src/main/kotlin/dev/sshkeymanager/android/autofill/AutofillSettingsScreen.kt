@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.ui.NoticeEffect
+import dev.sshkeymanager.android.ui.components.ErrorText
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.VaultTopBar
@@ -86,6 +87,10 @@ fun AutofillSettingsScreen(viewModel: AutofillSettingsViewModel, onBack: () -> U
             Section(stringResource(R.string.autofill_apps_title))
             val apps = state.apps
             when {
+                state.appsUnreadable -> {
+                    ErrorText(stringResource(R.string.autofill_apps_damaged_settings))
+                    SecondaryButton(stringResource(R.string.autofill_apps_reset), onClick = viewModel::resetApps)
+                }
                 apps == null -> Unit
                 apps.isEmpty() ->
                     Text(

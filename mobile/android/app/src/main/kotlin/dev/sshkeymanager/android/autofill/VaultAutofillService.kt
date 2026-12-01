@@ -74,8 +74,12 @@ class VaultAutofillService : AutofillService() {
                 try {
                     datasets.offers(session.read { graph.autofill.matches(requester) })
                 } catch (error: CoreException.Failed) {
-                    if (error.code != ErrorCode.VAULT_LOCKED) throw error
-                    datasets.locked()
+                    when (error.code) {
+                        ErrorCode.VAULT_LOCKED -> datasets.locked()
+                        // The list of allowed apps can't be read: say so, Settings resets it.
+                        ErrorCode.PARSE -> datasets.attention()
+                        else -> throw error
+                    }
                 }
             }
             is VaultState.Locked -> datasets.locked()

@@ -65,6 +65,33 @@ class AutofillSettingsTest {
         }
 
     @Test
+    fun `a list that can't be read shows so, and resetting starts it over`() =
+        runTest(main.dispatcher) {
+            autofill.allowed += AllowedApp(FakeAutofill.BANK, listOf("Bank"), 1u)
+            autofill.unreadable = true
+            val model = model()
+            model.refresh()
+            assertTrue(model.uiState.value.appsUnreadable)
+            assertNull(model.uiState.value.apps)
+
+            model.resetApps()
+            assertEquals(Notice.Text(R.string.autofill_apps_reset_done), model.notice.first())
+            assertEquals(1, autofill.resets)
+            assertFalse(model.uiState.value.appsUnreadable)
+            assertEquals(emptyList<AllowedAppRow>(), model.uiState.value.apps)
+        }
+
+    @Test
+    fun `tickets open a suggestion silently once`() {
+        val ticket = LaunchTickets.issue()
+        assertTrue(LaunchTickets.take(ticket))
+        assertFalse(LaunchTickets.take(ticket))
+        assertFalse(LaunchTickets.take("not issued"))
+        assertFalse(LaunchTickets.take(null))
+        assertTrue(LaunchTickets.issue() != LaunchTickets.issue())
+    }
+
+    @Test
     fun `app names lose what could disguise them`() {
         assertEquals("My Bank", shownLabel("  My\nBank  "))
         // A right-to-left override would show "knaB" as "Bank".

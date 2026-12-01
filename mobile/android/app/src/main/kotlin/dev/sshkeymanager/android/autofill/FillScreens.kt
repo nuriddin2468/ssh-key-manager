@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +49,7 @@ import dev.sshkeymanager.android.AppGraph
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.biometric.SystemPrompter
-import dev.sshkeymanager.android.core.AppTrust
+import dev.sshkeymanager.android.core.FillRefusal
 import dev.sshkeymanager.android.core.FillOffer
 import dev.sshkeymanager.android.core.Login
 import dev.sshkeymanager.android.logins.Monogram
@@ -229,6 +231,9 @@ private fun ConfirmDialog(confirm: FillStep.Confirm, onFill: () -> Unit, onDecli
                 stringResource(R.string.autofill_confirm_app_title, confirm.title, where.shown()) to
                     stringResource(R.string.autofill_confirm_app_body, app?.packageName.orEmpty())
             }
+            Ask.Again ->
+                stringResource(R.string.autofill_confirm_app_title, confirm.title, where.shown()) to
+                    stringResource(R.string.autofill_confirm_again_body)
             is Ask.Site ->
                 if (where is Where.Browser) {
                     stringResource(R.string.autofill_confirm_browser_title, confirm.title, where.name) to
@@ -244,12 +249,15 @@ private fun ConfirmDialog(confirm: FillStep.Confirm, onFill: () -> Unit, onDecli
         }
     AlertDialog(
         onDismissRequest = onDecline,
-        title = { Text(title, modifier = Modifier.semantics { heading() }) },
+        title = {
+            ObscuredTouchesDropped()
+            Text(title, modifier = Modifier.semantics { heading() })
+        },
         text = { Text(body) },
         confirmButton = {
             TextButton(onClick = onFill) {
                 Text(
-                    stringResource(if (confirm.ask is Ask.App) R.string.autofill_fill else R.string.autofill_fill_anyway),
+                    stringResource(if (confirm.ask is Ask.Site) R.string.autofill_fill_anyway else R.string.autofill_fill),
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -260,17 +268,26 @@ private fun ConfirmDialog(confirm: FillStep.Confirm, onFill: () -> Unit, onDecli
 
 @Composable
 private fun RefusedDialog(refused: FillStep.Refused, onClose: () -> Unit) {
-    val app = refused.where
+    val where = refused.where
+    val app = where as? Where.App
+    val name = where.shown()
+    val packageName = app?.packageName.orEmpty()
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.autofill_refused_dialog_title), modifier = Modifier.semantics { heading() }) },
+        title = {
+            ObscuredTouchesDropped()
+            Text(stringResource(R.string.autofill_refused_dialog_title), modifier = Modifier.semantics { heading() })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (refused.trust == AppTrust.UNVERIFIED) {
-                    Text(stringResource(R.string.autofill_refused_unverified, app.label, app.packageName))
-                } else {
-                    Text(stringResource(R.string.autofill_refused_changed, app.label, app.packageName))
-                    Text(stringResource(R.string.autofill_refused_reinstalled))
+                when (refused.reason) {
+                    FillRefusal.APP_CHANGED -> {
+                        Text(stringResource(R.string.autofill_refused_changed, name, packageName))
+                        Text(stringResource(R.string.autofill_refused_reinstalled))
+                    }
+                    FillRefusal.APP_UNVERIFIED -> Text(stringResource(R.string.autofill_refused_unverified, name, packageName))
+                    FillRefusal.FAKE_BROWSER -> Text(stringResource(R.string.autofill_refused_fake_browser, name, packageName))
+                    FillRefusal.INSECURE_PAGE -> Text(stringResource(R.string.autofill_refused_insecure, name))
                 }
             }
         },
@@ -283,7 +300,25 @@ private fun Message(title: String?, body: String, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = title?.let { { Text(it, modifier = Modifier.semantics { heading() }) } },
-        text = { Text(body) },
+        text = {
+            ObscuredTouchesDropped()
+            Text(body)
+        },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } },
     )
+}
+
+/**
+ * Drops touches that passed through another app's window in the dialog
+ * this is in, as the activity does in its own window: a dialog is a window
+ * of its own, which the app below could otherwise cover with a see-through
+ * overlay of its own and have the user tap *Fill* blindly.
+ */
+@Composable
+private fun ObscuredTouchesDropped() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.rootView.filterTouchesWhenObscured = true
+        onDispose {}
+    }
 }

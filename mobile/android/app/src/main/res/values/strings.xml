@@ -217,6 +217,16 @@
     <string name="autofill_forget_label">Remove %1$s</string>
     <string name="autofill_forgotten">%1$s removed. You’ll be asked again next time.</string>
 
+    <string name="autofill_refused_fake_browser">%1$s (%2$s) has a browser’s name but isn’t signed by that browser’s maker. It may be a fake, so no login is filled.</string>
+    <string name="autofill_refused_insecure">%1$s isn’t a secure page (http), and this login is saved for a secure site (https). Logins never go to insecure pages.</string>
+    <string name="autofill_confirm_again_body">This suggestion was opened again. Fill only if you picked it yourself just now.</string>
+    <string name="autofill_attention_title">Autofill needs attention</string>
+    <string name="autofill_attention_subtitle">Tap to see why</string>
+    <string name="autofill_apps_damaged">The list of apps you allowed can’t be read, so no app gets a login. Reset it in SSH Key Manager under Settings → Autofill.</string>
+    <string name="autofill_apps_damaged_settings">The list of apps you allowed can’t be read, so no app gets a login until you reset it. Each app then asks again.</string>
+    <string name="autofill_apps_reset">Reset allowed apps</string>
+    <string name="autofill_apps_reset_done">Allowed apps reset. Each app asks again.</string>
+
     <!-- Errors -->
     <string name="error_conflict">The vault changed meanwhile, so this wasn’t saved. Try again.</string>
     <string name="error_storage">Couldn’t write to the phone’s storage. Free up some space and try again.</string>

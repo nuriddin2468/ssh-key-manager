@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.ui.Notice
+import dev.sshkeymanager.android.core.ErrorCode
+import dev.sshkeymanager.android.ui.coreCode
 import dev.sshkeymanager.android.ui.messageFor
 import dev.sshkeymanager.android.vault.VaultSession
 import kotlinx.coroutines.CancellationException
@@ -47,8 +49,10 @@ data class AllowedAppRow(val packageName: String, val label: String?, val logins
 data class AutofillSettingsState(
     val supported: Boolean,
     val on: Boolean,
-    /** `null` until read. */
+    /** `null` until read, or while [appsUnreadable]. */
     val apps: List<AllowedAppRow>? = null,
+    /** The list of allowed apps can't be read (damaged, or a newer version's): no app is filled until it is reset. */
+    val appsUnreadable: Boolean = false,
 )
 
 class AutofillSettingsViewModel(
@@ -73,11 +77,18 @@ class AutofillSettingsViewModel(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
-                    notices.send(Notice.Text(messageFor(failure)))
+                    if (failure.coreCode == ErrorCode.PARSE) {
+                        state.update { it.copy(apps = null, appsUnreadable = true) }
+                    } else {
+                        notices.send(Notice.Text(messageFor(failure)))
+                    }
                     return@launch
                 }
             state.update { current ->
-                current.copy(apps = apps.map { AllowedAppRow(it.packageName, labelOf(it.packageName), it.logins) })
+                current.copy(
+                    apps = apps.map { AllowedAppRow(it.packageName, labelOf(it.packageName), it.logins) },
+                    appsUnreadable = false,
+                )
             }
         }
     }
@@ -85,6 +96,21 @@ class AutofillSettingsViewModel(
     fun turnOff() {
         status.turnOff()
         state.update { it.copy(on = status.isOn()) }
+    }
+
+    /** Starts the list of allowed apps over: every app is asked again at its next fill. */
+    fun resetApps() {
+        viewModelScope.launch {
+            try {
+                session.read { autofill.resetApps() }
+                notices.send(Notice.Text(R.string.autofill_apps_reset_done))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                notices.send(Notice.Text(messageFor(failure)))
+            }
+            refresh()
+        }
     }
 
     /** Forgets an app: its next fill asks again, and records how it is signed then. */

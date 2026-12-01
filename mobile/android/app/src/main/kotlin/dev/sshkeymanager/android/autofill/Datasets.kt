@@ -22,7 +22,6 @@ import androidx.autofill.inline.UiVersions
 import androidx.autofill.inline.v1.InlineSuggestionUi
 import dev.sshkeymanager.android.MainActivity
 import dev.sshkeymanager.android.R
-import dev.sshkeymanager.android.core.AppTrust
 import dev.sshkeymanager.android.core.FillMatches
 import dev.sshkeymanager.android.core.FillTarget
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,13 +41,20 @@ class Datasets(
     /** Offer the keyboard's suggestion strip when it asks; off, the dropdown always. */
     inline: Boolean = true,
 ) {
+    /** The keyboard's specs: the last one is for every suggestion past the others. */
     private val inlineSpecs: List<InlinePresentationSpec> =
         if (inline && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            request.inlineSuggestionsRequest?.let { inline ->
-                inline.inlinePresentationSpecs.take(inline.maxSuggestionCount.coerceAtLeast(0))
-            }.orEmpty()
+            request.inlineSuggestionsRequest?.inlinePresentationSpecs.orEmpty()
         } else {
             emptyList()
+        }
+
+    /** How many suggestions the keyboard takes. */
+    private val inlineCount: Int =
+        if (inlineSpecs.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            0
+        } else {
+            request.inlineSuggestionsRequest?.maxSuggestionCount?.coerceAtLeast(0) ?: 0
         }
 
     /** The vault is locked: one suggestion that unlocks it. */
@@ -63,10 +69,25 @@ class Datasets(
             ),
         )
 
+    /**
+     * The list of apps the user allowed can't be read: one suggestion that
+     * says so (and where to reset it), so the user isn't left wondering.
+     */
+    fun attention(): FillResponse =
+        response(
+            listOf(
+                Item(
+                    title = context.getString(R.string.autofill_attention_title),
+                    subtitle = context.getString(R.string.autofill_attention_subtitle),
+                    launch = launch(FillLaunch.Mode.SEARCH, null),
+                ),
+            ),
+        )
+
     /** The logins that fit, then search; or why nothing is filled into this app. */
     fun offers(matches: FillMatches): FillResponse {
         val target = matches.target
-        if (target is FillTarget.App && target.trust in REFUSED) {
+        if (target is FillTarget.App && refusalOf(target.trust) != null) {
             return response(
                 listOf(
                     Item(
@@ -97,19 +118,19 @@ class Datasets(
     private class Item(val title: String, val subtitle: String?, val launch: FillLaunch)
 
     private fun launch(mode: FillLaunch.Mode, loginId: String?) =
-        FillLaunch(mode, loginId, packageName, form.webDomain, form.webScheme, form.username, form.password)
+        FillLaunch(mode, loginId, packageName, form.webDomain, form.webScheme, form.username, form.password, LaunchTickets.issue())
 
     private fun response(items: List<Item>): FillResponse {
         // In the keyboard: as many as it takes, the last item (search) always.
         val inline =
             when {
-                inlineSpecs.isEmpty() -> emptyList()
-                items.size <= inlineSpecs.size -> items.indices.toList()
-                else -> (0 until inlineSpecs.size - 1) + items.lastIndex
+                inlineCount == 0 -> emptyList()
+                items.size <= inlineCount -> items.indices.toList()
+                else -> (0 until inlineCount - 1) + items.lastIndex
             }
         val builder = FillResponse.Builder()
         items.forEachIndexed { index, item ->
-            val spec = inline.indexOf(index).takeIf { it >= 0 }?.let { inlineSpecs[it] }
+            val spec = inline.indexOf(index).takeIf { it >= 0 }?.let { inlineSpecs[it.coerceAtMost(inlineSpecs.lastIndex)] }
             builder.addDataset(dataset(item, spec))
         }
         return builder.build()
@@ -143,7 +164,7 @@ class Datasets(
         }
     }
 
-    /** Opens [AutofillActivity]: immutable, and each suggestion its own. */
+    /** Opens [AutofillActivity]: immutable, each suggestion its own, with its ticket. */
     private fun sender(launch: FillLaunch): IntentSender =
         PendingIntent
             .getActivity(
@@ -179,7 +200,6 @@ class Datasets(
     }
 
     companion object {
-        private val REFUSED = setOf(AppTrust.CHANGED, AppTrust.UNVERIFIED)
         private const val ATTRIBUTION_REQUEST = 0
 
         /** Every suggestion's `PendingIntent` gets a request code of its own, so none replaces another. */

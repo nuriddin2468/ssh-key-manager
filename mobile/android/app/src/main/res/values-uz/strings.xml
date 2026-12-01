@@ -215,6 +215,16 @@
     <string name="autofill_forget_label">«%1$s» ilovasini olib tashlash</string>
     <string name="autofill_forgotten">«%1$s» roʻyxatdan olib tashlandi. Keyingi safar yana soʻraladi.</string>
 
+    <string name="autofill_refused_fake_browser">«%1$s» (%2$s) ilovasi brauzer nomini olgan, lekin uning ishlab chiqaruvchisi tomonidan imzolanmagan. Bu soxta boʻlishi mumkin, shuning uchun login qoʻyilmadi.</string>
+    <string name="autofill_refused_insecure">%1$s himoyalanmagan sahifa (http), bu login esa himoyalangan sayt (https) uchun saqlangan. Loginlar hech qachon himoyalanmagan sahifalarga qoʻyilmaydi.</string>
+    <string name="autofill_confirm_again_body">Bu taklif qayta ochildi. Uni hozirgina oʻzingiz tanlagan boʻlsangizgina qoʻying.</string>
+    <string name="autofill_attention_title">Avtomatik toʻldirish eʼtibor talab qiladi</string>
+    <string name="autofill_attention_subtitle">Sababini bilish uchun bosing</string>
+    <string name="autofill_apps_damaged">Ruxsat berilgan ilovalar roʻyxatini oʻqib boʻlmaydi, shuning uchun hech bir ilova login olmaydi. Uni SSH Key Manager’da «Sozlamalar → Avtomatik toʻldirish» boʻlimida qayta tiklang.</string>
+    <string name="autofill_apps_damaged_settings">Ruxsat berilgan ilovalar roʻyxatini oʻqib boʻlmaydi, shuning uchun uni qayta tiklamaguningizcha hech bir ilova login olmaydi. Shundan soʻng har bir ilova yana soʻraydi.</string>
+    <string name="autofill_apps_reset">Ruxsat berilgan ilovalarni qayta tiklash</string>
+    <string name="autofill_apps_reset_done">Ruxsat berilgan ilovalar qayta tiklandi. Har bir ilova yana soʻraydi.</string>
+
     <!-- Errors -->
     <string name="error_conflict">Ombor shu orada oʻzgardi, shuning uchun bu saqlanmadi. Qayta urinib koʻring.</string>
     <string name="error_storage">Telefon xotirasiga yozib boʻlmadi. Joy boʻshating va qayta urinib koʻring.</string>

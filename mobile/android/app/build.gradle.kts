@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
+    // Termux's terminal emulator and view, vendored (termux/README.md).
+    implementation(project(":termux"))
     implementation(libs.jna) {
         artifact { type = "aar" }
     }
@@ -114,6 +116,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.compose.ui.test.junit4)
 }
 
@@ -154,7 +157,7 @@ abstract class CargoNdkBuild : DefaultTask() {
     @get:Input abstract val platform: Property<Int>
     @get:Input abstract val release: Property<Boolean>
 
-    /** Cargo features of `sshkm-mobile`: `test-vault` and `test-hosts` in debug builds only. */
+    /** Cargo features of `sshkm-mobile`: `test-vault`, `test-hosts` and `test-server` in debug builds only. */
     @get:Input abstract val features: ListProperty<String>
 
     @get:Internal abstract val workspace: DirectoryProperty
@@ -235,8 +238,9 @@ androidComponents {
             platform = minSdkVersion
             release = variant.buildType == "release"
             // The made-up vault and hosts debug builds can take until pairing
-            // exists; a release library has neither them nor their bindings.
-            features = if (variant.buildType == "release") emptyList() else listOf("test-vault", "test-hosts")
+            // exists, and the SSH server their tests connect to; a release
+            // library has none of them nor their bindings.
+            features = if (variant.buildType == "release") emptyList() else listOf("test-vault", "test-hosts", "test-server")
             workspace = cargoWorkspace
             ndk = androidComponents.sdkComponents.ndkDirectory
             outputDir = layout.buildDirectory.dir("rust/${variant.name}/jniLibs")

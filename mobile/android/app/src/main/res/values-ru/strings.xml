@@ -169,4 +169,138 @@
     <string name="error_conflict">Хранилище тем временем изменилось, поэтому изменения не сохранены. Попробуйте снова.</string>
     <string name="error_storage">Не удалось записать в память телефона. Освободите место и попробуйте снова.</string>
     <string name="error_other">Что-то пошло не так. Попробуйте снова.</string>
+
+    <!-- Servers -->
+    <string name="menu_servers">Серверы</string>
+    <string name="servers_title">Серверы</string>
+    <string name="servers_sessions">Открытые сеансы</string>
+    <string name="servers_all">Серверы</string>
+    <string name="servers_empty_title">Серверов пока нет</string>
+    <string name="servers_empty_body">Серверы приходят с ваших компьютеров вместе с хранилищем. Когда телефон синхронизируется с одним из них, они появятся здесь.</string>
+    <string name="servers_unreadable">Не удалось прочитать серверы, которые хранит телефон.</string>
+    <string name="servers_reset_body">Сброс начнёт заново без серверов, а повреждённые файлы отложит в сторону. Следующая синхронизация с одним из ваших компьютеров вернёт серверы и их ключи.</string>
+    <string name="servers_reset">Сбросить серверы телефона</string>
+    <string name="servers_via">%1$s · через %2$s</string>
+    <string name="servers_na_program">Недоступен на телефоне: настройки %1$s запускают программу (%2$s).</string>
+    <string name="servers_na_undecided">Недоступен на телефоне: к %1$s относится строка, которую может проверить только сам ssh.</string>
+    <string name="servers_na_odd_line">Недоступен на телефоне: в настройках серверов есть строка, которую ssh может прочитать иначе, чем приложение.</string>
+    <string name="servers_bad_settings">Настройки %1$s нельзя использовать: промежуточный хост ведёт по кругу или слишком далеко, либо значение неверно.</string>
+
+    <!-- A server key the phone doesn't know -->
+    <string name="unknown_host_title">Доверять этому серверу?</string>
+    <string name="unknown_host_body">Телефон подключается к %1$s (%2$s) впервые. Проверьте, что это ключ сервера, и доверьтесь ему.</string>
+    <string name="unknown_host_other_types">Ваши компьютеры знают этот сервер по ключу другого типа (%1$s), а сейчас он его не предлагает. Если вы этого не ждали, спросите администратора сервера.</string>
+    <string name="unknown_host_syncs">Ключ сохранится и попадёт на ваши компьютеры при следующей синхронизации.</string>
+    <string name="unknown_host_trust">Доверять и подключиться</string>
+    <string name="unknown_host_decline">Не подключаться</string>
+    <string name="fingerprint_label">Ключ %1$s</string>
+
+    <!-- A server key that changed -->
+    <string name="host_key_changed_title">Ключ %1$s изменился</string>
+    <string name="host_key_changed_body">Сервер прислал не тот ключ, которому доверяют ваши компьютеры. Возможно, сервер переустановили, а возможно, кто-то перехватывает соединение. Телефон не будет подключаться.</string>
+    <string name="host_key_changed_now">Ключ %1$s, присланный сейчас</string>
+    <string name="host_key_changed_known">Ключ %1$s, которому доверяют компьютеры</string>
+    <string name="host_key_changed_fix">Сверьте новый ключ с администратором сервера. Если он верный, замените старый на компьютере: изменение придёт на телефон при следующей синхронизации.</string>
+
+    <!-- Signing in -->
+    <string name="sign_in_title">Вход как %1$s на %2$s</string>
+    <string name="sign_in_password_title">Пароль %1$s на %2$s</string>
+    <string name="sign_in_password">Пароль</string>
+    <string name="sign_in_code">Одноразовый код</string>
+    <string name="sign_in_answer">Ответ</string>
+    <string name="sign_in_action">Войти</string>
+    <string name="sign_in_again">Сервер это не принял. Попробуйте ещё раз.</string>
+    <string name="sign_in_saved_refused">Сервер не принял пароль, сохранённый в хранилище. Введите его здесь.</string>
+    <string name="user_name_title">Войти на %1$s как</string>
+    <string name="user_name_body">В настройках сервера не указан пользователь. Телефон запомнит введённое имя для этого сервера.</string>
+    <string name="user_name_label">Имя пользователя</string>
+    <string name="user_name_connect">Подключиться</string>
+    <string name="key_prompt_title">Вход на %1$s</string>
+    <string name="key_prompt_subtitle">Как %1$s на %2$s, ключом этого телефона</string>
+
+    <!-- Terminal -->
+    <string name="terminal_description">Терминал: %1$s</string>
+    <string name="terminal_paste">Вставить</string>
+    <string name="terminal_menu">Сеансы и другое</string>
+    <string name="terminal_switch_to">Перейти к %1$s</string>
+    <string name="terminal_new_session">Новый сеанс</string>
+    <string name="terminal_disconnect">Отключиться</string>
+    <string name="terminal_change_user">Войти другим пользователем</string>
+    <string name="terminal_change_user_short">Сменить пользователя</string>
+    <string name="terminal_key_not_kept">Не удалось сохранить ключ сервера на телефоне. Следующее подключение спросит снова.</string>
+    <string name="terminal_connecting">Подключение к %1$s…</string>
+    <string name="terminal_connect">Подключиться</string>
+    <string name="terminal_reconnect">Переподключиться</string>
+    <string name="terminal_retry">Повторить</string>
+    <string name="terminal_close">Закрыть</string>
+    <string name="terminal_lost">Соединение потеряно.</string>
+    <string name="terminal_disconnected">Отключено.</string>
+    <string name="session_disconnected">Отключено</string>
+    <string name="terminal_cancelled">Не подключено.</string>
+    <string name="terminal_ended">Сеанс завершён.</string>
+    <string name="terminal_ended_status">Сеанс завершён (код выхода %1$d).</string>
+    <string name="terminal_ended_signal">Сеанс завершён (сигнал %1$s).</string>
+    <string name="session_connecting">Подключение…</string>
+    <string name="session_open">Подключено</string>
+    <string name="session_ended">Завершён</string>
+    <string name="session_lost">Соединение потеряно</string>
+    <string name="session_not_connected">Не подключено</string>
+    <string name="key_ctrl">Control</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_left">Стрелка влево</string>
+    <string name="key_up">Стрелка вверх</string>
+    <string name="key_down">Стрелка вниз</string>
+    <string name="key_right">Стрелка вправо</string>
+
+    <!-- Why a connection didn't open -->
+    <string name="error_ssh_no_user">В настройках %1$s не указан пользователь.</string>
+    <string name="error_ssh_name">Не удаётся найти %1$s. Проверьте сеть телефона и имя сервера.</string>
+    <string name="error_ssh_refused">%1$s отклонил соединение.</string>
+    <string name="error_ssh_timed_out">%1$s не ответил вовремя.</string>
+    <string name="error_ssh_unreachable">Из этой сети %1$s недоступен.</string>
+    <string name="error_ssh_jump">%1$s не смог подключиться к %2$s.</string>
+    <string name="error_ssh_revoked">Ключ %1$s отозван на ваших компьютерах. Телефон не будет подключаться.</string>
+    <string name="error_ssh_declined">Не подключено: вы не доверились ключу %1$s.</string>
+    <string name="error_ssh_incompatible">У %1$s и этого телефона нет общего шифрования.</string>
+    <string name="error_ssh_auth">%1$s не принял вход. Чтобы входить ключом телефона, сначала добавьте ключ на сервер (Серверы → Ключ этого телефона).</string>
+    <string name="error_ssh_signer">Ключ телефона не смог подписать. Попробуйте ещё раз.</string>
+    <string name="error_ssh_key_invalidated">Ключ телефона больше не работает: блокировку экрана отключили. Создайте новый ключ и снова добавьте его на серверы.</string>
+    <string name="error_ssh_shell">%1$s не открыл оболочку.</string>
+    <string name="error_ssh_other">Не удалось подключиться к %1$s.</string>
+
+    <!-- This phone's key -->
+    <string name="phone_key_title">Ключ этого телефона</string>
+    <string name="phone_key_ready_title">Телефон входит своим ключом</string>
+    <string name="phone_key_ready_body">Ключ не покидает защищённое железо телефона, а каждое новое подключение запрашивает отпечаток пальца или блокировку экрана.</string>
+    <string name="phone_key_copy">Копировать</string>
+    <string name="phone_key_share">Поделиться</string>
+    <string name="phone_key_copied">Открытый ключ скопирован</string>
+    <string name="phone_key_how">Чтобы входить им, добавьте эту строку в ~/.ssh/authorized_keys на сервере. Скоро это сможет сделать за вас компьютер, у которого есть доступ к серверу.</string>
+    <string name="phone_key_none_title">У телефона пока нет ключа</string>
+    <string name="phone_key_none_body">Его создаст первое подключение, или создайте его сейчас, чтобы заранее добавить на серверы. Он хранится в защищённом железе телефона.</string>
+    <string name="phone_key_make">Создать ключ телефона</string>
+    <string name="phone_key_no_lock_title">Сначала включите блокировку экрана</string>
+    <string name="phone_key_no_lock_body">Каждое подключение ключом телефона запрашивает отпечаток пальца или блокировку экрана, поэтому без блокировки экрана ключа нет. Пока её нет, серверы могут впускать вас по паролю.</string>
+    <string name="phone_key_no_fingerprint_title">Сначала добавьте отпечаток пальца</string>
+    <string name="phone_key_no_fingerprint_body">В этой версии Android ключ телефона запрашивает отпечаток пальца при каждом подключении. Пока его нет, серверы могут впускать вас по паролю.</string>
+    <string name="phone_key_open_settings">Открыть настройки безопасности</string>
+    <string name="phone_key_check_again">Проверить снова</string>
+    <string name="phone_key_invalidated_title">Ключ телефона больше не работает</string>
+    <string name="phone_key_invalidated_body">Блокировку экрана отключили, и Android удалил ключ. Создайте новый и снова добавьте его на серверы; старый теперь бесполезен.</string>
+    <string name="phone_key_make_new">Создать новый ключ</string>
+    <string name="phone_key_failed">Защищённое железо телефона не ответило. Попробуйте ещё раз.</string>
+
+    <!-- Open sessions in the background -->
+    <string name="terminal_channel">Открытые SSH-сеансы</string>
+    <string name="terminal_channel_description">Показывается, пока открыты SSH-сеансы, чтобы они продолжали работать, когда вы выходите из приложения.</string>
+    <plurals name="terminal_notification_title">
+        <item quantity="one">Открыт %1$d SSH-сеанс</item>
+        <item quantity="few">Открыто %1$d SSH-сеанса</item>
+        <item quantity="many">Открыто %1$d SSH-сеансов</item>
+        <item quantity="other">Открыто %1$d SSH-сеанса</item>
+    </plurals>
+    <string name="terminal_notification_public">Открыты SSH-сеансы</string>
+    <string name="terminal_disconnect_all">Отключить все</string>
 </resources>

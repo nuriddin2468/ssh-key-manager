@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "SSH Key Manager"
 include(":app")
+// Termux's terminal emulator and view, vendored (termux/README.md).
+include(":termux")

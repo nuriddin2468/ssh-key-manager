@@ -9,6 +9,14 @@ import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.clipboard.SecretClipboard
 import dev.sshkeymanager.android.core.HostStore
 import dev.sshkeymanager.android.core.PhoneVault
+import dev.sshkeymanager.android.terminal.CoreHosts
+import dev.sshkeymanager.android.terminal.CoreShellOpener
+import dev.sshkeymanager.android.terminal.KeystorePhoneKeys
+import dev.sshkeymanager.android.terminal.PhoneKeys
+import dev.sshkeymanager.android.terminal.PrefsUserNames
+import dev.sshkeymanager.android.terminal.SystemTerminalClipboard
+import dev.sshkeymanager.android.terminal.TerminalService
+import dev.sshkeymanager.android.terminal.TerminalSessions
 import dev.sshkeymanager.android.vault.AutoLock
 import dev.sshkeymanager.android.vault.Deadline
 import dev.sshkeymanager.android.vault.JobDeadlines
@@ -23,6 +31,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app's long-lived parts, made once per process: the vault in the core
@@ -60,6 +70,38 @@ class AppGraph(private val app: Application) {
             vaultThread = vaultThread,
             onLock = clipboard::clearSecret,
         )
+
+    /** The phone's own SSH key, in Keystore. */
+    val phoneKeys: PhoneKeys = KeystorePhoneKeys(app)
+
+    /**
+     * The open terminal sessions: they outlive screens and the vault's lock,
+     * with the foreground service running while one is connected.
+     */
+    val terminals =
+        TerminalSessions(
+            scope = scope,
+            io = Dispatchers.IO,
+            hosts = CoreHosts(hostStore),
+            keys = phoneKeys,
+            opener = CoreShellOpener(phoneVault),
+            vaultUser = { alias ->
+                runCatching { withContext(vaultThread) { phoneVault.serverLogin(alias)?.username } }.getOrNull()
+            },
+            users = PrefsUserNames(app),
+            clipboard = SystemTerminalClipboard(app),
+            onUse = session::touch,
+        )
+
+    init {
+        scope.launch {
+            var running = false
+            terminals.live.collect { live ->
+                TerminalService.update(app, live.map { it.alias }, running)
+                running = live.isNotEmpty()
+            }
+        }
+    }
 
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =

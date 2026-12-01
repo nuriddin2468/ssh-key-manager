@@ -22,6 +22,8 @@ mod generator;
 mod hosts;
 mod scaffolding;
 pub mod ssh;
+#[cfg(any(test, feature = "test-server"))]
+mod test_server;
 mod vault;
 
 pub use error::CoreError;
@@ -31,6 +33,6 @@ pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;
 pub use vault::{
-    DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel, VaultInfo,
-    VaultStatus,
+    DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
+    ServerLogin, VaultInfo, VaultStatus,
 };

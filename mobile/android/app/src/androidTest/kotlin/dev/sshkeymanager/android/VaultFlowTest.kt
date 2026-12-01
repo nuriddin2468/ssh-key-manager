@@ -38,6 +38,8 @@ class VaultFlowTest {
         }
 
     private fun openWithTestVault() {
+        // The first screen comes once the vault's files were looked at, off the main thread.
+        waitFor(string(R.string.novault_debug_action))
         compose.onNodeWithText(string(R.string.novault_debug_action)).performClick()
         waitFor(string(R.string.setup_title))
         val fields = compose.onAllNodes(hasSetTextAction())

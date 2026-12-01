@@ -133,6 +133,8 @@ gives the app bytes in and out and a resize call. No UI.
 
 ### E. The phone as one of my devices: pairing and sync
 
+Design: [phone-sync.md](phone-sync.md) (approved 2026-11-20).
+
 The computer shows a QR code for "Add a device"; the phone scans it and the two pair as
 own devices (the code-compare rules of own-device pairing still hold; the QR carries what
 the six digits carry today). Sync over Wi‑Fi from the phone's Devices screen: vault

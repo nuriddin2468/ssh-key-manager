@@ -18,6 +18,7 @@ mod history;
 mod menu;
 pub mod nearby;
 mod process;
+mod profile;
 pub mod quick;
 mod secret_gate;
 mod state;
@@ -173,6 +174,7 @@ pub fn run() {
             commands::chat::chat_delete,
             commands::nearby::nearby_join,
             commands::nearby::nearby_add_device,
+            commands::nearby::nearby_invite,
             commands::nearby::nearby_authorize,
             commands::nearby::nearby_finish_join,
             commands::nearby::nearby_devices,

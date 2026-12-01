@@ -206,6 +206,7 @@ mod tests {
             key: key.into(),
             name: name.into(),
             added: String::new(),
+            kind: sshkm_core::vault::DeviceKind::Computer,
         };
         assert!(learned(dir.path()).is_empty());
         note_learned(dir.path(), &[device("k2", "Phone")], "MacBook").unwrap();

@@ -66,7 +66,7 @@ pub fn program_on_the_way(alias: &str, first: Option<&str>) -> Option<Program> {
         }
         args.extend(["--".to_owned(), hop.host.clone()]);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        process::run("ssh", &args, Duration::from_secs(10))
+        process::run_ssh(&args, Duration::from_secs(10))
             .ok()
             .filter(|output| output.success)
             .map(|output| output.stdout)

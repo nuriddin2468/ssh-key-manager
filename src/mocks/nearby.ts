@@ -20,6 +20,8 @@
 //   sync with the user's devices; a sync says why.
 // - `?nearby=renamed`: whatever computer the user sends to, a contact
 //   answers that calls itself by that computer's name.
+// - `?nearby=phone`: a phone scans the code "Add a phone" shows a few
+//   seconds after it shows, and is added with the vault.
 
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
@@ -42,6 +44,7 @@ import {
 } from '@/features/nearby/queries';
 import { envSummary } from './envs';
 import { hostsFileInfo } from './hostsFile';
+import { MOCK_INVITE_PATH, MOCK_INVITE_SIZE } from './inviteCode';
 import { vaultHandlers } from './vault';
 
 const FOUND: NearbyDevice[] = [
@@ -56,6 +59,7 @@ const SWITCH = new URLSearchParams(window.location.search).get('nearby');
 let name = 'macbook-pro';
 let visibleUntil: string | null = null;
 let joining = false;
+let inviteUntil: string | null = null;
 let reachable = true;
 let devices: NearbyDevice[] = [];
 let pairing: Pairing | null = null;
@@ -183,6 +187,7 @@ const mine: MyDevice[] = [
     name,
     added: '2026-09-02T08:00:00Z',
     this: true,
+    phone: false,
     lastSync: null,
     reachable: false,
     learnedFrom: null,
@@ -192,15 +197,17 @@ const mine: MyDevice[] = [
     name: 'iMac at home',
     added: '2026-09-02T08:05:00Z',
     this: false,
+    phone: false,
     lastSync: new Date(Date.now() - 2 * 3600_000).toISOString(),
     reachable: true,
     learnedFrom: null,
   },
   {
     key: 'bW9jay10YWJsZXQ=',
-    name: 'Pixel Tablet',
+    name: 'Pixel 9',
     added: '2026-10-30T18:20:00Z',
     this: false,
+    phone: true,
     lastSync: null,
     reachable: false,
     learnedFrom: 'iMac at home',
@@ -216,6 +223,8 @@ function status(): NearbyStatus {
     address: visibleUntil ? '192.168.1.24:48213' : null,
     joining,
     hiddenAfterAttempts: false,
+    phones: true,
+    inviteUntil,
     reachable,
     present: reachable && !locked(),
     ownFound: reachable && !locked() ? [IMAC] : [],
@@ -256,7 +265,7 @@ function start(
   kind: ConversationKind = 'pair',
 ): number {
   const id = nextId++;
-  pairing = { id, peer: null, outgoing, kind, phase: { type: 'connecting' } };
+  pairing = { id, peer: null, outgoing, kind, phone: false, phase: { type: 'connecting' } };
   changed();
   later(800, () =>
     update(
@@ -318,7 +327,8 @@ function afterCompare(id: number) {
   const current = pairing;
   if (!current) return;
   if (current.outgoing) {
-    const vault = devices.find((device) => device.name === current.peer)?.joining ?? false;
+    const vault =
+      current.phone || (devices.find((device) => device.name === current.peer)?.joining ?? false);
     update(id, { phase: { type: 'authorize', vault } });
   } else {
     update(id, { phase: { type: 'approving' } });
@@ -326,12 +336,13 @@ function afterCompare(id: number) {
   }
 }
 
-function addMine(peer: string) {
+function addMine(peer: string, phone = false) {
   mine.push({
     key: btoa(`mock-${peer}`),
     name: peer,
     added: new Date().toISOString(),
     this: false,
+    phone,
     lastSync: null,
     reachable: false,
     learnedFrom: null,
@@ -447,7 +458,7 @@ function syncSummary(decisions: SyncDecisions | null): SyncSummary {
     changed: 1 + (decisions?.theirs.length ?? 0),
     removed: decisions?.delete ? REVIEW.deletions.length : 0,
     keysAdded: 3,
-    devicesAdded: SWITCH === 'sync' ? ['Pixel Tablet'] : [],
+    devicesAdded: SWITCH === 'sync' ? ['Pixel 9'] : [],
     keysDiffer: [
       {
         host: 'legacy-nas',
@@ -566,6 +577,37 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     receiving = null;
     return start(true, found?.name ?? String(target), target === 'aziz');
   },
+  nearby_invite: ({ on }) => {
+    if (!on) {
+      inviteUntil = null;
+      changed();
+      return null;
+    }
+    if (locked()) return fail('vault_locked', 'the vault is locked');
+    inviteUntil = new Date(Date.now() + 10 * 60_000).toISOString();
+    const shown = inviteUntil;
+    if (SWITCH === 'phone') {
+      later(4000, () => {
+        if (inviteUntil !== shown || active()) return;
+        inviteUntil = null;
+        const id = nextId++;
+        pairing = {
+          id,
+          peer: null,
+          outgoing: true,
+          kind: 'device',
+          phone: true,
+          phase: { type: 'connecting' },
+        };
+        changed();
+        later(800, () =>
+          update(id, { peer: 'Galaxy A56', phase: { type: 'compare', code: CODE } }),
+        );
+      });
+    }
+    changed();
+    return { size: MOCK_INVITE_SIZE, path: MOCK_INVITE_PATH, expires: shown };
+  },
   nearby_add_device: ({ target }) => {
     if (locked()) return fail('vault_locked', 'the vault is locked');
     if (active()) return fail('conflict', 'another pairing is going on');
@@ -573,7 +615,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (found && !found.joining) {
       // The colleague's MacBook has a vault of its own.
       const id = nextId++;
-      pairing = { id, peer: null, outgoing: true, kind: 'device', phase: { type: 'connecting' } };
+      pairing = {
+        id,
+        peer: null,
+        outgoing: true,
+        kind: 'device',
+        phone: false,
+        phase: { type: 'connecting' },
+      };
       changed();
       later(800, () =>
         update(id, { peer: found.name, phase: { type: 'failed', reason: 'otherVault' } }),
@@ -590,9 +639,10 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (master === 'wrong') return fail('wrong_passphrase', 'wrong passphrase');
     const vault = pairing.phase.vault;
     const peer = pairing.peer ?? '?';
+    const phone = pairing.phone;
     const done = () => {
       update(id, { phase: { type: 'added', vault } });
-      addMine(peer);
+      addMine(peer, phone);
     };
     if (vault) transfer(id, done);
     else later(600, done);
@@ -637,7 +687,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (status().ownFound.length === 0) return fail('not_found', 'no device of yours is reachable');
     const id = nextId++;
     valuesShown = 0;
-    pairing = { id, peer: null, outgoing: true, kind: 'sync', phase: { type: 'connecting' } };
+    pairing = {
+      id,
+      peer: null,
+      outgoing: true,
+      kind: 'sync',
+      phone: false,
+      phase: { type: 'connecting' },
+    };
     changed();
     later(600, () => update(id, { peer: 'iMac at home', phase: { type: 'syncing' } }));
     later(1600, () => {
@@ -681,7 +738,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     const peer = found?.name ?? String(target);
     if (SWITCH === 'renamed') {
       const id = nextId++;
-      pairing = { id, peer: null, outgoing: true, kind: 'pair', phase: { type: 'connecting' } };
+      pairing = {
+        id,
+        peer: null,
+        outgoing: true,
+        kind: 'pair',
+        phone: false,
+        phase: { type: 'connecting' },
+      };
       changed();
       later(700, () =>
         update(id, {
@@ -696,7 +760,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     }
     // Contacts already: straight to the offer.
     const id = nextId++;
-    pairing = { id, peer: null, outgoing: true, kind: 'pair', phase: { type: 'connecting' } };
+    pairing = {
+      id,
+      peer: null,
+      outgoing: true,
+      kind: 'pair',
+      phone: false,
+      phase: { type: 'connecting' },
+    };
     changed();
     later(700, () => {
       update(id, { peer });

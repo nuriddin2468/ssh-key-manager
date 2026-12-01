@@ -71,11 +71,17 @@ impl HostStore {
     }
 
     /// Debug builds only, for the app's tests on a device: adds the host
-    /// `test-server` (user `tester`) on 127.0.0.1 at `port`, where the
-    /// debug build's own `TestSshServer` listens. A `test-server` block
-    /// there already is left, and named again after it: `ssh` takes the
-    /// first, so call this once per carried hosts.
-    pub fn seed_test_server(&self, port: u16) -> Result<(), CoreError> {
+    /// `alias` (user `tester`) on 127.0.0.1 at `port`, where the debug
+    /// build's own `TestSshServer` listens. A block of that name there
+    /// already is left, and named again after it: `ssh` takes the first,
+    /// so call this once per name and carried hosts.
+    pub fn seed_test_server(&self, alias: &str, port: u16) -> Result<(), CoreError> {
+        if alias.is_empty() || alias.contains(|c: char| c.is_whitespace() || c.is_control()) {
+            return Err(CoreError::Failed {
+                code: ErrorCode::InvalidInput,
+                detail: "not a host name".into(),
+            });
+        }
         let _guard = lock();
         let (generation, current) = self.load()?;
         let mut config = current.config.clone();
@@ -84,7 +90,7 @@ impl HostStore {
         }
         let _ = write!(
             config,
-            "\nHost test-server\n    HostName 127.0.0.1\n    Port {port}\n    User tester\n"
+            "\nHost {alias}\n    HostName 127.0.0.1\n    Port {port}\n    User tester\n"
         );
         self.commit(generation, &current, Some(&config), None, false)?;
         Ok(())

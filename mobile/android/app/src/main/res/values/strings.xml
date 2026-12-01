@@ -167,4 +167,131 @@
     <string name="error_conflict">The vault changed meanwhile, so this wasn’t saved. Try again.</string>
     <string name="error_storage">Couldn’t write to the phone’s storage. Free up some space and try again.</string>
     <string name="error_other">Something went wrong. Try again.</string>
+
+    <!-- Servers -->
+    <string name="menu_servers">Servers</string>
+    <string name="servers_title">Servers</string>
+    <string name="servers_sessions">Open sessions</string>
+    <string name="servers_all">Servers</string>
+    <string name="servers_empty_title">No servers yet</string>
+    <string name="servers_empty_body">Your servers come from your computers, with the vault. Once this phone syncs with one, they appear here.</string>
+    <string name="servers_unreadable">Couldn’t read the servers this phone carries.</string>
+    <string name="servers_via">%1$s · via %2$s</string>
+    <string name="servers_na_program">Not available on the phone: the settings of %1$s run a program (%2$s).</string>
+    <string name="servers_na_undecided">Not available on the phone: a line only ssh itself can check applies to %1$s.</string>
+    <string name="servers_na_odd_line">Not available on the phone: the server settings have a line that ssh may read differently from this app.</string>
+    <string name="servers_bad_settings">The settings of %1$s can’t be used: a jump host that loops or goes too deep, or a value that isn’t valid.</string>
+
+    <!-- A server key the phone doesn't know -->
+    <string name="unknown_host_title">Trust this server?</string>
+    <string name="unknown_host_body">This is the first time the phone connects to %1$s (%2$s). Check that this is the server’s key, then trust it.</string>
+    <string name="unknown_host_other_types">Your computers know this server by a different kind of key (%1$s), which it doesn’t offer now. If you didn’t expect that, ask the server’s admin.</string>
+    <string name="unknown_host_syncs">The key is kept and goes to your computers with the next sync.</string>
+    <string name="unknown_host_trust">Trust and connect</string>
+    <string name="unknown_host_decline">Don’t connect</string>
+    <string name="fingerprint_label">%1$s key</string>
+
+    <!-- A server key that changed -->
+    <string name="host_key_changed_title">The key of %1$s has changed</string>
+    <string name="host_key_changed_body">The server sent a different key from the one your computers trust. The server may have been reinstalled, or someone may be intercepting the connection. The phone won’t connect.</string>
+    <string name="host_key_changed_now">%1$s key sent now</string>
+    <string name="host_key_changed_known">%1$s key your computers trust</string>
+    <string name="host_key_changed_fix">Check the new key with the server’s admin. If it’s right, replace the old one on a computer: the change reaches this phone with the next sync.</string>
+
+    <!-- Signing in -->
+    <string name="sign_in_title">Sign in as %1$s on %2$s</string>
+    <string name="sign_in_password_title">Password for %1$s on %2$s</string>
+    <string name="sign_in_password">Password</string>
+    <string name="sign_in_code">One-time code</string>
+    <string name="sign_in_answer">Answer</string>
+    <string name="sign_in_action">Sign in</string>
+    <string name="sign_in_again">The server didn’t accept that. Try again.</string>
+    <string name="sign_in_saved_refused">The server didn’t accept the password saved in the vault. Type it here.</string>
+    <string name="user_name_title">Sign in to %1$s as</string>
+    <string name="user_name_body">The server settings don’t name a user. The phone remembers the one you enter, for this server.</string>
+    <string name="user_name_label">User name</string>
+    <string name="user_name_connect">Connect</string>
+    <string name="key_prompt_title">Sign in to %1$s</string>
+    <string name="key_prompt_subtitle">As %1$s on %2$s, with this phone’s key</string>
+
+    <!-- Terminal -->
+    <string name="terminal_description">Terminal: %1$s</string>
+    <string name="terminal_paste">Paste</string>
+    <string name="terminal_menu">Sessions and more</string>
+    <string name="terminal_switch_to">Go to %1$s</string>
+    <string name="terminal_new_session">New session</string>
+    <string name="terminal_disconnect">Disconnect</string>
+    <string name="terminal_connecting">Connecting to %1$s…</string>
+    <string name="terminal_connect">Connect</string>
+    <string name="terminal_reconnect">Reconnect</string>
+    <string name="terminal_retry">Try again</string>
+    <string name="terminal_close">Close</string>
+    <string name="terminal_lost">The connection was lost.</string>
+    <string name="terminal_disconnected">Disconnected.</string>
+    <string name="session_disconnected">Disconnected</string>
+    <string name="terminal_cancelled">Not connected.</string>
+    <string name="terminal_ended">The session ended.</string>
+    <string name="terminal_ended_status">The session ended (exit status %1$d).</string>
+    <string name="terminal_ended_signal">The session ended (signal %1$s).</string>
+    <string name="session_connecting">Connecting…</string>
+    <string name="session_open">Connected</string>
+    <string name="session_ended">Ended</string>
+    <string name="session_lost">Connection lost</string>
+    <string name="session_not_connected">Not connected</string>
+    <string name="key_ctrl">Control</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_left">Left arrow</string>
+    <string name="key_up">Up arrow</string>
+    <string name="key_down">Down arrow</string>
+    <string name="key_right">Right arrow</string>
+
+    <!-- Why a connection didn't open -->
+    <string name="error_ssh_no_user">The server settings for %1$s don’t name a user.</string>
+    <string name="error_ssh_name">Can’t find %1$s. Check the phone’s network and the server’s name.</string>
+    <string name="error_ssh_refused">%1$s refused the connection.</string>
+    <string name="error_ssh_timed_out">%1$s didn’t answer in time.</string>
+    <string name="error_ssh_unreachable">Can’t reach %1$s from this network.</string>
+    <string name="error_ssh_jump">%1$s couldn’t reach %2$s.</string>
+    <string name="error_ssh_revoked">The key of %1$s is revoked on your computers. The phone won’t connect.</string>
+    <string name="error_ssh_declined">Not connected: you didn’t trust the key of %1$s.</string>
+    <string name="error_ssh_incompatible">%1$s and this phone have no encryption in common.</string>
+    <string name="error_ssh_auth">%1$s didn’t accept the sign-in. To sign in with this phone’s key, put the key on the server first (Servers → This phone’s key).</string>
+    <string name="error_ssh_signer">This phone’s key couldn’t sign. Try again.</string>
+    <string name="error_ssh_key_invalidated">This phone’s key no longer works: the screen lock was turned off. Make a new key and put it on your servers again.</string>
+    <string name="error_ssh_shell">%1$s didn’t open a shell.</string>
+    <string name="error_ssh_other">Couldn’t connect to %1$s.</string>
+
+    <!-- This phone's key -->
+    <string name="phone_key_title">This phone’s key</string>
+    <string name="phone_key_ready_title">This phone signs in with its own key</string>
+    <string name="phone_key_ready_body">The key never leaves the phone’s secure hardware, and each new connection asks for your fingerprint or screen lock.</string>
+    <string name="phone_key_copy">Copy</string>
+    <string name="phone_key_share">Share</string>
+    <string name="phone_key_copied">Public key copied</string>
+    <string name="phone_key_how">To sign in with it, add this line to ~/.ssh/authorized_keys on the server. Soon a computer that reaches the server will add it for you.</string>
+    <string name="phone_key_none_title">This phone has no key yet</string>
+    <string name="phone_key_none_body">The first connection makes it, or make it now to put it on your servers first. It stays in the phone’s secure hardware.</string>
+    <string name="phone_key_make">Make this phone’s key</string>
+    <string name="phone_key_no_lock_title">Set a screen lock first</string>
+    <string name="phone_key_no_lock_body">Each connection with the phone’s key needs your fingerprint or screen lock, so without a screen lock there’s no key. Until you set one, servers can still sign you in with a password.</string>
+    <string name="phone_key_no_fingerprint_title">Add a fingerprint first</string>
+    <string name="phone_key_no_fingerprint_body">On this version of Android, the phone’s key needs your fingerprint for each connection. Until you add one, servers can still sign you in with a password.</string>
+    <string name="phone_key_open_settings">Open security settings</string>
+    <string name="phone_key_check_again">Check again</string>
+    <string name="phone_key_invalidated_title">This phone’s key no longer works</string>
+    <string name="phone_key_invalidated_body">The screen lock was turned off, so Android removed the key. Make a new one and put it on your servers again; the old one is useless now.</string>
+    <string name="phone_key_make_new">Make a new key</string>
+    <string name="phone_key_failed">The phone’s secure hardware didn’t answer. Try again.</string>
+
+    <!-- Open sessions in the background -->
+    <string name="terminal_channel">Open SSH sessions</string>
+    <string name="terminal_channel_description">Shown while SSH sessions are open, so they keep running when you leave the app.</string>
+    <plurals name="terminal_notification_title">
+        <item quantity="one">%1$d SSH session open</item>
+        <item quantity="other">%1$d SSH sessions open</item>
+    </plurals>
+    <string name="terminal_notification_public">SSH sessions open</string>
+    <string name="terminal_disconnect_all">Disconnect all</string>
 </resources>

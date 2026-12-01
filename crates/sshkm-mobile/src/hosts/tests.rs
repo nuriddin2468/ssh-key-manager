@@ -424,7 +424,7 @@ mod test_hosts {
         let dir = TempDir::new().unwrap();
         let store = store(dir.path());
         store.seed_test_hosts().unwrap();
-        store.seed_test_server(40022).unwrap();
+        store.seed_test_server("test-server", 40022).unwrap();
         let config = store.read().unwrap().config;
         assert!(config.starts_with(super::super::test_hosts::CONFIG));
         let hops = ssh_route(config, "test-server".into()).unwrap();

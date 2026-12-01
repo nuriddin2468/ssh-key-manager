@@ -124,7 +124,7 @@ password, code, publicKey))` listens on 127.0.0.1 (`port()`,
 `fingerprint()`, `stop()`), so the app's tests on a device connect for real:
 the unknown-host question, the phone's key, a password then a one-time code,
 and a shell that echoes, answers `size` with the terminal's size and ends on
-`exit`. `HostStore.seedTestServer(port)` adds the host `test-server` for it.
+`exit`. `HostStore.seedTestServer(alias, port)` adds a host for it.
 
 `cargo test -p sshkm-mobile --all-features` tests the API on the computer,
 the test vault, hosts and server included.

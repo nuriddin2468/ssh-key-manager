@@ -37,6 +37,13 @@ pub struct TestServerOptions {
     /// The key it takes (an OpenSSH line, the phone's key); `None`: none.
     #[uniffi(default = None)]
     pub public_key: Option<String>,
+    /// Takes any key the client proves it holds, for a debug build's demo
+    /// before the phone's key exists.
+    #[uniffi(default = false)]
+    pub any_key: bool,
+    /// The port to listen on; 0: one the system picks.
+    #[uniffi(default = 0)]
+    pub port: u16,
 }
 
 /// A running test server.
@@ -57,7 +64,8 @@ impl std::fmt::Debug for TestSshServer {
 
 #[uniffi::export]
 impl TestSshServer {
-    /// Starts a server on 127.0.0.1, on a port the system picks.
+    /// Starts a server on 127.0.0.1, on `options.port` or one the system
+    /// picks.
     #[uniffi::constructor]
     pub fn start(options: TestServerOptions) -> Result<Arc<Self>, SshError> {
         let failed = |detail: String| SshError::App { detail };
@@ -73,9 +81,10 @@ impl TestSshServer {
             password: options.password,
             code: options.code,
             public_key,
+            any_key: options.any_key,
         });
         let listener = RUNTIME
-            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .block_on(tokio::net::TcpListener::bind(("127.0.0.1", options.port)))
             .map_err(|e| failed(e.to_string()))?;
         let port = listener
             .local_addr()
@@ -139,6 +148,7 @@ struct Rules {
     password: Option<String>,
     code: Option<String>,
     public_key: Option<PublicKey>,
+    any_key: bool,
 }
 
 /// One open shell: its channel, the line typed so far, the terminal's size.
@@ -163,10 +173,12 @@ impl Handler {
 
     /// Whether `key` is the one it takes, whatever its comment.
     fn takes(&self, key: &PublicKey) -> bool {
-        self.rules
-            .public_key
-            .as_ref()
-            .is_some_and(|taken| taken.key_data() == key.key_data())
+        self.rules.any_key
+            || self
+                .rules
+                .public_key
+                .as_ref()
+                .is_some_and(|taken| taken.key_data() == key.key_data())
     }
 
     /// Lets the client try `methods` again, as OpenSSH does.
@@ -179,7 +191,7 @@ impl Handler {
 
     fn methods(&self) -> Vec<MethodKind> {
         let mut methods = Vec::new();
-        if self.rules.public_key.is_some() {
+        if self.rules.public_key.is_some() || self.rules.any_key {
             methods.push(MethodKind::PublicKey);
         }
         if self.rules.password.is_some() {

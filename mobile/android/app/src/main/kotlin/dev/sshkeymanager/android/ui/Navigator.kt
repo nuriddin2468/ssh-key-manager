@@ -17,6 +17,15 @@ sealed interface Route {
     data object Generator : Route
 
     data object Settings : Route
+
+    /** The servers the phone carries, and its open sessions. */
+    data object Servers : Route
+
+    /** One terminal session. */
+    data class Terminal(val tab: Long) : Route
+
+    /** This phone's SSH key. */
+    data object PhoneKey : Route
 }
 
 /** A screen on the back stack, with its own view models. */

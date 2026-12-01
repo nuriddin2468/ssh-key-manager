@@ -27,7 +27,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use sshkm_core::ExposeSecret;
-use sshkm_core::config::SshConfig;
+use sshkm_core::config::{HostKind, SshConfig};
 use sshkm_ssh::{self as ssh, Connection, Route};
 use tokio::runtime::Runtime;
 use tokio::sync::oneshot;
@@ -561,6 +561,82 @@ pub fn ssh_route(hosts_config: String, destination: String) -> Result<Vec<SshHop
             user: hop.user,
         })
         .collect())
+}
+
+/// Whether the phone can connect to a server it carries.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SshServerState {
+    /// The machines on the way: jump hosts first, the server last.
+    Available { hops: Vec<SshHop> },
+    /// A line of the server's settings or of a machine on the way
+    /// (`alias`) would need `ssh` itself.
+    NotAvailable {
+        alias: String,
+        reason: SshNotAvailable,
+    },
+    /// Settings that lead nowhere: a circle of jump hosts, too many, a bad
+    /// value. `detail` is English for developers.
+    BadSettings { alias: String, detail: String },
+}
+
+/// A server the phone carries: one name of a `Host` line (no pattern).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SshServer {
+    pub alias: String,
+    pub state: SshServerState,
+}
+
+/// The servers of the carried host blocks, in their order: every name of a
+/// `Host` line that is no pattern (`*`, `?`, `!`), once, with the way to it
+/// or why the phone can't connect.
+// UniFFI hands arguments over as owned values.
+#[allow(clippy::needless_pass_by_value)]
+#[uniffi::export]
+pub fn ssh_servers(hosts_config: String) -> Vec<SshServer> {
+    let config = SshConfig::parse(&hosts_config);
+    let mut seen = HashSet::new();
+    let mut servers = Vec::new();
+    for block in config.hosts() {
+        if block.kind != HostKind::Host {
+            continue;
+        }
+        for name in &block.patterns {
+            if name.contains(['*', '?', '!']) || !seen.insert(name.clone()) {
+                continue;
+            }
+            let state = match Route::resolve(&config, name) {
+                Ok(route) => SshServerState::Available {
+                    hops: route
+                        .hops
+                        .into_iter()
+                        .map(|hop| SshHop {
+                            alias: hop.alias,
+                            host: hop.host,
+                            port: hop.port,
+                            user: hop.user,
+                        })
+                        .collect(),
+                },
+                Err(error) => match SshError::from(error) {
+                    SshError::NotAvailable { alias, reason } => {
+                        SshServerState::NotAvailable { alias, reason }
+                    }
+                    SshError::BadSettings { alias, detail } => {
+                        SshServerState::BadSettings { alias, detail }
+                    }
+                    other => SshServerState::BadSettings {
+                        alias: name.clone(),
+                        detail: other.to_string(),
+                    },
+                },
+            };
+            servers.push(SshServer {
+                alias: name.clone(),
+                state,
+            });
+        }
+    }
+    servers
 }
 
 /// The phone's public key as an OpenSSH line, from what Android's
@@ -1161,6 +1237,8 @@ mod tests {
                 password: Some(password.into()),
                 code: None,
                 public_key: None,
+                any_key: false,
+                port: 0,
             })
             .unwrap();
         Arc::try_unwrap(server).unwrap()
@@ -1313,6 +1391,8 @@ mod tests {
                 password: None,
                 code: None,
                 public_key: Some(public_key.clone()),
+                any_key: false,
+                port: 0,
             })
             .unwrap();
         assert!(server.fingerprint().starts_with("SHA256:"));
@@ -1345,5 +1425,35 @@ mod tests {
             })
         ));
         server.stop();
+    }
+
+    #[test]
+    fn servers_are_the_names_of_host_lines_with_the_way_to_them() {
+        let config = "Host db\n  HostName 10.0.0.9\n  ProxyJump bastion\n\
+                      Host bastion bastion-2\n  User jump\n\
+                      Host *.example.com !skip\n  User x\n\
+                      Host odd\n  ProxyCommand nc %h %p\n\
+                      Host loop\n  ProxyJump loop\n\
+                      Match host db\n  User y\n\
+                      Host db\n  User twice\n";
+        let servers = ssh_servers(config.into());
+        let names: Vec<&str> = servers.iter().map(|s| s.alias.as_str()).collect();
+        assert_eq!(names, ["db", "bastion", "bastion-2", "odd", "loop"]);
+        match &servers[0].state {
+            SshServerState::Available { hops } => {
+                assert_eq!(hops.len(), 2);
+                assert_eq!(hops[0].alias, "bastion");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(
+            &servers[3].state,
+            SshServerState::NotAvailable { alias, reason: SshNotAvailable::RunsProgram { .. } } if alias == "odd"
+        ));
+        assert!(
+            matches!(&servers[4].state, SshServerState::BadSettings { .. }),
+            "{:?}",
+            servers[4]
+        );
     }
 }

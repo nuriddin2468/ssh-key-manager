@@ -102,6 +102,8 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
+    // Termux's terminal emulator and view, vendored (termux/README.md).
+    implementation(project(":termux"))
     implementation(libs.jna) {
         artifact { type = "aar" }
     }
@@ -114,6 +116,7 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.compose.ui.test.junit4)
 }
 

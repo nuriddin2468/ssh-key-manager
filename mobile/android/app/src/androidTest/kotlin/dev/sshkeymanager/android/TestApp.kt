@@ -15,9 +15,11 @@ class FreshApp : ExternalResource() {
     override fun before() {
         AppGraph.vaultFolder(app).deleteRecursively()
         AppGraph.hostsFolder(app).deleteRecursively()
-        for (name in listOf("vault", "clipboard")) {
+        for (name in listOf("vault", "clipboard", "terminal")) {
             app.getSharedPreferences(name, 0).edit().clear().commit()
         }
+        // Sessions of an earlier test end with its graph.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { runCatching { app.graph.terminals.closeAll() } }
         app.graph = AppGraph(app)
     }
 }

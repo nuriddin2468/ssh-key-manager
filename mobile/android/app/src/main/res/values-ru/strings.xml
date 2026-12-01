@@ -505,7 +505,7 @@
     <string name="phone_key_copy">Копировать</string>
     <string name="phone_key_share">Поделиться</string>
     <string name="phone_key_copied">Открытый ключ скопирован</string>
-    <string name="phone_key_how">Чтобы входить им, добавьте эту строку в ~/.ssh/authorized_keys на сервере. Скоро это сможет сделать за вас компьютер, у которого есть доступ к серверу.</string>
+    <string name="phone_key_how">Когда телефон синхронизируется с вашими компьютерами, каждый предложит добавить этот ключ на серверы, к которым у него есть доступ. Или добавьте эту строку в ~/.ssh/authorized_keys на сервере сами.</string>
     <string name="phone_key_none_title">У телефона пока нет ключа</string>
     <string name="phone_key_none_body">Его создаст первое подключение, или создайте его сейчас, чтобы заранее добавить на серверы. Он хранится в защищённом железе телефона.</string>
     <string name="phone_key_make">Создать ключ телефона</string>

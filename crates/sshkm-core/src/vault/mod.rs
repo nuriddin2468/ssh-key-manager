@@ -70,7 +70,8 @@ pub use self::import::{
 pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview, ImportRow};
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
 pub use self::own_devices::{
-    DeviceKind, DeviceRecord, MAX_RECORDS, OwnDevice, check_records, learned_devices,
+    DeviceKind, DeviceRecord, DeviceSshKey, LostDevice, MAX_RECORDS, OwnDevice, check_records,
+    learned_devices, ssh_key,
 };
 use self::slots::KeySlots;
 use crate::{Error, Result, fsutil};

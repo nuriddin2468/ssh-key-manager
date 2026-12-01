@@ -27,6 +27,8 @@ export const nearbyKeys = {
   status: ['nearby', 'status'] as const,
   contacts: ['nearby', 'contacts'] as const,
   devices: ['nearby', 'devices'] as const,
+  /** Under `devices`, so the devices' event refreshes it too. */
+  lost: ['nearby', 'devices', 'lost'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
 };
 
@@ -48,6 +50,16 @@ export function useMyDevices() {
   return useQuery({
     queryKey: nearbyKeys.devices,
     queryFn: api.nearbyDevices,
+    enabled: unlocked,
+  });
+}
+
+/** Phones marked lost whose SSH key this computer hasn't taken off its servers yet. */
+export function useLostPhones() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.lost,
+    queryFn: api.nearbyLostPhones,
     enabled: unlocked,
   });
 }

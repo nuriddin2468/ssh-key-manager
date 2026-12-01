@@ -19,6 +19,9 @@
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`.
+//!
+//! A record may carry the device's SSH key, and a tombstone whether the
+//! device was lost ([`keys`]).
 
 use std::path::Path;
 
@@ -35,6 +38,9 @@ use crate::p2p::PeerKey;
 use crate::p2p::own::{OwnKey, SEED_LEN, Seed, new_seed};
 use crate::p2p::protocol::clean_name;
 use crate::{Error, Result};
+
+mod keys;
+pub use keys::{DeviceSshKey, LostDevice, ssh_key};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
 /// Where the random value of the key own devices share is kept.
@@ -57,6 +63,8 @@ pub struct OwnDevice {
     pub added: String,
     /// What it is, as the computer that added it wrote.
     pub kind: DeviceKind,
+    /// Its SSH key, if its record carries one (a phone writes its own).
+    pub ssh_key: Option<DeviceSshKey>,
 }
 
 /// What one of the user's devices is: a phone, as the computer that added
@@ -140,6 +148,7 @@ impl Vault {
                 stored.removed.is_none().then(|| OwnDevice {
                     key: key.to_owned(),
                     kind: stored.kind(),
+                    ssh_key: stored.ssh_key(),
                     name: stored.name,
                     added: stored.added,
                 })
@@ -221,26 +230,18 @@ impl Vault {
         Ok(true)
     }
 
-    /// Removes one of the user's devices, leaving a tombstone. Returns
-    /// whether it was one.
+    /// Removes one of the user's devices, leaving a tombstone that keeps its
+    /// name, kind and SSH key (so it can still be [marked
+    /// lost](Self::mark_lost)). Returns whether it was one.
     pub fn remove_own_device(&mut self, key: &str) -> Result<bool> {
-        if PeerKey::from_base64(key).is_err()
-            || self.record(key).is_none_or(|s| s.removed.is_some())
-        {
+        if PeerKey::from_base64(key).is_err() {
             return Ok(false);
         }
+        let Some(stored) = self.record(key).filter(|s| s.removed.is_none()) else {
+            return Ok(false);
+        };
         let now = rfc3339(Times::now());
-        self.put(
-            key,
-            &Stored {
-                name: String::new(),
-                added: String::new(),
-                modified: now.clone(),
-                removed: Some(now),
-                kind: None,
-                rest: Map::new(),
-            },
-        )?;
+        self.put(key, &stored.tombstone(now, false))?;
         Ok(true)
     }
 
@@ -443,6 +444,7 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
             OwnDevice {
                 key: record.key.clone(),
                 kind: incoming.kind(),
+                ssh_key: incoming.ssh_key(),
                 name: incoming.name,
                 added: incoming.added,
             },
@@ -453,14 +455,18 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
 
 /// Whether `incoming` (stored as `json`) takes the place of `mine`.
 ///
-/// - A tombstone here is final: nothing from a sync replaces it.
+/// - A tombstone here is final: nothing from a sync replaces it, but for a
+///   device marked lost elsewhere taking the place of a plain removal (the
+///   same device stays removed; the loss tells of its key).
 /// - A tombstone from the other device removes a device here unless it was
 ///   added here after that removal (it was added again).
 /// - Between two devices, the record changed later wins, at the same second
 ///   the greater JSON, so both computers pick the same.
 fn wins(incoming: &Stored, json: &str, mine: &Stored) -> bool {
     if mine.removed.is_some() {
-        return false;
+        // Only a loss replaces a plain removal: it carries the key to take
+        // off servers.
+        return incoming.lost().is_some() && mine.lost().is_none();
     }
     if let Some(removed) = &incoming.removed {
         return time(removed) >= time(&mine.added);

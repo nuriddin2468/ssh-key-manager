@@ -8,6 +8,13 @@ import type { AuthorizedKey } from '@/bindings/AuthorizedKey';
 import type { KeyView } from '@/bindings/KeyView';
 import type { ServerKeys } from '@/bindings/ServerKeys';
 import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
+import {
+  LOST_PHONE_FINGERPRINT,
+  LOST_PHONE_KEY,
+  PHONE_FINGERPRINT,
+  PHONE_KEY,
+  phoneKeyInstalled,
+} from './phoneKey';
 
 interface SignIn {
   ok: boolean;
@@ -42,7 +49,6 @@ function entry(
   };
 }
 
-/** What is on each server; a missing alias has no file. */
 function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
   return new Map([
     [
@@ -87,6 +93,11 @@ function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
           entry(1, {
             comment: 'dev@macbook-pro',
             fingerprint: 'SHA256:k3XbV9qL2mT8sRw4YzN1cJ6hD0fGpA5uE7oIiKjBnHw',
+          }),
+          entry(2, {
+            comment: 'Galaxy S21',
+            fingerprint: LOST_PHONE_FINGERPRINT,
+            publicKey: LOST_PHONE_KEY,
           }),
         ],
         invalid: [],
@@ -147,6 +158,30 @@ export function serverKeysHandlers({
         changed = true;
       }
     }
+    if (action.type === 'addPhoneKey') {
+      // A phone's key, as its device record carries it (the mock has one).
+      if (action.fingerprint !== PHONE_FINGERPRINT) {
+        return Promise.reject({ code: 'conflict', message: "the phone's key changed" });
+      }
+      phoneKeyInstalled.listener(action.device, action.compared);
+      const [keyType = '', blob = ''] = PHONE_KEY.split(' ');
+      if (!file?.keys.some((k) => k.publicKey === PHONE_KEY)) {
+        file ??= { keys: [], invalid: [] };
+        const line = Math.max(0, ...file.keys.map((k) => k.line), ...file.invalid) + 1;
+        file.keys.push(
+          entry(line, {
+            comment: 'Pixel 9',
+            fingerprint: PHONE_FINGERPRINT,
+            algorithm: 'ecdsaP256',
+            keyType,
+            bits: 256,
+            publicKey: `${keyType} ${blob}`,
+          }),
+        );
+        files.set(alias, file);
+        changed = true;
+      }
+    }
     if (action.type === 'remove' && file) {
       const before = file.keys.length;
       file.keys = file.keys.filter((k) => k.publicKey !== action.publicKey);
@@ -164,7 +199,8 @@ export function serverKeysHandlers({
 
   return {
     server_keys: ({ alias, action }) => run(String(alias), action as ServerKeysAction, batchLogin),
-    vault_server_keys: ({ alias, action }) =>
-      run(String(alias), action as ServerKeysAction, vaultLogin),
+    // `keyOnly`: by this computer's own key, as the batch sign-in is.
+    vault_server_keys: ({ alias, action, keyOnly }) =>
+      run(String(alias), action as ServerKeysAction, keyOnly ? batchLogin : vaultLogin),
   };
 }

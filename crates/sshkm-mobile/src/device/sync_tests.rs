@@ -1321,3 +1321,28 @@ fn a_code_s_kind_decides_what_the_phone_does_with_it() {
         }
     );
 }
+
+#[test]
+fn the_phone_s_ssh_key_reaches_the_computer_with_its_record() {
+    const KEY: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto= Galaxy A56";
+    let pair = paired();
+    assert!(pair.phone.put_ssh_key(KEY).unwrap());
+    assert!(!pair.phone.put_ssh_key(KEY).unwrap());
+    assert!(pair.phone.put_ssh_key("not a key").is_err());
+
+    sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
+    let me = pair.phone.key();
+    let on_computer = pair
+        .computer
+        .vault
+        .read(|vault| Ok(vault.own_devices()))
+        .unwrap()
+        .into_iter()
+        .find(|device| device.key == me)
+        .unwrap();
+    assert_eq!(on_computer.ssh_key.unwrap().line, KEY);
+
+    // A phone that isn't one of the devices has no record to put it in.
+    let (_dir, other) = with_the_vault_only(&pair);
+    assert!(!other.put_ssh_key(KEY).unwrap());
+}

@@ -21,6 +21,14 @@ public abstract class TerminalOutput {
     /** Notify the terminal client that text should be copied to clipboard. */
     public abstract void onCopyTextToClipboard(String text);
 
+    /**
+     * The other end asked to set the clipboard (OSC 52). Changed for SSH Key Manager: told apart from the user's own copy,
+     * so the app can refuse it; by default the same.
+     */
+    public void onServerCopyTextToClipboard(String text) {
+        onCopyTextToClipboard(text);
+    }
+
     /** Notify the terminal client that text should be pasted from clipboard. */
     public abstract void onPasteTextFromClipboard();
 

@@ -90,7 +90,7 @@ class AppGraph(private val app: Application) {
             },
             users = PrefsUserNames(app),
             clipboard = SystemTerminalClipboard(app),
-        ).apply { onUse = session::touch }
+        )
 
     init {
         scope.launch {

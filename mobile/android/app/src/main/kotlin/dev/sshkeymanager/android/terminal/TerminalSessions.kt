@@ -34,6 +34,8 @@ interface UserNames {
     fun get(alias: String): String?
 
     fun set(alias: String, user: String)
+
+    fun forget(alias: String)
 }
 
 /** Remembered on this phone only, per server; never synced. */
@@ -44,6 +46,10 @@ class PrefsUserNames(context: Context) : UserNames {
 
     override fun set(alias: String, user: String) {
         prefs.edit { putString(KEY + alias, user) }
+    }
+
+    override fun forget(alias: String) {
+        prefs.edit { remove(KEY + alias) }
     }
 
     private companion object {
@@ -61,9 +67,10 @@ class PrefsUserNames(context: Context) : UserNames {
  *   the next sync takes to the computers.
  * - The phone's key is made on first use and offered first; every
  *   signature asks for the fingerprint or the screen lock.
- * - A server whose settings name no user is signed in to as the user name
- *   of its vault login, else as the one the user typed for it before, else
- *   the user is asked.
+ * - A server whose settings name no user is signed in to as the name the
+ *   user typed for it before, else its vault login's, else the user is
+ *   asked; a typed name is kept once it signed in, and [changeUser] asks
+ *   again.
  */
 class TerminalSessions(
     private val scope: CoroutineScope,
@@ -98,10 +105,10 @@ class TerminalSessions(
                 }
             }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Called for each thing typed into a session: it counts as using the app. */
-    var onUse: () -> Unit = {}
-
     private var nextId = 1L
+
+    /** Sessions whose next connection asks for the user name again ([changeUser]). */
+    private val askUser = mutableSetOf<Long>()
 
     fun find(id: Long): TerminalTab? = mutableTabs.value.firstOrNull { it.id == id }
 
@@ -112,7 +119,6 @@ class TerminalSessions(
     fun open(alias: String): TerminalTab? {
         if (!canOpen) return null
         val tab = TerminalTab(nextId++, alias, scope, io, clipboard)
-        tab.onUse = { onUse() }
         mutableTabs.update { it + tab }
         start(tab)
         return tab
@@ -121,9 +127,21 @@ class TerminalSessions(
     /** Connects an ended or lost session again; its screen stays. */
     fun reconnect(tab: TerminalTab) = start(tab)
 
+    /**
+     * Connects again as another user, for a server whose settings name none:
+     * the name remembered for it goes, and the user is asked (a typo, or a
+     * vault login's name that isn't the one).
+     */
+    fun changeUser(tab: TerminalTab) {
+        users.forget(tab.alias)
+        synchronized(askUser) { askUser += tab.id }
+        start(tab)
+    }
+
     /** Ends a session and drops it. */
     fun close(tab: TerminalTab) {
         questions.drop(tab.id)
+        synchronized(askUser) { askUser -= tab.id }
         tab.close()
         mutableTabs.update { list -> list.filterNot { it === tab } }
     }
@@ -140,31 +158,49 @@ class TerminalSessions(
         tab.connect { columns, rows ->
             val carried = hosts.read()
             val hops = route(carried.config, tab.alias)
-            val user = if (hops.any { it.user == null }) userFor(tab) else null
-            val key = (keys.create() as? PhoneKeyState.Ready)?.publicKey
+            tab.userChangeable = hops.any { it.user == null }
+            val user = if (tab.userChangeable) userFor(tab) else null
+            val key =
+                when (val state = keys.create()) {
+                    is PhoneKeyState.Ready -> state.publicKey
+                    else -> null.also { tab.keyInvalidated = state == PhoneKeyState.Invalidated }
+                }
             val request =
                 SshConnectRequest(
                     destination = tab.alias,
                     hostsConfig = carried.config,
                     knownHosts = carried.knownHosts,
-                    defaultUser = user,
+                    defaultUser = user?.name,
                     publicKey = key,
                     keepaliveSeconds = KEEPALIVE_SECONDS,
                     cols = columns.toUInt(),
                     rows = rows.toUInt(),
                 )
-            opener.open(request, Callbacks(tab))
+            opener.open(request, Callbacks(tab)).also {
+                // Signed in: a name the user typed was the right one.
+                if (user != null && user.typed) users.set(tab.alias, user.name)
+            }
         }
     }
 
-    /** Whom to sign in as on a server whose settings name no user. */
-    private suspend fun userFor(tab: TerminalTab): String {
-        vaultUser(tab.alias)?.takeIf { it.isNotBlank() }?.let { return it }
-        users.get(tab.alias)?.let { return it }
+    /** Whom a session signs in as, and whether the user typed it just now. */
+    private class User(val name: String, val typed: Boolean)
+
+    /**
+     * Whom to sign in as on a server whose settings name no user: the name
+     * the user typed for it before (after [changeUser], asked again), else
+     * its vault login's, else asked. A typed name is remembered only once it
+     * signed in.
+     */
+    private suspend fun userFor(tab: TerminalTab): User {
+        val again = synchronized(askUser) { askUser.remove(tab.id) }
+        if (!again) {
+            users.get(tab.alias)?.let { return User(it, typed = false) }
+            vaultUser(tab.alias)?.takeIf { it.isNotBlank() }?.let { return User(it, typed = false) }
+        }
         val question = Question.UserName(tab.id, tab.alias)
         val typed = questions.ask(question, question.answer)?.trim()?.takeIf { it.isNotEmpty() } ?: throw CancellationException("no user name")
-        users.set(tab.alias, typed)
-        return typed
+        return User(typed, typed = true)
     }
 
     /** What the SSH client asks of the app, for one session. */
@@ -201,7 +237,11 @@ class TerminalSessions(
 
         override fun hostKeyTrusted(line: String) {
             // On the connection's thread: hand it over and return at once.
-            scope.launch(io) { runCatching { hosts.addKnownHost(line) } }
+            scope.launch(io) {
+                // Not kept: the connection goes on, and the user hears that
+                // the next one asks again.
+                if (runCatching { hosts.addKnownHost(line) }.isFailure) tab.notice(TerminalTab.Notice.KEY_NOT_KEPT)
+            }
         }
 
         override suspend fun answer(prompt: SshAuthPrompt): List<String>? {

@@ -11,7 +11,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -79,8 +82,30 @@ class TerminalTab(
     /** The view showing this session now, if any; set by the terminal screen. */
     var view: TerminalView? = null
 
-    /** Called for each thing typed or pasted: it counts as using the app. */
-    var onUse: () -> Unit = {}
+    /**
+     * Whether the session is on screen with the app in front: only then may
+     * the server set the clipboard (OSC 52). The terminal screen sets it.
+     */
+    var onScreen: () -> Boolean = { false }
+
+    /** Something the user should hear about a session that isn't its state. */
+    enum class Notice {
+        /** A server key the user trusted couldn't be kept: the next connection asks again. */
+        KEY_NOT_KEPT,
+    }
+
+    private val mutableNotices = MutableSharedFlow<Notice>(extraBufferCapacity = 4)
+    val notices: SharedFlow<Notice> = mutableNotices.asSharedFlow()
+
+    fun notice(notice: Notice) {
+        mutableNotices.tryEmit(notice)
+    }
+
+    /** Keystore dropped the phone's key: a refused sign-in says so, not "put the key on the server". */
+    @Volatile var keyInvalidated = false
+
+    /** The server's settings name no user: the user name can be changed. */
+    @Volatile var userChangeable = false
 
     val session: TerminalSession =
         TerminalSession(this, TerminalEmulator.DEFAULT_TERMINAL_TRANSCRIPT_ROWS, Client()).apply {
@@ -107,6 +132,9 @@ class TerminalTab(
     /** Counts connections, so only the newest one changes the shell and the state. */
     private var generation = 0
 
+    /** A shell was open once: the screen may hold what it left. */
+    private var connected = false
+
     /** Set when this side decided the connection is gone (the network changed and it didn't answer). */
     @Volatile private var lost = false
 
@@ -119,8 +147,14 @@ class TerminalTab(
         }
     }
 
+    /**
+     * What the emulator sends: what the user typed or pasted, and its own
+     * answers to the server's queries (the cursor's place, the terminal's
+     * kind). It doesn't count as using the app: the terminal's view counts
+     * keys and touches, and a server asking every few seconds must not keep
+     * the vault open.
+     */
     override fun write(data: ByteArray) {
-        onUse()
         if (!input.trySend(Input.Data(data)).isSuccess) data.fill(0)
     }
 
@@ -139,19 +173,33 @@ class TerminalTab(
         // A connection still unwinding never touches the newer one's shell or state.
         val mine = ++generation
         fun current() = generation == mine
+        if (connected) {
+            // The last shell may have left the screen in a full-screen
+            // program's state (vim, tmux with the mouse): back to the
+            // normal screen and modes, scrollback kept, so the new shell
+            // doesn't get mouse reports typed into it.
+            session.append(SANE, SANE.size)
+        }
         connection =
             scope.launch {
                 lost = false
                 disconnected = false
                 mutableState.value = State.Connecting
+                // Kept as soon as the core returns it, so a cancellation on
+                // the way back still closes it.
+                var made: Shell? = null
                 val opened =
                     try {
-                        withContext(io) { open(columns, rows) }
+                        withContext(io) { made = open(columns, rows) }
+                        checkNotNull(made)
                     } catch (error: CancellationException) {
                         if (current()) {
                             mutableState.value = State.Cancelled
                             session.finish()
                         }
+                        // Last: coming back from another dispatcher to a
+                        // cancelled coroutine throws again.
+                        made?.let { abandoned -> withContext(NonCancellable + io) { closeQuietly(abandoned) } }
                         throw error
                     } catch (error: Exception) {
                         if (current()) {
@@ -161,6 +209,7 @@ class TerminalTab(
                         return@launch
                     }
                 shell = opened
+                connected = true
                 session.restart()
                 mutableState.value = State.Open
                 // The view may have measured the terminal while it connected.
@@ -182,10 +231,7 @@ class TerminalTab(
                         shell = null
                         session.finish()
                     }
-                    withContext(NonCancellable + io) {
-                        runCatching { opened.disconnect() }
-                        opened.close()
-                    }
+                    withContext(NonCancellable + io) { closeQuietly(opened) }
                 }
             }
     }
@@ -224,6 +270,11 @@ class TerminalTab(
             lost = true
             withContext(io) { runCatching { open.disconnect() } }
         }
+    }
+
+    private suspend fun closeQuietly(shell: Shell) {
+        runCatching { shell.disconnect() }
+        shell.close()
     }
 
     private suspend fun read(shell: Shell): SshShellEvent.Closed {
@@ -267,6 +318,11 @@ class TerminalTab(
 
         override fun onCopyTextToClipboard(session: TerminalSession, text: String) = clipboard.copy(text)
 
+        // A server may set the clipboard only while the user looks at it.
+        override fun onServerCopyTextToClipboard(session: TerminalSession, text: String) {
+            if (onScreen()) clipboard.copy(text)
+        }
+
         override fun onPasteTextFromClipboard(session: TerminalSession) {
             clipboard.text()?.let { session.emulator?.paste(it) }
         }
@@ -304,5 +360,8 @@ class TerminalTab(
 
         /** How long a check after a network change waits for an answer. */
         const val KEEPALIVE_WAIT_MS = 10_000L
+
+        /** Leaves the alternate screen, then a soft reset (DECSTR): the normal screen and modes. */
+        private val SANE = "\u001b[?1049l\u001b[!p".toByteArray()
     }
 }

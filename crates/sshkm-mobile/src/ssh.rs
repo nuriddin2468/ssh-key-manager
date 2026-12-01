@@ -1415,6 +1415,7 @@ mod tests {
         block_on(shell.resize(100, 30)).unwrap();
         block_on(shell.write(b"size\r".to_vec())).unwrap();
         assert_eq!(read_until("100x30"), None);
+        assert!(server.received().ends_with(b"size\r"));
         block_on(shell.write(b"exit\r".to_vec())).unwrap();
         assert!(matches!(
             read_until("never"),

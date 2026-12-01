@@ -27,10 +27,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +84,17 @@ fun TerminalScreen(
     val title by tab.title.collectAsStateWithLifecycle()
     val modifiers = remember { ModifierKeys() }
     var view by remember { mutableStateOf<TerminalView?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val keyNotKept = stringResource(R.string.terminal_key_not_kept)
+    LaunchedEffect(tab) {
+        tab.notices.collect { notice ->
+            when (notice) {
+                TerminalTab.Notice.KEY_NOT_KEPT -> snackbar.showSnackbar(keyNotKept)
+            }
+        }
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             VaultTopBar(
                 title = if (title == tab.alias) tab.alias else "${tab.alias} · $title",
@@ -99,8 +112,9 @@ fun TerminalScreen(
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             StatusBanner(
                 state = state,
-                alias = tab.alias,
+                tab = tab,
                 onReconnect = { sessions.reconnect(tab) },
+                onChangeUser = { sessions.changeUser(tab) },
                 onClose = {
                     sessions.close(tab)
                     onBack()
@@ -146,8 +160,10 @@ private fun TerminalArea(tab: TerminalTab, modifiers: ModifierKeys, onView: (Ter
             )
         }
     DisposableEffect(tab) {
-        tab.onUse = { use() }
+        // A server may set the clipboard only while its terminal is in front.
+        tab.onScreen = { tab.view?.let { it.isShown && it.hasWindowFocus() } == true }
         onDispose {
+            tab.onScreen = { false }
             // Leaving the terminal puts its keyboard away too (the terminal's
             // view has left the window by now; the app's root hasn't).
             root.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(root.windowToken, 0)
@@ -283,6 +299,15 @@ private fun SessionsMenu(tab: TerminalTab, sessions: TerminalSessions, onSwitch:
             },
         )
         HorizontalDivider()
+        if (tab.userChangeable) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.terminal_change_user)) },
+                onClick = {
+                    open = false
+                    sessions.changeUser(tab)
+                },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.terminal_disconnect)) },
             enabled = state == TerminalTab.State.Open || state == TerminalTab.State.Connecting,
@@ -296,7 +321,14 @@ private fun SessionsMenu(tab: TerminalTab, sessions: TerminalSessions, onSwitch:
 
 /** Above the terminal: what the session is doing when it isn't simply open, and what can be done. */
 @Composable
-private fun StatusBanner(state: TerminalTab.State, alias: String, onReconnect: () -> Unit, onClose: () -> Unit) {
+private fun StatusBanner(
+    state: TerminalTab.State,
+    tab: TerminalTab,
+    onReconnect: () -> Unit,
+    onChangeUser: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val alias = tab.alias
     when (state) {
         TerminalTab.State.Open -> Unit
         TerminalTab.State.Connecting ->
@@ -313,7 +345,9 @@ private fun StatusBanner(state: TerminalTab.State, alias: String, onReconnect: (
             if (error is SshException.HostKeyChanged) {
                 HostKeyChangedCard(error, onClose)
             } else {
-                Banner(failure(error, alias), stringResource(R.string.terminal_retry), onReconnect, onClose)
+                // A refused sign-in on a server whose user the app chose: another name may be the one.
+                val changeUser = if (error is SshException.AuthFailed && tab.userChangeable) onChangeUser else null
+                Banner(failure(error, alias, tab.keyInvalidated), stringResource(R.string.terminal_retry), onReconnect, onClose, changeUser)
             }
         }
         is TerminalTab.State.Ended ->
@@ -328,7 +362,13 @@ private fun StatusBanner(state: TerminalTab.State, alias: String, onReconnect: (
 }
 
 @Composable
-private fun Banner(message: String, again: String, onAgain: () -> Unit, onClose: () -> Unit) {
+private fun Banner(
+    message: String,
+    again: String,
+    onAgain: () -> Unit,
+    onClose: () -> Unit,
+    onChangeUser: (() -> Unit)? = null,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -338,6 +378,9 @@ private fun Banner(message: String, again: String, onAgain: () -> Unit, onClose:
         Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.terminal_close)) }
+            if (onChangeUser != null) {
+                TextButton(onClick = onChangeUser, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.terminal_change_user_short)) }
+            }
             TextButton(onClick = onAgain, modifier = Modifier.heightIn(min = 48.dp)) { Text(again) }
         }
     }
@@ -379,7 +422,7 @@ private fun ended(state: TerminalTab.State.Ended): String =
 
 /** What to tell the user when a connection didn't open. The core's `detail` is never shown. */
 @Composable
-fun failure(error: Throwable, alias: String): String =
+fun failure(error: Throwable, alias: String, keyInvalidated: Boolean = false): String =
     when (error) {
         is SshException.NotAvailable -> notAvailable(error.alias, error.reason)
         is SshException.BadSettings -> stringResource(R.string.servers_bad_settings, error.alias)
@@ -392,7 +435,13 @@ fun failure(error: Throwable, alias: String): String =
         is SshException.HostKeyRevoked -> stringResource(R.string.error_ssh_revoked, error.alias)
         is SshException.UnknownHostDeclined -> stringResource(R.string.error_ssh_declined, error.alias)
         is SshException.Incompatible -> stringResource(R.string.error_ssh_incompatible, error.alias)
-        is SshException.AuthFailed -> stringResource(R.string.error_ssh_auth, "${error.user}@${error.alias}")
+        // Keystore dropped the key: putting it on the server wouldn't help.
+        is SshException.AuthFailed ->
+            if (keyInvalidated) {
+                stringResource(R.string.error_ssh_key_invalidated)
+            } else {
+                stringResource(R.string.error_ssh_auth, "${error.user}@${error.alias}")
+            }
         is SshException.Signer -> stringResource(R.string.error_ssh_signer)
         is SshException.App ->
             if (error.detail.startsWith(TerminalSessions.KEY_INVALIDATED) || error.detail.startsWith(TerminalSessions.KEY_GONE)) {

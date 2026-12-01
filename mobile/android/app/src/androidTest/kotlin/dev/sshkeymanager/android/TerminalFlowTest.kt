@@ -1,5 +1,7 @@
 package dev.sshkeymanager.android
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.os.SystemClock
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -10,12 +12,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.sshkeymanager.android.core.TestServerOptions
 import dev.sshkeymanager.android.core.TestSshServer
+import dev.sshkeymanager.android.terminal.PhoneKeyState
+import dev.sshkeymanager.android.terminal.TerminalService
 import dev.sshkeymanager.android.terminal.TerminalTab
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -110,16 +118,65 @@ class TerminalFlowTest {
             screen(tab).contains("${tab.columns}x${tab.rows}")
         }
 
-        // The extra keys row is there, and Escape reaches the server.
+        // The extra keys: Escape reaches the server as ESC.
+        val before = server.received().size
         compose.onNodeWithContentDescription(string(R.string.key_escape)).performClick()
+        compose.waitUntil(5_000) { server.received().drop(before).contains(ESC) }
         compose.onNodeWithContentDescription(string(R.string.key_ctrl)).assertExists()
 
         // The key the user trusted is kept, to sync to computers.
         assertTrue(graph.hostStore.read().knownHosts.contains("[127.0.0.1]:${server.port()} ssh-ed25519 "))
 
-        // Open while the app is away: the foreground service runs.
+        // While it is open, the service runs in the foreground.
         assertTrue(graph.terminals.live.value.contains(tab))
+        compose.waitUntil(10_000) { terminalService()?.foreground == true }
     }
+
+    @Test
+    fun theServerTakesThePhonesKeyAfterTheScreenLock() {
+        assumeTrue("needs a screen lock", fresh.app.getSystemService(KeyguardManager::class.java).isDeviceSecure)
+        val key = graph.phoneKeys.create() as PhoneKeyState.Ready
+        server.stop()
+        // A server that takes this phone's key and nothing else.
+        server = TestSshServer.start(TestServerOptions(hostKeySeed = 9u, publicKey = key.publicKey))
+        toServers()
+        compose.onNodeWithText(string(R.string.unknown_host_trust)).performClick()
+
+        // The system's prompt: the screen lock's PIN confirms this one signature.
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.wait(Until.findObject(By.text(string(R.string.key_prompt_title, ALIAS))), 15_000)
+        device.findObject(By.res("com.android.systemui", "button_use_credential"))?.click()
+        device.wait(Until.findObject(By.res("com.android.systemui", "lockPassword")), 10_000)
+        device.executeShellCommand("input text $pin")
+        device.executeShellCommand("input keyevent KEYCODE_ENTER")
+
+        val tab = graph.terminals.tabs.value.single()
+        compose.waitUntil(30_000) { tab.state.value == TerminalTab.State.Open }
+        compose.waitUntil(10_000) { screen(tab).contains("Welcome to the sshkm test server") }
+    }
+
+    @Test
+    fun aSessionThatFailsAtOnceLeavesTheAppRunning() {
+        // Nothing listens there: refused within milliseconds, while the
+        // service the session started is still starting.
+        val closed = java.net.ServerSocket(0).use { it.localPort }
+        graph.hostStore.seedTestServer("nowhere", closed.toUShort())
+        lateinit var tab: TerminalTab
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { tab = graph.terminals.open("nowhere")!! }
+        compose.waitUntil(10_000) { tab.state.value is TerminalTab.State.Failed }
+        // Past the time Android gives a service to call startForeground: this
+        // process would have been ended by now if it hadn't.
+        Thread.sleep(12_000)
+        compose.waitUntil(5_000) { terminalService() == null }
+    }
+
+    /** The terminal service of this app, if it runs. */
+    @Suppress("DEPRECATION")
+    private fun terminalService(): ActivityManager.RunningServiceInfo? =
+        fresh.app
+            .getSystemService(ActivityManager::class.java)
+            .getRunningServices(Int.MAX_VALUE)
+            .firstOrNull { it.service.className == TerminalService::class.java.name }
 
     @Test
     fun aServerKeyNotTrustedConnectsNothingAndKeepsNothing() {
@@ -129,7 +186,10 @@ class TerminalFlowTest {
         assertFalse(graph.hostStore.read().knownHosts.contains("[127.0.0.1]:${server.port()}"))
     }
 
+    private val pin get() = InstrumentationRegistry.getArguments().getString("pin") ?: "1234"
+
     private companion object {
+        const val ESC: Byte = 27
         const val MASTER = "correct horse battery staple 42"
         const val PASSWORD = "pw for the test server"
         const val ALIAS = "flow-test"

@@ -62,14 +62,17 @@ public final class TerminalSession extends TerminalOutput {
             mEmulator.updateTerminalSessionClient(client);
     }
 
-    /** Tells the other end the new size and reflows the emulator, or makes it. */
+    /**
+     * Tells the transport the new size and reflows the emulator, or makes it. The transport hears every size, connected or
+     * not, so a new connection opens at the size the screen has now.
+     */
     public void updateSize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
         if (mEmulator == null) {
             initializeEmulator(columns, rows, cellWidthPixels, cellHeightPixels);
         } else {
             mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);
         }
-        if (mRunning) mTransport.resize(columns, rows);
+        mTransport.resize(columns, rows);
     }
 
     /** The terminal title as set through escape sequences or null if none set. */
@@ -176,6 +179,11 @@ public final class TerminalSession extends TerminalOutput {
     @Override
     public void onCopyTextToClipboard(String text) {
         mClient.onCopyTextToClipboard(this, text);
+    }
+
+    @Override
+    public void onServerCopyTextToClipboard(String text) {
+        mClient.onServerCopyTextToClipboard(this, text);
     }
 
     @Override

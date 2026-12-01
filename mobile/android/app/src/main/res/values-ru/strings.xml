@@ -225,6 +225,9 @@
     <string name="terminal_switch_to">Перейти к %1$s</string>
     <string name="terminal_new_session">Новый сеанс</string>
     <string name="terminal_disconnect">Отключиться</string>
+    <string name="terminal_change_user">Войти другим пользователем</string>
+    <string name="terminal_change_user_short">Сменить пользователя</string>
+    <string name="terminal_key_not_kept">Не удалось сохранить ключ сервера на телефоне. Следующее подключение спросит снова.</string>
     <string name="terminal_connecting">Подключение к %1$s…</string>
     <string name="terminal_connect">Подключиться</string>
     <string name="terminal_reconnect">Переподключиться</string>

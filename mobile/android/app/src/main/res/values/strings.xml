@@ -223,6 +223,9 @@
     <string name="terminal_switch_to">Go to %1$s</string>
     <string name="terminal_new_session">New session</string>
     <string name="terminal_disconnect">Disconnect</string>
+    <string name="terminal_change_user">Sign in as another user</string>
+    <string name="terminal_change_user_short">Change user</string>
+    <string name="terminal_key_not_kept">Couldn’t keep the server’s key on this phone. The next connection asks again.</string>
     <string name="terminal_connecting">Connecting to %1$s…</string>
     <string name="terminal_connect">Connect</string>
     <string name="terminal_reconnect">Reconnect</string>

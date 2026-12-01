@@ -52,7 +52,11 @@ pub struct TestSshServer {
     port: u16,
     fingerprint: String,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    received: Arc<Mutex<Vec<u8>>>,
 }
+
+/// The newest bytes the shells received that [`TestSshServer::received`] keeps.
+const KEPT: usize = 64 * 1024;
 
 impl std::fmt::Debug for TestSshServer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -94,12 +98,15 @@ impl TestSshServer {
             keys: vec![key],
             ..server::Config::default()
         });
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let kept = Arc::clone(&received);
         let task = RUNTIME.spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let handler = Handler {
                     rules: Arc::clone(&rules),
                     password_done: false,
                     shells: Vec::new(),
+                    received: Arc::clone(&kept),
                 };
                 let config = Arc::clone(&config);
                 tokio::spawn(async move {
@@ -113,6 +120,7 @@ impl TestSshServer {
             port,
             fingerprint,
             task: Mutex::new(Some(task)),
+            received,
         }))
     }
 
@@ -123,6 +131,15 @@ impl TestSshServer {
     /// Its host key's `SHA256:…` fingerprint.
     pub fn fingerprint(&self) -> String {
         self.fingerprint.clone()
+    }
+
+    /// What the shells received, every byte as sent (the newest 64 KiB), for
+    /// a test to check what a key sent.
+    pub fn received(&self) -> Vec<u8> {
+        self.received
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Stops listening. Shells already open stay until their client goes.
@@ -162,6 +179,7 @@ struct Handler {
     rules: Arc<Rules>,
     password_done: bool,
     shells: Vec<Shell>,
+    received: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Handler {
@@ -334,6 +352,15 @@ impl server::Handler for Handler {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.shell(channel).is_none() {
+            return Ok(());
+        }
+        {
+            let mut received = self.received.lock().unwrap_or_else(PoisonError::into_inner);
+            received.extend_from_slice(data);
+            let over = received.len().saturating_sub(KEPT);
+            received.drain(..over);
+        }
         let Some(shell) = self.shell(channel) else {
             return Ok(());
         };

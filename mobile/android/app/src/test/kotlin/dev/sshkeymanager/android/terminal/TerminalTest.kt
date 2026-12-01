@@ -20,11 +20,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -81,10 +84,14 @@ class FakeClipboard : TerminalClipboard {
 
 class FakeHosts(var carried: CarriedHosts = CarriedHosts("Host box\n  User alice\n", "")) : Hosts {
     val added = mutableListOf<String>()
+    var failAdds = false
 
     override fun read(): CarriedHosts = carried
 
-    override fun addKnownHost(line: String): Boolean = added.add(line)
+    override fun addKnownHost(line: String): Boolean {
+        check(!failAdds) { "the store failed" }
+        return added.add(line)
+    }
 
     var resets = 0
 
@@ -95,11 +102,12 @@ class FakeHosts(var carried: CarriedHosts = CarriedHosts("Host box\n  User alice
 }
 
 /** A software P-256 key, made on first use, as Keystore's would be. */
-class FakeKeys(var available: Boolean = true) : PhoneKeys {
+class FakeKeys(var available: Boolean = true, var invalidated: Boolean = false) : PhoneKeys {
     var pair: KeyPair? = null
 
     override fun state(): PhoneKeyState =
         when {
+            invalidated -> PhoneKeyState.Invalidated
             !available -> PhoneKeyState.NoScreenLock
             pair == null -> PhoneKeyState.NotMade
             else -> PhoneKeyState.Ready("ecdsa-sha2-nistp256 AAAA phone", "SHA256:phone")
@@ -124,6 +132,10 @@ class FakeUsers : UserNames {
 
     override fun set(alias: String, user: String) {
         names[alias] = user
+    }
+
+    override fun forget(alias: String) {
+        names.remove(alias)
     }
 }
 
@@ -254,6 +266,81 @@ class TerminalTabTest {
         }
 
     @Test
+    fun aServersQueryIsAnsweredWithoutTheUser() =
+        runTest(UnconfinedTestDispatcher()) {
+            // The emulator answers "where is the cursor?" itself: through the
+            // tab's write, which counts nothing as use (the view counts keys).
+            val shell = FakeShell()
+            val tab = tab()
+            tab.connect { _, _ -> shell }
+            shell.output("\u001b[6n")
+            assertTrue(shell.sent.toString(), Regex("\u001b\\[\\d+;\\d+R").matches(shell.sent.last()))
+        }
+
+    @Test
+    fun aReconnectOpensAtTheSizeTheScreenHasNow() =
+        runTest(UnconfinedTestDispatcher()) {
+            val tab = tab()
+            tab.connect { _, _ -> FakeShell().also { it.events.trySend(SshShellEvent.Closed(0u, null, false)) } }
+            assertFalse(tab.session.isRunning)
+            // The view measured it again while nothing was connected.
+            tab.session.updateSize(100, 30, 1, 1)
+            var opened: Pair<Int, Int>? = null
+            tab.connect { columns, rows ->
+                opened = columns to rows
+                FakeShell()
+            }
+            assertEquals(100 to 30, opened)
+        }
+
+    @Test
+    fun aReconnectLeavesTheFullScreenProgramsModes() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shell = FakeShell()
+            val tab = tab()
+            tab.connect { _, _ -> shell }
+            shell.output("before\r\n\u001b[?1049h\u001b[?1000h\u001b[?2004h")
+            val emulator = tab.session.emulator
+            assertTrue(emulator.isAlternateBufferActive)
+            assertTrue(emulator.isMouseTrackingActive)
+            shell.events.trySend(SshShellEvent.Closed(null, null, true))
+
+            tab.connect { _, _ -> FakeShell() }
+            assertFalse(emulator.isAlternateBufferActive)
+            assertFalse(emulator.isMouseTrackingActive)
+            assertTrue(tab.screen(), tab.screen().contains("before"))
+        }
+
+    @Test
+    fun aServerSetsTheClipboardOnlyWhileOnScreen() =
+        runTest(UnconfinedTestDispatcher()) {
+            val clipboard = FakeClipboard()
+            val tab = TerminalTab(1, "box", backgroundScope, UnconfinedTestDispatcher(testScheduler), clipboard)
+            tab.connect { _, _ -> FakeShell() }
+            tab.session.onServerCopyTextToClipboard("from the server")
+            assertNull(clipboard.copied)
+            tab.onScreen = { true }
+            tab.session.onServerCopyTextToClipboard("from the server")
+            assertEquals("from the server", clipboard.copied)
+        }
+
+    @Test
+    fun aShellOpenedAsItsConnectionIsCancelledIsClosed() =
+        runTest(StandardTestDispatcher()) {
+            // The test's own scope: advanceUntilIdle doesn't wait for background work, and the closed tab ends its own.
+            val tab = TerminalTab(1, "box", this, StandardTestDispatcher(testScheduler), FakeClipboard())
+            val shell = FakeShell()
+            tab.connect { _, _ ->
+                // The user closed the session just as the core returned.
+                tab.close()
+                shell
+            }
+            advanceUntilIdle()
+            assertTrue(shell.closed)
+            assertEquals(TerminalTab.State.Cancelled, tab.state.value)
+        }
+
+    @Test
     fun copyAndPasteGoThroughTheClipboard() =
         runTest(UnconfinedTestDispatcher()) {
             val clipboard = FakeClipboard()
@@ -334,6 +421,7 @@ class TerminalSessionsTest {
 
             val s = setup(noUser)
             val tab = s.sessions.open("box")!!
+            assertTrue(tab.userChangeable)
             val question = s.sessions.questions.all.value.single() as Question.UserName
             assertEquals("box", question.alias)
             question.answer.complete(" bob ")
@@ -351,6 +439,56 @@ class TerminalSessionsTest {
             val cancelled = other.sessions.open("box")!!
             (other.sessions.questions.all.value.single() as Question.UserName).answer.complete(null)
             assertEquals(TerminalTab.State.Cancelled, cancelled.state.value)
+        }
+
+    @Test
+    fun aTypedUserNameIsKeptOnlyOnceItSignedInAndCanBeChanged() =
+        runTest(UnconfinedTestDispatcher()) {
+            val s = setup(listOf(hop.copy(user = null)), vaultUser = "deploy")
+            // The vault's name was refused; the user tries another, with a typo.
+            s.opener.next = { throw SshException.AuthFailed("box", "deploi", emptyList()) }
+            val tab = s.sessions.open("box")!!
+            assertTrue((tab.state.value as TerminalTab.State.Failed).error is SshException.AuthFailed)
+            s.sessions.changeUser(tab)
+            (s.sessions.questions.all.value.single() as Question.UserName).answer.complete("deploi")
+            assertEquals("deploi", s.opener.requests.last().defaultUser)
+            assertNull("a refused name isn't kept", s.users.get("box"))
+
+            // Again, right this time: kept, and ahead of the vault's.
+            s.opener.next = { FakeShell() }
+            s.sessions.changeUser(tab)
+            (s.sessions.questions.all.value.single() as Question.UserName).answer.complete("ops")
+            assertEquals(TerminalTab.State.Open, tab.state.value)
+            assertEquals("ops", s.users.get("box"))
+            s.sessions.open("box")
+            assertEquals("ops", s.opener.requests.last().defaultUser)
+        }
+
+    @Test
+    fun anInvalidatedKeyIsSaidSo() =
+        runTest(UnconfinedTestDispatcher()) {
+            val s = setup(keys = FakeKeys(invalidated = true))
+            val tab = s.sessions.open("box")!!
+            assertNull(s.opener.requests.single().publicKey)
+            assertTrue(tab.keyInvalidated)
+        }
+
+    @Test
+    fun aTrustedKeyNotKeptIsSaidSo() =
+        runTest(UnconfinedTestDispatcher()) {
+            val s = setup()
+            s.hosts.failAdds = true
+            val notices = mutableListOf<TerminalTab.Notice>()
+            s.opener.next = { callbacks ->
+                callbacks.hostKeyTrusted("box.example.com ssh-ed25519 AAAA")
+                FakeShell()
+            }
+            val opened = s.sessions.open("box")!!
+            // Listening from the next connection on.
+            backgroundScope.launch { opened.notices.collect { notices += it } }
+            s.sessions.reconnect(opened)
+            assertEquals(listOf(TerminalTab.Notice.KEY_NOT_KEPT), notices)
+            assertEquals(TerminalTab.State.Open, opened.state.value)
         }
 
     @Test

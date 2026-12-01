@@ -13,6 +13,9 @@ Changed for SSH Key Manager (each changed file says so where it changed):
 - TerminalSession talks to a Transport (an SSH shell) instead of starting
   a local process on a pseudo-terminal; JNI.java, ByteQueue.java (and its
   test) and the native code are not included.
+- TerminalSession tells the transport every new size, connected or not.
+- A server's request to set the clipboard (OSC 52) reaches the app as its
+  own callback (onServerCopyTextToClipboard), apart from the user's copy.
 - TerminalView asks the keyboard not to learn from what is typed
   (IME_FLAG_NO_PERSONALIZED_LEARNING).
 - Russian and Uzbek text for the text selection menu.

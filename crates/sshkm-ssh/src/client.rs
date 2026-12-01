@@ -163,12 +163,21 @@ impl Connection {
         self.handles.last().expect("a connection has a destination")
     }
 
-    /// Asks every machine on the way for an answer now (when the app comes
-    /// back to the front, say). A machine that doesn't answer its
-    /// keepalives in time ends the connection.
+    /// Asks every machine on the way for an answer now and waits for each
+    /// (OpenSSH's `keepalive@openssh.com`, which servers answer whether or
+    /// not they know it): when the app comes back to the front, or the
+    /// phone's network changed. While the network is gone it doesn't
+    /// return, so the caller bounds the wait; a connection that ended
+    /// meanwhile is [`Error::Disconnected`].
     pub async fn keepalive(&self) -> Result<(), Error> {
         for handle in &self.handles {
-            handle.send_keepalive(true).await?;
+            handle.send_ping().await?;
+            // russh answers a ping whose connection went away as if answered.
+            if handle.is_closed() {
+                return Err(Error::Disconnected {
+                    detail: "the connection ended".to_owned(),
+                });
+            }
         }
         Ok(())
     }

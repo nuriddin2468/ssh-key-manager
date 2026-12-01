@@ -164,8 +164,10 @@ of the core (`terminal/TerminalTab.kt`).
   from the vault login a computer saved for the server (the desktop's
   binding, `sshkm_core::vault::host_entry`), filled in by the core while
   the vault is unlocked, once; else a dialog asks, saying when a saved
-  answer was refused. A server whose settings name no user takes the vault
-  login's user name, else asks once and remembers it on this phone.
+  answer was refused. A server whose settings name no user takes the name
+  the user typed for it before, else the vault login's, else asks; a typed
+  name is kept on this phone once it signed in, and "Sign in as another
+  user" (the terminal's menu, and after a refused sign-in) asks again.
 - **Reading and writing**: one coroutine per session reads the shell for as
   long as it is open, on screen or not (the core's channel is its only
   buffer, and the connection waits while nobody reads); one writer sends
@@ -173,13 +175,20 @@ of the core (`terminal/TerminalTab.kt`).
   wipes typed bytes once sent.
 - **Keys and keyboard**: a row of extra keys (Ctrl and Alt hold for the next
   key, Esc, Tab, arrows, `|`, `~`, `/`, `-`), paste in the top bar, text
-  selection and copy (marked sensitive), pinch to zoom. The keyboard is a
+  selection and copy (marked sensitive), pinch to zoom. A server may set
+  the clipboard (OSC 52) only while its terminal is on screen with the app
+  in front. Keys and touches count as using the app (for the vault's
+  lock); what the server sends, and the emulator's answers to it, don't.
+  A reconnect leaves a full-screen program's modes (the alternate screen,
+  mouse reporting) and keeps the scrollback. The keyboard is a
   password-style one that learns nothing (`IME_FLAG_NO_PERSONALIZED_LEARNING`
   in Termux's view).
 - **In the background**: a foreground service of type `specialUse` while a
   session is connected or connecting (`terminal/TerminalService.kt`, which
   says why no other type fits), with a notification naming the servers and
-  "Disconnect all". When the network changes, each session asks its
+  "Disconnect all". Nothing stops it from outside: after the last session
+  it stops itself, after `startForeground`, so a session that fails at once
+  can't get the process ended. When the network changes, each session asks its
   servers for an answer and, without one in 10 seconds, ends with
   "Connection lost" and a Reconnect button. Sessions outlive the vault's
   lock; their screens go with it, as every screen does.

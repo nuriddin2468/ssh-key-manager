@@ -15,6 +15,9 @@ public interface TerminalSessionClient {
 
     void onCopyTextToClipboard(TerminalSession session, String text);
 
+    /** Changed for SSH Key Manager: the other end asked to set the clipboard (OSC 52), not the user. */
+    void onServerCopyTextToClipboard(TerminalSession session, String text);
+
     void onPasteTextFromClipboard(TerminalSession session);
 
     void onBell(TerminalSession session);

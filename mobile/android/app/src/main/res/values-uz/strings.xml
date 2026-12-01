@@ -221,6 +221,9 @@
     <string name="terminal_switch_to">%1$s ga oʻtish</string>
     <string name="terminal_new_session">Yangi seans</string>
     <string name="terminal_disconnect">Uzish</string>
+    <string name="terminal_change_user">Boshqa foydalanuvchi sifatida kirish</string>
+    <string name="terminal_change_user_short">Foydalanuvchini almashtirish</string>
+    <string name="terminal_key_not_kept">Server kalitini telefonda saqlab boʻlmadi. Keyingi ulanish yana soʻraydi.</string>
     <string name="terminal_connecting">%1$s ga ulanmoqda…</string>
     <string name="terminal_connect">Ulanish</string>
     <string name="terminal_reconnect">Qayta ulanish</string>

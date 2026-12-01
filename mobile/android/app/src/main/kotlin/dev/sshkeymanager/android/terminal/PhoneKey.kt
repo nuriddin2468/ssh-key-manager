@@ -70,7 +70,11 @@ class KeystorePhoneKeys(private val context: Context) : PhoneKeys {
     override fun state(): PhoneKeyState {
         val certificate = keyStore.getCertificate(ALIAS) ?: return unavailable() ?: PhoneKeyState.NotMade
         return try {
-            signature()
+            // Keystore tells an invalidated key only when an operation
+            // starts. Ending it at once, unauthorized, frees the operation
+            // slot (StrongBox has few) instead of leaving it to the
+            // collector.
+            signature().let { runCatching { it.sign() } }
             val line = sshPublicKeyFromSpki(certificate.publicKey.encoded, comment())
             PhoneKeyState.Ready(line, sshKeyFingerprint(line))
         } catch (_: KeyInvalidatedException) {

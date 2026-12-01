@@ -98,6 +98,38 @@ describe('AddPhoneDialog', () => {
     expect(await within(dialog).findByRole('img', { name: 'QR code for your phone' })).toBeTruthy();
   });
 
+  it('stops the code when it goes with the page', async () => {
+    const until = inFiveMinutes();
+    queryClient.setQueryData(['nearby', 'status'], status(null));
+    api.nearbyInvite.mockImplementation(async (on: boolean) => (on ? code(until) : null));
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AddPhoneDialog open onClose={vi.fn()} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(api.nearbyInvite).toHaveBeenCalledWith(true));
+    view.unmount();
+    expect(api.nearbyInvite).toHaveBeenLastCalledWith(false);
+  });
+
+  it('stops a code that comes once the dialog has closed', async () => {
+    let resolve: (value: ReturnType<typeof code>) => void = () => undefined;
+    queryClient.setQueryData(['nearby', 'status'], status(null));
+    api.nearbyInvite.mockImplementation((on: boolean) =>
+      on ? new Promise((done) => (resolve = done)) : Promise.resolve(null),
+    );
+    const onClose = show();
+    const dialog = await screen.findByRole('dialog', { name: 'Add a phone' });
+    const buttons = within(dialog).getAllByRole('button', { name: 'Close' });
+    await userEvent.click(buttons[buttons.length - 1] as HTMLElement);
+    expect(onClose).toHaveBeenCalled();
+    api.nearbyInvite.mockClear();
+    await act(async () => resolve(code(inFiveMinutes())));
+    expect(api.nearbyInvite).toHaveBeenCalledWith(false);
+  });
+
   it('gives way to the pairing dialog once a phone connects', async () => {
     const until = inFiveMinutes();
     queryClient.setQueryData(['nearby', 'status'], status(null));

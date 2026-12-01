@@ -34,25 +34,27 @@ code is a short text:
 sshkm:add?v=1&k=<device key>&t=<token>&p=<port>&a=<ip>,<ip>
 ```
 
-| Field | What it is                                                                                                                                                         |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `v`   | Format version, `1`. A phone that doesn't know the version says the app needs updating.                                                                            |
-| `k`   | The computer's device key (its Noise static key), 32 bytes, base64url.                                                                                             |
-| `t`   | A one-time token, 16 random bytes (128 bits), base64url, made when the dialog opens.                                                                               |
-| `p`   | The port.                                                                                                                                                          |
-| `a`   | Up to four of the computer's IPv4 addresses on the local network (private, link-local, or in a network it has an address in, as `on_local_network` decides today). |
+| Field | What it is                                                                                                                                                                                                                                                                                                 |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v`   | Format version, `1`. A phone that doesn't know the version says the app needs updating.                                                                                                                                                                                                                    |
+| `k`   | The computer's device key (its Noise static key), 32 bytes, base64url.                                                                                                                                                                                                                                     |
+| `t`   | A one-time token, 16 random bytes (128 bits), base64url, made when the dialog opens.                                                                                                                                                                                                                       |
+| `p`   | The port.                                                                                                                                                                                                                                                                                                  |
+| `a`   | Up to four of the computer's IPv4 addresses on real local networks: private and link-local ones, and public ones of a network with a broadcast address; never a tunnel's (point-to-point, a /32, CGNAT `100.64/10` as Tailscale uses) nor a network's own or broadcast address. The default route's first. |
 
 Around 150 characters: a version 7–8 code at error correction M, easy to scan from a screen.
 No name in it: the phone learns the computer's name from its `Hello`, after the handshake.
 
 **The parser is strict** (`p2p::invite`, in the core, so the phone's checks are the
 computer's): the scheme and path exactly `sshkm:add?`; exactly the fields `v`, `k`, `t`,
-`p`, `a`, each once, nothing else; `v` is `1`; `k` and `t` unpadded base64url of exactly 32
-and 16 bytes; `p` a decimal port from 1 to 65535; `a` one to four distinct dotted-decimal
-IPv4 addresses, each private, link-local or in a network the phone has an address in, never
-loopback, unspecified, multicast or broadcast; no host names, no IPv6, no percent-escapes.
-Anything else is refused as a whole, and the phone connects to nothing but the addresses of
-a code that passed.
+`p`, `a`, each once, nothing else; `v` is `1` (another version: "update the app"); `k` and
+`t` unpadded base64url of exactly 32 and 16 bytes; `p` a decimal port from 1 to 65535; `a`
+one to four distinct dotted-decimal IPv4 addresses, never loopback, unspecified, multicast
+or broadcast; no host names, no IPv6, no percent-escapes. Anything else is refused as a
+whole. The phone then connects only to the code's addresses on its own local network
+(`Invite::reachable`, the same rule as the computer's), and refuses the code only if none
+is: a computer with a VPN may still list an address the phone can't reach, and the phone
+just never tries it.
 
 **How long it lives.** While the dialog is open, at most 10 minutes (as "visible" today), and
 for one session only: the first handshake that completes ends the listening and consumes the

@@ -37,7 +37,7 @@ use zeroize::Zeroizing;
 
 use super::{
     ConversationKind, HANDSHAKE_TIMEOUT, Nearby, Port, Role, VISIBLE_FOR, from_local_network,
-    handshake_within, local_ip, local_subnets,
+    handshake_within, local_ip,
 };
 use crate::error::{AppError, AppResult};
 
@@ -70,8 +70,9 @@ impl Nearby {
     /// Shows a new code for a phone to scan, in place of the one shown, or
     /// stops showing it.
     pub fn invite(self: &Arc<Self>, on: bool) -> AppResult<Option<InviteCode>> {
-        self.end_invite();
+        let generation = self.begin_invite();
         if !on {
+            self.end_invite();
             self.changed();
             return Ok(None);
         }
@@ -88,16 +89,25 @@ impl Nearby {
         let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        let subnets = local_subnets();
-        let invite = Invite::new(identity.public(), port, &addresses(&subnets), &subnets)
-            .map_err(AppError::from)?;
+        let route = match local_ip() {
+            Some(IpAddr::V4(ip)) => Some(ip),
+            _ => None,
+        };
+        let (addresses, subnets) = choose(&candidates(), route);
+        let invite =
+            Invite::new(identity.public(), port, &addresses, &subnets).map_err(AppError::from)?;
         let (size, path) = draw(&invite.text())?;
         let until = OffsetDateTime::now_utc() + INVITE_FOR;
         let stop = Arc::new(AtomicBool::new(false));
-        self.lock().invite = Some(Invited {
+        let invited = Invited {
             until,
             stop: Arc::clone(&stop),
-        });
+        };
+        // A later call (another code, or the dialog closing) overtook this
+        // one while it made its code: it shows nothing, and its port closes.
+        if !self.place_invite(generation, invited) {
+            return Ok(None);
+        }
         self.protect(true);
         let key = invite.session_key();
         let nearby = Arc::clone(self);
@@ -111,7 +121,32 @@ impl Nearby {
         }))
     }
 
-    /// Stops showing the code, if one shows.
+    /// Counts a call to show or stop showing a code; its number.
+    fn begin_invite(&self) -> u64 {
+        let mut inner = self.lock();
+        inner.invite_generation += 1;
+        inner.invite_generation
+    }
+
+    /// Shows `invited` in place of the code shown, which stops, unless a
+    /// later call than `generation` came meanwhile; whether it shows.
+    fn place_invite(&self, generation: u64, invited: Invited) -> bool {
+        let replaced = {
+            let mut inner = self.lock();
+            if inner.invite_generation != generation {
+                invited.stop.store(true, Ordering::SeqCst);
+                return false;
+            }
+            inner.invite.replace(invited)
+        };
+        if let Some(replaced) = replaced {
+            replaced.stop.store(true, Ordering::SeqCst);
+        }
+        true
+    }
+
+    /// Stops showing the code, if one shows (the dialog closed, the vault
+    /// locked).
     pub(super) fn end_invite(&self) {
         let invited = self.lock().invite.take();
         if let Some(invited) = invited {
@@ -220,39 +255,115 @@ impl Nearby {
             let Ok((session, ())) = session else {
                 return;
             };
-            // The first phone to complete the handshake uses the code; the
-            // code closed meanwhile serves none.
-            if stop.load(Ordering::SeqCst) || used.swap(true, Ordering::SeqCst) {
-                return;
-            }
-            nearby.end_invite_of(&stop);
-            let Ok((id, answers, cancelled)) = nearby.claim(true, ConversationKind::Device) else {
+            let Some((id, answers, cancelled)) = nearby.admit(&stop, &used) else {
                 return;
             };
             if let Some(slot) = nearby.slot(id).as_mut() {
-                slot.view.phone = true;
                 slot.socket = session.stream().try_clone().ok();
             }
+            // The code goes once the phone's conversation shows.
+            nearby.end_invite_of(&stop);
             nearby.talk(id, session, &Role::Invited, answers, &cancelled, None);
         });
     }
 }
 
-/// This computer's IPv4 addresses for the code: the one its default route
-/// goes through first, then the others on the local network.
-fn addresses(subnets: &[(IpAddr, u8)]) -> Vec<Ipv4Addr> {
+impl Nearby {
+    /// The conversation for a phone that completed the handshake, if the
+    /// code still shows and nobody used it, and no other conversation goes
+    /// on: the slot is claimed and the code marked used under one lock, so a
+    /// sync that took the slot meanwhile leaves the code unused, and of two
+    /// phones that both got through the handshake only the first gets one.
+    fn admit(
+        &self,
+        stop: &AtomicBool,
+        used: &AtomicBool,
+    ) -> Option<(
+        u32,
+        std::sync::mpsc::Receiver<super::Answer>,
+        Arc<AtomicBool>,
+    )> {
+        self.claim_with(true, ConversationKind::Device, true, || {
+            !stop.load(Ordering::SeqCst) && !used.swap(true, Ordering::SeqCst)
+        })
+        .ok()
+    }
+}
+
+/// An IPv4 address of one of this computer's interfaces.
+#[derive(Debug, Clone, Copy)]
+struct Candidate {
+    ip: Ipv4Addr,
+    prefix: u8,
+    /// Its network has a broadcast address: a LAN or Wi-Fi, not a tunnel.
+    broadcast: bool,
+    /// A point-to-point link: a VPN's tunnel, say.
+    point_to_point: bool,
+}
+
+fn candidates() -> Vec<Candidate> {
+    if_addrs::get_if_addrs()
+        .map(|interfaces| {
+            interfaces
+                .into_iter()
+                .filter(|interface| !interface.is_loopback())
+                .filter_map(|interface| match &interface.addr {
+                    if_addrs::IfAddr::V4(addr) => Some(Candidate {
+                        ip: addr.ip,
+                        prefix: addr.prefixlen,
+                        broadcast: addr.broadcast.is_some(),
+                        point_to_point: interface.is_p2p(),
+                    }),
+                    if_addrs::IfAddr::V6(_) => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The addresses for the code, and the networks of the public ones among
+/// them: only addresses on a network a phone on the same Wi-Fi could be on.
+/// Private and link-local ones, and public ones of a real local network
+/// (with a broadcast address); never a tunnel's (point-to-point, a /32, or
+/// CGNAT's `100.64/10`, as Tailscale uses), nor a network's own or broadcast
+/// address. The one the default route (`route`) goes through first,
+/// link-local ones last.
+fn choose(candidates: &[Candidate], route: Option<Ipv4Addr>) -> (Vec<Ipv4Addr>, Vec<(IpAddr, u8)>) {
     let mut addresses: Vec<Ipv4Addr> = Vec::new();
-    let others = subnets.iter().map(|(ip, _)| *ip);
-    for ip in local_ip().into_iter().chain(others) {
-        if let IpAddr::V4(v4) = ip
-            && !addresses.contains(&v4)
+    let mut subnets: Vec<(IpAddr, u8)> = Vec::new();
+    for candidate in candidates {
+        let ip = candidate.ip;
+        let mask = if candidate.prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - u32::from(candidate.prefix.min(32)))
+        };
+        let edge = u32::from(ip) & !mask == 0 || u32::from(ip) | mask == u32::MAX;
+        if candidate.point_to_point
+            || candidate.prefix >= 31
+            || edge
+            || is_cgnat(ip)
+            || ip.is_loopback()
+            || ip.is_unspecified()
+            || addresses.contains(&ip)
         {
-            addresses.push(v4);
+            continue;
+        }
+        if ip.is_private() || ip.is_link_local() {
+            addresses.push(ip);
+        } else if candidate.broadcast {
+            addresses.push(ip);
+            subnets.push((IpAddr::V4(ip), candidate.prefix));
         }
     }
-    // Link-local ones last: rarely the network the phone is on.
-    addresses.sort_by_key(Ipv4Addr::is_link_local);
-    addresses
+    addresses.sort_by_key(|ip| (Some(*ip) != route, ip.is_link_local()));
+    (addresses, subnets)
+}
+
+/// The shared address space carriers and Tailscale use (`100.64.0.0/10`).
+fn is_cgnat(ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    a == 100 && (64..128).contains(&b)
 }
 
 /// The QR code of `text`: its size, and its dark modules as an SVG path,
@@ -283,6 +394,7 @@ fn draw(text: &str) -> AppResult<(u32, String)> {
 #[cfg(test)]
 mod tests {
     use sshkm_core::p2p::accept_invited;
+    use sshkm_core::p2p::conversation::{PairingFailure, PairingPhase};
 
     use super::*;
 
@@ -434,17 +546,119 @@ mod tests {
         );
     }
 
+    fn candidate(ip: &str, prefix: u8, broadcast: bool, point_to_point: bool) -> Candidate {
+        Candidate {
+            ip: ip.parse().unwrap(),
+            prefix,
+            broadcast,
+            point_to_point,
+        }
+    }
+
     #[test]
-    fn the_route_s_address_goes_first_and_link_local_ones_last() {
-        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
-        let found = addresses(&[
-            (ip("169.254.3.4"), 16),
-            (ip("fe80::1"), 64),
-            (ip("10.0.0.7"), 8),
-        ]);
-        assert!(!found.contains(&"0.0.0.0".parse().unwrap()));
-        let last = found.iter().position(Ipv4Addr::is_link_local).unwrap();
-        assert_eq!(last, found.len() - 1);
-        assert!(found.contains(&"10.0.0.7".parse().unwrap()));
+    fn the_code_names_only_addresses_a_phone_on_the_wi_fi_could_reach() {
+        let (addresses, subnets) = choose(
+            &[
+                // Link-local, then a VM's bridge whose address is its network's own.
+                candidate("169.254.3.4", 16, true, false),
+                candidate("192.168.117.0", 24, true, false),
+                // Tailscale, a WireGuard tunnel, CGNAT on a LAN, a public /32.
+                candidate("100.101.102.103", 32, false, true),
+                candidate("10.8.0.2", 32, false, true),
+                candidate("100.64.1.5", 10, true, false),
+                candidate("8.8.8.8", 32, false, false),
+                // A public address on a real network, and the Wi-Fi.
+                candidate("130.89.4.17", 22, true, false),
+                candidate("192.168.1.33", 23, true, false),
+                candidate("192.168.139.3", 23, true, false),
+            ],
+            Some("192.168.1.33".parse().unwrap()),
+        );
+        assert_eq!(
+            addresses,
+            [
+                "192.168.1.33",
+                "130.89.4.17",
+                "192.168.139.3",
+                "169.254.3.4"
+            ]
+            .map(|ip| ip.parse::<Ipv4Addr>().unwrap())
+        );
+        assert_eq!(subnets, [("130.89.4.17".parse().unwrap(), 22)]);
+        // The core keeps them all, the public one by its network.
+        let key = Identity::generate().unwrap().public();
+        let invite = Invite::new(key, 4000, &addresses, &subnets).unwrap();
+        assert_eq!(invite.addresses().len(), 4);
+
+        // Only tunnels: no code at all, rather than one no phone could use.
+        let (none, _) = choose(&[candidate("100.101.102.103", 32, false, true)], None);
+        assert!(Invite::new(key, 4000, &none, &[]).is_err());
+    }
+
+    #[test]
+    fn a_later_call_wins_and_stops_what_it_replaced() {
+        let shown = shown();
+        let stop = |invited: &Invited| Arc::clone(&invited.stop);
+        let invited = || Invited {
+            until: OffsetDateTime::now_utc() + INVITE_FOR,
+            stop: Arc::new(AtomicBool::new(false)),
+        };
+        // A show overtaken by a later call (another show, or the dialog
+        // closing) while it made its code shows nothing.
+        let first = shown.nearby.begin_invite();
+        let second = shown.nearby.begin_invite();
+        let late = invited();
+        let late_stop = stop(&late);
+        assert!(!shown.nearby.place_invite(first, late));
+        assert!(late_stop.load(Ordering::SeqCst));
+        let current = invited();
+        let current_stop = stop(&current);
+        assert!(shown.nearby.place_invite(second, current));
+        // The code shown before stops when a new one replaces it.
+        assert!(shown.stop.load(Ordering::SeqCst));
+        assert!(!current_stop.load(Ordering::SeqCst));
+        // Closing: the code goes and stops.
+        shown.nearby.begin_invite();
+        shown.nearby.end_invite();
+        assert!(current_stop.load(Ordering::SeqCst));
+        assert_eq!(shown.nearby.status().invite_until, None);
+    }
+
+    #[test]
+    fn a_code_admits_one_conversation_however_phones_race() {
+        let shown = shown();
+        let (id, ..) = shown.nearby.admit(&shown.stop, &shown.used).unwrap();
+        assert!(shown.nearby.status().pairing.unwrap().phone);
+        // That conversation ends before a second phone, through the
+        // handshake meanwhile, gets this far: still none for it.
+        shown.nearby.finish(
+            id,
+            PairingPhase::Failed {
+                reason: PairingFailure::PeerLeft,
+            },
+        );
+        assert!(shown.nearby.admit(&shown.stop, &shown.used).is_none());
+    }
+
+    #[test]
+    fn a_sync_that_took_the_slot_leaves_the_code_unused() {
+        let busy = shown();
+        let _sync = busy.nearby.claim(true, ConversationKind::Sync).unwrap();
+        assert!(busy.nearby.admit(&busy.stop, &busy.used).is_none());
+        assert!(!busy.used.load(Ordering::SeqCst));
+        // A closed code admits nobody, and isn't used either.
+        let closed = shown();
+        closed.stop.store(true, Ordering::SeqCst);
+        assert!(closed.nearby.admit(&closed.stop, &closed.used).is_none());
+        assert!(!closed.used.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn the_code_goes_when_the_vault_locks() {
+        let shown = shown();
+        // What the vault's locked event does.
+        shown.nearby.end_invite();
+        assert!(shown.stop.load(Ordering::SeqCst));
+        assert_eq!(shown.nearby.status().invite_until, None);
     }
 }

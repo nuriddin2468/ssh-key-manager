@@ -1177,24 +1177,27 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
 - **Adding a phone** ([design](docs/phone-sync.md); builds with debug assertions only,
   until the Android app is published). While the "Add a phone" dialog is open, the app
   listens on a port of its own and shows a QR code with that port, up to four of its
-  local IPv4 addresses, its device key and a one-time 128-bit token, which never shows
-  as text. The phone connects; the computer starts a
+  IPv4 addresses on real local networks (no VPN tunnel's, no CGNAT), its device key and a
+  one-time 128-bit token, which never shows as text. The phone connects; the computer starts a
   `Noise_XXpsk0_25519_ChaChaPoly_SHA256` handshake (prologue `sshkm-invite/1`) with a
   key derived from the token mixed in from the first message, so only who read the code
   completes it, and anyone else fails before this computer sends its device key; the
   phone checks that key is the one the code names. The first phone to complete the
-  handshake uses the code: the port closes, and it serves exactly one conversation,
+  handshake while no other conversation goes on uses the code (the conversation's slot
+  and the code are taken together, so a sync starting meanwhile leaves the code unused):
+  the port closes, and it serves exactly one conversation,
   adding one of the user's devices from this computer's side, with the code compared
   on both screens and Touch ID or the master password, as above. The code lives at
-  most ten minutes, and a connection that comes while another conversation goes on, or
-  from beyond the local network, is closed before the handshake and uses nothing.
+  most ten minutes and goes when the dialog closes or the vault locks; a newer request
+  replaces it and stops it. A connection that comes while another conversation goes on,
+  or from beyond the local network, is closed before the handshake and uses nothing.
   While it shows, the window is kept out of screen captures and screen sharing on macOS
   and Windows; Linux has no such window property, and there the dialog says not to
   show the code in a screen share. Someone who photographs the code and connects first
   reaches the code comparison and no further: the user's phone can't connect any more
   and says so, and the computer's code is one their phone doesn't show. The phone reads
-  a code strictly (exactly its fields, canonical base64url, a port, only addresses on
-  its own local network) and connects nowhere else. The phone is recorded with
+  a code strictly (exactly its fields, canonical base64url, a port) and connects only to
+  its addresses on the phone's own local network, nowhere else. The phone is recorded with
   `kind: "phone"`.
 - **Reachable by own devices.** While the vault is unlocked, there is another own
   device, and the user didn't switch it off, the app listens on a port of its own

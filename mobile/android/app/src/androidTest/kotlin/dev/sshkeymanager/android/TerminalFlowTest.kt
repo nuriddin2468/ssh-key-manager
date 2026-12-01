@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -74,7 +75,10 @@ class TerminalFlowTest {
     /** The test vault and hosts, unlocked, and the servers list with [ALIAS] on this test's server. */
     private fun toServers() {
         waitFor(string(R.string.novault_debug_action))
-        compose.onNodeWithText(string(R.string.novault_debug_action)).performClick()
+        compose.onNodeWithText(string(R.string.novault_debug_action)).performScrollTo().performClick()
+        // What came, then this phone's master password.
+        waitFor(string(R.string.received_title_test))
+        compose.onNodeWithText(string(R.string.received_keep)).performScrollTo().performClick()
         waitFor(string(R.string.setup_title))
         val fields = compose.onAllNodes(hasSetTextAction())
         fields[0].performTextInput(MASTER)

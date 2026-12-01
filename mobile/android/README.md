@@ -259,7 +259,12 @@ and a fingerprint; on an emulator set them up with
 `adb emu finger touch 1`, which also stands in for the finger in the prompt.
 The phone's key test types the screen lock's PIN into the system's prompt
 (1234, or `-Pandroid.testInstrumentationRunnerArguments.pin=…`), and the
-terminal test connects to the debug build's own SSH server.
+terminal test connects to the debug build's own SSH server. Run the
+fingerprint touches only for the other classes
+(`-Pandroid.testInstrumentationRunnerArguments.notClass=dev.sshkeymanager.android.TerminalFlowTest`)
+and the terminal test on its own: a touch would answer the prompt before the
+test chooses the PIN. Name the device with `ANDROID_SERIAL` (or `adb -s`):
+without it Gradle installs on, and uninstalls from, every connected device.
 
 ## Layout
 

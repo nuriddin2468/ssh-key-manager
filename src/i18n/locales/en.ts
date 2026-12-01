@@ -642,7 +642,7 @@ const en = {
       share:
         'Keep this code out of screen shares and recordings: anyone on this network who sees it can try to connect.',
       join: {
-        button: 'Get my vault from a phone',
+        button: 'Get it from my phone',
         title: 'Get your vault from your phone',
         description: 'Your phone gives this computer the vault, then your servers and their keys.',
         step1:

@@ -653,7 +653,7 @@ const uz = {
       share:
         'Bu kodni ekran namoyishi va yozuvlarda koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
       join: {
-        button: 'Omborni telefondan olish',
+        button: 'Telefonimdan olish',
         title: 'Omborni telefoningizdan oling',
         description:
           'Telefon shu kompyuterga omborni, soʻng serverlaringiz va ularning kalitlarini beradi.',

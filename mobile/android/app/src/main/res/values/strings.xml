@@ -176,6 +176,8 @@
     <string name="servers_empty_title">No servers yet</string>
     <string name="servers_empty_body">Your servers come from your computers, with the vault. Once this phone syncs with one, they appear here.</string>
     <string name="servers_unreadable">Couldn’t read the servers this phone carries.</string>
+    <string name="servers_reset_body">Reset starts again with no servers, keeping the damaged files aside. The next sync with one of your computers brings the servers and their keys back.</string>
+    <string name="servers_reset">Reset carried hosts</string>
     <string name="servers_via">%1$s · via %2$s</string>
     <string name="servers_na_program">Not available on the phone: the settings of %1$s run a program (%2$s).</string>
     <string name="servers_na_undecided">Not available on the phone: a line only ssh itself can check applies to %1$s.</string>

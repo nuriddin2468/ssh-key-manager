@@ -174,6 +174,8 @@
     <string name="servers_empty_title">Hozircha serverlar yoʻq</string>
     <string name="servers_empty_body">Serverlar kompyuterlaringizdan ombor bilan birga keladi. Telefon ulardan biri bilan sinxronlanganda, ular shu yerda chiqadi.</string>
     <string name="servers_unreadable">Telefondagi serverlarni oʻqib boʻlmadi.</string>
+    <string name="servers_reset_body">Tiklash serverlarsiz qaytadan boshlaydi, shikastlangan fayllarni esa chetga olib qoʻyadi. Kompyuterlaringizdan biri bilan keyingi sinxronlash serverlar va ularning kalitlarini qaytaradi.</string>
+    <string name="servers_reset">Telefondagi serverlarni tiklash</string>
     <string name="servers_via">%1$s · %2$s orqali</string>
     <string name="servers_na_program">Telefonda mavjud emas: %1$s sozlamalari dastur ishga tushiradi (%2$s).</string>
     <string name="servers_na_undecided">Telefonda mavjud emas: %1$s uchun faqat ssh oʻzi tekshira oladigan qator bor.</string>

@@ -9,6 +9,9 @@ interface Hosts {
 
     /** Keeps a server key the user trusted; `false` when it is there already. */
     fun addKnownHost(line: String): Boolean
+
+    /** For hosts that can't be read: moves them aside and starts empty; the next sync brings them back. */
+    fun reset()
 }
 
 /** The core's host store (`noBackupFilesDir/hosts`). */
@@ -16,4 +19,6 @@ class CoreHosts(private val store: HostStore) : Hosts {
     override fun read(): CarriedHosts = store.read()
 
     override fun addKnownHost(line: String): Boolean = store.addKnownHost(line)
+
+    override fun reset() = store.reset()
 }

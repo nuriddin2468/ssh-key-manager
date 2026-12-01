@@ -178,6 +178,8 @@
     <string name="servers_empty_title">Серверов пока нет</string>
     <string name="servers_empty_body">Серверы приходят с ваших компьютеров вместе с хранилищем. Когда телефон синхронизируется с одним из них, они появятся здесь.</string>
     <string name="servers_unreadable">Не удалось прочитать серверы, которые хранит телефон.</string>
+    <string name="servers_reset_body">Сброс начнёт заново без серверов, а повреждённые файлы отложит в сторону. Следующая синхронизация с одним из ваших компьютеров вернёт серверы и их ключи.</string>
+    <string name="servers_reset">Сбросить серверы телефона</string>
     <string name="servers_via">%1$s · через %2$s</string>
     <string name="servers_na_program">Недоступен на телефоне: настройки %1$s запускают программу (%2$s).</string>
     <string name="servers_na_undecided">Недоступен на телефоне: к %1$s относится строка, которую может проверить только сам ssh.</string>

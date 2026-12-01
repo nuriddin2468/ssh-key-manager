@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android
 
+import android.os.SystemClock
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -96,9 +97,18 @@ class TerminalFlowTest {
         compose.waitUntil(10_000) { screen(tab).contains("Welcome to the sshkm test server") }
 
         // What is typed reaches the server, and the screen's size with it.
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { tab.session.write("size\r") }
-        compose.waitUntil(10_000) { Regex("\\d+x\\d+").containsMatchIn(screen(tab)) }
-        assertTrue(screen(tab), screen(tab).contains("${tab.columns}x${tab.rows}"))
+        // The layout may still settle (insets after the dialog): ask until
+        // the server's answer is the terminal's size now.
+        compose.waitForIdle()
+        var asked = 0L
+        compose.waitUntil(15_000) {
+            val now = SystemClock.uptimeMillis()
+            if (now - asked > 1_000) {
+                asked = now
+                InstrumentationRegistry.getInstrumentation().runOnMainSync { tab.session.write("size\r") }
+            }
+            screen(tab).contains("${tab.columns}x${tab.rows}")
+        }
 
         // The extra keys row is there, and Escape reaches the server.
         compose.onNodeWithContentDescription(string(R.string.key_escape)).performClick()

@@ -85,6 +85,13 @@ class FakeHosts(var carried: CarriedHosts = CarriedHosts("Host box\n  User alice
     override fun read(): CarriedHosts = carried
 
     override fun addKnownHost(line: String): Boolean = added.add(line)
+
+    var resets = 0
+
+    override fun reset() {
+        resets++
+        carried = CarriedHosts("", "")
+    }
 }
 
 /** A software P-256 key, made on first use, as Keystore's would be. */
@@ -469,14 +476,21 @@ class ServersViewModelTest {
     }
 
     @Test
-    fun unreadableHostsSaySo() {
+    fun unreadableHostsSaySoAndResetStartsAgainEmpty() {
+        var damaged = true
         val hosts =
             object : Hosts {
-                override fun read(): CarriedHosts = throw IllegalStateException("damaged")
+                override fun read(): CarriedHosts = if (damaged) throw IllegalStateException("damaged") else CarriedHosts("", "")
 
                 override fun addKnownHost(line: String) = false
+
+                override fun reset() {
+                    damaged = false
+                }
             }
         val viewModel = ServersViewModel(hosts, main.dispatcher) { emptyList() }
         assertTrue(viewModel.state.value.unreadable)
+        viewModel.reset()
+        assertEquals(ServersViewModel.State(loading = false), viewModel.state.value)
     }
 }

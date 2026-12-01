@@ -32,6 +32,18 @@ class ServersViewModel(
         load()
     }
 
+    /**
+     * For carried hosts that can't be read (every call and every sync fails
+     * on them): starts again with none, the damaged ones moved aside. The
+     * next sync with a computer brings them back.
+     */
+    fun reset() {
+        viewModelScope.launch {
+            runCatching { withContext(io) { hosts.reset() } }
+            load()
+        }
+    }
+
     /** Reads the carried host blocks again (after a sync, say). */
     fun load() {
         viewModelScope.launch {

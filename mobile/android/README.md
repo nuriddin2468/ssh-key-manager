@@ -139,7 +139,10 @@ release builds have neither.
 
 Servers (the overflow menu of Logins) lists the carried hosts, one row per
 name, with the plain reason when one isn't available on the phone, and the
-sessions open now. A session is Termux's emulator and view on an SSH shell
+sessions open now. When the carried hosts can't be read, it says so and
+offers "Reset carried hosts" (`HostStore.reset`): the damaged files move
+aside and the next sync brings the hosts back, without clearing the app's
+data and the vault with it. A session is Termux's emulator and view on an SSH shell
 of the core (`terminal/TerminalTab.kt`).
 
 - **The phone's key**: P-256 in Android Keystore (StrongBox when the phone

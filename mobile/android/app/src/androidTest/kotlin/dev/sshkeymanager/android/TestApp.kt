@@ -15,6 +15,7 @@ class FreshApp : ExternalResource() {
     override fun before() {
         AppGraph.vaultFolder(app).deleteRecursively()
         AppGraph.hostsFolder(app).deleteRecursively()
+        java.io.File(app.noBackupFilesDir, "hosts.damaged").deleteRecursively()
         for (name in listOf("vault", "clipboard", "terminal")) {
             app.getSharedPreferences(name, 0).edit().clear().commit()
         }

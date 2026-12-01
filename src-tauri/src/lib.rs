@@ -18,6 +18,7 @@ mod history;
 mod menu;
 pub mod nearby;
 mod process;
+mod profile;
 pub mod quick;
 mod secret_gate;
 mod state;

@@ -65,9 +65,22 @@ impl SshPaths {
 }
 
 /// The current user's home directory, if the OS knows it.
+///
+/// Builds with debug assertions only: `SSHKM_DEV_HOME` stands in for it
+/// (`~/.ssh`, project folders), so a dev profile never reads or writes the
+/// user's own (`scripts/dev-profile.sh`). Release builds never look at it.
 pub fn home_dir() -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(home) = std::env::var_os(DEV_HOME).filter(|home| !home.is_empty()) {
+        return Some(PathBuf::from(home));
+    }
     dirs::home_dir().filter(|p| !p.as_os_str().is_empty())
 }
+
+/// What a dev profile's home folder is taken from, in builds with debug
+/// assertions.
+#[cfg(debug_assertions)]
+pub const DEV_HOME: &str = "SSHKM_DEV_HOME";
 
 /// Expands a leading `~` (`~`, `~/…`, and `~\…` on Windows) against the current
 /// user's home directory. Other inputs, including `~user/…`, are returned as is.

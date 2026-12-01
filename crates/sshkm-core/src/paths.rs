@@ -70,11 +70,23 @@ impl SshPaths {
 /// (`~/.ssh`, project folders), so a dev profile never reads or writes the
 /// user's own (`scripts/dev-profile.sh`). Release builds never look at it.
 pub fn home_dir() -> Option<PathBuf> {
+    dev_home().or_else(|| dirs::home_dir().filter(|p| !p.as_os_str().is_empty()))
+}
+
+/// The dev profile's home folder (`SSHKM_DEV_HOME`), which stands in for the
+/// user's in builds with debug assertions; `None` in release builds, or
+/// without a profile.
+pub fn dev_home() -> Option<PathBuf> {
     #[cfg(debug_assertions)]
-    if let Some(home) = std::env::var_os(DEV_HOME).filter(|home| !home.is_empty()) {
-        return Some(PathBuf::from(home));
+    {
+        std::env::var_os(DEV_HOME)
+            .filter(|home| !home.is_empty())
+            .map(PathBuf::from)
     }
-    dirs::home_dir().filter(|p| !p.as_os_str().is_empty())
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
 }
 
 /// What a dev profile's home folder is taken from, in builds with debug

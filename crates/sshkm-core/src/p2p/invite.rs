@@ -203,8 +203,9 @@ impl Invite {
         &self.addresses
     }
 
-    /// Where to connect, in the order the code names them.
-    pub fn socket_addresses(&self) -> Vec<SocketAddr> {
+    /// Every address the code names, with its port, in the code's order.
+    /// A device connects only to those on its own network ([`Self::reachable`]).
+    fn socket_addresses(&self) -> Vec<SocketAddr> {
         self.addresses
             .iter()
             .map(|ip| SocketAddr::new(IpAddr::V4(*ip), self.port))

@@ -130,6 +130,39 @@ describe('AddPhoneDialog', () => {
     expect(api.nearbyInvite).toHaveBeenCalledWith(false);
   });
 
+  it('shows the code of the latest request, whichever answer comes first', async () => {
+    const until = inFiveMinutes();
+    const first = { size: 21, path: 'M1 1h1v1H1z', expires: until };
+    const second = { size: 21, path: 'M2 2h1v1H2z', expires: until };
+    const answers: Array<(value: typeof first) => void> = [];
+    queryClient.setQueryData(['nearby', 'status'], status(until));
+    api.nearbyInvite.mockImplementation((on: boolean) =>
+      on ? new Promise((done) => answers.push(done)) : Promise.resolve(null),
+    );
+    const dialog = (open: boolean) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AddPhoneDialog open={open} onClose={vi.fn()} />
+        </TooltipProvider>
+      </QueryClientProvider>
+    );
+    // Closed and opened again before the first code came.
+    const view = render(dialog(true));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    view.rerender(dialog(false));
+    view.rerender(dialog(true));
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    // The second answer comes first, then the first's, which the computer
+    // has replaced already: the second code stays.
+    await act(async () => answers[1]?.(second));
+    const qr = await screen.findByRole('img', { name: 'QR code for your phone' });
+    await act(async () => answers[0]?.(first));
+    expect(qr.querySelector('path')?.getAttribute('d')).toBe(second.path);
+    // Nor is it asked to stop: the computer would stop the second.
+    expect(api.nearbyInvite).not.toHaveBeenCalledWith(false);
+  });
+
   it('gives way to the pairing dialog once a phone connects', async () => {
     const until = inFiveMinutes();
     queryClient.setQueryData(['nearby', 'status'], status(null));

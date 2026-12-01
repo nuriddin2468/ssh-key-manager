@@ -40,24 +40,31 @@ export function AddPhoneDialog({ open, onClose }: { open: boolean; onClose: () =
   // closed (or gone with the page, or the vault locking) stops it at once,
   // so the computer never listens with no dialog up.
   const wanted = useRef(false);
+  // Counts the requests for a code: only the latest one's answer counts, as
+  // the computer shows only the latest call's code.
+  const latest = useRef(0);
   const stop = () => void api.nearbyInvite(false).catch(() => undefined);
 
   const show = async () => {
+    const request = ++latest.current;
     setLoading(true);
     try {
       const shown = await api.nearbyInvite(true);
+      if (request !== latest.current) return;
       if (wanted.current) setCode(shown);
       else if (shown) stop();
     } catch (error) {
+      if (request !== latest.current) return;
       if (wanted.current) toastError(t, error);
       setCode(null);
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   };
   const close = () => {
     wanted.current = false;
     setCode(null);
+    setLoading(false);
     stop();
     onClose();
   };

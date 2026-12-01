@@ -27,10 +27,22 @@ own (syncing with a test phone, say), run a dev profile instead:
 scripts/dev-profile.sh e2e    # its own data folder, home folder, credential store names
 ```
 
-It runs next to the installed app under its own identifier
-(`dev.sshkeymanager.desktop.e2e`: its own data folder and single-instance lock), with
-`~/.sshkm-dev-profiles/e2e/home` as its home folder (`~/.ssh`, projects), its own names
-in the credential store ("SSH Key Manager nearby (dev profile e2e)"), and no ssh-agent.
+It runs next to the installed app, touching none of its files or the user's:
+
+- its own identifier (`dev.sshkeymanager.desktop.e2e`): its own data folder and
+  single-instance lock;
+- `~/.sshkm-dev-profiles/e2e/home` as its home folder (`~/.ssh`, projects);
+- the system `ssh` it runs (terminal, tunnels, remote commands, `ssh -G`) is given
+  `-F <profile home>/.ssh/config` (`-F none` until there is one) and
+  `-o UserKnownHostsFile=<profile home>/.ssh/known_hosts`, as `ssh` reads the account's
+  own `~/.ssh` whatever `HOME` says. It still offers the account's default keys
+  (`~/.ssh/id_*`) to a host whose block names no `IdentityFile`;
+- its own names in the credential store ("SSH Key Manager nearby (dev profile e2e)"),
+  and for its Touch ID / Windows Hello keys;
+- browser autofill stays off: the bridge's endpoint file and the browsers' native
+  messaging registrations are the installed app's;
+- no ssh-agent.
+
 Only builds with debug assertions read the variables it sets. Delete the profile's folder,
 and its credential store items, to start over.
 

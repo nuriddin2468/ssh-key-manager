@@ -299,7 +299,7 @@ pub fn run_ssh(
         ));
     }
     session.expect_account(target.account);
-    let mut command = process::command("ssh");
+    let mut command = process::ssh();
     session.configure(&mut command);
     command
         .args(askpass)
@@ -351,7 +351,7 @@ struct Target {
 /// another `ssh` (see [`fill::program_on_the_way`]). `Err` holds the output
 /// of a failed `ssh -G`.
 fn ssh_target(alias: &str) -> AppResult<Result<(Target, Option<Program>), Output>> {
-    let output = process::run("ssh", &["-G", "--", alias], Duration::from_secs(10))?;
+    let output = process::run_ssh(&["-G", "--", alias], Duration::from_secs(10))?;
     if !output.success {
         return Ok(Err(output));
     }

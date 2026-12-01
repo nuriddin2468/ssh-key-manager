@@ -45,6 +45,12 @@ use crate::commands::Shared;
 use crate::state::AppState;
 use crate::vault::LockReason;
 
+/// Whether this run may start: a dev build started in a dev profile whose
+/// name it can't use would run as the installed app ([`profile::check`]).
+pub fn check_profile() -> Result<(), String> {
+    profile::check()
+}
+
 #[allow(clippy::too_many_lines, reason = "mostly the list of commands")]
 pub fn run() {
     #[cfg(target_os = "linux")]

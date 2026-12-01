@@ -36,7 +36,10 @@ It runs next to the installed app, touching none of its files or the user's:
   `-F <profile home>/.ssh/config` (`-F none` until there is one) and
   `-o UserKnownHostsFile=<profile home>/.ssh/known_hosts`, as `ssh` reads the account's
   own `~/.ssh` whatever `HOME` says. It still offers the account's default keys
-  (`~/.ssh/id_*`) to a host whose block names no `IdentityFile`;
+  (`~/.ssh/id_*`) to a host whose block names no `IdentityFile`. And for a host reached
+  through `ProxyJump`, `ssh` hands the jump host's `ssh` the `-F` but not the `-o`: the
+  jump host's server key goes to the account's own `known_hosts` unless the jump host's
+  block in the profile's config sets `UserKnownHostsFile` itself;
 - its own names in the credential store ("SSH Key Manager nearby (dev profile e2e)"),
   and for its Touch ID / Windows Hello keys;
 - browser autofill stays off: the bridge's endpoint file and the browsers' native

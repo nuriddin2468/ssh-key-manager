@@ -41,6 +41,39 @@ pub fn active() -> bool {
     name().is_some()
 }
 
+/// Checks, before the app starts, the dev profile it was started in: one
+/// named so that [`profile`] rejects the name would run unprofiled, with
+/// the browser bridge and the installed app's credential store names, so it
+/// is refused instead.
+pub fn check() -> Result<(), String> {
+    #[cfg(debug_assertions)]
+    {
+        checked(std::env::var_os(PROFILE))
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        Ok(())
+    }
+}
+
+#[cfg(debug_assertions)]
+fn checked(value: Option<OsString>) -> Result<(), String> {
+    let Some(value) = value else {
+        return Ok(());
+    };
+    match value
+        .into_string()
+        .ok()
+        .and_then(|name| profile(Some(name)))
+    {
+        Some(_) => Ok(()),
+        None => Err(format!(
+            "{PROFILE} is set, but not to a profile name (letters, digits and dashes, at most 32): \
+             not starting, rather than run as the installed app. See scripts/dev-profile.sh."
+        )),
+    }
+}
+
 /// The credential store's service name `base`, as this run keeps it: with
 /// the dev profile's name after it, if there is one.
 pub fn keychain_service(base: &'static str) -> Cow<'static, str> {
@@ -103,6 +136,16 @@ mod tests {
             named("SSH Key Manager nearby", Some("e2e")),
             "SSH Key Manager nearby (dev profile e2e)"
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_profile_whose_name_can_t_be_used_is_refused() {
+        assert_eq!(checked(None), Ok(()));
+        assert_eq!(checked(Some("e2e".into())), Ok(()));
+        for bad in ["", "e2e test", "../x", &"x".repeat(33)] {
+            assert!(checked(Some(bad.into())).is_err(), "{bad:?}");
+        }
     }
 
     #[cfg(debug_assertions)]

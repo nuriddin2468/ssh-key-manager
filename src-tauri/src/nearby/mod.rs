@@ -254,6 +254,9 @@ pub struct Nearby {
     /// Connections in their handshake (see [`MAX_HANDSHAKES`]).
     handshakes: Mutex<Pending>,
     inner: Mutex<Inner>,
+    /// Whether a code for a phone shows ([`Inner::invite`]), set with it
+    /// under the lock: the main thread reads it without the lock.
+    code_shown: AtomicBool,
     chats: chat::Chats,
 }
 
@@ -390,6 +393,7 @@ impl Nearby {
                 settings,
                 ..Inner::default()
             }),
+            code_shown: AtomicBool::new(false),
             chats: chat::Chats::default(),
         }
     }

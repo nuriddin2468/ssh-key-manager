@@ -167,6 +167,9 @@ class AutofillTest {
         suggestion(string(R.string.autofill_search_title)).click()
         waitFor(string(R.string.autofill_pick_title))
         device.findObject(By.clazz("android.widget.EditText")).text = "Mail"
+        // The list filters as the query changes: tap once it has.
+        device.wait(Until.gone(By.text("GitHub")), TIMEOUT)
+        device.waitForIdle()
         waitFor("me@example.com").click()
         waitFor(string(R.string.autofill_fill)).click()
         device.wait(Until.hasObject(By.res(FORM_PACKAGE, "login_username").text("me@example.com")), TIMEOUT)

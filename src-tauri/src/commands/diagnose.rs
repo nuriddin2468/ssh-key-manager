@@ -117,7 +117,7 @@ struct SshG {
 }
 
 fn ssh_g(alias: &str) -> AppResult<SshG> {
-    let output = process::run("ssh", &["-G", "--", alias], Duration::from_secs(10))?;
+    let output = process::run_ssh(&["-G", "--", alias], Duration::from_secs(10))?;
     if !output.success {
         return Err(AppError::invalid(format!(
             "ssh cannot read its configuration for {alias}: {}",

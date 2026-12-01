@@ -611,6 +611,7 @@ const uz = {
     devices: {
       title: 'Mening qurilmalarim',
       hint: 'Bitta ombor, hammasi sinxron',
+      phone: 'Telefon',
       this: 'Shu kompyuter',
       synced: 'Sinxronlandi: {{time}}',
       never: 'Hali sinxronlanmagan',
@@ -638,10 +639,25 @@ const uz = {
       more: '{{name}} uchun yana',
       what: 'Ombor, xostlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki.',
     },
+    phone: {
+      add: 'Telefon qoʻshish',
+      title: 'Telefon qoʻshish',
+      description: 'Telefon omborni oladi va kompyuterlaringiz bilan Wi‑Fi orqali sinxronlanadi.',
+      qr: 'Telefon uchun QR kod',
+      step1: 'Telefoningizda SSH Key Manager’ni oching va «Kodni skanerlash»ni bosing.',
+      step2: 'Kamerani shu kodga qarating. Soʻng ikkala ekranda bir xil olti raqam chiqadi.',
+      left: 'Bir marta ishlaydi. {{time}} qoldi.',
+      expired: 'Kodning muddati tugadi. Qaytadan urinish uchun yangisini koʻrsating.',
+      newCode: 'Yangi kod koʻrsatish',
+      wifi: 'Telefon shu kompyuter bilan bir xil Wi‑Fi tarmogʻida boʻlishi kerak.',
+      share:
+        'Bu kodni ekran namoyishi va yozuvlarda koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
+    },
     own: {
       titleOut: '{{peer}}ni qurilmalarimga qoʻshish',
       titleIn: '{{peer}} shu kompyuterni qoʻshmoqda',
       description: 'Kompyuter sizniki boʻlsa va ikkala ekranda bir xil kod boʻlsagina qoʻshing.',
+      descriptionPhone: 'Telefon sizniki boʻlsa va ikkala ekranda bir xil kod boʻlsagina qoʻshing.',
       authorizeVault:
         '{{peer}} omboringizni oladi: barcha parollar va uni ochadigan tiklash kaliti.',
       authorize: '{{peer}} qurilmangizga aylanadi va shu kompyuter bilan sinxronlanadi.',

@@ -815,7 +815,7 @@ pub(super) fn trusted_elsewhere(paths: &SshPaths) -> Vec<KnownHosts> {
 /// trust for it; `None` if it can't, or if a name in it is not one a
 /// [`Server`] may have.
 fn resolve_server(paths: &SshPaths, alias: &str) -> Option<Server> {
-    let output = crate::process::run("ssh", &["-G", "--", alias], Duration::from_secs(10)).ok()?;
+    let output = crate::process::run_ssh(&["-G", "--", alias], Duration::from_secs(10)).ok()?;
     if !output.success {
         return None;
     }

@@ -384,9 +384,10 @@ fn delete_key_material(link: &DeviceLink) {
     let _ = biometrics::delete_bound_key(&hello_name(&link.vault_id));
 }
 
-/// The Windows Hello key of a vault on this computer, as Windows names it.
+/// The Windows Hello key of a vault on this computer, as Windows names it
+/// (a dev profile's names of its own: [`crate::profile`]).
 fn hello_name(vault_id: &str) -> String {
-    format!("SSH Key Manager vault {vault_id}")
+    format!("{} {vault_id}", crate::profile::keychain_service(SERVICE))
 }
 
 /// macOS: SHA-256 (hex) of the current Touch ID enrolment.
@@ -402,12 +403,19 @@ pub(crate) fn authenticate(reason: &Localized) -> AppResult<()> {
 fn store_key(link: &DeviceLink, key: &[u8; 32]) -> AppResult<()> {
     let hex = Zeroizing::new(hex_encode(key));
     let secret = SecretString::from(hex.as_str().to_owned());
-    sshkm_os::secret_store::set(SERVICE, &link.account(), &secret).map_err(os_error)
+    sshkm_os::secret_store::set(
+        &crate::profile::keychain_service(SERVICE),
+        &link.account(),
+        &secret,
+    )
+    .map_err(os_error)
 }
 
 /// The device key, or `None` if this computer's store has no item for it.
 fn load_key(link: &DeviceLink) -> AppResult<Option<Zeroizing<[u8; 32]>>> {
-    let Some(secret) = sshkm_os::secret_store::get(SERVICE, &link.account()).map_err(os_error)?
+    let Some(secret) =
+        sshkm_os::secret_store::get(&crate::profile::keychain_service(SERVICE), &link.account())
+            .map_err(os_error)?
     else {
         return Ok(None);
     };
@@ -417,7 +425,8 @@ fn load_key(link: &DeviceLink) -> AppResult<Option<Zeroizing<[u8; 32]>>> {
 }
 
 fn delete_store_item(link: &DeviceLink) -> AppResult<()> {
-    sshkm_os::secret_store::delete(SERVICE, &link.account()).map_err(os_error)
+    sshkm_os::secret_store::delete(&crate::profile::keychain_service(SERVICE), &link.account())
+        .map_err(os_error)
 }
 
 /// Locks the vault whenever the screen locks, if the settings say so, and

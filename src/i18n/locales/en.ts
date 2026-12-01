@@ -600,6 +600,7 @@ const en = {
     devices: {
       title: 'My devices',
       hint: 'One vault, kept in sync',
+      phone: 'Phone',
       this: 'This computer',
       synced: 'Synced {{time}}',
       never: 'Not synced yet',
@@ -627,10 +628,25 @@ const en = {
       more: 'More for {{name}}',
       what: 'The vault, hosts, server keys and this list sync between your devices. Each computer keeps its own sign-in keys.',
     },
+    phone: {
+      add: 'Add a phone',
+      title: 'Add a phone',
+      description: 'Your phone gets the vault and syncs with your computers over Wi‑Fi.',
+      qr: 'QR code for your phone',
+      step1: 'On your phone, open SSH Key Manager and tap “Scan the code”.',
+      step2: 'Point the camera at this code. Both screens then show the same six digits.',
+      left: 'Works once. {{time}} left.',
+      expired: 'This code has expired. Show a new one to try again.',
+      newCode: 'Show a new code',
+      wifi: 'Your phone needs to be on the same Wi‑Fi as this computer.',
+      share:
+        'Keep this code out of screen shares and recordings: anyone on this network who sees it can try to connect.',
+    },
     own: {
       titleOut: 'Add {{peer}} to my devices',
       titleIn: '{{peer}} adds this computer',
       description: 'Add a computer only if it’s yours and both screens show the same code.',
+      descriptionPhone: 'Add a phone only if it’s yours and both screens show the same code.',
       authorizeVault:
         '{{peer}} gets your vault: every password, and the recovery key that opens it.',
       authorize: '{{peer}} becomes one of your devices and syncs with this computer.',

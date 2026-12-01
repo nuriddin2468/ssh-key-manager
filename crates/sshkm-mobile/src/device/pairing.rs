@@ -118,10 +118,10 @@ impl PhoneDevice {
         reason = "UniFFI passes objects as Arc"
     )]
     pub fn pair(&self, code: Arc<ScannedCode>, ui: Arc<dyn ConversationUi>) -> PairingEnd {
-        // A join code is for giving the vault: never this conversation.
+        // A new computer's code is for giving it the vault, never this.
         if code.kind() != CodeKind::Add {
             return PairingEnd::Failed {
-                reason: Failure::Unsupported,
+                reason: Failure::JoinCode,
             };
         }
         let Some(_turn) = self.turn() else {
@@ -153,9 +153,10 @@ impl PhoneDevice {
         reason = "UniFFI passes objects as Arc"
     )]
     pub fn give(&self, code: Arc<ScannedCode>, ui: Arc<dyn ConversationUi>) -> PairingEnd {
+        // A computer's "Add a phone" code adds this phone, never this.
         if code.kind() != CodeKind::Join {
             return PairingEnd::Failed {
-                reason: Failure::Unsupported,
+                reason: Failure::AddCode,
             };
         }
         let Some(_turn) = self.turn() else {

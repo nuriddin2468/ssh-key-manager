@@ -1203,7 +1203,8 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   above). On a computer without a vault, "Get my vault from a phone" shows a join code
   (`sshkm:join`), with the same fields, rules and lifetime as an "Add a phone" code. The
   window is kept out of captures while it shows, and the code goes when the dialog closes,
-  when the app quits, or once used. The phone connects and starts the handshake itself,
+  when the app quits, once used, or once a vault appears on the computer (a phone is
+  admitted only while there is none, and is told of one that appeared, so it sends nothing). The phone connects and starts the handshake itself,
   as the side that gives the vault, with a prologue (`sshkm-join/1`) and a key (HKDF info
   `join v1`) of its own, so neither kind of code completes the other's handshake. It
   checks the computer's device key against the code's before it sends its own. The code

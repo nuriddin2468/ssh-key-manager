@@ -589,4 +589,5 @@
     <string name="give_prompt_cancel">Asosiy parolni kiritish</string>
     <string name="scan_add_code">Bu kod telefonni kompyuterga qoʻshadi. Yangi kompyuterni sozlash uchun u «Telefonimdan olish»da koʻrsatadigan kodni skanerlang.</string>
     <string name="scan_join_code">Bu yangi kompyuterning kodi. Unga omborni berish uchun «Mening qurilmalarim»ni oching va «Yangi kompyuterni sozlash»ni bosing.</string>
+    <string name="pair_failure_join_code">Bu yangi kompyuterning kodi: u omborni ombori bor telefondan oladi. Bu telefonni qoʻshish uchun omboringiz bor kompyuterda «Telefon qoʻshish» kodini koʻrsating.</string>
 </resources>

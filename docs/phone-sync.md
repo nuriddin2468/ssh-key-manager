@@ -319,7 +319,10 @@ first sync. The same QR pairing as above, with the roles the other way round.
     code stands in for the other.
   - A phone scanning the wrong kind in either flow says which kind it is.
   - The code lives at most ten minutes. It is kept out of screen captures while it shows,
-    and goes when the dialog closes, when the app quits, or once it is used.
+    and goes when the dialog closes, when the app quits, once it is used, or once a vault
+    appears on the computer (opened, created, or put on disk by a cloud folder). A phone
+    getting through the handshake then isn't admitted, and the computer tells the phone it
+    has a vault rather than none, so no vault is sent.
 - **Roles.** The phone gives the vault and opens the connection, so it is the Noise
   initiator (`connect_joining`) and speaks `Purpose::AddDevice`, as any side that connects
   to give does. The core's `own::add` is unchanged.

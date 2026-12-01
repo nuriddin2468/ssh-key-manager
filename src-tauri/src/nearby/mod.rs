@@ -276,6 +276,10 @@ pub struct Nearby {
     /// under the lock: the main thread reads it without the lock.
     code_shown: AtomicBool,
     chats: chat::Chats,
+    /// Tests: whether a vault is open, and one on disk, in place of the
+    /// app's.
+    #[cfg(test)]
+    test_vault: Mutex<Option<(bool, bool)>>,
 }
 
 #[derive(Default)]
@@ -427,6 +431,8 @@ impl Nearby {
             }),
             code_shown: AtomicBool::new(false),
             chats: chat::Chats::default(),
+            #[cfg(test)]
+            test_vault: Mutex::new(None),
         }
     }
 
@@ -936,7 +942,12 @@ impl Nearby {
                         inner.own_found.values().any(|found| found.key == key),
                     )
                 };
-                if !wanted || (found && nearby.sync(Some(&target)).is_ok()) {
+                if !wanted {
+                    break;
+                }
+                // Found: a sync. One that fails is tried again, while there
+                // is time.
+                if found && nearby.sync(Some(&target)).is_ok() && nearby.synced_by(until) {
                     break;
                 }
                 thread::sleep(Duration::from_secs(2));
@@ -952,6 +963,29 @@ impl Nearby {
             drop(inner);
             nearby.changed();
         });
+    }
+
+    /// Waits for the sync just started to end, or for `until`: whether it
+    /// synced.
+    fn synced_by(&self, until: Instant) -> bool {
+        loop {
+            let sync = self
+                .lock()
+                .pairing
+                .as_ref()
+                .filter(|slot| slot.view.kind == ConversationKind::Sync)
+                .map(|slot| {
+                    (
+                        slot.active(),
+                        matches!(slot.view.phase, PairingPhase::Synced { .. }),
+                    )
+                });
+            match sync {
+                Some((true, _)) if Instant::now() < until => thread::sleep(Duration::from_secs(1)),
+                Some((_, synced)) => return synced,
+                None => return false,
+            }
+        }
     }
 
     /// Gives the conversation an answer to the step it is at. One that
@@ -1286,17 +1320,20 @@ impl Nearby {
         outgoing: bool,
         kind: ConversationKind,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
-        self.claim_with(outgoing, kind, false, || true)
+        self.claim_with(outgoing, kind, false, false, || true)
     }
 
     /// [`Self::claim`] for a conversation with a phone (`phone`), and only if
     /// `admit` says so, under the same lock: whatever it marks (a code used)
     /// it marks only for a conversation that gets the slot.
+    /// With `joining`, it is a join code's: this computer, without a vault,
+    /// is being given one.
     fn claim_with(
         &self,
         outgoing: bool,
         kind: ConversationKind,
         phone: bool,
+        joining: bool,
         admit: impl FnOnce() -> bool,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
         let mut inner = self.lock();
@@ -1330,7 +1367,7 @@ impl Nearby {
             code: None,
             peer_vault: None,
             values_shown: 0,
-            joining: false,
+            joining,
             peer_key: None,
         });
         drop(inner);
@@ -1604,14 +1641,29 @@ impl Nearby {
 
     /// For being given the vault: this computer has none, open or on disk.
     fn require_no_vault(&self) -> AppResult<()> {
-        let state = self.state()?;
-        if state.vault.is_unlocked() || state.vault.paths().database.exists() {
+        if self.vault_here() {
             return Err(AppError::new(
                 ErrorCode::AlreadyExists,
                 "this computer has a vault already",
             ));
         }
         Ok(())
+    }
+
+    /// Whether this computer has a vault: open, or on disk (locked, or put
+    /// there another way, by a cloud folder say). Asked again each time a
+    /// join code's conversation might start: one that appears ends the code.
+    fn vault_here(&self) -> bool {
+        #[cfg(test)]
+        if let Some((open, on_disk)) = *self
+            .test_vault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            return open || on_disk;
+        }
+        self.state()
+            .is_ok_and(|state| state.vault.is_unlocked() || state.vault.paths().database.exists())
     }
 
     fn state(&self) -> AppResult<Shared> {
@@ -2058,7 +2110,10 @@ impl Device for AppSide<'_> {
     }
 
     fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
-        if self.joining() {
+        // Being given one, as long as there is none: one that appeared
+        // meanwhile is what the other side hears of, so it never sends a
+        // vault this computer can't take.
+        if self.joining() && !self.nearby.vault_here() {
             return Some(VaultState::Missing);
         }
         // A vault with no key for own devices yet proves nothing: empty.
@@ -3030,5 +3085,19 @@ mod tests {
         // Stopped (or done): it says so no more, and the watcher ends.
         nearby.lock().first_sync = None;
         assert_eq!(nearby.status().first_sync, None);
+    }
+
+    #[test]
+    fn a_join_slot_says_there_is_no_vault_only_while_there_is_none() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let (id, answers, cancelled) = nearby
+            .claim_with(false, ConversationKind::Device, true, true, || true)
+            .unwrap();
+        assert!(nearby.lock().pairing.as_ref().unwrap().joining);
+        let side = side(&nearby, id, answers, &cancelled);
+        assert_eq!(side.vault(&[0; 32], false), Some(VaultState::Missing));
+        // One appeared: the phone hears of it, and sends no vault.
+        *nearby.test_vault.lock().unwrap() = Some((false, true));
+        assert_eq!(side.vault(&[0; 32], false), Some(VaultState::Locked));
     }
 }

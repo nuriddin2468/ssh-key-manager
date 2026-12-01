@@ -591,4 +591,5 @@
     <string name="give_prompt_cancel">Use master password</string>
     <string name="scan_add_code">This code adds a phone to a computer. To set up a new computer, scan the code it shows under “Get it from my phone”.</string>
     <string name="scan_join_code">This code is a new computer’s. To give it your vault, open My devices and tap “Set up a new computer”.</string>
+    <string name="pair_failure_join_code">This code is a new computer’s: it gets the vault from a phone that has one. To add this phone, show the code under “Add a phone” on a computer that has your vault.</string>
 </resources>

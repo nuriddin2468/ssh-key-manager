@@ -1296,13 +1296,13 @@ fn a_code_s_kind_decides_what_the_phone_does_with_it() {
     assert_eq!(
         pair.phone.give(add, user()),
         PairingEnd::Failed {
-            reason: Failure::Unsupported
+            reason: Failure::AddCode
         }
     );
     assert_eq!(
         pair.phone.pair(Arc::clone(&join), user()),
         PairingEnd::Failed {
-            reason: Failure::Unsupported
+            reason: Failure::JoinCode
         }
     );
     // Only one of the user's devices, with its vault open, gives it.

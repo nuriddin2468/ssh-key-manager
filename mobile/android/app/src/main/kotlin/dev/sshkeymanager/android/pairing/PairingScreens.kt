@@ -493,4 +493,6 @@ fun failureText(reason: Failure): Int =
         Failure.NOT_SAVED -> R.string.pair_failure_not_saved
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.pair_failure_not_own
+        Failure.JOIN_CODE -> R.string.pair_failure_join_code
+        Failure.ADD_CODE -> R.string.scan_add_code
     }

@@ -1484,12 +1484,13 @@ impl Nearby {
         if let Some(identity) = &self.lock().identity {
             return Ok(Arc::clone(identity));
         }
-        let stored = sshkm_os::secret_store::get(KEY_SERVICE, KEY_ACCOUNT).map_err(store_error)?;
+        let service = crate::profile::keychain_service(KEY_SERVICE);
+        let stored = sshkm_os::secret_store::get(&service, KEY_ACCOUNT).map_err(store_error)?;
         let identity = if let Some(secret) = stored {
             Identity::from_secret(&secret)?
         } else {
             let identity = Identity::generate()?;
-            sshkm_os::secret_store::set(KEY_SERVICE, KEY_ACCOUNT, &identity.to_secret())
+            sshkm_os::secret_store::set(&service, KEY_ACCOUNT, &identity.to_secret())
                 .map_err(store_error)?;
             identity
         };

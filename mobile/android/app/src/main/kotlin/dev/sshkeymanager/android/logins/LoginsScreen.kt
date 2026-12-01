@@ -94,6 +94,7 @@ fun LoginsScreen(
     onGenerator: () -> Unit,
     onSettings: () -> Unit,
     onServers: () -> Unit,
+    onEnvironments: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val offer by viewModel.fingerprintOffer.collectAsStateWithLifecycle()
@@ -108,7 +109,7 @@ fun LoginsScreen(
                     IconButton(onClick = viewModel::lock) {
                         Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock))
                     }
-                    Overflow(onGenerator = onGenerator, onSettings = onSettings, onServers = onServers)
+                    Overflow(onGenerator = onGenerator, onSettings = onSettings, onServers = onServers, onEnvironments = onEnvironments)
                 },
             )
         },
@@ -160,7 +161,7 @@ fun LoginsScreen(
 }
 
 @Composable
-private fun Overflow(onGenerator: () -> Unit, onSettings: () -> Unit, onServers: () -> Unit) {
+private fun Overflow(onGenerator: () -> Unit, onSettings: () -> Unit, onServers: () -> Unit, onEnvironments: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -176,6 +177,13 @@ private fun Overflow(onGenerator: () -> Unit, onSettings: () -> Unit, onServers:
                 onClick = {
                     open = false
                     onServers()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_environments)) },
+                onClick = {
+                    open = false
+                    onEnvironments()
                 },
             )
             DropdownMenuItem(

@@ -113,7 +113,7 @@ fun PhoneKeyScreen(viewModel: PhoneKeyViewModel, clipboard: Clipboard, onBack: (
                         Button(
                             onClick = {
                                 // A public key: no secret, so not marked sensitive nor cleared.
-                                clipboard.copy(label, key.publicKey, secret = false)
+                                clipboard.copy(label, key.publicKey, clear = false)
                                 scope.launch { snackbar.showSnackbar(copied) }
                             },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),

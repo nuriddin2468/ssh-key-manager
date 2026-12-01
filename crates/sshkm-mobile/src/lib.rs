@@ -33,6 +33,7 @@ pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;
 pub use vault::{
-    DeviceUnlockKey, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
+    DeviceUnlockKey, EnvPart, EnvProject, EnvSection, EnvVariableInfo, Environment,
+    EnvironmentDetail, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
     ServerLogin, VaultInfo, VaultStatus,
 };

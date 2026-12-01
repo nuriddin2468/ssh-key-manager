@@ -35,7 +35,7 @@ class HostStoreBridgeTest {
         store.seedTestHosts()
         val carried = store.read()
         assertTrue(carried.config.contains("Host web-1"))
-        assertEquals(2, carried.knownHosts.lines().count(String::isNotBlank))
+        assertEquals(4, carried.knownHosts.lines().count(String::isNotBlank))
         assertEquals(listOf("bastion", "db-staging"), sshRoute(carried.config, "db-staging").map { it.alias })
         try {
             store.seedTestHosts()

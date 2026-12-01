@@ -158,7 +158,7 @@ class DetailViewModel(
         viewModelScope.launch {
             try {
                 val password = session.read { password(id) }
-                notices.send(Notice.Copied(label, clipboard.copy(label, password, secret = true)))
+                notices.send(Notice.Copied(label, clipboard.copy(label, password, clear = true)))
             } catch (failure: Exception) {
                 notices.send(Notice.Text(messageFor(failure)))
             }
@@ -171,7 +171,7 @@ class DetailViewModel(
 
     private fun copyPlain(label: String, text: String?) {
         if (text.isNullOrEmpty()) return
-        notices.trySend(Notice.Copied(label, clipboard.copy(label, text, secret = false)))
+        notices.trySend(Notice.Copied(label, clipboard.copy(label, text, clear = false)))
     }
 
     /** Copies the code valid now, fetched afresh: the one on screen may have run out while the phone slept. */
@@ -179,7 +179,7 @@ class DetailViewModel(
         viewModelScope.launch {
             try {
                 val code = fetchOtp()
-                notices.send(Notice.Copied(label, clipboard.copy(label, code.code, secret = true)))
+                notices.send(Notice.Copied(label, clipboard.copy(label, code.code, clear = true)))
             } catch (failure: Exception) {
                 notices.send(Notice.Text(messageFor(failure)))
             }

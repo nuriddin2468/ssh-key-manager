@@ -43,7 +43,10 @@ as a new computer does (`Vault::join`). Until it is unlocked nothing but
 | `addLogin(input)`, `updateLogin(id, input)` | Saved at once with a backup of the previous file. `LoginInput.password = null` keeps the password; `otp = ""` removes the 2FA secret. An edit keeps the entry's kind, host and key. |
 | `trashLogin(id)`, `restoreLogin(id)` | To the recycle bin and back, as on computers. |
 | `serverLogin(alias)` | `ServerLogin(id, title, username, hasPassword, hasOtp)`, no secret: the login a computer saved for a server, found as the desktop finds it (`sshkm_core::vault::host_entry`: host entries outside the recycle bin naming the alias, the oldest first). The terminal signs in as its user name. |
-| `receiveTestVault(scratch)` | **Debug builds only** (the `test-vault` feature): a made-up vault, received as if a computer had sent it. |
+| `environments()` | `EnvSection(project, parts)`: the environments outside the recycle bin, grouped as computers group them (Personal first, then the projects by name, each by part, the stages from development to production). Each `Environment` has its `place` as computers say it (the part only when the project has two or more) and its counts; no values. Read only: the phone changes no environment and has no `.env` files. |
+| `environment(id)` | `EnvironmentDetail(environment, project, notes, variables)`: each `EnvVariableInfo` with its flags (`secret`, `empty`, `sharedBy`: how many environments outside the recycle bin use its shared value, `unresolved`: its shared value can't be used) and note, no value. `NOT_FOUND` for one in the recycle bin. |
+| `envValue(id, name)` | One variable's value, a shared one's resolved, when the user shows or copies it. |
+| `receiveTestVault(scratch)` | **Debug builds only** (the `test-vault` feature): a made-up vault, received as if a computer had sent it, with logins, projects and environments. |
 
 A change that fails, in the core or when saving, leaves the vault in memory
 as it is on disk. Records holding a secret (`LoginInput`, `OtpCode`,
@@ -62,7 +65,7 @@ terminal to connect with. Both are empty until a computer sends some
 | `read()` | `CarriedHosts(config, knownHosts)`: the text to pass to `sshOpenShell` and `sshRoute`. |
 | `addKnownHost(line)` | Adds the line `SshCallbacks.hostKeyTrusted` handed over after the user's yes; it syncs to computers. Checked again: one plain key for one host (no marker, hashed name or pattern). `false` when the key is there already. |
 | `reset()` | For a store `read()` can't read (a file missing, damaged or too large, which makes every call and every sync fail): moves the folder aside (`hosts.damaged` next to it, replacing an earlier one) and starts empty; the next sync brings the hosts back. Nothing else of the app's data is touched. |
-| `seedTestHosts()` | **Debug builds only** (the `test-hosts` feature): made-up hosts of each kind (a jump host, another port, one that runs a program) and two server keys, as if a computer had sent them. Refused (`ALREADY_EXISTS`) when the phone carries any. |
+| `seedTestHosts()` | **Debug builds only** (the `test-hosts` feature): made-up hosts of each kind (a jump host, another port, one that runs a program) and server keys for three of them (one revoked, one hashed), as if a computer had sent them. Refused (`ALREADY_EXISTS`) when the phone carries any. |
 
 A sync replaces the files Rust-side with `HostStore::replace(&HostsWrite)`:
 either or both, each only if it is still at the revision the sync read
@@ -96,6 +99,8 @@ carries as text; the client runs on a tokio runtime of the bridge's own.
 | `SshShell.write(data)`, `resize(cols, rows)` | `suspend`: return once it went out (`Disconnected` when it can't). They go out in the order of the calls, whoever makes them, so one writer that awaits each keeps typing, pasting and sizes in order and is held back by a slow connection instead of queueing without bound. Typed bytes are wiped after they go. |
 | `SshShell.keepalive()`, `disconnect()` | `suspend`. `keepalive` asks every machine on the way for an answer and returns once each answered (`Disconnected` if the connection ended); while the network is gone it doesn't return, so bound the wait. `disconnect` ends the shell and the connection; `close()` (`AutoCloseable`) frees the object, as for every UniFFI object. |
 | `sshRoute(hostsConfig, destination)` | The machines on the way, without connecting; `SshException.NotAvailable` for a host the phone can't connect to. |
+| `sshServers(hostsConfig)` | Every name of a `Host` line that is no pattern, once, with the way to it (`SshServerState.Available(hops)`) or why the phone can't connect (`NotAvailable`, `BadSettings`). |
+| `sshServerKeys(knownHosts, host, port)` | The keys the carried `known_hosts` has for the server, as the terminal checks them: by the name connected to and port (`[host]:port` when it isn't 22), hashed lines too, each once in file order, with its `SHA256:…` fingerprint as `ssh-keygen -l` prints it and its mark (`TRUSTED`, `REVOKED`, `CERT_AUTHORITY`). |
 | `sshPublicKeyFromSpki(der, comment)` | The phone's OpenSSH public key line from Keystore's `PublicKey.getEncoded()`. |
 | `sshKeyFingerprint(publicKey)` | Its `SHA256:…` fingerprint. |
 | `SshException` | Typed: `NotAvailable` (`RunsProgram`, `Undecided`, `OddLine`), `NameNotFound`, `Refused`, `TimedOut`, `Unreachable`, `JumpFailed`, `HostKeyChanged` (both fingerprints), `HostKeyRevoked`, `UnknownHostDeclined`, `AuthFailed`, `Signer`, `Cancelled`, `App`, `ShellRefused`, `Disconnected`, … each naming the machine (`alias`). |

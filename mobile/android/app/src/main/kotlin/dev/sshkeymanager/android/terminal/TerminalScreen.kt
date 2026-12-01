@@ -86,10 +86,14 @@ fun TerminalScreen(
     var view by remember { mutableStateOf<TerminalView?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val keyNotKept = stringResource(R.string.terminal_key_not_kept)
-    LaunchedEffect(tab) {
-        tab.notices.collect { notice ->
-            when (notice) {
-                TerminalTab.Notice.KEY_NOT_KEPT -> snackbar.showSnackbar(keyNotKept)
+    val notice by tab.notice.collectAsStateWithLifecycle()
+    LaunchedEffect(notice) {
+        when (notice) {
+            null -> Unit
+            TerminalTab.Notice.KEY_NOT_KEPT -> {
+                snackbar.showSnackbar(keyNotKept)
+                // Gone once seen; left for next time if the screen went first.
+                tab.noticeShown()
             }
         }
     }
@@ -152,7 +156,7 @@ private fun TerminalArea(tab: TerminalTab, modifiers: ModifierKeys, onView: (Ter
         remember(tab) {
             ViewClient(
                 modifiers = modifiers,
-                onUse = { use() },
+                onUse = { tab.typed() },
                 onFont = { scale ->
                     fontSp = (fontSp * scale).coerceIn(MIN_FONT_SP, MAX_FONT_SP)
                     (fontSp * density).toInt()

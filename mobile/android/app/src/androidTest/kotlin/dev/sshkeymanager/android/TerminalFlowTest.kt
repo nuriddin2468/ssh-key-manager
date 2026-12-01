@@ -2,6 +2,7 @@ package dev.sshkeymanager.android
 
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -135,6 +136,8 @@ class TerminalFlowTest {
     @Test
     fun theServerTakesThePhonesKeyAfterTheScreenLock() {
         assumeTrue("needs a screen lock", fresh.app.getSystemService(KeyguardManager::class.java).isDeviceSecure)
+        // Android 10's prompt takes the fingerprint only: no PIN to type.
+        assumeTrue("the screen lock in the prompt needs Android 11", Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
         val key = graph.phoneKeys.create() as PhoneKeyState.Ready
         server.stop()
         // A server that takes this phone's key and nothing else.

@@ -55,11 +55,23 @@ class TerminalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_DISCONNECT_ALL) {
-            sessions.live.value.forEach { it.disconnect() }
+        when (intent?.action) {
+            // Asked after the last session ended: stops, unless a session
+            // opened since, or a later start is on its way (then startId
+            // isn't the last, and that start keeps the service).
+            ACTION_STOP -> {
+                if (sessions.live.value.isEmpty()) stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            // From the notification: the sessions end, and then the app asks
+            // the service to stop.
+            ACTION_DISCONNECT_ALL -> {
+                sessions.live.value.forEach { it.disconnect() }
+                return START_NOT_STICKY
+            }
         }
-        // A service started for the foreground must say so, even if the
-        // last session ended meanwhile; then it stops.
+        // A start for the foreground must say so, even if the last session
+        // ended meanwhile; then it stops.
         val live = sessions.live.value
         val notification = notification(this, live.map { it.alias })
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -84,22 +96,25 @@ class TerminalService : Service() {
         private const val CHANNEL = "terminal"
         private const val NOTIFICATION_ID = 1
         private const val ACTION_DISCONNECT_ALL = "dev.sshkeymanager.android.DISCONNECT_ALL"
+        private const val ACTION_STOP = "dev.sshkeymanager.android.STOP_TERMINALS"
 
         /**
-         * Follows the open sessions: starts the service with the first (the
-         * user just opened it, so the app is in front), updates its
-         * notification, and after the last asks it to stop. Never stopped
-         * from outside: a session that fails within milliseconds could stop
-         * a service that hasn't called startForeground yet, and Android then
-         * ends the whole process, every other session with it. The service
-         * calls startForeground for each start, then stops itself when
-         * nothing is open.
+         * Follows the open sessions: starts the service for the foreground
+         * with the first (the user just opened it, so the app is in front),
+         * updates its notification, and after the last asks it to stop.
+         * Never stopped from outside: a session that fails within
+         * milliseconds could stop a service that hasn't called
+         * startForeground yet, and Android then ends the whole process,
+         * every other session with it. Each foreground start calls
+         * startForeground first; the stop request is a plain start
+         * ([ACTION_STOP]) on which the service stops itself.
          */
         fun update(context: Context, live: List<String>, running: Boolean) {
             val intent = Intent(context, TerminalService::class.java)
             when {
-                // While it runs in the foreground the app may start it.
-                live.isEmpty() -> if (running) runCatching { context.startForegroundService(intent) }
+                // A plain start, which the app may make while its foreground
+                // service runs, and which never asks for startForeground.
+                live.isEmpty() -> if (running) runCatching { context.startService(intent.setAction(ACTION_STOP)) }
                 // Refused when the app isn't in front (Android 12 and newer):
                 // the sessions go on while the process lives.
                 !running -> runCatching { context.startForegroundService(intent) }

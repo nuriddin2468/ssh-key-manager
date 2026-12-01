@@ -20,7 +20,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -371,6 +370,7 @@ class TerminalSessionsTest {
         hops: List<SshHop> = listOf(hop),
         vaultUser: String? = null,
         keys: FakeKeys = FakeKeys(),
+        onUse: () -> Unit = {},
     ): Setup {
         val hosts = FakeHosts()
         val opener = FakeOpener()
@@ -386,6 +386,7 @@ class TerminalSessionsTest {
                 users = users,
                 clipboard = FakeClipboard(),
                 route = { _, _ -> hops },
+                onUse = onUse,
             )
         return Setup(sessions, hosts, keys, opener, users)
     }
@@ -465,30 +466,53 @@ class TerminalSessionsTest {
         }
 
     @Test
-    fun anInvalidatedKeyIsSaidSo() =
+    fun anInvalidatedKeyIsSaidSoUntilThereIsANewOne() =
         runTest(UnconfinedTestDispatcher()) {
-            val s = setup(keys = FakeKeys(invalidated = true))
+            val keys = FakeKeys(invalidated = true)
+            val s = setup(keys = keys)
             val tab = s.sessions.open("box")!!
             assertNull(s.opener.requests.single().publicKey)
             assertTrue(tab.keyInvalidated)
+            // A new key made on the key's screen; then Retry.
+            keys.invalidated = false
+            s.sessions.reconnect(tab)
+            assertFalse(tab.keyInvalidated)
+            assertEquals("ecdsa-sha2-nistp256 AAAA phone", s.opener.requests.last().publicKey)
         }
 
     @Test
-    fun aTrustedKeyNotKeptIsSaidSo() =
+    fun onlyTypingCountsAsUseNotWhatTheServerSends() =
+        runTest(UnconfinedTestDispatcher()) {
+            var uses = 0
+            val s = setup(onUse = { uses++ })
+            val shell = FakeShell()
+            s.opener.next = { shell }
+            val tab = s.sessions.open("box")!!
+            // The server asks where the cursor is, and what the terminal is;
+            // the emulator answers both through the tab.
+            shell.output("\u001b[6n\u001b[c")
+            assertEquals(2, shell.sent.count { it.startsWith("\u001b[") })
+            assertEquals(0, uses)
+            // What the view reports the user typed does.
+            tab.typed()
+            assertEquals(1, uses)
+        }
+
+    @Test
+    fun aTrustedKeyNotKeptIsSaidSoWhenTheTerminalIsNextShown() =
         runTest(UnconfinedTestDispatcher()) {
             val s = setup()
             s.hosts.failAdds = true
-            val notices = mutableListOf<TerminalTab.Notice>()
             s.opener.next = { callbacks ->
                 callbacks.hostKeyTrusted("box.example.com ssh-ed25519 AAAA")
                 FakeShell()
             }
-            val opened = s.sessions.open("box")!!
-            // Listening from the next connection on.
-            backgroundScope.launch { opened.notices.collect { notices += it } }
-            s.sessions.reconnect(opened)
-            assertEquals(listOf(TerminalTab.Notice.KEY_NOT_KEPT), notices)
-            assertEquals(TerminalTab.State.Open, opened.state.value)
+            // No screen shows it meanwhile: the notice waits.
+            val tab = s.sessions.open("box")!!
+            assertEquals(TerminalTab.State.Open, tab.state.value)
+            assertEquals(TerminalTab.Notice.KEY_NOT_KEPT, tab.notice.value)
+            tab.noticeShown()
+            assertNull(tab.notice.value)
         }
 
     @Test

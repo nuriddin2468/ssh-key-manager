@@ -83,6 +83,8 @@ class TerminalSessions(
     private val clipboard: TerminalClipboard,
     /** The machines on the way to a server, from the carried host blocks (the core's `sshRoute`). */
     private val route: (config: String, alias: String) -> List<SshHop> = ::sshRoute,
+    /** The user typed into a session: it counts as using the app. */
+    private val onUse: () -> Unit = {},
 ) {
     val questions = Questions()
 
@@ -119,6 +121,7 @@ class TerminalSessions(
     fun open(alias: String): TerminalTab? {
         if (!canOpen) return null
         val tab = TerminalTab(nextId++, alias, scope, io, clipboard)
+        tab.onUse = onUse
         mutableTabs.update { it + tab }
         start(tab)
         return tab
@@ -160,11 +163,10 @@ class TerminalSessions(
             val hops = route(carried.config, tab.alias)
             tab.userChangeable = hops.any { it.user == null }
             val user = if (tab.userChangeable) userFor(tab) else null
-            val key =
-                when (val state = keys.create()) {
-                    is PhoneKeyState.Ready -> state.publicKey
-                    else -> null.also { tab.keyInvalidated = state == PhoneKeyState.Invalidated }
-                }
+            val keyState = keys.create()
+            // Each connection anew: after a new key, a refused sign-in no longer says to make one.
+            tab.keyInvalidated = keyState == PhoneKeyState.Invalidated
+            val key = (keyState as? PhoneKeyState.Ready)?.publicKey
             val request =
                 SshConnectRequest(
                     destination = tab.alias,

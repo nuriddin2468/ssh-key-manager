@@ -90,6 +90,7 @@ class AppGraph(private val app: Application) {
             },
             users = PrefsUserNames(app),
             clipboard = SystemTerminalClipboard(app),
+            onUse = session::touch,
         )
 
     init {

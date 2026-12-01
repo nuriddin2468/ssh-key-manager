@@ -11,10 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -94,12 +91,29 @@ class TerminalTab(
         KEY_NOT_KEPT,
     }
 
-    private val mutableNotices = MutableSharedFlow<Notice>(extraBufferCapacity = 4)
-    val notices: SharedFlow<Notice> = mutableNotices.asSharedFlow()
+    private val mutableNotice = MutableStateFlow<Notice?>(null)
+
+    /** A notice waiting to be shown: kept while no screen shows the session (Servers, the background). */
+    val notice: StateFlow<Notice?> = mutableNotice.asStateFlow()
 
     fun notice(notice: Notice) {
-        mutableNotices.tryEmit(notice)
+        mutableNotice.value = notice
     }
+
+    /** The terminal showed the notice. */
+    fun noticeShown() {
+        mutableNotice.value = null
+    }
+
+    /** What counts as using the app (for the vault's lock): set by the sessions. */
+    var onUse: () -> Unit = {}
+
+    /**
+     * The user typed into the terminal (its view calls this, for keys and
+     * the keyboard's text). The only way into [onUse]: what the server
+     * sends, and the emulator's answers to it, never count.
+     */
+    fun typed() = onUse()
 
     /** Keystore dropped the phone's key: a refused sign-in says so, not "put the key on the server". */
     @Volatile var keyInvalidated = false

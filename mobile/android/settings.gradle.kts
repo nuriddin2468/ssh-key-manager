@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "SSH Key Manager"
 include(":app")
+// Another app for the autofill tests to fill into (never published).
+include(":otherapp")

@@ -119,6 +119,12 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
 }
 
+// The other apps the autofill tests fill into, installed on the device first
+// (on the one ANDROID_SERIAL names, as the tests themselves).
+tasks.matching { it.name == "connectedDebugAndroidTest" }.configureEach {
+    dependsOn(":otherapp:installPlainDebug", ":otherapp:installFakebrowserDebug")
+}
+
 // --- The Rust core -----------------------------------------------------------
 //
 // `crates/sshkm-mobile` is built for each ABI with cargo-ndk, and UniFFI's

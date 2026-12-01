@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.autofill
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
@@ -309,16 +310,17 @@ private fun Message(title: String?, body: String, onClose: () -> Unit) {
 }
 
 /**
- * Drops touches that passed through another app's window in the dialog
- * this is in, as the activity does in its own window: a dialog is a window
- * of its own, which the app below could otherwise cover with a see-through
- * overlay of its own and have the user tap *Fill* blindly.
+ * Before Android 12, drops touches that passed through another app's window
+ * in the dialog this is in, as the activity does in its own window: a dialog
+ * is a window of its own, which the app below could otherwise cover with a
+ * see-through overlay and have the user tap *Fill* blindly. From Android 12
+ * the activity hides other apps' overlays instead.
  */
 @Composable
 private fun ObscuredTouchesDropped() {
     val view = LocalView.current
     DisposableEffect(view) {
-        view.rootView.filterTouchesWhenObscured = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) view.rootView.filterTouchesWhenObscured = true
         onDispose {}
     }
 }

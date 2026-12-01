@@ -134,6 +134,10 @@ each login, with the app's certificates kept on this phone.
   certificates read from the system then, asks when the core says to, reads
   that one login's password, and returns it to Android as the
   suggestion's authentication result.
+- **One silent fill per suggestion**: each carries a ticket taken when it
+  first opens the activity (`LaunchTickets`). The app that asked gets the
+  picked suggestion's `IntentSender` and could send it again; then even a
+  login that fills without asking asks first.
 - **Locked vault**: one "Unlock" suggestion; the activity shows the app's
   own lock screen (the same rules: weekly master password, after a
   restart), then fills the login that fits, or lets the user pick.
@@ -143,15 +147,27 @@ each login, with the app's certificates kept on this phone.
 - **The activity** is not exported (only the suggestions' immutable
   `PendingIntent`s start it), its window is `FLAG_SECURE` like every
   other, and no autofill service sees its fields. It is see-through: a
-  login that needs no question fills without a screen of its own.
+  login that needs no question fills without a screen of its own. So the
+  app below can't cover its questions: Android 12+ hides other apps'
+  overlays while it shows (`HIDE_OVERLAY_WINDOWS`); before that, touches
+  through another app's window are dropped, in its dialogs too.
+- **Why nothing is filled** is said, in the dropdown and the activity: an
+  app signed by someone else than before, an unverified app, an app with a
+  browser's name but not its certificate, an `https` login on an `http`
+  page, or a list of allowed apps that can't be read ("Autofill needs
+  attention"; Settings → Autofill → _Reset allowed apps_).
 - **Nothing is saved** from other apps, and passkeys (Credential Manager)
   are not offered.
-- The manifest's `<queries>` names the browsers on the core's allowlist, so
-  Android 11+ lets the service read their certificates; a unit test keeps
-  the two lists the same.
-- `AutofillTest` drives another app's login form (the test APK's own
-  `LoginFormActivity`) with UiAutomator, with the app as the phone's
-  autofill service. It turns the keyboard's suggestion strip off
+- The manifest's `<queries>` names the browsers on the core's allowlist, and
+  the apps with a launcher icon, so Android 11+ lets the service read the
+  certificates of the app asking (without it, every app would be refused as
+  unverified); a unit test keeps the browser lists the same.
+- `AutofillTest` drives another app's login form with UiAutomator, with the
+  app as the phone's autofill service. The other app is the `:otherapp`
+  module, installed on its own as a real app is (the test APK would be
+  visible to the app whatever it declares): `plain`, and `fakebrowser` with
+  Cromite's package name and the debug key. `connectedDebugAndroidTest`
+  installs both first. It turns the keyboard's suggestion strip off
   (`VaultAutofillService.inlineSuggestions`): UiAutomator can read the
   dropdown, not the strip.
 
@@ -193,6 +209,7 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   ui/                   the app's root and back stack, shared components, theme
 app/src/debug/          the test vault and hosts (debug builds only)
 app/src/release/        the same entry point, empty
+otherapp/               another app for the autofill tests (never published)
 app/src/main/res/
   values/ values-ru/ values-uz/   strings
   xml/data_extraction_rules.xml

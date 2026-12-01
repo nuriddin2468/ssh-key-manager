@@ -1,4 +1,4 @@
-package dev.sshkeymanager.android.autofill;
+package dev.sshkeymanager.otherapp;
 
 import android.app.Activity;
 import android.content.Context;
@@ -10,17 +10,14 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
-import dev.sshkeymanager.android.test.R;
-
 /**
  * Another app's sign-in screen, for the autofill tests: a user name and a
  * password field. With {@link #EXTRA_WEB_DOMAIN} the fields claim to be on
  * that web page, as any app can, though this app is no browser.
  *
- * <p>Java, framework classes only: it runs in the test APK's own process,
- * which has none of the app's libraries. The password field shows its text,
- * so the tests can read what was filled, and no field brings up the
- * keyboard, which would cover the screen for nothing.
+ * <p>The password field shows its text, so the tests can read what was
+ * filled, and no field brings up the keyboard, which would cover the screen
+ * for nothing.
  */
 public class LoginFormActivity extends Activity {
     public static final String EXTRA_WEB_DOMAIN = "web_domain";

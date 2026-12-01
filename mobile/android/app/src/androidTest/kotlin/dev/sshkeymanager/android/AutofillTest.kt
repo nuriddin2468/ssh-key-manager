@@ -23,9 +23,10 @@ import org.junit.runner.RunWith
 
 /**
  * Autofill end to end, with the app as the phone's autofill service and the
- * test APK's login form (`LoginFormActivity`) as the other app: the dropdown,
- * the first-fill question, unlocking, search, an app that claims a web page,
- * and an app signed by someone else.
+ * `:otherapp` module's login form as the other app, installed on its own as a
+ * real app is (Gradle installs it before these tests): the dropdown, the
+ * first-fill question, unlocking, search, an app that claims a web page, an
+ * app signed by someone else, and one with a browser's package name.
  *
  * The form's password field shows its text, so what was filled can be read.
  * The service offers no suggestions to the keyboard here: the keyboard's
@@ -67,24 +68,24 @@ class AutofillTest {
         shell(if (previousService == "null" || previousService.isEmpty()) "settings delete secure autofill_service" else "settings put secure autofill_service $previousService")
     }
 
-    private fun openForm(webDomain: String? = null) {
+    private fun openForm(webDomain: String? = null, packageName: String = FORM_PACKAGE) {
         // A form opened before goes first, so the one found is the new one.
         device.pressHome()
-        device.wait(Until.gone(By.res(FORM_PACKAGE, "login_username")), TIMEOUT)
+        device.wait(Until.gone(By.res(packageName, "login_username")), TIMEOUT)
         val intent =
             Intent()
-                .setClassName(FORM_PACKAGE, FORM_ACTIVITY)
+                .setClassName(packageName, FORM_ACTIVITY)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("web_domain", webDomain)
         instrumentation.context.startActivity(intent)
-        val username = device.wait(Until.findObject(By.res(FORM_PACKAGE, "login_username")), TIMEOUT)
-        assertNotNull(username)
+        val username = device.wait(Until.findObject(By.res(packageName, "login_username")), TIMEOUT)
+        assertNotNull("$packageName isn't installed: run the tests through Gradle, which installs :otherapp", username)
         username.click()
     }
 
     private fun waitFor(text: String): UiObject2 = checkNotNull(device.wait(Until.findObject(By.text(text)), TIMEOUT)) { "no \"$text\" on screen" }
 
-    private fun field(name: String): UiObject2 = device.findObject(By.res(FORM_PACKAGE, name))
+    private fun field(name: String, packageName: String = FORM_PACKAGE): UiObject2 = device.findObject(By.res(packageName, name))
 
     private fun assertFilled(username: String, password: String) {
         device.wait(Until.hasObject(By.res(FORM_PACKAGE, "login_username").text(username)), TIMEOUT)
@@ -131,6 +132,17 @@ class AutofillTest {
     }
 
     @Test
+    fun anAppWithABrowsersNameButAnotherCertificateGetsNothing() {
+        // Cromite's package name, the debug key's certificate.
+        openForm(webDomain = "github.com", packageName = FAKE_BROWSER)
+        waitFor(string(R.string.autofill_refused_title)).click()
+        waitFor(string(R.string.autofill_refused_fake_browser, FORM_LABEL, FAKE_BROWSER))
+        assertFalse(device.hasObject(By.text("GitHub")))
+        waitFor(string(R.string.action_close)).click()
+        assertEquals("", field("login_password", FAKE_BROWSER).text.orEmpty().takeUnless { it == "Password" }.orEmpty())
+    }
+
+    @Test
     fun noMatchMeansSearchInsideTheApp() {
         openForm()
         waitFor(string(R.string.autofill_search_title)).click()
@@ -161,8 +173,9 @@ class AutofillTest {
     private companion object {
         const val MASTER = "phone master password"
         const val SERVICE = "dev.sshkeymanager.android/.autofill.VaultAutofillService"
-        const val FORM_PACKAGE = "dev.sshkeymanager.android.test"
-        const val FORM_ACTIVITY = "dev.sshkeymanager.android.autofill.LoginFormActivity"
+        const val FORM_PACKAGE = "dev.sshkeymanager.otherapp"
+        const val FAKE_BROWSER = "org.cromite.cromite"
+        const val FORM_ACTIVITY = "dev.sshkeymanager.otherapp.LoginFormActivity"
         const val FORM_LABEL = "Login form"
         const val FORM_LOGIN = "Login form account"
         // A debug build on a cold emulator can take 15 s to show an activity the first time.

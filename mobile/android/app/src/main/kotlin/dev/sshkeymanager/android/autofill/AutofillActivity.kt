@@ -26,9 +26,10 @@ import dev.sshkeymanager.android.ui.theme.SshkmTheme
  *
  * It is see-through, over the app that asked, so that app must not be able
  * to draw over its questions and have the user tap *Fill* unknowingly: on
- * Android 12+ other apps' overlays are hidden while it shows, and on every
- * version a touch that passed through another app's window is dropped (also
- * in its dialogs, [ObscuredTouchesDropped]).
+ * Android 12+ other apps' overlays are hidden while it shows; before that, a
+ * touch that passed through another app's window is dropped (also in its
+ * dialogs, [ObscuredTouchesDropped]). Not both: on Android 12+ the
+ * keyboard's window would count as covering it, and taps would be lost.
  */
 class AutofillActivity : ComponentActivity() {
     private val graph get() = (application as SshkmApplication).graph
@@ -67,8 +68,11 @@ class AutofillActivity : ComponentActivity() {
         // Made again (rotation, or back after the process ended): the view
         // model kept what it knew, or the fill asks.
         if (savedInstanceState == null) fresh = LaunchTickets.take(launch.ticket)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
-        window.decorView.filterTouchesWhenObscured = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setHideOverlayWindows(true)
+        } else {
+            window.decorView.filterTouchesWhenObscured = true
+        }
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             SshkmTheme {

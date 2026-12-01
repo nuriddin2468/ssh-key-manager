@@ -7,6 +7,7 @@ import dev.sshkeymanager.android.core.LoginInput
 import dev.sshkeymanager.android.core.OtpCode
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.core.ProjectLabel
+import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.core.VaultInfo
 
 /**
@@ -23,6 +24,12 @@ interface VaultBridge {
     fun info(): VaultInfo
 
     fun setMasterPassword(master: String)
+
+    /** What the vault that came holds, while it waits for this phone's master password. */
+    fun received(): ReceivedVault?
+
+    /** Throws away the vault that came: it was only ever in memory. */
+    fun discardReceived()
 
     fun unlock(master: String)
 
@@ -60,6 +67,10 @@ class RustVaultBridge(private val vault: PhoneVault) : VaultBridge {
     override fun info() = vault.info()
 
     override fun setMasterPassword(master: String) = vault.setMasterPassword(master)
+
+    override fun received() = vault.received()
+
+    override fun discardReceived() = vault.discardReceived()
 
     override fun unlock(master: String) = vault.unlock(master)
 

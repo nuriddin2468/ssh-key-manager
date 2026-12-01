@@ -38,6 +38,8 @@ struct Computer {
     matches: bool,
     /// Its user confirms with Touch ID or the master password; else cancels.
     authorizes: bool,
+    /// Its user takes their time to confirm: no answer comes.
+    hesitates: bool,
     shown: Mutex<Vec<PairingPhase>>,
 }
 
@@ -72,6 +74,7 @@ impl Computer {
             backups,
             matches: true,
             authorizes: true,
+            hesitates: false,
             shown: Mutex::default(),
         }
     }
@@ -102,7 +105,11 @@ impl User for Computer {
         Ok(Some(self.matches))
     }
 
-    fn authorized(&self, _wait: Duration) -> Result<bool, PairingFailure> {
+    fn authorized(&self, wait: Duration) -> Result<bool, PairingFailure> {
+        if self.hesitates {
+            thread::sleep(wait);
+            return Ok(false);
+        }
         if self.authorizes {
             Ok(true)
         } else {
@@ -645,4 +652,63 @@ fn the_device_key_and_name() {
     let again = PhoneDevice::new(String::new(), key, "x", vault.clone()).unwrap();
     assert_eq!(again.key(), phone.key());
     assert!(PhoneDevice::new(String::new(), vec![1; 10], "x", vault).is_err());
+}
+
+#[test]
+fn cancelling_hangs_up_whatever_the_conversation_waits_for() {
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let mut computer = Computer::new();
+    computer.hesitates = true;
+    let computer = Arc::new(computer);
+    let key = [8; 32];
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let at_phone = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (at_computer, _) = listener.accept().unwrap();
+    let other = Arc::clone(&computer);
+    let computer_side = thread::spawn(move || {
+        let mut session = connect_invited(at_computer, &other.identity, &key).unwrap();
+        conversation(&mut session, other.as_ref(), Some(Purpose::AddDevice))
+    });
+    let user = Arc::new(PhoneUser::new(Answer::Matches));
+    let (device, waiting) = (Arc::clone(&phone), Arc::clone(&user));
+    let named = computer.identity.public();
+    let phone_side = thread::spawn(move || {
+        let _turn = device.turn().unwrap();
+        device.hold(&at_phone);
+        let session = accept_invited(at_phone, &device.identity, &key, named).unwrap();
+        device.settle(device.added(session, waiting.as_ref()))
+    });
+    // The phone waits for the computer's user to confirm, then its user
+    // cancels.
+    for _ in 0..100 {
+        if user
+            .steps
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, step)| *step == Step::Approving)
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    phone.cancel();
+    assert_eq!(
+        phone_side.join().unwrap(),
+        PairingEnd::Failed {
+            reason: Failure::Cancelled
+        }
+    );
+    assert!(matches!(
+        computer_side.join().unwrap(),
+        PairingPhase::Failed { .. }
+    ));
+    assert_eq!(phone.vault.received(), None);
+    // The next conversation isn't cancelled already.
+    let turn = phone.turn().unwrap();
+    assert!(!phone.is_cancelled());
+    drop(turn);
 }

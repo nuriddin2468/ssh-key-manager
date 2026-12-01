@@ -80,18 +80,32 @@ impl PhoneDevice {
             };
         };
         ui.show(None, super::Step::Connecting);
-        let stream = match connect(&code) {
-            Ok(stream) => stream,
-            Err(reason) => return PairingEnd::Failed { reason },
-        };
-        match handshake(stream, &self.identity, &code.invite) {
-            Ok(session) => self.added(session, ui.as_ref()),
+        let end = match connect(&code, || self.is_cancelled()) {
+            Ok(stream) => {
+                self.hold(&stream);
+                match handshake(stream, &self.identity, &code.invite) {
+                    Ok(session) => self.added(session, ui.as_ref()),
+                    Err(reason) => PairingEnd::Failed { reason },
+                }
+            }
             Err(reason) => PairingEnd::Failed { reason },
-        }
+        };
+        self.settle(end)
     }
 }
 
 impl PhoneDevice {
+    /// How it ended, for the user: whatever failed after they cancelled,
+    /// failed because they did.
+    pub(super) fn settle(&self, end: PairingEnd) -> PairingEnd {
+        match end {
+            PairingEnd::Failed { .. } if self.is_cancelled() => PairingEnd::Failed {
+                reason: Failure::Cancelled,
+            },
+            end => end,
+        }
+    }
+
     /// The rest, on a session with the computer that showed the code.
     pub(super) fn added(
         &self,
@@ -117,7 +131,7 @@ impl PhoneDevice {
 /// Connects to the code's computer: an address in one of the phone's
 /// networks first. Every address refusing or closing means the code was
 /// used or closed; none answering, that the computer isn't reached.
-fn connect(code: &ScannedCode) -> Result<TcpStream, Failure> {
+fn connect(code: &ScannedCode, cancelled: impl Fn() -> bool) -> Result<TcpStream, Failure> {
     let mut addresses = code.invite.socket_addresses();
     addresses.sort_by_key(|address| {
         !code
@@ -127,6 +141,9 @@ fn connect(code: &ScannedCode) -> Result<TcpStream, Failure> {
     });
     let mut refused = 0;
     for address in &addresses {
+        if cancelled() {
+            return Err(Failure::Cancelled);
+        }
         match TcpStream::connect_timeout(address, CONNECT_TIMEOUT) {
             Ok(stream) => return Ok(stream),
             Err(error) if closed(error.kind()) => refused += 1,

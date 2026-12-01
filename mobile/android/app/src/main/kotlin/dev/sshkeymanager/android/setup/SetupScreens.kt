@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -13,10 +14,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,6 +29,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.ui.components.AppTile
 import dev.sshkeymanager.android.ui.components.ErrorText
 import dev.sshkeymanager.android.ui.components.Heading
@@ -33,29 +39,9 @@ import dev.sshkeymanager.android.ui.components.SecretField
 import dev.sshkeymanager.android.ui.components.StrengthMeter
 import dev.sshkeymanager.android.ui.components.strengthLabel
 
-/**
- * The first screen of a phone without a vault: the vault comes from one of
- * the user's computers. Pairing goes here in step E of docs/mobile.md; until
- * then the screen says so. Debug builds add a way to load a test vault.
- */
+/** The debug build's way to a vault without a computer, on the first screen. */
 @Composable
-fun NoVaultScreen(debugTestVault: (() -> Unit)?) {
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        ScreenColumn(Modifier.padding(padding), spacing = 20) {
-            AppTile()
-            Heading(stringResource(R.string.novault_title), stringResource(R.string.novault_body))
-            Text(
-                text = stringResource(R.string.novault_soon),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (debugTestVault != null) DebugCard(debugTestVault)
-        }
-    }
-}
-
-@Composable
-private fun DebugCard(onLoad: () -> Unit) {
+fun DebugCard(onLoad: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -75,6 +61,65 @@ private fun DebugCard(onLoad: () -> Unit) {
             )
             SecondaryButton(stringResource(R.string.novault_debug_action), onClick = onLoad)
         }
+    }
+}
+
+/**
+ * What came from the computer, before this phone keeps it: the computer's
+ * name and how many logins and servers the vault holds, to set a master
+ * password for it, or to throw it away ("This isn't my vault"), which a code
+ * someone else showed could have sent.
+ */
+@Composable
+fun ReceivedScreen(received: ReceivedVault?, onKeep: () -> Unit, onDiscard: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        ScreenColumn(Modifier.padding(padding), spacing = 20) {
+            AppTile()
+            val from = received?.from
+            Heading(
+                if (from != null) stringResource(R.string.received_title, from) else stringResource(R.string.received_title_test),
+                stringResource(R.string.received_body),
+            )
+            if (received != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            pluralStringResource(R.plurals.received_logins, received.logins.toInt(), received.logins.toInt()),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            pluralStringResource(R.plurals.received_servers, received.servers.toInt(), received.servers.toInt()),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Button(onClick = onKeep, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.received_keep))
+            }
+            SecondaryButton(stringResource(R.string.received_not_mine), onClick = { asking = true }, color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.received_discard_title)) },
+            text = { Text(stringResource(R.string.received_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    onDiscard()
+                }) { Text(stringResource(R.string.received_discard), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(stringResource(R.string.received_keep_it)) } },
+        )
     }
 }
 

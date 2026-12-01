@@ -7,7 +7,13 @@ import dev.sshkeymanager.android.biometric.FingerprintUnlock
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.clipboard.SecretClipboard
+import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.PhoneVault
+import dev.sshkeymanager.android.device.DeviceIdentity
+import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.device.PhoneNetworks
+import dev.sshkeymanager.android.pairing.PairingBridge
+import dev.sshkeymanager.android.pairing.RustPairing
 import dev.sshkeymanager.android.vault.AutoLock
 import dev.sshkeymanager.android.vault.Deadline
 import dev.sshkeymanager.android.vault.JobDeadlines
@@ -54,6 +60,28 @@ class AppGraph(private val app: Application) {
             onLock = clipboard::clearSecret,
         )
 
+    private val identity = DeviceIdentity(deviceFolder(app))
+
+    /**
+     * This phone as one of the user's devices (step E): its device key, from
+     * Keystore, on first use. Reading it may take a moment: first use is off
+     * the main thread (pairing, sync).
+     */
+    val device: PhoneDevice by lazy {
+        val key = identity.load()
+        try {
+            PhoneDevice(deviceFolder(app).path, key, DeviceIdentity.phoneName(app), phoneVault)
+        } finally {
+            key.fill(0)
+        }
+    }
+
+    /** The phone's own networks, to keep to the local network. */
+    val networks: Networks = PhoneNetworks(app)
+
+    /** Adding this phone by a computer's QR code. */
+    val pairing: PairingBridge = RustPairing { device }
+
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =
         when (deadline) {
@@ -73,5 +101,8 @@ class AppGraph(private val app: Application) {
          * the app's storage that Android never backs up.
          */
         fun vaultFolder(app: Application) = File(app.noBackupFilesDir, "vault")
+
+        /** The device key and what sync keeps: in the storage Android never backs up. */
+        fun deviceFolder(app: Application) = File(app.noBackupFilesDir, "device")
     }
 }

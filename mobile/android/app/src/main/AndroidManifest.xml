@@ -2,6 +2,13 @@
 <!--
   Only the permissions a step of docs/mobile.md needs: USE_BIOMETRIC for the
   fingerprint prompt of fingerprint unlock (step C), granted at install.
+  Step E (docs/phone-sync.md), becoming one of the user's devices and
+  syncing with them: CAMERA (runtime) to scan a computer's QR code;
+  ACCESS_LOCAL_NETWORK (runtime from Android 17; apps targeting less get it
+  with INTERNET) for TCP to and from computers on the Wi-Fi and NsdManager;
+  INTERNET for sockets; ACCESS_NETWORK_STATE for the phone's own addresses on
+  the Wi-Fi, to connect only within it; CHANGE_WIFI_MULTICAST_STATE for the
+  multicast lock NsdManager needs on Android 10 to 13.
   No backup of app data: allowBackup="false" turns off backup and restore
   (Android 11 and older and adb), and the data extraction rules exclude
   everything from cloud backup and device-to-device transfer (Android 12+).
@@ -10,6 +17,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <!-- Scanning needs a camera, but a phone without one still opens the vault. -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <application
         android:name=".SshkmApplication"

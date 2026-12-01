@@ -27,6 +27,7 @@ pub mod own;
 #[cfg(test)]
 mod script;
 pub mod side;
+pub mod store;
 pub mod sync;
 pub mod transfer;
 

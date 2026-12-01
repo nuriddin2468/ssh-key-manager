@@ -20,13 +20,80 @@
     </plurals>
     <string name="copied">%1$s: скопировано</string>
 
-    <!-- No vault yet -->
-    <string name="novault_title">Хранилище придёт с вашего компьютера</string>
-    <string name="novault_body">Телефон станет одним из ваших устройств: он получит хранилище, общее для ваших компьютеров, а вы зададите для телефона свой мастер-пароль.</string>
-    <string name="novault_soon">Вы добавите этот телефон из SSH Key Manager на компьютере. Это появится в следующей версии приложения.</string>
+    <!-- No vault yet: adding this phone by a computer's QR code -->
     <string name="novault_debug_title">Отладочная сборка</string>
     <string name="novault_debug_body">Загрузить выдуманное хранилище, как будто его прислал компьютер.</string>
     <string name="novault_debug_action">Загрузить тестовое хранилище</string>
+
+    <string name="pair_title">Добавьте телефон в свои устройства</string>
+    <string name="pair_body">Он получит хранилище, общее для ваших компьютеров, а вы зададите для телефона свой мастер-пароль.</string>
+    <string name="pair_steps_title">На компьютере</string>
+    <string name="pair_step1">Откройте SSH Key Manager и разблокируйте хранилище.</string>
+    <string name="pair_step2">В «Рядом» в разделе «Мои устройства» выберите «Добавить телефон».</string>
+    <string name="pair_step3">Отсканируйте показанный код. Телефон должен быть в той же сети Wi‑Fi.</string>
+    <string name="pair_scan">Сканировать код</string>
+    <string name="scan_title">Отсканируйте код на компьютере</string>
+    <string name="scan_hint">Наведите камеру на QR-код в окне «Добавить телефон».</string>
+    <string name="scan_camera">Камера, ищет код</string>
+    <string name="scan_permission">Чтобы сканировать, разрешите доступ к камере. Чтобы связаться с компьютером, разрешите доступ к устройствам в сети.</string>
+    <string name="scan_denied">Без камеры и доступа к устройствам в сети телефон не может отсканировать код и связаться с компьютером. Разрешите их в настройках приложения.</string>
+    <string name="scan_settings">Открыть настройки</string>
+    <string name="scan_no_camera">У этого телефона нет камеры, чтобы отсканировать код.</string>
+    <string name="scan_not_code">Это не код из «Добавить телефон», или компьютер в другой сети. Отсканируйте код на своём компьютере.</string>
+    <string name="scan_newer">Этот код из более новой версии SSH Key Manager. Обновите приложение и отсканируйте его снова.</string>
+    <string name="pair_connecting">Подключение к компьютеру…</string>
+    <string name="pair_compare_title">Сравните коды</string>
+    <string name="pair_compare">%1$s показывает код. Он совпадает с этим?</string>
+    <string name="pair_compare_unnamed">Компьютер показывает код. Он совпадает с этим?</string>
+    <string name="pair_matches">Совпадает</string>
+    <string name="pair_differs">Не совпадает</string>
+    <string name="pair_waiting">Ждём, пока %1$s сравнит код…</string>
+    <string name="pair_approving">Подтвердите на %1$s через Touch ID, Windows Hello или мастер-пароль.</string>
+    <string name="pair_transfer">Получение хранилища… %1$d%%</string>
+    <string name="pair_added">Теперь этот телефон — одно из ваших устройств вместе с %1$s.</string>
+    <string name="pair_done">Готово</string>
+    <string name="pair_confirm_title">Добавить телефон вместе с %1$s?</string>
+    <string name="pair_confirm_body">На этом телефоне уже то же хранилище. Добавляйте, только если %1$s показывает этот же код.</string>
+    <string name="pair_confirm_add">Добавить</string>
+    <string name="pair_confirm_dont">Не добавлять</string>
+    <string name="pair_failed_title">Телефон не добавлен</string>
+    <string name="pair_scan_again">Сканировать новый код</string>
+    <string name="pair_failure_code_closed">Этот код уже использован или закрыт. Покажите на компьютере новый код и отсканируйте его. Если вы этот код не использовали, его мог использовать кто-то другой: не подтверждайте на компьютере код, которого нет на этом телефоне.</string>
+    <string name="pair_failure_not_reached">Компьютер не ответил. Проверьте, что телефон в той же сети Wi‑Fi, и попробуйте снова.</string>
+    <string name="pair_failure_wrong_computer">Ответил не тот компьютер, что показал код, а другое устройство. Ничего не добавлено. Покажите новый код и попробуйте снова.</string>
+    <string name="pair_failure_busy">Идёт другое подключение. Попробуйте, когда оно закончится.</string>
+    <string name="pair_failure_declined">Вы ответили, что коды не совпадают, поэтому ничего не добавлено.</string>
+    <string name="pair_failure_peer_declined">На компьютере отказались.</string>
+    <string name="pair_failure_cancelled">Отменено.</string>
+    <string name="pair_failure_peer_left">Компьютер прервал подключение. Попробуйте снова.</string>
+    <string name="pair_failure_timed_out">Никто не ответил вовремя. Попробуйте снова.</string>
+    <string name="pair_failure_vault_locked">Хранилище на компьютере заблокировано. Разблокируйте его и попробуйте снова.</string>
+    <string name="pair_failure_version">На компьютере версия SSH Key Manager, с которой это приложение не может связаться. Обновите оба.</string>
+    <string name="pair_failure_broken">Что-то пошло не так. Попробуйте снова.</string>
+    <string name="pair_failure_not_saved">Не удалось сохранить хранилище на телефоне. Попробуйте снова.</string>
+    <string name="pair_failure_other_vault">На этом компьютере другое хранилище. На телефоне одно хранилище, и два хранилища никогда не объединяются.</string>
+    <string name="pair_failure_not_own">Этот телефон или этот компьютер удалён из ваших устройств. Добавьте телефон с компьютера, который всё ещё среди них.</string>
+    <string name="received_title">Хранилище с %1$s</string>
+    <string name="received_title_test">Тестовое хранилище</string>
+    <string name="received_body">Убедитесь, что оно ваше, прежде чем задать мастер-пароль для телефона.</string>
+    <string name="received_keep">Задать мастер-пароль</string>
+    <string name="received_not_mine">Это не моё хранилище</string>
+    <string name="received_discard_title">Выбросить это хранилище?</string>
+    <string name="received_discard_body">На телефоне от него ничего не останется. Добавьте телефон снова со своего компьютера.</string>
+    <string name="received_discard">Выбросить</string>
+    <string name="received_keep_it">Оставить</string>
+    <plurals name="received_logins">
+        <item quantity="one">%d логин</item>
+        <item quantity="few">%d логина</item>
+        <item quantity="many">%d логинов</item>
+        <item quantity="other">%d логина</item>
+    </plurals>
+    <plurals name="received_servers">
+        <item quantity="one">и пароль %d сервера</item>
+        <item quantity="few">и пароли %d серверов</item>
+        <item quantity="many">и пароли %d серверов</item>
+        <item quantity="other">и пароли %d сервера</item>
+    </plurals>
 
     <!-- This phone's master password -->
     <string name="setup_title">Задайте мастер-пароль для этого телефона</string>

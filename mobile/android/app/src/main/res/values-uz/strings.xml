@@ -18,13 +18,76 @@
     </plurals>
     <string name="copied">%1$s nusxalandi</string>
 
-    <!-- No vault yet -->
-    <string name="novault_title">Ombor kompyuteringizdan keladi</string>
-    <string name="novault_body">Bu telefon qurilmalaringizdan biriga aylanadi: kompyuterlaringizdagi umumiy omborni oladi, siz esa telefon uchun alohida asosiy parol qoʻyasiz.</string>
-    <string name="novault_soon">Bu telefonni kompyuterdagi SSH Key Manager orqali qoʻshasiz. Bu ilovaning keyingi versiyasida chiqadi.</string>
+    <!-- No vault yet: adding this phone by a computer's QR code -->
     <string name="novault_debug_title">Sinov yigʻmasi</string>
     <string name="novault_debug_body">Xuddi kompyuter yuborgandek, oʻylab topilgan omborni yuklash.</string>
     <string name="novault_debug_action">Sinov omborini yuklash</string>
+
+    <string name="pair_title">Bu telefonni qurilmalaringizga qoʻshing</string>
+    <string name="pair_body">U kompyuterlaringizdagi umumiy omborni oladi, siz esa telefon uchun alohida asosiy parol qoʻyasiz.</string>
+    <string name="pair_steps_title">Kompyuteringizda</string>
+    <string name="pair_step1">SSH Key Manager’ni oching va omborni oching.</string>
+    <string name="pair_step2">«Yaqin atrofda»dagi «Mening qurilmalarim» boʻlimida «Telefon qoʻshish»ni tanlang.</string>
+    <string name="pair_step3">Koʻrsatilgan kodni skanerlang. Telefon xuddi shu Wi‑Fi tarmogʻida boʻlishi kerak.</string>
+    <string name="pair_scan">Kodni skanerlash</string>
+    <string name="scan_title">Kompyuterdagi kodni skanerlang</string>
+    <string name="scan_hint">Kamerani «Telefon qoʻshish»dagi QR kodga qarating.</string>
+    <string name="scan_camera">Kamera, kodni qidirmoqda</string>
+    <string name="scan_permission">Skanerlash uchun kameraga ruxsat bering. Kompyuterga ulanish uchun tarmoqdagi qurilmalarga ruxsat bering.</string>
+    <string name="scan_denied">Kamera va tarmoqdagi qurilmalarga ruxsatsiz telefon kodni skanerlay olmaydi va kompyuterga ulana olmaydi. Ularga ilova sozlamalarida ruxsat bering.</string>
+    <string name="scan_settings">Sozlamalarni ochish</string>
+    <string name="scan_no_camera">Bu telefonda kodni skanerlash uchun kamera yoʻq.</string>
+    <string name="scan_not_code">Bu «Telefon qoʻshish»dagi kod emas yoki kompyuter boshqa tarmoqda. Kompyuteringizdagi kodni skanerlang.</string>
+    <string name="scan_newer">Bu kod SSH Key Manager’ning yangiroq versiyasidan. Ilovani yangilang va kodni qayta skanerlang.</string>
+    <string name="pair_connecting">Kompyuterga ulanmoqda…</string>
+    <string name="pair_compare_title">Kodlarni solishtiring</string>
+    <string name="pair_compare">%1$s kod koʻrsatmoqda. U shu kod bilan bir xilmi?</string>
+    <string name="pair_compare_unnamed">Kompyuter kod koʻrsatmoqda. U shu kod bilan bir xilmi?</string>
+    <string name="pair_matches">Mos keladi</string>
+    <string name="pair_differs">Mos kelmaydi</string>
+    <string name="pair_waiting">%1$s kodni solishtirishini kutyapmiz…</string>
+    <string name="pair_approving">%1$s’da Touch ID, Windows Hello yoki asosiy parol bilan tasdiqlang.</string>
+    <string name="pair_transfer">Ombor qabul qilinmoqda… %1$d%%</string>
+    <string name="pair_added">Endi bu telefon %1$s bilan birga qurilmalaringizdan biri.</string>
+    <string name="pair_done">Tayyor</string>
+    <string name="pair_confirm_title">Telefon %1$s bilan qoʻshilsinmi?</string>
+    <string name="pair_confirm_body">Bu telefonda xuddi shu ombor bor. Faqat %1$s ham shu kodni koʻrsatsa, qoʻshing.</string>
+    <string name="pair_confirm_add">Qoʻshish</string>
+    <string name="pair_confirm_dont">Qoʻshmaslik</string>
+    <string name="pair_failed_title">Telefon qoʻshilmadi</string>
+    <string name="pair_scan_again">Yangi kodni skanerlash</string>
+    <string name="pair_failure_code_closed">Bu kod ishlatilgan yoki yopilgan. Kompyuterda yangi kod koʻrsating va uni skanerlang. Agar bu kodni siz ishlatmagan boʻlsangiz, uni boshqa kimdir ishlatgan boʻlishi mumkin: kompyuterda bu telefonda yoʻq kodni tasdiqlamang.</string>
+    <string name="pair_failure_not_reached">Kompyuter javob bermadi. Telefon xuddi shu Wi‑Fi tarmogʻida ekanini tekshiring va qayta urinib koʻring.</string>
+    <string name="pair_failure_wrong_computer">Kodni koʻrsatgan kompyuter oʻrniga boshqa qurilma javob berdi. Hech narsa qoʻshilmadi. Yangi kod koʻrsating va qayta urinib koʻring.</string>
+    <string name="pair_failure_busy">Boshqa ulanish davom etmoqda. U tugagach, qayta urinib koʻring.</string>
+    <string name="pair_failure_declined">Siz kodlar mos kelmaydi dedingiz, shuning uchun hech narsa qoʻshilmadi.</string>
+    <string name="pair_failure_peer_declined">Kompyuterda rad etildi.</string>
+    <string name="pair_failure_cancelled">Bekor qilindi.</string>
+    <string name="pair_failure_peer_left">Kompyuter ulanishni toʻxtatdi. Qayta urinib koʻring.</string>
+    <string name="pair_failure_timed_out">Hech kim oʻz vaqtida javob bermadi. Qayta urinib koʻring.</string>
+    <string name="pair_failure_vault_locked">Kompyuterdagi ombor qulflangan. Uni oching va qayta urinib koʻring.</string>
+    <string name="pair_failure_version">Kompyuterda bu ilova bogʻlana olmaydigan SSH Key Manager versiyasi oʻrnatilgan. Ikkalasini ham yangilang.</string>
+    <string name="pair_failure_broken">Nimadir xato ketdi. Qayta urinib koʻring.</string>
+    <string name="pair_failure_not_saved">Omborni telefonda saqlab boʻlmadi. Qayta urinib koʻring.</string>
+    <string name="pair_failure_other_vault">Bu kompyuterda boshqa ombor bor. Telefonda bitta ombor boʻladi, ikki ombor hech qachon birlashtirilmaydi.</string>
+    <string name="pair_failure_not_own">Bu telefon yoki u kompyuter qurilmalaringizdan olib tashlangan. Telefonni hali ham ular qatoridagi kompyuterdan qoʻshing.</string>
+    <string name="received_title">%1$s’dan kelgan ombor</string>
+    <string name="received_title_test">Sinov ombori</string>
+    <string name="received_body">Telefon uchun asosiy parol qoʻyishdan oldin u sizniki ekanini tekshiring.</string>
+    <string name="received_keep">Asosiy parol qoʻyish</string>
+    <string name="received_not_mine">Bu mening omborim emas</string>
+    <string name="received_discard_title">Bu ombor tashlab yuborilsinmi?</string>
+    <string name="received_discard_body">Telefonda undan hech narsa qolmaydi. Telefonni oʻz kompyuteringizdan qayta qoʻshing.</string>
+    <string name="received_discard">Tashlab yuborish</string>
+    <string name="received_keep_it">Qoldirish</string>
+    <plurals name="received_logins">
+        <item quantity="one">%d ta login</item>
+        <item quantity="other">%d ta login</item>
+    </plurals>
+    <plurals name="received_servers">
+        <item quantity="one">va %d ta server paroli</item>
+        <item quantity="other">va %d ta server paroli</item>
+    </plurals>
 
     <!-- This phone's master password -->
     <string name="setup_title">Bu telefon uchun asosiy parol qoʻying</string>

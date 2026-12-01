@@ -1,0 +1,333 @@
+package dev.sshkeymanager.android.pairing
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.core.Failure
+import dev.sshkeymanager.android.core.Step
+import dev.sshkeymanager.android.device.DeviceIdentity
+import dev.sshkeymanager.android.ui.components.AppTile
+import dev.sshkeymanager.android.ui.components.Heading
+import dev.sshkeymanager.android.ui.components.ScreenColumn
+import dev.sshkeymanager.android.ui.components.SecondaryButton
+import java.util.concurrent.Executors
+
+/**
+ * Adding this phone to the user's devices: the first screen of a phone
+ * without a vault. `debugCard` is the debug build's test vault.
+ */
+@Composable
+fun PairingFlow(viewModel: PairingViewModel, debugCard: (@Composable () -> Unit)?) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    BackHandler(enabled = state !is PairingState.Intro) { viewModel.cancel() }
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        ScreenColumn(Modifier.padding(padding), spacing = 20) {
+            when (val current = state) {
+                PairingState.Intro -> Intro(onScan = viewModel::scan, debugCard = debugCard)
+                is PairingState.Scanning -> Scanner(current.wrong, onCode = viewModel::onScanned, onCancel = viewModel::cancel)
+                is PairingState.Working ->
+                    Working(current, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
+                is PairingState.ConfirmAdded -> ConfirmAdded(current, onAnswer = viewModel::allowAdded)
+                is PairingState.Added -> Ended(stringResource(R.string.pair_added, current.computer), ok = true, onDone = viewModel::done)
+                is PairingState.Failed -> Failed(current.reason, onRetry = viewModel::scan, onBack = viewModel::done)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Intro(onScan: () -> Unit, debugCard: (@Composable () -> Unit)?) {
+    AppTile()
+    Heading(stringResource(R.string.pair_title), stringResource(R.string.pair_body))
+    StepsCard()
+    Button(onClick = onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.pair_scan))
+    }
+    debugCard?.invoke()
+}
+
+@Composable
+private fun StepsCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = stringResource(R.string.pair_steps_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            listOf(R.string.pair_step1, R.string.pair_step2, R.string.pair_step3).forEachIndexed { index, step ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${index + 1}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(text = stringResource(step), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/** The camera, once the user allowed it (and, on Android 17, the local network). */
+@Composable
+private fun Scanner(wrong: WrongCode?, onCode: (String) -> Unit, onCancel: () -> Unit) {
+    val context = LocalContext.current
+    val needed = remember { neededPermissions() }
+    var granted by remember {
+        mutableStateOf(needed.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
+    }
+    var denied by remember { mutableStateOf(false) }
+    val request =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            granted = needed.all { results[it] == true || ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+            denied = !granted
+        }
+    LaunchedEffect(Unit) { if (!granted) request.launch(needed.toTypedArray()) }
+
+    Heading(stringResource(R.string.scan_title), stringResource(R.string.scan_hint))
+    when {
+        !DeviceIdentity.hasCamera(context) -> Text(stringResource(R.string.scan_no_camera), style = MaterialTheme.typography.bodyMedium)
+        granted -> CameraPreview(onCode)
+        denied -> {
+            Text(stringResource(R.string.scan_denied), style = MaterialTheme.typography.bodyMedium)
+            SecondaryButton(stringResource(R.string.scan_settings), onClick = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
+            })
+        }
+        else -> Text(stringResource(R.string.scan_permission), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (wrong != null) {
+        Text(
+            text = stringResource(if (wrong == WrongCode.NEWER) R.string.scan_newer else R.string.scan_not_code),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    SecondaryButton(stringResource(R.string.action_cancel), onClick = onCancel)
+}
+
+/** The camera, and every code it sees, to [onCode] on the main thread. */
+@Composable
+private fun CameraPreview(onCode: (String) -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    val description = stringResource(R.string.scan_camera)
+    val controller = remember { LifecycleCameraController(context) }
+    DisposableEffect(lifecycle) {
+        val analysis = Executors.newSingleThreadExecutor()
+        val main = ContextCompat.getMainExecutor(context)
+        controller.setImageAnalysisAnalyzer(analysis, QrAnalyzer { text -> main.execute { onCode(text) } })
+        controller.bindToLifecycle(lifecycle)
+        onDispose {
+            controller.clearImageAnalysisAnalyzer()
+            controller.unbind()
+            analysis.shutdown()
+        }
+    }
+    AndroidView(
+        factory = { PreviewView(it).apply { this.controller = controller } },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(24.dp))
+                .semantics { contentDescription = description },
+    )
+}
+
+/** What the phone asks for before it scans: the camera, and the local network from Android 17. */
+private fun neededPermissions(): List<String> =
+    buildList {
+        add(Manifest.permission.CAMERA)
+        if (Build.VERSION.SDK_INT >= ANDROID_17) add(ACCESS_LOCAL_NETWORK)
+    }
+
+private const val ANDROID_17 = 37
+private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+@Composable
+private fun Working(state: PairingState.Working, onAnswer: (Boolean) -> Unit, onCancel: () -> Unit) {
+    val computer = state.computer
+    when (val step = state.step) {
+        Step.Connecting -> Progress(stringResource(R.string.pair_connecting))
+        is Step.Compare -> {
+            Heading(
+                stringResource(R.string.pair_compare_title),
+                if (computer != null) stringResource(R.string.pair_compare, computer) else stringResource(R.string.pair_compare_unnamed),
+            )
+            Code(step.code)
+            Button(
+                onClick = { onAnswer(true) },
+                enabled = !state.answered,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.pair_matches)) }
+            SecondaryButton(stringResource(R.string.pair_differs), onClick = { onAnswer(false) }, enabled = !state.answered)
+            return
+        }
+        is Step.Waiting -> {
+            Code(step.code)
+            Progress(stringResource(R.string.pair_waiting, computer.orEmpty()))
+        }
+        Step.Approving -> Progress(stringResource(R.string.pair_approving, computer.orEmpty()))
+        is Step.Transfer -> {
+            val percent = if (step.total == 0uL) 0 else (step.done * 100uL / step.total).toInt()
+            Text(
+                stringResource(R.string.pair_transfer, percent),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    SecondaryButton(stringResource(R.string.action_cancel), onClick = onCancel)
+}
+
+@Composable
+private fun Progress(text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+/** The six digits, in two groups, read out one by one. */
+@Composable
+private fun Code(code: String) {
+    val spoken = code.toList().joinToString(" ")
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = code.chunked(3).joinToString(" "),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 36.sp,
+            letterSpacing = 4.sp,
+            modifier =
+                Modifier
+                    .padding(vertical = 20.dp)
+                    .fillMaxWidth()
+                    .semantics { contentDescription = spoken },
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ConfirmAdded(state: PairingState.ConfirmAdded, onAnswer: (Boolean) -> Unit) {
+    Heading(stringResource(R.string.pair_confirm_title, state.computer), stringResource(R.string.pair_confirm_body, state.computer))
+    Code(state.code)
+    Button(onClick = { onAnswer(true) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.pair_confirm_add))
+    }
+    SecondaryButton(stringResource(R.string.pair_confirm_dont), onClick = { onAnswer(false) })
+}
+
+@Composable
+private fun Failed(reason: Failure, onRetry: () -> Unit, onBack: () -> Unit) {
+    Heading(stringResource(R.string.pair_failed_title), stringResource(failureText(reason)))
+    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(stringResource(R.string.pair_scan_again))
+    }
+    SecondaryButton(stringResource(R.string.action_back), onClick = onBack)
+}
+
+@Composable
+private fun Ended(text: String, ok: Boolean, onDone: () -> Unit) {
+    Heading(text)
+    if (ok) {
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.pair_done))
+        }
+    }
+}
+
+/** What to tell the user about why adding the phone didn't go through. */
+@StringRes
+fun failureText(reason: Failure): Int =
+    when (reason) {
+        Failure.CODE_CLOSED -> R.string.pair_failure_code_closed
+        Failure.NOT_REACHED -> R.string.pair_failure_not_reached
+        Failure.WRONG_COMPUTER -> R.string.pair_failure_wrong_computer
+        Failure.BUSY -> R.string.pair_failure_busy
+        Failure.DECLINED -> R.string.pair_failure_declined
+        Failure.PEER_DECLINED -> R.string.pair_failure_peer_declined
+        Failure.CANCELLED -> R.string.pair_failure_cancelled
+        Failure.PEER_LEFT -> R.string.pair_failure_peer_left
+        Failure.TIMED_OUT -> R.string.pair_failure_timed_out
+        Failure.VAULT_LOCKED -> R.string.pair_failure_vault_locked
+        Failure.VERSION, Failure.UNSUPPORTED -> R.string.pair_failure_version
+        Failure.BROKEN -> R.string.pair_failure_broken
+        Failure.NOT_SAVED -> R.string.pair_failure_not_saved
+        Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
+        Failure.NOT_OWN -> R.string.pair_failure_not_own
+    }

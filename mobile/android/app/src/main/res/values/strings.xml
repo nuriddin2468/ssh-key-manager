@@ -20,13 +20,76 @@
     </plurals>
     <string name="copied">%1$s copied</string>
 
-    <!-- No vault yet -->
-    <string name="novault_title">Your vault comes from your computer</string>
-    <string name="novault_body">This phone becomes one of your devices: it gets the vault your computers share, and you set a master password for this phone.</string>
-    <string name="novault_soon">You’ll add this phone from SSH Key Manager on your computer. That comes in a later version of the app.</string>
+    <!-- No vault yet: adding this phone by a computer's QR code -->
     <string name="novault_debug_title">Debug build</string>
     <string name="novault_debug_body">Load a made-up vault, as if a computer had sent it.</string>
     <string name="novault_debug_action">Load a test vault</string>
+
+    <string name="pair_title">Add this phone to your devices</string>
+    <string name="pair_body">It gets the vault your computers share, and you set a master password for this phone.</string>
+    <string name="pair_steps_title">On your computer</string>
+    <string name="pair_step1">Open SSH Key Manager and unlock the vault.</string>
+    <string name="pair_step2">In Nearby, under My devices, choose “Add a phone”.</string>
+    <string name="pair_step3">Scan the code it shows. This phone needs to be on the same Wi‑Fi.</string>
+    <string name="pair_scan">Scan the code</string>
+    <string name="scan_title">Scan the code on your computer</string>
+    <string name="scan_hint">Point the camera at the QR code in “Add a phone”.</string>
+    <string name="scan_camera">Camera, looking for the code</string>
+    <string name="scan_permission">To scan, allow the camera. To reach your computer, allow access to devices on your network.</string>
+    <string name="scan_denied">Without the camera and access to devices on your network, this phone can’t scan the code or reach your computer. Allow them in the app’s settings.</string>
+    <string name="scan_settings">Open settings</string>
+    <string name="scan_no_camera">This phone has no camera to scan the code with.</string>
+    <string name="scan_not_code">That isn’t a code from “Add a phone”, or your computer is on another network. Scan the code on your computer.</string>
+    <string name="scan_newer">That code is from a newer version of SSH Key Manager. Update this app, then scan it again.</string>
+    <string name="pair_connecting">Connecting to your computer…</string>
+    <string name="pair_compare_title">Compare the codes</string>
+    <string name="pair_compare">%1$s shows a code. Is it the same as this one?</string>
+    <string name="pair_compare_unnamed">Your computer shows a code. Is it the same as this one?</string>
+    <string name="pair_matches">Codes match</string>
+    <string name="pair_differs">Codes differ</string>
+    <string name="pair_waiting">Waiting for %1$s to compare the code…</string>
+    <string name="pair_approving">Confirm on %1$s with Touch ID, Windows Hello or the master password.</string>
+    <string name="pair_transfer">Receiving the vault… %1$d%%</string>
+    <string name="pair_added">This phone is one of your devices with %1$s now.</string>
+    <string name="pair_done">Done</string>
+    <string name="pair_confirm_title">Add this phone with %1$s?</string>
+    <string name="pair_confirm_body">This phone has the same vault already. Add it only if %1$s shows this code too.</string>
+    <string name="pair_confirm_add">Add</string>
+    <string name="pair_confirm_dont">Don’t add</string>
+    <string name="pair_failed_title">The phone wasn’t added</string>
+    <string name="pair_scan_again">Scan a new code</string>
+    <string name="pair_failure_code_closed">This code was used or closed. Show a new code on your computer and scan it. If you didn’t use this one, someone else may have: on your computer, don’t confirm a code this phone doesn’t show.</string>
+    <string name="pair_failure_not_reached">Your computer didn’t answer. Check that this phone is on the same Wi‑Fi, then try again.</string>
+    <string name="pair_failure_wrong_computer">Another device answered instead of the computer that showed the code. Nothing was added. Show a new code and try again.</string>
+    <string name="pair_failure_busy">Another pairing is going on. Try again when it’s over.</string>
+    <string name="pair_failure_declined">You said the codes differ, so nothing was added.</string>
+    <string name="pair_failure_peer_declined">It was turned down on your computer.</string>
+    <string name="pair_failure_cancelled">Cancelled.</string>
+    <string name="pair_failure_peer_left">Your computer stopped. Try again.</string>
+    <string name="pair_failure_timed_out">Nobody answered in time. Try again.</string>
+    <string name="pair_failure_vault_locked">The vault is locked on your computer. Unlock it and try again.</string>
+    <string name="pair_failure_version">Your computer runs a version of SSH Key Manager this app can’t pair with. Update both.</string>
+    <string name="pair_failure_broken">Something went wrong on the way. Try again.</string>
+    <string name="pair_failure_not_saved">The vault couldn’t be kept on this phone. Try again.</string>
+    <string name="pair_failure_other_vault">That computer has another vault. This phone keeps one vault, and two vaults are never merged.</string>
+    <string name="pair_failure_not_own">This phone or that computer was removed from your devices. Add the phone from a computer that’s still one of them.</string>
+    <string name="received_title">The vault from %1$s</string>
+    <string name="received_title_test">A test vault</string>
+    <string name="received_body">Check that it’s yours before you set a master password for this phone.</string>
+    <string name="received_keep">Set a master password</string>
+    <string name="received_not_mine">This isn’t my vault</string>
+    <string name="received_discard_title">Throw this vault away?</string>
+    <string name="received_discard_body">Nothing of it stays on this phone. Add the phone again from your own computer.</string>
+    <string name="received_discard">Throw away</string>
+    <string name="received_keep_it">Keep it</string>
+    <plurals name="received_logins">
+        <item quantity="one">%d login</item>
+        <item quantity="other">%d logins</item>
+    </plurals>
+    <plurals name="received_servers">
+        <item quantity="one">and %d server’s password</item>
+        <item quantity="other">and %d servers’ passwords</item>
+    </plurals>
 
     <!-- This phone's master password -->
     <string name="setup_title">Set a master password for this phone</string>

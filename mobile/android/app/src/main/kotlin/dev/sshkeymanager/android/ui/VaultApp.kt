@@ -16,6 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,7 +46,11 @@ import dev.sshkeymanager.android.logins.LoginsScreen
 import dev.sshkeymanager.android.logins.LoginsViewModel
 import dev.sshkeymanager.android.settings.SettingsScreen
 import dev.sshkeymanager.android.settings.SettingsViewModel
-import dev.sshkeymanager.android.setup.NoVaultScreen
+import dev.sshkeymanager.android.core.ReceivedVault
+import dev.sshkeymanager.android.pairing.PairingFlow
+import dev.sshkeymanager.android.pairing.PairingViewModel
+import dev.sshkeymanager.android.setup.DebugCard
+import dev.sshkeymanager.android.setup.ReceivedScreen
 import dev.sshkeymanager.android.setup.SetupScreen
 import dev.sshkeymanager.android.setup.SetupViewModel
 import dev.sshkeymanager.android.ui.components.Heading
@@ -77,9 +84,12 @@ fun VaultApp(graph: AppGraph) {
                 VaultState.Missing -> {
                     val cache = LocalContext.current.cacheDir
                     val testVault = DebugTools.testVault(graph, cache)
-                    NoVaultScreen(debugTestVault = testVault?.let { load -> { scope.launch { load() } } })
+                    PairingFlow(
+                        viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = session::load) },
+                        debugCard = testVault?.let { load -> { DebugCard { scope.launch { load() } } } },
+                    )
                 }
-                VaultState.Received -> SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
+                VaultState.Received -> ReceivedThenSetup(graph)
                 is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session) }, prompter)
                 VaultState.Unlocked -> UnlockedApp(graph, navigator, prompter)
                 is VaultState.Unreadable -> UnreadableScreen(onRetry = { scope.launch { session.load() } })
@@ -135,6 +145,21 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                     )
             }
         }
+    }
+}
+
+/** What came from the computer, then this phone's master password for it. */
+@Composable
+private fun ReceivedThenSetup(graph: AppGraph) {
+    val session = graph.session
+    val scope = rememberCoroutineScope()
+    var keep by rememberSaveable { mutableStateOf(false) }
+    var received by remember { mutableStateOf<ReceivedVault?>(null) }
+    LaunchedEffect(Unit) { received = session.received() }
+    if (keep) {
+        SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
+    } else {
+        ReceivedScreen(received, onKeep = { keep = true }, onDiscard = { scope.launch { session.discardReceived() } })
     }
 }
 

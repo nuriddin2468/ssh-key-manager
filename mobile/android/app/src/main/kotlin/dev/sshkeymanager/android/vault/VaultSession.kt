@@ -8,6 +8,7 @@ import dev.sshkeymanager.android.biometric.PromptText
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
+import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.core.VaultStatus
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -138,6 +139,17 @@ class VaultSession(
     /** Reads where the vault stands the first time a screen asks, not again when the screen is made anew. */
     suspend fun start() {
         if (state.value == VaultState.Loading) load()
+    }
+
+    /** What the vault that came holds, while it waits for this phone's master password. */
+    suspend fun received(): ReceivedVault? = withContext(vaultThread) { vault.received() }
+
+    /** Throws away the vault that came ("This isn't my vault"); the phone has none again. */
+    suspend fun discardReceived() {
+        state.value = withContext(vaultThread) {
+            vault.discardReceived()
+            current(LockReason.OTHER)
+        }
     }
 
     /** Sets this phone's master password for the vault it received, which opens. */

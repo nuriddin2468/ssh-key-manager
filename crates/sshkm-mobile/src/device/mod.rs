@@ -17,6 +17,7 @@ mod side;
 #[cfg(test)]
 mod tests;
 
+use std::net::{Shutdown, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -179,6 +180,11 @@ pub struct PhoneDevice {
     vault: Arc<PhoneVault>,
     /// A conversation is going on.
     busy: AtomicBool,
+    /// The connection of the conversation going on, to hang up when the
+    /// user cancels.
+    socket: Mutex<Option<TcpStream>>,
+    /// The user cancelled the conversation going on.
+    cancelled: AtomicBool,
 }
 
 impl std::fmt::Debug for PhoneDevice {
@@ -210,6 +216,8 @@ impl PhoneDevice {
             folder: PathBuf::from(folder),
             vault,
             busy: AtomicBool::new(false),
+            socket: Mutex::new(None),
+            cancelled: AtomicBool::new(false),
         }))
     }
 
@@ -221,6 +229,15 @@ impl PhoneDevice {
     /// The name this phone goes by on the user's other devices.
     pub fn name(&self) -> String {
         crate::vault::lock(&self.name).clone()
+    }
+
+    /// Cancels the conversation going on, if one is: it ends `Cancelled`,
+    /// whatever it was waiting for.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(socket) = crate::vault::lock(&self.socket).as_ref() {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
     }
 
     /// Renames this phone; a name with nothing printable keeps the old one.
@@ -236,16 +253,33 @@ impl PhoneDevice {
     /// The one conversation at a time: `None` while another goes on.
     fn turn(&self) -> Option<Turn<'_>> {
         // Lazily: a `Turn` made and dropped would give the turn back.
-        (!self.busy.swap(true, Ordering::SeqCst)).then(|| Turn(&self.busy))
+        (!self.busy.swap(true, Ordering::SeqCst)).then(|| {
+            self.cancelled.store(false, Ordering::SeqCst);
+            Turn(self)
+        })
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::SeqCst)
+    }
+
+    /// Keeps the conversation's connection, for [`Self::cancel`] to hang up.
+    fn hold(&self, stream: &TcpStream) {
+        *crate::vault::lock(&self.socket) = stream.try_clone().ok();
+        // Cancelled while connecting: hang up now.
+        if self.is_cancelled() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
     }
 }
 
-/// The conversation's turn, given back when dropped.
-struct Turn<'a>(&'a AtomicBool);
+/// The conversation's turn, given back when dropped, with its connection.
+struct Turn<'a>(&'a PhoneDevice);
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        crate::vault::lock(&self.0.socket).take();
+        self.0.busy.store(false, Ordering::SeqCst);
     }
 }
 

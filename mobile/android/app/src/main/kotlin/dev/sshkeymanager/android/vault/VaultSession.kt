@@ -8,6 +8,7 @@ import dev.sshkeymanager.android.biometric.PromptText
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
+import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.core.VaultStatus
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
@@ -140,6 +141,17 @@ class VaultSession(
         if (state.value == VaultState.Loading) load()
     }
 
+    /** What the vault that came holds, while it waits for this phone's master password. */
+    suspend fun received(): ReceivedVault? = withContext(vaultThread) { vault.received() }
+
+    /** Throws away the vault that came ("This isn't my vault"); the phone has none again. */
+    suspend fun discardReceived() {
+        state.value = withContext(vaultThread) {
+            vault.discardReceived()
+            current(LockReason.OTHER)
+        }
+    }
+
     /** Sets this phone's master password for the vault it received, which opens. */
     suspend fun setMasterPassword(master: String) =
         withContext(vaultThread) {
@@ -220,6 +232,11 @@ class VaultSession(
 
     /** The user did something in the app: a touch, a key, typing. */
     fun touch() = autoLock.touch()
+
+    /** A sync changed the vault: the screens read it again. */
+    fun changed() {
+        changeCount.update { it + 1 }
+    }
 
     /**
      * The app came on screen: locks if it was away too long, says again on

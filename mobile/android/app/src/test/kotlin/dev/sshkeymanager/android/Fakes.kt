@@ -21,6 +21,7 @@ import dev.sshkeymanager.android.core.LoginInput
 import dev.sshkeymanager.android.core.OtpCode
 import dev.sshkeymanager.android.core.ProjectColor
 import dev.sshkeymanager.android.core.ProjectLabel
+import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.core.ServerLogin
 import dev.sshkeymanager.android.core.VaultInfo
 import dev.sshkeymanager.android.core.VaultStatus
@@ -72,6 +73,15 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     }
 
     override fun info() = VaultInfo(status, if (status == VaultStatus.MISSING || status == VaultStatus.RECEIVED) null else "vault-1", slots.keys.toList())
+
+    var receivedVault: ReceivedVault? = null
+
+    override fun received(): ReceivedVault? = receivedVault.takeIf { status == VaultStatus.RECEIVED }
+
+    override fun discardReceived() {
+        if (status == VaultStatus.RECEIVED) status = VaultStatus.MISSING
+        receivedVault = null
+    }
 
     override fun setMasterPassword(master: String) {
         if (status != VaultStatus.RECEIVED) throw failed(ErrorCode.NOT_FOUND)

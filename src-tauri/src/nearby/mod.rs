@@ -38,7 +38,6 @@ mod invite;
 pub mod items;
 mod presence;
 pub mod prompt;
-mod store;
 pub mod sync_prompt;
 
 use std::collections::{BTreeMap, HashMap};
@@ -57,6 +56,7 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
+use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
     self, Device, IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, RiskyChange, RiskyVariables,
     Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, broken,
@@ -118,10 +118,7 @@ const MAX_VALUES_SHOWN: u32 = 200;
 const KEY_SERVICE: &str = "SSH Key Manager nearby";
 const KEY_ACCOUNT: &str = "device";
 const SETTINGS_FILE: &str = "nearby.json";
-/// What the hashes of a sync's snapshots are keyed with.
-pub const BASE_LABEL: &[u8] = b"sshkm sync base";
-/// The same for the vault's snapshots.
-pub const VAULT_BASE_LABEL: &[u8] = b"sshkm sync vault base";
+pub use sshkm_core::p2p::conversation::store::{BASE_LABEL, VAULT_BASE_LABEL};
 
 /// What the Nearby page shows.
 #[derive(Debug, Clone, Serialize)]
@@ -257,6 +254,9 @@ pub struct Nearby {
     /// Connections in their handshake (see [`MAX_HANDSHAKES`]).
     handshakes: Mutex<Pending>,
     inner: Mutex<Inner>,
+    /// Whether a code for a phone shows ([`Inner::invite`]), set with it
+    /// under the lock: the main thread reads it without the lock.
+    code_shown: AtomicBool,
     chats: chat::Chats,
 }
 
@@ -393,6 +393,7 @@ impl Nearby {
                 settings,
                 ..Inner::default()
             }),
+            code_shown: AtomicBool::new(false),
             chats: chat::Chats::default(),
         }
     }

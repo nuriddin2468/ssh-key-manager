@@ -6,9 +6,10 @@ and its steps are in [docs/mobile.md](../../docs/mobile.md).
 
 Application id `dev.sshkeymanager.android`, Android 10 (API 29) and newer,
 UI in English, Russian and Uzbek. No third-party SDKs: AndroidX, Kotlin, and
-JNA, which UniFFI's Kotlin bindings call the Rust library through. The
-terminal draws with Termux's terminal emulator and view (Apache 2.0),
-vendored as sources in `termux/` (see its README).
+JNA, which UniFFI's Kotlin bindings call the Rust library through, and ZXing's
+core, the QR decoder (plain Java, no Google Play services). The terminal draws
+with Termux's terminal emulator and view (Apache 2.0), vendored as sources in
+`termux/` (see its README).
 
 ## What you need
 
@@ -72,9 +73,13 @@ newer.
   `FOREGROUND_SERVICE_SPECIAL_USE` (open sessions in the background), all
   granted at install, and `POST_NOTIFICATIONS` (Android 13+), asked once
   when a session first opens, for the notification that says sessions are
-  open; they run without it. The merged manifest also has androidx.core's
-  signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, which only the
-  app holds, and a job service only the system may bind
+  open; they run without it. For becoming one of the user's devices and
+  syncing (step E, `docs/phone-sync.md`): `CAMERA` and, on Android 17,
+  `ACCESS_LOCAL_NETWORK` (both asked at runtime, when the user scans a code or
+  opens My devices), and `CHANGE_WIFI_MULTICAST_STATE` (granted at install;
+  `INTERNET` and `ACCESS_NETWORK_STATE` serve sync too). The merged manifest also
+  has androidx.core's signature-level `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
+  which only the app holds, and a job service only the system may bind
   (`BIND_JOB_SERVICE`).
 - No autofill service sees the app's own fields
   (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`).
@@ -84,12 +89,60 @@ newer.
 The vault is `vault.kdbx`, `vault.keys` and `backups/` in
 `noBackupFilesDir/vault`, opened by the Rust core (`PhoneVault`, see
 `crates/sshkm-mobile`). The phone never makes a vault of its own: it gets the
-one its computers share (pairing, step E) and the user sets a master
-password for the phone. Until step E the first screen says so; **debug
-builds** add "Load a test vault", which makes a vault in the core (the
-`test-vault` Cargo feature, which only the debug variant turns on) and
-receives it as if a computer had sent it. Release builds have neither the
-button (`src/release/.../DebugTools.kt`) nor the function.
+one its computers share and the user sets a master password for the phone.
+**Debug builds** add "Load a test vault" to the first screen, which makes a
+vault in the core (the `test-vault` Cargo feature, which only the debug
+variant turns on) and receives it as if a computer had sent it. Release
+builds have neither the button (`src/release/.../DebugTools.kt`) nor the
+function.
+
+## One of the user's devices
+
+Step E (`docs/phone-sync.md`). A phone without a vault starts on "Add this
+phone to your devices": the steps on the computer ("Add a phone" in Nearby),
+then the camera (CameraX, the code read with ZXing's core). The core reads the
+code strictly and connects only to its addresses on the phone's own network;
+the computer starts the handshake with the code's key, and the phone checks the
+computer's key. Then the six digits on both screens (the computer's name over
+them), the computer's confirmation, the vault coming, and what came (from which
+computer, how many logins and servers) with "This isn't my vault" before the
+master password.
+
+- **The device key** is made by the core and kept in
+  `noBackupFilesDir/device/key`, wrapped by an AES-GCM key in Keystore
+  (StrongBox when the phone has it, no user authentication: the phone pairs
+  before there is a vault), written in full (fsync) before it replaces the
+  old file. Only a key that is certainly gone is made anew: no file, Keystore
+  without the wrapping key when asked twice a moment apart, or a file cut
+  short or that the key doesn't decrypt (`DeviceIdentity`'s rules, each with
+  a test). The old file is kept aside then, never overwritten, and each
+  wrapping key has a Keystore alias of its own, named in the key file, so a
+  file kept aside stays unwrappable (Android 10 and 11's Keystore may say it
+  has no key when its service fails). Keystore
+  failing for a moment is shown with its cause, crashes nothing, and the next
+  try reads the same key. A phone with a new key, or one removed from the
+  user's devices, is told so on My devices, with "Add this phone again": the
+  same QR code flow from a computer, ending with this user's yes (it keeps
+  its vault). Once added again, the record of its old key is retired.
+- **My devices** (the logins list's menu) lists the user's devices and syncs
+  with one found on the network; this phone can be renamed there (kept for
+  the next start, told to the computers in the next conversation). While it
+  is open, and once Android 17 allowed the local network, the phone looks
+  for them with NsdManager (`_sshkm-own._tcp`, no system picker on Android
+  17, the multicast lock on Android 10 to 13 before the T extension 7
+  update) and is reachable: the core listens and the app announces the
+  phone under its presence name, renewed as it changes every ten minutes;
+  "reachable" shows once Android confirmed the announcement. Leaving the
+  screen stops both, whatever was still starting. Refused, it says so with a
+  button to the app's settings.
+- **A sync** counts as use throughout, so the vault doesn't lock under it,
+  however long the other device's user takes. Each question the core asks
+  (the review, risky hosts or variables) has its own answer, given once: by
+  the user, or "no" when the sync ends meanwhile.
+- **What a sync writes**: the vault, as on computers, and the host blocks and
+  server keys in the host store the terminal reads too (`noBackupFilesDir/hosts`,
+  below), each only if it is as the sync read it; the sync state per device in
+  `noBackupFilesDir/device/sync/`.
 
 - **Fingerprint unlock** is a device key slot of the vault, as Touch ID on a
   Mac. The slot's random key is wrapped by an AES-256-GCM key in Android
@@ -288,7 +341,12 @@ and a fingerprint; on an emulator set them up with
 `adb emu finger touch 1`, which also stands in for the finger in the prompt.
 The phone's key test types the screen lock's PIN into the system's prompt
 (1234, or `-Pandroid.testInstrumentationRunnerArguments.pin=…`), and the
-terminal test connects to the debug build's own SSH server.
+terminal test connects to the debug build's own SSH server. Run the
+fingerprint touches only for the other classes
+(`-Pandroid.testInstrumentationRunnerArguments.notClass=dev.sshkeymanager.android.TerminalFlowTest`)
+and the terminal test on its own: a touch would answer the prompt before the
+test chooses the PIN. Name the device with `ANDROID_SERIAL` (or `adb -s`):
+without it Gradle installs on, and uninstalls from, every connected device.
 
 ## Layout
 
@@ -298,6 +356,9 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   AppGraph.kt           the long-lived parts: the core's vault, the session, the clipboard
   MainActivity.kt
   vault/                the session (unlock, lock, auto-lock, deadlines), the bridge, preferences
+  device/               the phone's device key (Keystore) and its own networks
+  pairing/              adding this phone by a computer's QR code: camera, decoder, screens
+  devices/              My devices: NsdManager, syncing, the review
   biometric/            Keystore key, the fingerprint prompt, fingerprint unlock
   clipboard/            copying secrets
   autofill/             the autofill service, its activity, the fields finder, Settings → Autofill

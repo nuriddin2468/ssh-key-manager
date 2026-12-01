@@ -138,6 +138,7 @@ impl Nearby {
                 invited.stop.store(true, Ordering::SeqCst);
                 return false;
             }
+            self.code_shown.store(true, Ordering::SeqCst);
             inner.invite.replace(invited)
         };
         if let Some(replaced) = replaced {
@@ -153,6 +154,7 @@ impl Nearby {
         let invited = {
             let mut inner = self.lock();
             inner.invite_generation += 1;
+            self.code_shown.store(false, Ordering::SeqCst);
             inner.invite.take()
         };
         if let Some(invited) = invited {
@@ -171,6 +173,9 @@ impl Nearby {
                 .invite
                 .as_ref()
                 .is_some_and(|invited| Arc::ptr_eq(&invited.stop, stop));
+            if current {
+                self.code_shown.store(false, Ordering::SeqCst);
+            }
             current.then(|| inner.invite.take()).flatten()
         };
         if ended.is_some() {
@@ -185,7 +190,9 @@ impl Nearby {
     ///
     /// Called after each change of the code shown. The window changes on the
     /// main thread, which runs these one after another, each as the state is
-    /// when it runs: the last leaves the window as the state is, whatever
+    /// when it runs ([`Self::code_shows`], read without Nearby's lock, so
+    /// that nothing holding the lock while it waits for the main thread can
+    /// deadlock with it): the last leaves the window as the state is, whatever
     /// order the changes and calls came in.
     fn protect(&self) {
         let Some(app) = self.app.get() else {
@@ -207,9 +214,10 @@ impl Nearby {
         }
     }
 
-    /// A code shows: the window is to be kept out of captures.
+    /// A code shows: the window is to be kept out of captures. Read
+    /// without the lock.
     fn code_shows(&self) -> bool {
-        self.lock().invite.is_some()
+        self.code_shown.load(Ordering::SeqCst)
     }
 
     fn listen_invited(
@@ -439,10 +447,13 @@ mod tests {
         let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
         let identity = Arc::new(Identity::generate().unwrap());
         let stop = Arc::new(AtomicBool::new(false));
-        nearby.lock().invite = Some(Invited {
-            until: OffsetDateTime::now_utc() + INVITE_FOR,
-            stop: Arc::clone(&stop),
-        });
+        assert!(nearby.place_invite(
+            nearby.begin_invite(),
+            Invited {
+                until: OffsetDateTime::now_utc() + INVITE_FOR,
+                stop: Arc::clone(&stop),
+            }
+        ));
         Shown {
             nearby,
             identity,
@@ -705,6 +716,18 @@ mod tests {
         assert!(late_stop.load(Ordering::SeqCst));
         assert!(!nearby.code_shows());
         assert_eq!(nearby.status().invite_until, None);
+    }
+
+    #[test]
+    fn whether_a_code_shows_is_read_without_the_lock() {
+        let shown = shown();
+        // Something holds Nearby's lock while it waits for the main thread:
+        // the main thread still tells whether the code shows.
+        let _held = shown.nearby.lock();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let nearby = Arc::clone(&shown.nearby);
+        thread::spawn(move || sender.send(nearby.code_shows()));
+        assert_eq!(receiver.recv_timeout(Duration::from_secs(2)), Ok(true));
     }
 
     #[test]

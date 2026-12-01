@@ -6,8 +6,9 @@
 //! is exported here: records, enums, errors and functions. The API grows with
 //! the steps of `docs/mobile.md`: the core's version, the vault's password
 //! generator, the vault on the phone ([`PhoneVault`]), autofill in other apps
-//! ([`PhoneVault::autofill_matches`]), the hosts it carries ([`HostStore`])
-//! and SSH ([`ssh`]).
+//! ([`PhoneVault::autofill_matches`]), the hosts it carries ([`HostStore`]),
+//! SSH ([`ssh`]), and the phone as one of the user's devices
+//! ([`PhoneDevice`]).
 //!
 //! Secrets cross the bridge one at a time, when the user asks for them, and
 //! are never logged.
@@ -18,6 +19,7 @@
 // `unsafe` in what UniFFI's macros generate is theirs, and rustc doesn't
 // report the lint inside another crate's macro output. Hand-written `unsafe`
 // fails to build.
+mod device;
 mod error;
 mod generator;
 mod hosts;
@@ -27,6 +29,12 @@ pub mod ssh;
 mod test_server;
 mod vault;
 
+pub use device::{
+    Answer, ConflictField, ConversationUi, Counts, Failure, FoundDevice, FoundService,
+    HostConflict, LocalNetwork, MyDevice, PairingEnd, PhoneDevice, Retirement, RiskyEnvironment,
+    RiskyHost, RiskyVariable, ScannedCode, Step, SyncChoices, SyncEnd, SyncReport, SyncReview,
+    SyncUi, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced, new_device_key, read_code,
+};
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};
 pub use hosts::{CarriedHosts, HostStore, HostsWrite};
@@ -37,5 +45,5 @@ pub use vault::{
     AllowedApp, AppTrust, DeviceUnlockKey, EnvPart, EnvProject, EnvSection, EnvVariableInfo,
     Environment, EnvironmentDetail, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,
     FillTarget, FillValues, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
-    ServerLogin, VaultInfo, VaultStatus,
+    ReceivedVault, ServerLogin, VaultInfo, VaultStatus,
 };

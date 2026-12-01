@@ -1,6 +1,8 @@
 package dev.sshkeymanager.android
 
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import dev.sshkeymanager.android.autofill.AutofillBridge
@@ -9,8 +11,19 @@ import dev.sshkeymanager.android.biometric.FingerprintUnlock
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.Clipboard
 import dev.sshkeymanager.android.clipboard.SecretClipboard
+import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.HostStore
 import dev.sshkeymanager.android.core.PhoneVault
+import dev.sshkeymanager.android.device.DeviceIdentity
+import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.devices.Discovery
+import dev.sshkeymanager.android.devices.LocalNetworkAccess
+import dev.sshkeymanager.android.devices.NsdDiscovery
+import dev.sshkeymanager.android.devices.RustSync
+import dev.sshkeymanager.android.devices.SyncBridge
+import dev.sshkeymanager.android.device.PhoneNetworks
+import dev.sshkeymanager.android.pairing.PairingBridge
+import dev.sshkeymanager.android.pairing.RustPairing
 import dev.sshkeymanager.android.terminal.CoreHosts
 import dev.sshkeymanager.android.terminal.CoreShellOpener
 import dev.sshkeymanager.android.terminal.KeystorePhoneKeys
@@ -29,6 +42,7 @@ import dev.sshkeymanager.android.vault.Prefs
 import dev.sshkeymanager.android.vault.RustVaultBridge
 import dev.sshkeymanager.android.vault.VaultBridge
 import dev.sshkeymanager.android.vault.VaultSession
+import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +126,50 @@ class AppGraph(private val app: Application) {
         }
     }
 
+
+    private val identity = DeviceIdentity(deviceFolder(app))
+
+    /**
+     * This phone as one of the user's devices (step E): its device key, from
+     * Keystore, on first use. Reading it may take a moment: first use is off
+     * the main thread (pairing, sync). A key that can't be read now throws,
+     * and the next use tries again.
+     */
+    private val made =
+        lazy {
+            val key = identity.load()
+            try {
+                val name = prefs.deviceName ?: DeviceIdentity.phoneName(app)
+                PhoneDevice(deviceFolder(app).path, key, name, phoneVault, hostStore).also {
+                    // Best effort: only for retiring its record should the key
+                    // ever be gone.
+                    runCatching { identity.remember(it.key()) }
+                }
+            } finally {
+                key.fill(0)
+            }
+        }
+    val device: PhoneDevice by made
+
+    /** The device, if it was made already; never makes it. */
+    private fun madeDevice(): PhoneDevice? = if (made.isInitialized()) made.value else null
+
+    /** The phone's own networks, to keep to the local network. */
+    val networks: Networks = PhoneNetworks(app)
+
+    /** Adding this phone by a computer's QR code. */
+    val pairing: PairingBridge = RustPairing({ device }, ::madeDevice)
+
+    /** Syncing with the user's devices, and finding them on the Wi-Fi. */
+    val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity)
+
+    /** Whether the phone may use the local network: asked for on Android 17. */
+    val localNetwork = LocalNetworkAccess {
+        Build.VERSION.SDK_INT < ANDROID_17 ||
+            ContextCompat.checkSelfPermission(app, ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+    }
+    val discovery: Discovery = NsdDiscovery(app)
+
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =
         when (deadline) {
@@ -126,11 +184,17 @@ class AppGraph(private val app: Application) {
     private fun bootCount(): Int = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
     companion object {
+        private const val ANDROID_17 = 37
+        private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
         /**
          * The vault's folder: `vault.kdbx`, `vault.keys` and `backups/`, in
          * the app's storage that Android never backs up.
          */
         fun vaultFolder(app: Application) = File(app.noBackupFilesDir, "vault")
+
+        /** The device key and what sync keeps: in the storage Android never backs up. */
+        fun deviceFolder(app: Application) = File(app.noBackupFilesDir, "device")
 
         /** Whether the phone has a vault, read from the disk alone (the core names the file `vault.kdbx`). */
         fun hasVault(app: Application) = File(vaultFolder(app), "vault.kdbx").exists()

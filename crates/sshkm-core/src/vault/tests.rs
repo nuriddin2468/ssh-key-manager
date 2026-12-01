@@ -673,6 +673,34 @@ fn kdbx3_file() -> Vec<u8> {
 }
 
 #[test]
+fn a_shared_vault_says_what_it_holds() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.add_entry(&login("GitHub", "hunter2")).unwrap();
+    vault.add_entry(&login("Mail", "p1")).unwrap();
+    vault
+        .add_entry(&EntryInput {
+            title: "prod".into(),
+            password: Some(s("sesame")),
+            kind: EntryKind::Host,
+            host: Some("prod".into()),
+            ..EntryInput::default()
+        })
+        .unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let file = vault.saved_bytes().unwrap().to_vec();
+    let secret = vault.share_secret();
+    assert_eq!(
+        describe_shared(&file, &secret).unwrap(),
+        SharedContents {
+            logins: 2,
+            servers: 1
+        }
+    );
+    assert!(describe_shared(&file, &s("another secret")).is_err());
+}
+
+#[test]
 fn the_wrong_key_for_a_kdbx3_file_is_a_wrong_password() {
     assert!(matches!(
         check_shared(&kdbx3_file(), &s("anything")),

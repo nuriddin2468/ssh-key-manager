@@ -1,24 +1,29 @@
-//! What this computer keeps about each of the user's other devices: the
+//! What a device keeps about each of the user's other devices: the
 //! snapshot of its last sync and the changes its user turned down, in
 //! `sync/<device>.json` in the app's data folder. And for all of them
 //! together: the deletions made from them without asking, in
 //! `sync/unasked.json`, and the devices learned of through a sync, in
-//! `sync/learned.json`. Hashes, counts and names only, no values.
+//! `sync/learned.json`. Hashes, counts and names only, no values. The
+//! desktop app and the phone keep them alike.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use sshkm_core::fsutil;
-use sshkm_core::p2p::PeerKey;
-use sshkm_core::p2p::conversation::SyncState;
-
 use serde::{Deserialize, Serialize};
-use sshkm_core::vault::OwnDevice;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::error::AppResult;
+use super::SyncState;
+use crate::p2p::PeerKey;
+use crate::vault::OwnDevice;
+use crate::{Error, Result, fsutil};
+
+/// What the hashes of a sync's snapshots are keyed with, derived from the
+/// device key ([`crate::p2p::Identity::derive_key`]).
+pub const BASE_LABEL: &[u8] = b"sshkm sync base";
+/// The same for the vault's snapshots.
+pub const VAULT_BASE_LABEL: &[u8] = b"sshkm sync vault base";
 
 const DIR: &str = "sync";
 /// Largest state file read: the vault's snapshot is the bulk of it.
@@ -51,12 +56,11 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path, max: u64) -> Option<T> {
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
 }
 
-fn write(path: &Path, value: &impl Serialize) -> AppResult<()> {
+fn write(path: &Path, value: &impl Serialize) -> Result<()> {
     if let Some(dir) = path.parent() {
         fsutil::ensure_private_dir(dir)?;
     }
-    let json = serde_json::to_vec_pretty(value)
-        .map_err(|e| crate::error::AppError::new(sshkm_core::ErrorCode::Io, e.to_string()))?;
+    let json = serde_json::to_vec_pretty(value).map_err(|e| Error::Parse(e.to_string()))?;
     fsutil::atomic_write(path, &json, 0o600)?;
     Ok(())
 }
@@ -87,12 +91,12 @@ pub fn load_unasked(data_dir: &Path) -> Option<Vec<(i64, u32)>> {
 }
 
 /// Keeps `state`, but for [`SyncState::unasked`] ([`save_unasked`]).
-pub fn save(data_dir: &Path, peer: &PeerKey, state: &SyncState) -> AppResult<()> {
+pub fn save(data_dir: &Path, peer: &PeerKey, state: &SyncState) -> Result<()> {
     write(&path(data_dir, peer, ".json"), state)
 }
 
 /// Keeps the deletions this computer made without asking.
-pub fn save_unasked(data_dir: &Path, unasked: &[(i64, u32)]) -> AppResult<()> {
+pub fn save_unasked(data_dir: &Path, unasked: &[(i64, u32)]) -> Result<()> {
     write(&file(data_dir, UNASKED), &unasked)
 }
 
@@ -112,7 +116,7 @@ pub fn learned(data_dir: &Path) -> BTreeMap<String, Learned> {
 
 /// Remembers that a sync with `from` made `devices` the user's here; the
 /// [`LEARNED_KEPT`] newest are kept.
-pub fn note_learned(data_dir: &Path, devices: &[OwnDevice], from: &str) -> AppResult<()> {
+pub fn note_learned(data_dir: &Path, devices: &[OwnDevice], from: &str) -> Result<()> {
     if devices.is_empty() {
         return Ok(());
     }
@@ -149,9 +153,8 @@ pub fn forget(data_dir: &Path, peer: &PeerKey) {
 
 #[cfg(test)]
 mod tests {
-    use sshkm_core::p2p::Identity;
-
     use super::*;
+    use crate::p2p::Identity;
 
     #[test]
     fn states_are_kept_per_device() {
@@ -206,7 +209,7 @@ mod tests {
             key: key.into(),
             name: name.into(),
             added: String::new(),
-            kind: sshkm_core::vault::DeviceKind::Computer,
+            kind: crate::vault::DeviceKind::Computer,
         };
         assert!(learned(dir.path()).is_empty());
         note_learned(dir.path(), &[device("k2", "Phone")], "MacBook").unwrap();

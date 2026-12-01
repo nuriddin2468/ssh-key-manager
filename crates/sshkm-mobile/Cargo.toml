@@ -23,6 +23,9 @@ required-features = ["bindgen"]
 [dependencies]
 # Async callback interfaces (UniFFI's generated code names it).
 async-trait = "0.1.92"
+# The phone's device key as the app keeps it (device/mod.rs). Already in the
+# build through sshkm-core.
+base64ct = "1.8.3"
 # The apps the user let autofill fill (vault/autofill/apps.rs); both already
 # in the build through sshkm-core.
 serde = { version = "1.0.229", features = ["derive"] }

@@ -166,6 +166,12 @@ The phone's key (made on first use, in Keystore), the terminal screen on D, extr
 copy and paste, several sessions, the foreground service, reconnect after the network
 changes.
 
+Done in [#83](https://github.com/nuriddin2468/ssh-key-manager/pull/83) (the hosts the phone
+carries, `HostStore`) and the terminal's pull request: the key (every signature with the
+fingerprint or the screen lock), Servers, the terminal on Termux's emulator and view
+(vendored in `mobile/android/termux`), a `specialUse` foreground service. See
+`mobile/android/README.md`.
+
 ### I. A new computer from the phone
 
 A computer without a vault gets the vault, hosts and server keys from the phone (the

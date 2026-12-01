@@ -91,9 +91,9 @@ class SecretClipboard(
         if (ours) manager.clearPrimaryClip()
     }
 
-    private companion object {
-        const val MARK = "dev.sshkeymanager.android.clip"
-        const val NO_MARK = 0L
+    companion object {
+        private const val MARK = "dev.sshkeymanager.android.clip"
+        private const val NO_MARK = 0L
 
         /** [ClipDescription.EXTRA_IS_SENSITIVE], which older Androids' keyboards read too. */
         val IS_SENSITIVE: String =

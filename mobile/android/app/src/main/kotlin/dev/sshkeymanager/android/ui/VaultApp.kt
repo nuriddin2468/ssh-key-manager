@@ -50,6 +50,14 @@ import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.setup.NoVaultScreen
 import dev.sshkeymanager.android.setup.SetupScreen
 import dev.sshkeymanager.android.setup.SetupViewModel
+import dev.sshkeymanager.android.terminal.CoreHosts
+import dev.sshkeymanager.android.terminal.KeyPrompter
+import dev.sshkeymanager.android.terminal.PhoneKeyScreen
+import dev.sshkeymanager.android.terminal.PhoneKeyViewModel
+import dev.sshkeymanager.android.terminal.ServersScreen
+import dev.sshkeymanager.android.terminal.ServersViewModel
+import dev.sshkeymanager.android.terminal.SystemKeyPrompter
+import dev.sshkeymanager.android.terminal.TerminalScreen
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.LocalUse
 import dev.sshkeymanager.android.ui.components.NoKeyboardLearning
@@ -58,6 +66,7 @@ import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.unlock.UnlockScreen
 import dev.sshkeymanager.android.unlock.UnlockViewModel
 import dev.sshkeymanager.android.vault.VaultState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** The app: whichever screen the vault's state calls for. */
@@ -67,6 +76,7 @@ fun VaultApp(graph: AppGraph) {
     val state by session.vaultState.collectAsStateWithLifecycle()
     val activity = LocalActivity.current
     val prompter: Prompter = remember(activity) { activity?.let(::SystemPrompter) ?: Prompter { _, _ -> error("no activity") } }
+    val keyPrompter: KeyPrompter = remember(activity) { activity?.let(::SystemKeyPrompter) ?: KeyPrompter { _, _ -> error("no activity") } }
     val navigator: Navigator = viewModel()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { session.start() }
@@ -85,7 +95,7 @@ fun VaultApp(graph: AppGraph) {
                 }
                 VaultState.Received -> SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
                 is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session) }, prompter)
-                VaultState.Unlocked -> UnlockedApp(graph, navigator, prompter)
+                VaultState.Unlocked -> UnlockedApp(graph, navigator, prompter, keyPrompter)
                 is VaultState.Unreadable -> UnreadableScreen(onRetry = { scope.launch { session.load() } })
             }
         }
@@ -93,7 +103,7 @@ fun VaultApp(graph: AppGraph) {
 }
 
 @Composable
-private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompter) {
+private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompter, keyPrompter: KeyPrompter) {
     val session = graph.session
     val entry = navigator.top
     BackHandler(enabled = navigator.entries.size > 1) { navigator.pop() }
@@ -109,6 +119,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onAdd = { navigator.push(Route.Edit(null)) },
                         onGenerator = { navigator.push(Route.Generator) },
                         onSettings = { navigator.push(Route.Settings) },
+                        onServers = { navigator.push(Route.Servers) },
                     )
                 is Route.Detail ->
                     DetailScreen(
@@ -148,6 +159,45 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onBack = back,
                     )
                 }
+                Route.Servers -> {
+                    LaunchedEffect(Unit) { DebugTools.onServers() }
+                    ServersScreen(
+                        viewModel = viewModel { ServersViewModel(CoreHosts(graph.hostStore), Dispatchers.IO) },
+                        sessions = graph.terminals,
+                        prompter = keyPrompter,
+                        onBack = back,
+                        onOpenSession = { id -> navigator.push(Route.Terminal(id)) },
+                        onPhoneKey = { navigator.push(Route.PhoneKey) },
+                    )
+                }
+                is Route.Terminal -> {
+                    val tab = graph.terminals.find(route.tab)
+                    if (tab == null) {
+                        // Closed meanwhile (from the notification, say).
+                        LaunchedEffect(route) { navigator.pop() }
+                    } else {
+                        TerminalScreen(
+                            tab = tab,
+                            sessions = graph.terminals,
+                            prompter = keyPrompter,
+                            onBack = back,
+                            onSwitch = { id ->
+                                navigator.pop()
+                                navigator.push(Route.Terminal(id))
+                            },
+                            onServers = {
+                                navigator.popTo { it == Route.Servers }
+                                if (navigator.top.route != Route.Servers) navigator.push(Route.Servers)
+                            },
+                        )
+                    }
+                }
+                Route.PhoneKey ->
+                    PhoneKeyScreen(
+                        viewModel = viewModel { PhoneKeyViewModel(graph.phoneKeys, Dispatchers.IO) },
+                        clipboard = graph.clipboard,
+                        onBack = back,
+                    )
             }
         }
     }

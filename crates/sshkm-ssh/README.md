@@ -95,7 +95,10 @@ size, backspace as DEL, UTF-8) and a shell, waiting for each answer as long as
 the host's `ConnectTimeout` (30 seconds without one) and keeping at most 1 MiB
 of output until the server answers. `Shell` gives output as events
 (`next_event`) and takes input, a new size and keepalives; reading and writing
-run at once.
+run at once. `keepalive` asks every machine on the way for an answer
+(`keepalive@openssh.com`) and returns only once each answered, so a caller can
+tell a dead network by bounding the wait (the phone's terminal gives it 10
+seconds after the network changes).
 
 **The app must keep reading.** russh widens SSH's window as data arrives, not
 as the app reads it; what bounds memory is the channel between russh's session
@@ -124,5 +127,6 @@ yes and no; key with an external DER signer, no signing for a refused key,
 password with a retry, keyboard-interactive with a one-time code, key then
 code, a server that keeps asking; a jump chain with each hop's key checked;
 hosts that need `ssh`, odd lines included; failing callbacks; refused, timed
-out and unknown names; keepalives ending a connection the network dropped; the
+out and unknown names; keepalives ending a connection the network dropped, and
+a keepalive that waits for the answer, which a frozen network never sends; the
 shell's output, input, size, end and close).

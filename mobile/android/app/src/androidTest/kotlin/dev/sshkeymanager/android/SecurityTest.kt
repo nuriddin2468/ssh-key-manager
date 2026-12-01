@@ -52,8 +52,7 @@ class SecurityTest {
 
     /** Loads the test vault and waits for the master password screen. */
     private fun toSetup() {
-        // The first screen comes once the core has read the vault's folder,
-        // off the main thread, which a cold emulator takes a while to do.
+        // The first screen comes once the vault's files were looked at, off the main thread.
         compose.waitUntil(30_000) {
             compose.onAllNodesWithText(string(R.string.novault_debug_action)).fetchSemanticsNodes().isNotEmpty()
         }

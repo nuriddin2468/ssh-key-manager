@@ -23,6 +23,8 @@ mod generator;
 mod hosts;
 mod scaffolding;
 pub mod ssh;
+#[cfg(any(test, feature = "test-server"))]
+mod test_server;
 mod vault;
 
 pub use error::CoreError;
@@ -34,5 +36,5 @@ pub use scaffolding::UniFfiTag;
 pub use vault::{
     AllowedApp, AppTrust, DeviceUnlockKey, FillCheck, FillMatches, FillOffer, FillRefusal,
     FillRequester, FillTarget, FillValues, Login, LoginDetail, LoginInput, OtpCode, PhoneVault,
-    ProjectLabel, VaultInfo, VaultStatus,
+    ProjectLabel, ServerLogin, VaultInfo, VaultStatus,
 };

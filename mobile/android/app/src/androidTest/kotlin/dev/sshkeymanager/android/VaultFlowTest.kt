@@ -38,8 +38,7 @@ class VaultFlowTest {
         }
 
     private fun openWithTestVault() {
-        // The first screen comes once the core has read the vault's folder,
-        // off the main thread, which a cold emulator takes a while to do.
+        // The first screen comes once the vault's files were looked at, off the main thread.
         waitFor(string(R.string.novault_debug_action))
         compose.onNodeWithText(string(R.string.novault_debug_action)).performClick()
         waitFor(string(R.string.setup_title))

@@ -229,4 +229,136 @@
     <string name="error_conflict">Ombor shu orada oʻzgardi, shuning uchun bu saqlanmadi. Qayta urinib koʻring.</string>
     <string name="error_storage">Telefon xotirasiga yozib boʻlmadi. Joy boʻshating va qayta urinib koʻring.</string>
     <string name="error_other">Nimadir xato ketdi. Qayta urinib koʻring.</string>
+
+    <!-- Servers -->
+    <string name="menu_servers">Serverlar</string>
+    <string name="servers_title">Serverlar</string>
+    <string name="servers_sessions">Ochiq seanslar</string>
+    <string name="servers_all">Serverlar</string>
+    <string name="servers_empty_title">Hozircha serverlar yoʻq</string>
+    <string name="servers_empty_body">Serverlar kompyuterlaringizdan ombor bilan birga keladi. Telefon ulardan biri bilan sinxronlanganda, ular shu yerda chiqadi.</string>
+    <string name="servers_unreadable">Telefondagi serverlarni oʻqib boʻlmadi.</string>
+    <string name="servers_reset_body">Tiklash serverlarsiz qaytadan boshlaydi, shikastlangan fayllarni esa chetga olib qoʻyadi. Kompyuterlaringizdan biri bilan keyingi sinxronlash serverlar va ularning kalitlarini qaytaradi.</string>
+    <string name="servers_reset">Telefondagi serverlarni tiklash</string>
+    <string name="servers_via">%1$s · %2$s orqali</string>
+    <string name="servers_na_program">Telefonda mavjud emas: %1$s sozlamalari dastur ishga tushiradi (%2$s).</string>
+    <string name="servers_na_undecided">Telefonda mavjud emas: %1$s uchun faqat ssh oʻzi tekshira oladigan qator bor.</string>
+    <string name="servers_na_odd_line">Telefonda mavjud emas: server sozlamalarida ssh bu ilovadan boshqacha oʻqishi mumkin boʻlgan qator bor.</string>
+    <string name="servers_bad_settings">%1$s sozlamalaridan foydalanib boʻlmaydi: oraliq host aylanib qoladi yoki juda uzoqqa ketadi, yoxud qiymat notoʻgʻri.</string>
+
+    <!-- A server key the phone doesn't know -->
+    <string name="unknown_host_title">Bu serverga ishonasizmi?</string>
+    <string name="unknown_host_body">Telefon %1$s (%2$s) serveriga birinchi marta ulanmoqda. Bu server kaliti ekanini tekshiring, keyin unga ishoning.</string>
+    <string name="unknown_host_other_types">Kompyuterlaringiz bu serverni boshqa turdagi kalit (%1$s) orqali taniydi, lekin hozir server uni taklif qilmayapti. Buni kutmagan boʻlsangiz, server administratoridan soʻrang.</string>
+    <string name="unknown_host_syncs">Kalit saqlanadi va keyingi sinxronlashda kompyuterlaringizga boradi.</string>
+    <string name="unknown_host_trust">Ishonish va ulanish</string>
+    <string name="unknown_host_decline">Ulanmaslik</string>
+    <string name="fingerprint_label">%1$s kaliti</string>
+
+    <!-- A server key that changed -->
+    <string name="host_key_changed_title">%1$s kaliti oʻzgardi</string>
+    <string name="host_key_changed_body">Server kompyuterlaringiz ishonadigan kalitdan boshqa kalit yubordi. Server qayta oʻrnatilgan boʻlishi yoki kimdir ulanishni ushlab qolayotgan boʻlishi mumkin. Telefon ulanmaydi.</string>
+    <string name="host_key_changed_now">Hozir yuborilgan %1$s kaliti</string>
+    <string name="host_key_changed_known">Kompyuterlar ishonadigan %1$s kaliti</string>
+    <string name="host_key_changed_fix">Yangi kalitni server administratori bilan solishtiring. Toʻgʻri boʻlsa, eskisini kompyuterda almashtiring: oʻzgarish keyingi sinxronlashda telefonga keladi.</string>
+
+    <!-- Signing in -->
+    <string name="sign_in_title">%2$s serveriga %1$s sifatida kirish</string>
+    <string name="sign_in_password_title">%2$s serveridagi %1$s paroli</string>
+    <string name="sign_in_password">Parol</string>
+    <string name="sign_in_code">Bir martalik kod</string>
+    <string name="sign_in_answer">Javob</string>
+    <string name="sign_in_action">Kirish</string>
+    <string name="sign_in_again">Server buni qabul qilmadi. Yana urinib koʻring.</string>
+    <string name="sign_in_saved_refused">Server omborda saqlangan parolni qabul qilmadi. Uni shu yerda kiriting.</string>
+    <string name="user_name_title">%1$s serveriga kim sifatida kirasiz</string>
+    <string name="user_name_body">Server sozlamalarida foydalanuvchi koʻrsatilmagan. Telefon bu server uchun kiritgan ismingizni eslab qoladi.</string>
+    <string name="user_name_label">Foydalanuvchi nomi</string>
+    <string name="user_name_connect">Ulanish</string>
+    <string name="key_prompt_title">%1$s serveriga kirish</string>
+    <string name="key_prompt_subtitle">%2$s serverida %1$s sifatida, bu telefon kaliti bilan</string>
+
+    <!-- Terminal -->
+    <string name="terminal_description">Terminal: %1$s</string>
+    <string name="terminal_paste">Joylash</string>
+    <string name="terminal_menu">Seanslar va boshqalar</string>
+    <string name="terminal_switch_to">%1$s ga oʻtish</string>
+    <string name="terminal_new_session">Yangi seans</string>
+    <string name="terminal_disconnect">Uzish</string>
+    <string name="terminal_change_user">Boshqa foydalanuvchi sifatida kirish</string>
+    <string name="terminal_change_user_short">Foydalanuvchini almashtirish</string>
+    <string name="terminal_key_not_kept">Server kalitini telefonda saqlab boʻlmadi. Keyingi ulanish yana soʻraydi.</string>
+    <string name="terminal_connecting">%1$s ga ulanmoqda…</string>
+    <string name="terminal_connect">Ulanish</string>
+    <string name="terminal_reconnect">Qayta ulanish</string>
+    <string name="terminal_retry">Qayta urinish</string>
+    <string name="terminal_close">Yopish</string>
+    <string name="terminal_lost">Ulanish uzildi.</string>
+    <string name="terminal_disconnected">Uzildi.</string>
+    <string name="session_disconnected">Uzilgan</string>
+    <string name="terminal_cancelled">Ulanmagan.</string>
+    <string name="terminal_ended">Seans tugadi.</string>
+    <string name="terminal_ended_status">Seans tugadi (chiqish kodi %1$d).</string>
+    <string name="terminal_ended_signal">Seans tugadi (signal %1$s).</string>
+    <string name="session_connecting">Ulanmoqda…</string>
+    <string name="session_open">Ulangan</string>
+    <string name="session_ended">Tugagan</string>
+    <string name="session_lost">Ulanish uzildi</string>
+    <string name="session_not_connected">Ulanmagan</string>
+    <string name="key_ctrl">Control</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_left">Chapga strelka</string>
+    <string name="key_up">Yuqoriga strelka</string>
+    <string name="key_down">Pastga strelka</string>
+    <string name="key_right">Oʻngga strelka</string>
+
+    <!-- Why a connection didn't open -->
+    <string name="error_ssh_no_user">%1$s sozlamalarida foydalanuvchi koʻrsatilmagan.</string>
+    <string name="error_ssh_name">%1$s topilmadi. Telefon tarmogʻini va server nomini tekshiring.</string>
+    <string name="error_ssh_refused">%1$s ulanishni rad etdi.</string>
+    <string name="error_ssh_timed_out">%1$s oʻz vaqtida javob bermadi.</string>
+    <string name="error_ssh_unreachable">Bu tarmoqdan %1$s ga yetib boʻlmaydi.</string>
+    <string name="error_ssh_jump">%1$s %2$s ga ulana olmadi.</string>
+    <string name="error_ssh_revoked">%1$s kaliti kompyuterlaringizda bekor qilingan. Telefon ulanmaydi.</string>
+    <string name="error_ssh_declined">Ulanmadi: siz %1$s kalitiga ishonmadingiz.</string>
+    <string name="error_ssh_incompatible">%1$s va bu telefonda umumiy shifrlash yoʻq.</string>
+    <string name="error_ssh_auth">%1$s kirishni qabul qilmadi. Telefon kaliti bilan kirish uchun avval kalitni serverga qoʻshing (Serverlar → Bu telefon kaliti).</string>
+    <string name="error_ssh_signer">Telefon kaliti imzolay olmadi. Yana urinib koʻring.</string>
+    <string name="error_ssh_key_invalidated">Telefon kaliti endi ishlamaydi: ekran qulfi oʻchirildi. Yangi kalit yarating va uni serverlarga qayta qoʻshing.</string>
+    <string name="error_ssh_shell">%1$s qobiqni ochmadi.</string>
+    <string name="error_ssh_other">%1$s ga ulanib boʻlmadi.</string>
+
+    <!-- This phone's key -->
+    <string name="phone_key_title">Bu telefon kaliti</string>
+    <string name="phone_key_ready_title">Telefon oʻz kaliti bilan kiradi</string>
+    <string name="phone_key_ready_body">Kalit telefonning himoyalangan qurilmasidan hech qachon chiqmaydi, har bir yangi ulanish esa barmoq izi yoki ekran qulfini soʻraydi.</string>
+    <string name="phone_key_copy">Nusxalash</string>
+    <string name="phone_key_share">Ulashish</string>
+    <string name="phone_key_copied">Ochiq kalit nusxalandi</string>
+    <string name="phone_key_how">U bilan kirish uchun bu qatorni serverdagi ~/.ssh/authorized_keys fayliga qoʻshing. Tez orada serverga kira oladigan kompyuter buni siz uchun qiladi.</string>
+    <string name="phone_key_none_title">Telefonda hali kalit yoʻq</string>
+    <string name="phone_key_none_body">Uni birinchi ulanish yaratadi yoki serverlarga oldindan qoʻshish uchun hozir yarating. U telefonning himoyalangan qurilmasida saqlanadi.</string>
+    <string name="phone_key_make">Telefon kalitini yaratish</string>
+    <string name="phone_key_no_lock_title">Avval ekran qulfini qoʻying</string>
+    <string name="phone_key_no_lock_body">Telefon kaliti bilan har bir ulanish barmoq izi yoki ekran qulfini soʻraydi, shuning uchun ekran qulfisiz kalit boʻlmaydi. Uni qoʻymaguningizcha serverlar sizni parol bilan kirgizishi mumkin.</string>
+    <string name="phone_key_no_fingerprint_title">Avval barmoq izini qoʻshing</string>
+    <string name="phone_key_no_fingerprint_body">Androidning bu versiyasida telefon kaliti har bir ulanishda barmoq izini soʻraydi. Uni qoʻshmaguningizcha serverlar sizni parol bilan kirgizishi mumkin.</string>
+    <string name="phone_key_open_settings">Xavfsizlik sozlamalarini ochish</string>
+    <string name="phone_key_check_again">Qayta tekshirish</string>
+    <string name="phone_key_invalidated_title">Telefon kaliti endi ishlamaydi</string>
+    <string name="phone_key_invalidated_body">Ekran qulfi oʻchirildi, shuning uchun Android kalitni olib tashladi. Yangisini yarating va serverlarga qayta qoʻshing; eskisi endi foydasiz.</string>
+    <string name="phone_key_make_new">Yangi kalit yaratish</string>
+    <string name="phone_key_failed">Telefonning himoyalangan qurilmasi javob bermadi. Yana urinib koʻring.</string>
+
+    <!-- Open sessions in the background -->
+    <string name="terminal_channel">Ochiq SSH seanslari</string>
+    <string name="terminal_channel_description">SSH seanslari ochiq turganda koʻrsatiladi, shunda ilovadan chiqqaningizda ham ular ishlashda davom etadi.</string>
+    <plurals name="terminal_notification_title">
+        <item quantity="one">%1$d ta SSH seansi ochiq</item>
+        <item quantity="other">%1$d ta SSH seansi ochiq</item>
+    </plurals>
+    <string name="terminal_notification_public">SSH seanslari ochiq</string>
+    <string name="terminal_disconnect_all">Hammasini uzish</string>
 </resources>

@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Only the permissions a step of docs/mobile.md needs: USE_BIOMETRIC for the
-  fingerprint prompt of fingerprint unlock (step C), granted at install.
+  fingerprint prompt of fingerprint unlock (step C) and of the phone's SSH
+  key, granted at install. For the terminal (step H): INTERNET to reach the
+  user's servers, ACCESS_NETWORK_STATE to notice the network changing,
+  FOREGROUND_SERVICE(_SPECIAL_USE) to keep open sessions while the app is in
+  the background, all granted at install; POST_NOTIFICATIONS, asked once when
+  a session first opens, for the notification that says sessions are open
+  (they run without it).
   No backup of app data: allowBackup="false" turns off backup and restore
   (Android 11 and older and adb), and the data extraction rules exclude
   everything from cloud backup and device-to-device transfer (Android 12+).
@@ -17,6 +23,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Step F: hides other apps' overlays while autofill asks (Android 12+),
          so the app asking can't draw over the question. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
@@ -118,6 +129,18 @@
             android:name=".vault.DeadlineJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Keeps open SSH sessions while the app is in the background, with a
+             notification (terminal/TerminalService.kt). No other type fits an
+             interactive shell; the subtype says what it is for Google Play. -->
+        <service
+            android:name=".terminal.TerminalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the SSH terminal sessions the user opened to their own servers connected while the app is in the background, until the user disconnects them (from the app or the notification)." />
+        </service>
     </application>
 
 </manifest>

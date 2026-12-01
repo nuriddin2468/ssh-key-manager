@@ -23,6 +23,7 @@
 
 pub mod autofill;
 mod logins;
+mod servers;
 #[cfg(feature = "test-vault")]
 mod test_vault;
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub use self::autofill::{
     FillTarget, FillValues,
 };
 pub use self::logins::{Login, LoginDetail, LoginInput, OtpCode, ProjectLabel};
+pub use self::servers::ServerLogin;
 use crate::CoreError;
 
 /// The database's file name in the vault's folder; the key slots are

@@ -608,6 +608,22 @@ mod test_hosts {
     }
 
     #[test]
+    fn a_test_server_host_goes_after_the_rest() {
+        let dir = TempDir::new().unwrap();
+        let store = store(dir.path());
+        store.seed_test_hosts().unwrap();
+        store.seed_test_server("test-server", 40022).unwrap();
+        let config = store.read().unwrap().config;
+        assert!(config.starts_with(super::super::test_hosts::CONFIG));
+        let hops = ssh_route(config, "test-server".into()).unwrap();
+        assert_eq!(hops.len(), 1);
+        assert_eq!(
+            (hops[0].host.as_str(), hops[0].port, hops[0].user.as_deref()),
+            ("127.0.0.1", 40022, Some("tester"))
+        );
+    }
+
+    #[test]
     fn a_store_with_only_server_keys_is_not_seeded() {
         let dir = TempDir::new().unwrap();
         let store = store(dir.path());

@@ -104,6 +104,9 @@ class TerminalTab(
     @Volatile private var shell: Shell? = null
     private var connection: Job? = null
 
+    /** Counts connections, so only the newest one changes the shell and the state. */
+    private var generation = 0
+
     /** Set when this side decided the connection is gone (the network changed and it didn't answer). */
     @Volatile private var lost = false
 
@@ -133,6 +136,9 @@ class TerminalTab(
      */
     fun connect(open: suspend (columns: Int, rows: Int) -> Shell) {
         connection?.cancel()
+        // A connection still unwinding never touches the newer one's shell or state.
+        val mine = ++generation
+        fun current() = generation == mine
         connection =
             scope.launch {
                 lost = false
@@ -142,12 +148,16 @@ class TerminalTab(
                     try {
                         withContext(io) { open(columns, rows) }
                     } catch (error: CancellationException) {
-                        mutableState.value = State.Cancelled
-                        session.finish()
+                        if (current()) {
+                            mutableState.value = State.Cancelled
+                            session.finish()
+                        }
                         throw error
                     } catch (error: Exception) {
-                        mutableState.value = State.Failed(error)
-                        session.finish()
+                        if (current()) {
+                            mutableState.value = State.Failed(error)
+                            session.finish()
+                        }
                         return@launch
                     }
                 shell = opened
@@ -157,17 +167,21 @@ class TerminalTab(
                 input.trySend(Input.Size(columns, rows))
                 try {
                     val closed = read(opened)
-                    mutableState.value =
-                        if (disconnected) {
-                            State.Disconnected
-                        } else if (lost || closed.connectionLost) {
-                            State.Lost
-                        } else {
-                            State.Ended(closed.exitStatus?.toInt(), closed.exitSignal)
-                        }
+                    if (current()) {
+                        mutableState.value =
+                            if (disconnected) {
+                                State.Disconnected
+                            } else if (lost || closed.connectionLost) {
+                                State.Lost
+                            } else {
+                                State.Ended(closed.exitStatus?.toInt(), closed.exitSignal)
+                            }
+                    }
                 } finally {
-                    shell = null
-                    session.finish()
+                    if (current()) {
+                        shell = null
+                        session.finish()
+                    }
                     withContext(NonCancellable + io) {
                         runCatching { opened.disconnect() }
                         opened.close()

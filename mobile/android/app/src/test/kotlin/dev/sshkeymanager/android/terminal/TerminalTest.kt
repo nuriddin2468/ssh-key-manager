@@ -232,6 +232,21 @@ class TerminalTabTest {
         }
 
     @Test
+    fun aNewConnectionIsNotUndoneByTheOneItReplaced() =
+        runTest(UnconfinedTestDispatcher()) {
+            val tab = tab()
+            val first = CompletableDeferred<Shell>()
+            tab.connect { _, _ -> first.await() }
+            assertEquals(TerminalTab.State.Connecting, tab.state.value)
+            val second = FakeShell()
+            tab.connect { _, _ -> second }
+            assertEquals(TerminalTab.State.Open, tab.state.value)
+            assertTrue(tab.session.isRunning)
+            tab.write("still here".toByteArray())
+            assertEquals("still here", second.sent.last())
+        }
+
+    @Test
     fun copyAndPasteGoThroughTheClipboard() =
         runTest(UnconfinedTestDispatcher()) {
             val clipboard = FakeClipboard()

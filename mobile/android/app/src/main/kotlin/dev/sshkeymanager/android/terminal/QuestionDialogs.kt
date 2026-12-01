@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.biometric.PromptException
 import dev.sshkeymanager.android.biometric.PromptText
@@ -199,6 +200,12 @@ private fun ConfirmKey(question: Question.ConfirmKey, prompter: KeyPrompter) {
             question.answer.complete(prompter.authorize(question.signature, text))
         } catch (error: PromptException) {
             question.answer.completeExceptionally(error)
+        } catch (error: CancellationException) {
+            // The screen went; the next one shows the prompt again.
+            throw error
+        } catch (error: Exception) {
+            // The system's prompt failed: that sign-in fails, not the app.
+            question.answer.completeExceptionally(PromptException(PromptException.Reason.FAILED, error.javaClass.simpleName))
         }
     }
 }

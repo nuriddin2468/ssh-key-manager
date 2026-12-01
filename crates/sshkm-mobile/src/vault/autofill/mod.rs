@@ -51,7 +51,7 @@ const MAX_SHOWN: usize = 100;
 pub struct FillRequester {
     /// The package of the activity with the fields (`AssistStructure`'s
     /// activity, which Android checks against the activity that asked).
-    pub package: String,
+    pub package_name: String,
     /// SHA-256 of each certificate the package is signed with now, hex.
     pub signers: Vec<String>,
     /// SHA-256 of the certificates it was signed with before a key rotation
@@ -79,7 +79,10 @@ pub enum FillTarget {
     /// the browser's settings): no login belongs there.
     BrowserScreen { browser: String },
     /// Any other app, whatever web domain it reports.
-    App { package: String, trust: AppTrust },
+    App {
+        package_name: String,
+        trust: AppTrust,
+    },
 }
 
 /// A login offered: no secret.
@@ -265,9 +268,9 @@ impl PhoneVault {
 
     /// Forgets an app the user let have logins: its next fill asks again.
     /// Needs the vault open.
-    pub fn autofill_forget_app(&self, package: &str) -> Result<(), CoreError> {
+    pub fn autofill_forget_app(&self, package_name: &str) -> Result<(), CoreError> {
         let allowed = self.allowed_apps();
-        self.read(|_| allowed.forget(package).map(drop))
+        self.read(|_| allowed.forget(package_name).map(drop))
     }
 }
 
@@ -280,7 +283,7 @@ impl PhoneVault {
 /// What `requester` is, by the rules of the module's documentation.
 fn resolve(requester: FillRequester, allowed: &AllowedApps) -> sshkm_core::Result<Resolved> {
     let signers = apps::certificates(&requester.signers);
-    if let Some(browser) = browsers::known_browser(&requester.package, &signers) {
+    if let Some(browser) = browsers::known_browser(&requester.package_name, &signers) {
         let page = requester
             .web_domain
             .as_deref()
@@ -291,9 +294,9 @@ fn resolve(requester: FillRequester, allowed: &AllowedApps) -> sshkm_core::Resul
         });
     }
     let past = apps::certificates(&requester.past_signers);
-    let trust = allowed.trust(&requester.package, &signers, &past)?;
+    let trust = allowed.trust(&requester.package_name, &signers, &past)?;
     Ok(Resolved::App {
-        package: requester.package,
+        package: requester.package_name,
         trust,
         signers,
         past,
@@ -334,7 +337,7 @@ fn target(resolved: &Resolved) -> FillTarget {
             browser: browser.name.to_owned(),
         },
         Resolved::App { package, trust, .. } => FillTarget::App {
-            package: package.clone(),
+            package_name: package.clone(),
             trust: *trust,
         },
     }

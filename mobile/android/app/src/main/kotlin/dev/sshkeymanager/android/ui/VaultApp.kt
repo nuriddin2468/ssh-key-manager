@@ -29,6 +29,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.sshkeymanager.android.AppGraph
 import dev.sshkeymanager.android.DebugTools
 import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.autofill.AppLabels
+import dev.sshkeymanager.android.autofill.AutofillSettingsScreen
+import dev.sshkeymanager.android.autofill.AutofillSettingsViewModel
+import dev.sshkeymanager.android.autofill.SystemAutofillStatus
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.biometric.SystemPrompter
 import dev.sshkeymanager.android.core.coreVersion
@@ -132,7 +136,18 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         viewModel = viewModel { SettingsViewModel(session, graph.settings, coreVersion()) },
                         prompter = prompter,
                         onBack = back,
+                        onAutofill = { navigator.push(Route.Autofill) },
                     )
+                Route.Autofill -> {
+                    val context = LocalContext.current
+                    AutofillSettingsScreen(
+                        viewModel =
+                            viewModel {
+                                AutofillSettingsViewModel(session, graph.autofill, SystemAutofillStatus(context), AppLabels(context)::of)
+                            },
+                        onBack = back,
+                    )
+                }
             }
         }
     }

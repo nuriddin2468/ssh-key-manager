@@ -17,6 +17,9 @@ sealed interface Route {
     data object Generator : Route
 
     data object Settings : Route
+
+    /** Autofill in other apps: on or off, how it works, the apps allowed. */
+    data object Autofill : Route
 }
 
 /** A screen on the back stack, with its own view models. */

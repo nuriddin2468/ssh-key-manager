@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.autofill.AutofillSettingsRow
 import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.logins.enablePromptText
@@ -49,7 +50,7 @@ fun lockAfterLabel(value: LockAfter): Int =
     }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, prompter: Prompter, onBack: () -> Unit) {
+fun SettingsScreen(viewModel: SettingsViewModel, prompter: Prompter, onBack: () -> Unit, onAutofill: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     NoticeEffect(viewModel.notice, snackbar)
@@ -60,6 +61,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, prompter: Prompter, onBack: () 
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         ScreenColumn(Modifier.padding(padding), spacing = 8) {
+            Section(stringResource(R.string.settings_autofill))
+            AutofillSettingsRow(onClick = onAutofill)
+
             Section(stringResource(R.string.settings_security))
             Text(stringResource(R.string.settings_lock_after), style = MaterialTheme.typography.titleMedium)
             Text(

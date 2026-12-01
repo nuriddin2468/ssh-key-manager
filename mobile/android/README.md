@@ -118,6 +118,35 @@ button (`src/release/.../DebugTools.kt`) nor the function.
   checked as the screen comes back. App classes holding a secret print
   without it.
 
+## Autofill in other apps
+
+`VaultAutofillService` offers the vault's logins in other apps and
+browsers once the user picks it as the phone's autofill service (Settings →
+Autofill in the app opens Android's chooser). What may be offered where is
+the core's call (see `crates/sshkm-mobile`, autofill): web domains only from
+browsers on its allowlist, checked by package and signing certificate;
+apps by `androidapp://<package>` logins, asked about at the first fill of
+each login, with the app's certificates kept on this phone.
+
+- **Suggestions carry no value.** The dropdown (and the keyboard's strip on
+  Android 11+) shows a login's title and user name, and "Search the vault".
+  Picking one opens `AutofillActivity`, which checks again with the app's
+  certificates read from the system then, asks when the core says to, reads
+  that one login's password, and returns it to Android as the
+  suggestion's authentication result.
+- **Locked vault**: one "Unlock" suggestion; the activity shows the app's
+  own lock screen (the same rules: weekly master password, after a
+  restart), then fills the login that fits, or lets the user pick.
+- **The activity** is not exported (only the suggestions' immutable
+  `PendingIntent`s start it), its window is `FLAG_SECURE` like every
+  other, and no autofill service sees its fields. It is see-through: a
+  login that needs no question fills without a screen of its own.
+- **Nothing is saved** from other apps, and passkeys (Credential Manager)
+  are not offered.
+- The manifest's `<queries>` names the browsers on the core's allowlist, so
+  Android 11+ lets the service read their certificates; a unit test keeps
+  the two lists the same.
+
 ## Testing
 
 CI also builds the release APK and checks that it has no test vault.
@@ -141,6 +170,7 @@ app/src/main/kotlin/dev/sshkeymanager/android/
   vault/                the session (unlock, lock, auto-lock, deadlines), the bridge, preferences
   biometric/            Keystore key, the fingerprint prompt, fingerprint unlock
   clipboard/            copying secrets
+  autofill/             the autofill service, its activity, the fields finder, Settings → Autofill
   setup/ unlock/ logins/ generator/ settings/   screens and their view models
   ui/                   the app's root and back stack, shared components, theme
 app/src/debug/          the test vault (debug builds only)

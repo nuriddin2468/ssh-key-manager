@@ -120,7 +120,7 @@ fn phone() -> Phone {
 
 fn browser(package: &str, cert: &str, domain: &str, scheme: Option<&str>) -> FillRequester {
     FillRequester {
-        package: package.into(),
+        package_name: package.into(),
         signers: vec![cert.into()],
         past_signers: Vec::new(),
         web_domain: Some(domain.into()),
@@ -134,7 +134,7 @@ fn chrome(domain: &str) -> FillRequester {
 
 fn app(package: &str, cert: &str) -> FillRequester {
     FillRequester {
-        package: package.into(),
+        package_name: package.into(),
         signers: vec![cert.into()],
         past_signers: Vec::new(),
         web_domain: None,
@@ -496,7 +496,7 @@ fn an_app_gets_the_logins_naming_it_and_asks_first() {
     assert_eq!(
         matches.target,
         FillTarget::App {
-            package: BANK.into(),
+            package_name: BANK.into(),
             trust: AppTrust::New
         }
     );
@@ -537,7 +537,7 @@ fn an_app_gets_the_logins_naming_it_and_asks_first() {
     assert_eq!(
         matches.target,
         FillTarget::App {
-            package: BANK.into(),
+            package_name: BANK.into(),
             trust: AppTrust::Known
         }
     );
@@ -575,7 +575,7 @@ fn another_certificate_for_the_package_gets_nothing() {
     assert_eq!(
         matches.target,
         FillTarget::App {
-            package: BANK.into(),
+            package_name: BANK.into(),
             trust: AppTrust::Changed
         }
     );
@@ -709,7 +709,7 @@ fn a_login_picked_for_an_app_is_offered_to_it_next_time() {
     assert!(!matches.offers[0].exact && matches.offers[0].allowed);
     let apps = phone.vault.autofill_apps().unwrap();
     assert_eq!(apps.len(), 1);
-    assert_eq!(apps[0].package, "com.example.shop");
+    assert_eq!(apps[0].package_name, "com.example.shop");
     assert_eq!(apps[0].logins, ["Mail"]);
     assert!(apps[0].since > 0);
 

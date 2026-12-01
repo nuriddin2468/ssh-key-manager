@@ -50,7 +50,7 @@ pub enum AppTrust {
 /// An app the user let have logins, as Settings lists it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AllowedApp {
-    pub package: String,
+    pub package_name: String,
     /// The titles of the logins it may have, those still in the vault.
     pub logins: Vec<String>,
     /// When the user first let it have one, in seconds since 1970.
@@ -203,8 +203,8 @@ impl AllowedApps {
             .load()?
             .apps
             .into_iter()
-            .map(|(package, app)| AllowedApp {
-                package,
+            .map(|(package_name, app)| AllowedApp {
+                package_name,
                 logins: app.logins.iter().filter_map(|id| title(id)).collect(),
                 since: app.since,
             })

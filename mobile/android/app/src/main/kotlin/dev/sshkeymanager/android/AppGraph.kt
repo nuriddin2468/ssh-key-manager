@@ -3,6 +3,8 @@ package dev.sshkeymanager.android
 import android.app.Application
 import android.os.SystemClock
 import android.provider.Settings
+import dev.sshkeymanager.android.autofill.AutofillBridge
+import dev.sshkeymanager.android.autofill.RustAutofillBridge
 import dev.sshkeymanager.android.biometric.FingerprintUnlock
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.Clipboard
@@ -33,6 +35,9 @@ class AppGraph(private val app: Application) {
     /** The core's vault object, kept for the debug build's test vault. */
     val phoneVault = PhoneVault(vaultFolder(app).path)
     val vault: VaultBridge = RustVaultBridge(phoneVault)
+
+    /** Autofill's questions to the same vault; run them through [session]. */
+    val autofill: AutofillBridge = RustAutofillBridge(phoneVault)
     private val prefs = Prefs(app)
     val settings: LockSettings = prefs
     private val deadlines = JobDeadlines(app)

@@ -333,6 +333,50 @@ impl PhoneVault {
         Ok(result)
     }
 
+    /// Runs `work` on the open vault, which may change it in memory only
+    /// (a sync reads the file again and works out its plan): nothing is
+    /// saved, and a failure leaves it as it was.
+    pub(crate) fn work<T>(
+        &self,
+        work: impl FnOnce(&mut Vault) -> sshkm_core::Result<T>,
+    ) -> Result<T, CoreError> {
+        let mut open = lock(&self.open);
+        let vault = open.as_mut().ok_or_else(locked)?;
+        let before = vault.snapshot();
+        work(vault).map_err(|error| {
+            vault.restore(before);
+            error.into()
+        })
+    }
+
+    /// [`Self::change`], saving only when `work` says something changed.
+    pub(crate) fn change_when<T>(
+        &self,
+        work: impl FnOnce(&mut Vault) -> sshkm_core::Result<(T, bool)>,
+    ) -> Result<T, CoreError> {
+        let mut open = lock(&self.open);
+        let vault = open.as_mut().ok_or_else(locked)?;
+        let before = vault.snapshot();
+        let (result, changed) = match work(vault) {
+            Ok(done) => done,
+            Err(error) => {
+                vault.restore(before);
+                return Err(error.into());
+            }
+        };
+        if changed && let Err(error) = vault.save(&self.backups) {
+            vault.restore(before);
+            let _ = vault.refresh();
+            return Err(error.into());
+        }
+        Ok(result)
+    }
+
+    /// The database file and the folder of its backups.
+    pub(crate) fn files(&self) -> (&std::path::Path, &std::path::Path) {
+        (&self.paths.database, &self.backups)
+    }
+
     /// Runs `work`, which changes the key slots file (written by the core
     /// itself), on the open vault.
     fn write_slots<T>(

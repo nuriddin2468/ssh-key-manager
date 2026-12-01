@@ -29,9 +29,9 @@ const PHONE_MASTER: &str = "phone master password";
 
 /// A computer with a vault (the key own devices share, a login and a
 /// server's password), adding a device as the desktop app does.
-struct Computer {
+pub(super) struct Computer {
     _dir: TempDir,
-    identity: Identity,
+    pub(super) identity: Identity,
     vault: Mutex<Vault>,
     backups: PathBuf,
     /// Its user's answer to the code compare.
@@ -44,7 +44,7 @@ struct Computer {
 }
 
 impl Computer {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = TempDir::new().unwrap();
         let backups = dir.path().join("backups");
         let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
@@ -80,7 +80,7 @@ impl Computer {
     }
 
     /// The vault file and secret, as a computer gives them.
-    fn shared(&self) -> (Vec<u8>, SecretString) {
+    pub(super) fn shared(&self) -> (Vec<u8>, SecretString) {
         let vault = self.vault.lock().unwrap();
         (vault.saved_bytes().unwrap().to_vec(), vault.share_secret())
     }
@@ -187,7 +187,7 @@ impl SyncStore for Computer {
 }
 
 /// The phone's user, as the app answers for them.
-struct PhoneUser {
+pub(super) struct PhoneUser {
     answer: Answer,
     allows_added: bool,
     steps: Mutex<Vec<(Option<String>, Step)>>,
@@ -195,7 +195,7 @@ struct PhoneUser {
 }
 
 impl PhoneUser {
-    fn new(answer: Answer) -> Self {
+    pub(super) fn new(answer: Answer) -> Self {
         Self {
             answer,
             allows_added: true,
@@ -233,7 +233,7 @@ impl ConversationUi for PhoneUser {
 }
 
 /// A phone without a vault yet, in a folder of its own.
-fn phone(dir: &Path) -> Arc<PhoneDevice> {
+pub(super) fn phone(dir: &Path) -> Arc<PhoneDevice> {
     let vault = PhoneVault::new(dir.join("vault").to_string_lossy().into_owned());
     PhoneDevice::new(
         dir.join("device").to_string_lossy().into_owned(),
@@ -247,7 +247,7 @@ fn phone(dir: &Path) -> Arc<PhoneDevice> {
 /// The computer shows a code; the phone that read it connects (here over a
 /// pipe), the computer starts the handshake and adds the phone. Returns how
 /// it ended on each side.
-fn add(
+pub(super) fn add(
     computer: &Arc<Computer>,
     phone: &PhoneDevice,
     user: &PhoneUser,

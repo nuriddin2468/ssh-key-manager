@@ -12,8 +12,12 @@
 //! app answers what it asks through [`ConversationUi`], which may block
 //! (the code compare waits for the user).
 
+mod hosts;
 mod pairing;
 mod side;
+mod sync;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;
 
@@ -30,6 +34,11 @@ use sshkm_core::{ErrorCode, SecretString};
 use zeroize::Zeroizing;
 
 pub use self::pairing::{LocalNetwork, ScannedCode, read_code};
+pub use self::sync::{
+    Counts, FoundDevice, FoundService, HostConflict, MyDevice, RiskyEnvironment, RiskyHost,
+    RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem,
+    VaultItemConflict, VaultItemKind, VaultNotSynced,
+};
 use crate::{CoreError, PhoneVault};
 
 /// The name a phone goes by when the app gives none.
@@ -174,8 +183,7 @@ pub enum PairingEnd {
 pub struct PhoneDevice {
     identity: Identity,
     name: Mutex<String>,
-    /// The app's private folder for what sync keeps (`sync/`).
-    #[allow(dead_code, reason = "sync keeps its state here")]
+    /// The app's private folder for what sync keeps (`sync/`, `hosts/`).
     folder: PathBuf,
     vault: Arc<PhoneVault>,
     /// A conversation is going on.
@@ -185,6 +193,12 @@ pub struct PhoneDevice {
     socket: Mutex<Option<TcpStream>>,
     /// The user cancelled the conversation going on.
     cancelled: AtomicBool,
+    /// The port the phone listens on for the user's devices, while it does.
+    listening: Mutex<Option<sync::Listening>>,
+    /// The connections there in their first steps.
+    pending: Arc<Mutex<sync::Pending>>,
+    /// The sync going on, for the values the user asks to see.
+    current: Mutex<Option<sync::Current>>,
 }
 
 impl std::fmt::Debug for PhoneDevice {
@@ -218,6 +232,9 @@ impl PhoneDevice {
             busy: AtomicBool::new(false),
             socket: Mutex::new(None),
             cancelled: AtomicBool::new(false),
+            listening: Mutex::new(None),
+            pending: Arc::default(),
+            current: Mutex::new(None),
         }))
     }
 

@@ -25,8 +25,10 @@ pub mod ssh;
 mod vault;
 
 pub use device::{
-    Answer, ConversationUi, Failure, LocalNetwork, PairingEnd, PhoneDevice, ScannedCode, Step,
-    new_device_key, read_code,
+    Answer, ConversationUi, Counts, Failure, FoundDevice, FoundService, HostConflict, LocalNetwork,
+    MyDevice, PairingEnd, PhoneDevice, RiskyEnvironment, RiskyHost, RiskyVariable, ScannedCode,
+    Step, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem, VaultItemConflict,
+    VaultItemKind, VaultNotSynced, new_device_key, read_code,
 };
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};

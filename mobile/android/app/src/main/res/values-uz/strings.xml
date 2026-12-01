@@ -89,6 +89,70 @@
         <item quantity="other">va %d ta server paroli</item>
     </plurals>
 
+    <!-- My devices and syncing with them (step E) -->
+    <string name="devices_title">Mening qurilmalarim</string>
+    <string name="devices_hint">Bu ekran ochiq va ombor ochiq ekan, kompyuterlaringiz telefon bilan sinxronlana oladi.</string>
+    <string name="devices_reachable">Bu ekran ochiq ekan, qurilmalaringiz telefonga ulana oladi.</string>
+    <string name="devices_denied">Telefon mahalliy tarmoqqa ulana olmaydi. Ilova sozlamalarida tarmoqdagi qurilmalarga ruxsat bering.</string>
+    <string name="devices_empty">Hozircha faqat shu telefon. Kompyuter qoʻshish uchun unda SSH Key Manager’ni oching va «Yaqin atrofda»dagi «Mening qurilmalarim» boʻlimida «Telefon qoʻshish»ni tanlang.</string>
+    <string name="devices_none_here">Hozir qurilmalaringizdan birortasi ham shu Wi‑Fi tarmogʻida yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.</string>
+    <string name="devices_phone">Telefon</string>
+    <string name="devices_this">Shu telefon</string>
+    <string name="devices_here">Shu tarmoqda</string>
+    <string name="devices_away">Shu tarmoqda emas</string>
+    <string name="devices_sync">Sinxronlash</string>
+    <string name="sync_running">%1$s bilan sinxronlanmoqda…</string>
+    <string name="sync_running_unnamed">Sinxronlanmoqda…</string>
+    <string name="sync_done">%1$s bilan sinxronlandi</string>
+    <string name="sync_done_unnamed">Sinxronlandi</string>
+    <string name="sync_failed">Sinxronlash amalga oshmadi</string>
+    <string name="sync_logins">Parollar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_environments">Muhitlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_hosts">Hostlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_devices_added">Qurilmalaringizga qoʻshildi: %1$s</string>
+    <string name="sync_keys_differ">%1$s uchun server kalitlari farq qiladi. Telefonda oʻzinikilar qoladi.</string>
+    <string name="sync_vault_cloud">Ombor sinxronlanmadi: u kompyuterda u %1$s ichida, u uni oʻzi bir xil holatda saqlaydi.</string>
+    <string name="sync_vault_version">Ombor sinxronlanmadi: u kompyuterga SSH Key Manager’ning yangi versiyasi kerak.</string>
+    <string name="sync_risky_hosts_title">%1$s’dagi bu hostlarga ruxsat berilsinmi?</string>
+    <string name="sync_risky_hosts_body">Ular ulanish boshlanganda dastur ishga tushiradi yoki hostdan tashqariga chiqadi. Telefon ularni hech qachon ishga tushirmaydi, lekin boshqa qurilmalaringiz ularni undan olishi mumkin.</string>
+    <string name="sync_risky_variables_title">%1$s’dagi bu oʻzgaruvchilarga ruxsat berilsinmi?</string>
+    <string name="sync_risky_variables_body">Shell yoki .env faylida ular dasturlarni kod yuklashga majbur qiladi.</string>
+    <string name="sync_allow">Ruxsat berish</string>
+    <string name="sync_dont_allow">Ruxsat bermaslik</string>
+    <string name="review_title">%1$s bilan sinxronlash</string>
+    <string name="review_body">Baʼzi oʻzgarishlar sizning qaroringizni kutmoqda. Tanlanmay qolgani keyingi sinxronlashni kutadi.</string>
+    <string name="review_conflicts">Ikkalasida oʻzgargan</string>
+    <string name="review_history">Siz qoldirmagan versiya yozuvning avvalgi versiyalari orasida qoladi.</string>
+    <string name="review_risky">Dastur ishga tushiradi yoki kirish ochadi</string>
+    <string name="review_loads_code">Dasturlarni kod yuklashga majbur qiladi: %1$s</string>
+    <string name="review_delete_too">Ularni bu yerda ham oʻchirish</string>
+    <string name="review_go_on">Davom etish</string>
+    <string name="review_keep_mine">Telefondagisini qoldirish</string>
+    <string name="review_take_theirs">%1$s’dagisini olish</string>
+    <string name="review_deleted_here">Bu yerda oʻchirilgan, %1$s’da oʻzgargan</string>
+    <string name="review_deleted_there">Bu yerda oʻzgargan, %1$s’da oʻchirilgan</string>
+    <string name="review_changed_both">Bu yerda ham, %1$s’da ham oʻzgargan</string>
+    <string name="review_differs">Farq qiladi: %1$s</string>
+    <string name="review_show_values">%1$s’ni koʻrsatish</string>
+    <string name="review_value_here">Shu telefon: %1$s</string>
+    <string name="review_value_there">%1$s: %2$s</string>
+    <plurals name="sync_keys_added">
+        <item quantity="one">%d ta server kaliti qoʻshildi</item>
+        <item quantity="other">%d ta server kaliti qoʻshildi</item>
+    </plurals>
+    <plurals name="sync_conflicts_wait">
+        <item quantity="one">Ikkalasida oʻzgargan %d ta yozuv tanlovingizni kutmoqda</item>
+        <item quantity="other">Ikkalasida oʻzgargan %d ta yozuv tanlovingizni kutmoqda</item>
+    </plurals>
+    <plurals name="sync_deferred">
+        <item quantity="one">%d ta oʻzgarish sizni kutmoqda: qaror qilish uchun sinxronlashni telefondan boshlang.</item>
+        <item quantity="other">%d ta oʻzgarish sizni kutmoqda: qaror qilish uchun sinxronlashni telefondan boshlang.</item>
+    </plurals>
+    <plurals name="review_deletions">
+        <item quantity="one">%1$s’da oʻchirilgan: %2$d</item>
+        <item quantity="other">%1$s’da oʻchirilgan: %2$d</item>
+    </plurals>
+
     <!-- This phone's master password -->
     <string name="setup_title">Bu telefon uchun asosiy parol qoʻying</string>
     <string name="setup_body">Telefonda omborni ochish uchun uni kiritasiz. U kompyuterlardagi asosiy paroldan farq qilishi mumkin.</string>

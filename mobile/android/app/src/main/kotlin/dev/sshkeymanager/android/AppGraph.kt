@@ -11,6 +11,10 @@ import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.devices.Discovery
+import dev.sshkeymanager.android.devices.NsdDiscovery
+import dev.sshkeymanager.android.devices.RustSync
+import dev.sshkeymanager.android.devices.SyncBridge
 import dev.sshkeymanager.android.device.PhoneNetworks
 import dev.sshkeymanager.android.pairing.PairingBridge
 import dev.sshkeymanager.android.pairing.RustPairing
@@ -81,6 +85,10 @@ class AppGraph(private val app: Application) {
 
     /** Adding this phone by a computer's QR code. */
     val pairing: PairingBridge = RustPairing { device }
+
+    /** Syncing with the user's devices, and finding them on the Wi-Fi. */
+    val syncing: SyncBridge = RustSync { device }
+    val discovery: Discovery = NsdDiscovery(app)
 
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =

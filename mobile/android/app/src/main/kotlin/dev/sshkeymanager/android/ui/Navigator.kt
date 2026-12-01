@@ -17,6 +17,9 @@ sealed interface Route {
     data object Generator : Route
 
     data object Settings : Route
+
+    /** The user's devices, and syncing with them (step E). */
+    data object Devices : Route
 }
 
 /** A screen on the back stack, with its own view models. */

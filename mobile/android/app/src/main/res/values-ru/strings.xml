@@ -95,6 +95,78 @@
         <item quantity="other">и пароли %d сервера</item>
     </plurals>
 
+    <!-- My devices and syncing with them (step E) -->
+    <string name="devices_title">Мои устройства</string>
+    <string name="devices_hint">Компьютеры могут синхронизироваться с телефоном, пока открыт этот экран и хранилище разблокировано.</string>
+    <string name="devices_reachable">Ваши устройства могут связаться с телефоном, пока открыт этот экран.</string>
+    <string name="devices_denied">Телефон не может связаться с локальной сетью. Разрешите доступ к устройствам в сети в настройках приложения.</string>
+    <string name="devices_empty">Пока только этот телефон. Чтобы добавить компьютер, откройте там SSH Key Manager и выберите «Добавить телефон» в разделе «Мои устройства» в «Рядом».</string>
+    <string name="devices_none_here">Сейчас ни одного вашего устройства нет в этой сети Wi‑Fi. Откройте SSH Key Manager на одном из них и разблокируйте хранилище.</string>
+    <string name="devices_phone">Телефон</string>
+    <string name="devices_this">Этот телефон</string>
+    <string name="devices_here">В этой сети</string>
+    <string name="devices_away">Не в этой сети</string>
+    <string name="devices_sync">Синхронизировать</string>
+    <string name="sync_running">Синхронизация с %1$s…</string>
+    <string name="sync_running_unnamed">Синхронизация…</string>
+    <string name="sync_done">Синхронизировано с %1$s</string>
+    <string name="sync_done_unnamed">Синхронизировано</string>
+    <string name="sync_failed">Синхронизация не прошла</string>
+    <string name="sync_logins">Пароли — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_environments">Окружения — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_hosts">Хосты — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>
+    <string name="sync_keys_differ">Ключи серверов различаются для %1$s. На телефоне остаются его собственные.</string>
+    <string name="sync_vault_cloud">Хранилище не синхронизировано: на том компьютере оно в %1$s, который и так держит его в актуальном виде.</string>
+    <string name="sync_vault_version">Хранилище не синхронизировано: тому компьютеру нужна новая версия SSH Key Manager.</string>
+    <string name="sync_risky_hosts_title">Разрешить эти хосты с %1$s?</string>
+    <string name="sync_risky_hosts_body">Они запускают программу или выходят за пределы хоста при подключении. Телефон их никогда не запускает, но другие ваши устройства могут получить их с него.</string>
+    <string name="sync_risky_variables_title">Разрешить эти переменные с %1$s?</string>
+    <string name="sync_risky_variables_body">В оболочке или файле .env они заставляют программы загружать код.</string>
+    <string name="sync_allow">Разрешить</string>
+    <string name="sync_dont_allow">Не разрешать</string>
+    <string name="review_title">Синхронизация с %1$s</string>
+    <string name="review_body">Некоторые изменения требуют вашего решения. То, что вы не выберете, подождёт следующей синхронизации.</string>
+    <string name="review_conflicts">Изменено на обоих</string>
+    <string name="review_history">Версия, которую вы не оставите, сохранится среди прежних версий записи.</string>
+    <string name="review_risky">Запускает программу или открывает доступ</string>
+    <string name="review_loads_code">Заставляют программы загружать код: %1$s</string>
+    <string name="review_delete_too">Удалить их и здесь</string>
+    <string name="review_go_on">Продолжить</string>
+    <string name="review_keep_mine">Оставить версию телефона</string>
+    <string name="review_take_theirs">Взять версию %1$s</string>
+    <string name="review_deleted_here">Удалено здесь, изменено на %1$s</string>
+    <string name="review_deleted_there">Изменено здесь, удалено на %1$s</string>
+    <string name="review_changed_both">Изменено здесь и на %1$s</string>
+    <string name="review_differs">Различается: %1$s</string>
+    <string name="review_show_values">Показать %1$s</string>
+    <string name="review_value_here">Этот телефон: %1$s</string>
+    <string name="review_value_there">%1$s: %2$s</string>
+    <plurals name="sync_keys_added">
+        <item quantity="one">Добавлен %d ключ сервера</item>
+        <item quantity="few">Добавлено %d ключа серверов</item>
+        <item quantity="many">Добавлено %d ключей серверов</item>
+        <item quantity="other">Добавлено %d ключа серверов</item>
+    </plurals>
+    <plurals name="sync_conflicts_wait">
+        <item quantity="one">%d запись, изменённая на обоих, ждёт вашего выбора</item>
+        <item quantity="few">%d записи, изменённые на обоих, ждут вашего выбора</item>
+        <item quantity="many">%d записей, изменённых на обоих, ждут вашего выбора</item>
+        <item quantity="other">%d записи, изменённые на обоих, ждут вашего выбора</item>
+    </plurals>
+    <plurals name="sync_deferred">
+        <item quantity="one">%d изменение ждёт вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="few">%d изменения ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="many">%d изменений ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="other">%d изменения ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+    </plurals>
+    <plurals name="review_deletions">
+        <item quantity="one">Удалено на %1$s: %2$d</item>
+        <item quantity="few">Удалено на %1$s: %2$d</item>
+        <item quantity="many">Удалено на %1$s: %2$d</item>
+        <item quantity="other">Удалено на %1$s: %2$d</item>
+    </plurals>
+
     <!-- This phone's master password -->
     <string name="setup_title">Задайте мастер-пароль для этого телефона</string>
     <string name="setup_body">Его вы вводите, чтобы открыть хранилище на телефоне. Он может отличаться от мастер-паролей на компьютерах.</string>

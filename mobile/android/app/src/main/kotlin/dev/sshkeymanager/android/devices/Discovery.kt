@@ -1,0 +1,217 @@
+package dev.sshkeymanager.android.devices
+
+import android.content.Context
+import android.net.nsd.DiscoveryRequest
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.ext.SdkExtensions
+import dev.sshkeymanager.android.core.FoundService
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+
+/**
+ * Finding the user's devices on the Wi-Fi, and being found by them, with
+ * Android's NsdManager (docs/phone-sync.md): `_sshkm-own._tcp`, the
+ * service computers announce to their own devices. The core recognises
+ * whose each one is; nothing here does. Tests stand in for it.
+ */
+interface Discovery {
+    /** Starts looking; `onChange` gets every service found so far, on a thread of its own. `onDenied` when Android refuses. */
+    fun start(onChange: (List<FoundService>) -> Unit, onDenied: () -> Unit)
+
+    fun stop()
+
+    /** Announces this phone as `name` on `port`, in place of what it announced before. */
+    fun announce(name: String, port: Int)
+
+    fun withdraw()
+}
+
+class NsdDiscovery(context: Context) : Discovery {
+    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
+    private val executor = Executors.newSingleThreadExecutor()
+    private val services = ConcurrentHashMap<String, FoundService>()
+    private var discovery: NsdManager.DiscoveryListener? = null
+    private val callbacks = ConcurrentHashMap<String, NsdManager.ServiceInfoCallback>()
+    private var registration: NsdManager.RegistrationListener? = null
+    private var multicast: WifiManager.MulticastLock? = null
+
+    /** Resolving one at a time, as Android before 14 asks. */
+    private val waiting = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+
+    @Synchronized
+    override fun start(onChange: (List<FoundService>) -> Unit, onDenied: () -> Unit) {
+        stop()
+        if (needsMulticastLock()) {
+            multicast = wifi?.createMulticastLock("sshkm-devices")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+        val listener =
+            object : NsdManager.DiscoveryListener {
+                override fun onServiceFound(info: NsdServiceInfo) = resolve(info, onChange)
+
+                override fun onServiceLost(info: NsdServiceInfo) {
+                    services.remove(info.serviceName)
+                    callbacks.remove(info.serviceName)?.let(::unregister)
+                    onChange(services.values.toList())
+                }
+
+                override fun onStartDiscoveryFailed(type: String, code: Int) {
+                    if (code == NsdManager.FAILURE_PERMISSION_DENIED) onDenied()
+                }
+
+                override fun onStopDiscoveryFailed(type: String, code: Int) {}
+
+                override fun onDiscoveryStarted(type: String) {}
+
+                override fun onDiscoveryStopped(type: String) {}
+            }
+        discovery = listener
+        try {
+            if (Build.VERSION.SDK_INT >= ANDROID_17) {
+                // No system picker: the app asks for the local network itself.
+                val request = DiscoveryRequest.Builder(TYPE).setFlags(DiscoveryRequest.FLAG_NO_PICKER).build()
+                nsd.discoverServices(request, executor, listener)
+            } else {
+                nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+            }
+        } catch (_: SecurityException) {
+            onDenied()
+        }
+    }
+
+    private fun resolve(info: NsdServiceInfo, onChange: (List<FoundService>) -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val callback =
+                object : NsdManager.ServiceInfoCallback {
+                    override fun onServiceUpdated(updated: NsdServiceInfo) {
+                        services[updated.serviceName] = found(updated)
+                        onChange(services.values.toList())
+                    }
+
+                    override fun onServiceLost() {
+                        services.remove(info.serviceName)
+                        onChange(services.values.toList())
+                    }
+
+                    override fun onServiceInfoCallbackRegistrationFailed(code: Int) {}
+
+                    override fun onServiceInfoCallbackUnregistered() {}
+                }
+            callbacks.put(info.serviceName, callback)?.let(::unregister)
+            runCatching { nsd.registerServiceInfoCallback(info, executor, callback) }
+        } else {
+            synchronized(waiting) {
+                waiting.addLast(info)
+                if (!resolving) next(onChange)
+            }
+        }
+    }
+
+    private fun unregister(callback: NsdManager.ServiceInfoCallback) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching { nsd.unregisterServiceInfoCallback(callback) }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun next(onChange: (List<FoundService>) -> Unit) {
+        val info = synchronized(waiting) { waiting.removeFirstOrNull().also { resolving = it != null } } ?: return
+        nsd.resolveService(
+            info,
+            object : NsdManager.ResolveListener {
+                override fun onServiceResolved(resolved: NsdServiceInfo) {
+                    services[resolved.serviceName] = found(resolved)
+                    onChange(services.values.toList())
+                    next(onChange)
+                }
+
+                override fun onResolveFailed(failed: NsdServiceInfo, code: Int) = next(onChange)
+            },
+        )
+    }
+
+    @Synchronized
+    override fun stop() {
+        discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }
+        discovery = null
+        callbacks.values.forEach(::unregister)
+        callbacks.clear()
+        synchronized(waiting) { waiting.clear() }
+        services.clear()
+        multicast?.let { if (it.isHeld) it.release() }
+        multicast = null
+    }
+
+    @Synchronized
+    override fun announce(name: String, port: Int) {
+        withdraw()
+        val info =
+            NsdServiceInfo().apply {
+                serviceName = name
+                serviceType = TYPE
+                setPort(port)
+                setAttribute("v", OWN_VERSION)
+            }
+        val listener =
+            object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(info: NsdServiceInfo) {}
+
+                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) {}
+
+                override fun onServiceUnregistered(info: NsdServiceInfo) {}
+
+                override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
+            }
+        registration = listener
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+    }
+
+    @Synchronized
+    override fun withdraw() {
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration = null
+    }
+
+    private fun found(info: NsdServiceInfo): FoundService {
+        val addresses =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                info.hostAddresses
+            } else {
+                @Suppress("DEPRECATION")
+                listOfNotNull(info.host)
+            }
+        return FoundService(
+            name = info.serviceName,
+            addresses = addresses.mapNotNull { it.hostAddress?.substringBefore('%') },
+            port = info.port.toUShort(),
+            version = info.attributes["v"]?.toString(Charsets.UTF_8),
+        )
+    }
+
+    /**
+     * Whether NsdManager needs Wi-Fi's multicast lock to hear others: on
+     * Android 10 to 13 before the T extension 7 update, which lets the
+     * system manage it for apps in the foreground.
+     */
+    private fun needsMulticastLock(): Boolean =
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> false
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) < 7
+            else -> true
+        }
+
+    companion object {
+        /** NsdManager's form of `_sshkm-own._tcp.local.` */
+        const val TYPE = "_sshkm-own._tcp"
+        private const val OWN_VERSION = "2"
+        private const val ANDROID_17 = 37
+    }
+}

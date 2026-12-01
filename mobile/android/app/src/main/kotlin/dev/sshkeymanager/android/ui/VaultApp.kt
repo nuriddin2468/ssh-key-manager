@@ -47,6 +47,8 @@ import dev.sshkeymanager.android.logins.LoginsViewModel
 import dev.sshkeymanager.android.settings.SettingsScreen
 import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.core.ReceivedVault
+import dev.sshkeymanager.android.devices.DevicesScreen
+import dev.sshkeymanager.android.devices.DevicesViewModel
 import dev.sshkeymanager.android.pairing.PairingFlow
 import dev.sshkeymanager.android.pairing.PairingViewModel
 import dev.sshkeymanager.android.setup.DebugCard
@@ -115,6 +117,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onAdd = { navigator.push(Route.Edit(null)) },
                         onGenerator = { navigator.push(Route.Generator) },
                         onSettings = { navigator.push(Route.Settings) },
+                        onDevices = { navigator.push(Route.Devices) },
                     )
                 is Route.Detail ->
                     DetailScreen(
@@ -135,6 +138,19 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                 Route.Generator ->
                     GeneratorScreen(
                         viewModel = viewModel { GeneratorViewModel(RustPasswordTools, graph.clipboard) },
+                        onBack = back,
+                    )
+                Route.Devices ->
+                    DevicesScreen(
+                        viewModel = viewModel {
+                            DevicesViewModel(
+                                bridge = graph.syncing,
+                                discovery = graph.discovery,
+                                networks = graph.networks,
+                                onUse = session::touch,
+                                onChanged = { session.changed() },
+                            )
+                        },
                         onBack = back,
                     )
                 Route.Settings ->

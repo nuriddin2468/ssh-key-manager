@@ -91,6 +91,70 @@
         <item quantity="other">and %d servers’ passwords</item>
     </plurals>
 
+    <!-- My devices and syncing with them (step E) -->
+    <string name="devices_title">My devices</string>
+    <string name="devices_hint">Your computers can sync with this phone while this screen is open and the vault is unlocked.</string>
+    <string name="devices_reachable">Your devices can reach this phone while this screen is open.</string>
+    <string name="devices_denied">This phone can’t reach the local network. Allow access to devices on your network in the app’s settings.</string>
+    <string name="devices_empty">Only this phone so far. To add a computer, open SSH Key Manager there and choose “Add a phone” under My devices in Nearby.</string>
+    <string name="devices_none_here">None of your devices is on this Wi‑Fi right now. Open SSH Key Manager on one and unlock its vault.</string>
+    <string name="devices_phone">Phone</string>
+    <string name="devices_this">This phone</string>
+    <string name="devices_here">On this network</string>
+    <string name="devices_away">Not on this network</string>
+    <string name="devices_sync">Sync</string>
+    <string name="sync_running">Syncing with %1$s…</string>
+    <string name="sync_running_unnamed">Syncing…</string>
+    <string name="sync_done">Synced with %1$s</string>
+    <string name="sync_done_unnamed">Synced</string>
+    <string name="sync_failed">The sync didn’t go through</string>
+    <string name="sync_logins">Passwords — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_environments">Environments — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_hosts">Hosts — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_devices_added">Added to your devices: %1$s</string>
+    <string name="sync_keys_differ">Server keys differ for %1$s. This phone keeps its own.</string>
+    <string name="sync_vault_cloud">The vault wasn’t synced: on that computer it’s in %1$s, which keeps it in step.</string>
+    <string name="sync_vault_version">The vault wasn’t synced: that computer needs the new version of SSH Key Manager.</string>
+    <string name="sync_risky_hosts_title">Allow these hosts from %1$s?</string>
+    <string name="sync_risky_hosts_body">They run a program or reach beyond the host when a connection starts. This phone never runs them, but your other devices may get them from it.</string>
+    <string name="sync_risky_variables_title">Allow these variables from %1$s?</string>
+    <string name="sync_risky_variables_body">They make programs load code when set in a shell or a .env file.</string>
+    <string name="sync_allow">Allow</string>
+    <string name="sync_dont_allow">Don’t allow</string>
+    <string name="review_title">Sync with %1$s</string>
+    <string name="review_body">Some changes need you before the sync goes on. Whatever you leave unchosen waits for the next sync.</string>
+    <string name="review_conflicts">Changed on both</string>
+    <string name="review_history">The version you don’t keep stays among the entry’s earlier versions.</string>
+    <string name="review_risky">Runs a program or opens access</string>
+    <string name="review_loads_code">Make programs load code: %1$s</string>
+    <string name="review_delete_too">Delete them here too</string>
+    <string name="review_go_on">Go on</string>
+    <string name="review_keep_mine">Keep this phone’s</string>
+    <string name="review_take_theirs">Take %1$s’s</string>
+    <string name="review_deleted_here">Deleted here, changed on %1$s</string>
+    <string name="review_deleted_there">Changed here, deleted on %1$s</string>
+    <string name="review_changed_both">Changed here and on %1$s</string>
+    <string name="review_differs">Differs: %1$s</string>
+    <string name="review_show_values">Show %1$s</string>
+    <string name="review_value_here">This phone: %1$s</string>
+    <string name="review_value_there">%1$s: %2$s</string>
+    <plurals name="sync_keys_added">
+        <item quantity="one">%d server key added</item>
+        <item quantity="other">%d server keys added</item>
+    </plurals>
+    <plurals name="sync_conflicts_wait">
+        <item quantity="one">%d item changed on both waits for your choice</item>
+        <item quantity="other">%d items changed on both wait for your choice</item>
+    </plurals>
+    <plurals name="sync_deferred">
+        <item quantity="one">%d change waits for you: sync from this phone to decide on it.</item>
+        <item quantity="other">%d changes wait for you: sync from this phone to decide on them.</item>
+    </plurals>
+    <plurals name="review_deletions">
+        <item quantity="one">Deleted on %1$s: %2$d</item>
+        <item quantity="other">Deleted on %1$s: %2$d</item>
+    </plurals>
+
     <!-- This phone's master password -->
     <string name="setup_title">Set a master password for this phone</string>
     <string name="setup_body">You enter it to open the vault on this phone. It can differ from your computers’ master passwords.</string>

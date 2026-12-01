@@ -233,6 +233,11 @@ class VaultSession(
     /** The user did something in the app: a touch, a key, typing. */
     fun touch() = autoLock.touch()
 
+    /** A sync changed the vault: the screens read it again. */
+    fun changed() {
+        changeCount.update { it + 1 }
+    }
+
     /**
      * The app came on screen: locks if it was away too long, says again on
      * the lock screen whether the fingerprint may open the vault (a week may

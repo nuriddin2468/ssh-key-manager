@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,8 +61,9 @@ class PairingTest {
     private fun model(bridge: PairingBridge, onReceived: suspend () -> Unit = {}) =
         PairingViewModel(bridge, Home, onReceived, Dispatchers.IO)
 
+    /** Waits in real time: the core's thread is a real one, which the test's virtual clock doesn't wait for. */
     private suspend fun PairingViewModel.reaches(predicate: (PairingState) -> Boolean): PairingState =
-        withTimeout(5_000) { uiState.first(predicate) }
+        withContext(Dispatchers.Default) { withTimeout(5_000) { uiState.first(predicate) } }
 
     /** Waits for the user's answer to the code compare, as the core does. */
     private fun ConversationUi.waitForAnswer(): Answer {

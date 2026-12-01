@@ -620,6 +620,29 @@ fn a_code_is_read_strictly_and_its_own_network_s_address_first() {
             }
         ));
     }
+    // A computer (of an older version, say) lists a Tailscale address the
+    // phone can't reach: the code reads, and the phone keeps only the one on
+    // its Wi-Fi.
+    let text = |addresses: &str| {
+        let made = invite.text();
+        let (head, _) = made.split_once("&a=").unwrap();
+        format!("{head}&a={addresses}")
+    };
+    let code = read_code(&text("100.101.102.103,192.168.1.24"), home.clone()).unwrap();
+    assert_eq!(
+        code.reachable,
+        ["192.168.1.24:51234"
+            .parse::<std::net::SocketAddr>()
+            .unwrap()]
+    );
+    // None on the phone's network: the code is refused.
+    assert!(matches!(
+        read_code(&text("100.101.102.103,8.8.8.8"), home.clone()).unwrap_err(),
+        CoreError::Failed {
+            code: ErrorCode::InvalidInput,
+            ..
+        }
+    ));
     let newer = read_code("sshkm:add?v=2&x=1", home).unwrap_err();
     assert!(matches!(
         newer,

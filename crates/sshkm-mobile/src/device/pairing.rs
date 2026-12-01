@@ -2,7 +2,9 @@
 //!
 //! The app hands over the code's text and the phone's own networks
 //! ([`read_code`]); the core reads it strictly ([`Invite::parse`]) and the
-//! phone connects to nothing but its addresses. The computer starts the
+//! phone connects to nothing but its addresses on the phone's own local
+//! network ([`Invite::reachable`]): a computer may list one the phone can't
+//! reach (a VPN's), which it never tries. The computer starts the
 //! handshake over the phone's connection, with the code's key mixed in, and
 //! the phone checks the computer's device key is the one the code names.
 //! Then the computer adds the phone as it adds a computer: the six digits
@@ -44,6 +46,9 @@ pub struct ScannedCode {
     /// The phone's networks, to try the computer's address in one of them
     /// first.
     networks: Vec<(IpAddr, u8)>,
+    /// The code's addresses on the phone's local network: the only ones it
+    /// connects to.
+    pub(super) reachable: Vec<std::net::SocketAddr>,
 }
 
 /// Reads a QR code's text, if it is a computer's "Add a phone" code naming
@@ -60,8 +65,19 @@ pub fn read_code(text: &str, networks: Vec<LocalNetwork>) -> Result<Arc<ScannedC
         .iter()
         .filter_map(|network| Some((network.address.parse().ok()?, network.prefix)))
         .collect();
-    let invite = Invite::parse(text.trim_end(), &networks)?;
-    Ok(Arc::new(ScannedCode { invite, networks }))
+    let invite = Invite::parse(text.trim_end())?;
+    let reachable = invite.reachable(&networks);
+    if reachable.is_empty() {
+        return Err(CoreError::Failed {
+            code: sshkm_core::ErrorCode::InvalidInput,
+            detail: "none of the code's addresses is on this network".into(),
+        });
+    }
+    Ok(Arc::new(ScannedCode {
+        invite,
+        networks,
+        reachable,
+    }))
 }
 
 #[uniffi::export]
@@ -132,7 +148,7 @@ impl PhoneDevice {
 /// networks first. Every address refusing or closing means the code was
 /// used or closed; none answering, that the computer isn't reached.
 fn connect(code: &ScannedCode, cancelled: impl Fn() -> bool) -> Result<TcpStream, Failure> {
-    let mut addresses = code.invite.socket_addresses();
+    let mut addresses = code.reachable.clone();
     addresses.sort_by_key(|address| {
         !code
             .networks

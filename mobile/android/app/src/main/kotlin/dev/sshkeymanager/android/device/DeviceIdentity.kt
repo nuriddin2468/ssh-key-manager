@@ -18,28 +18,34 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Where the key that wraps the device key lives: Android Keystore in the app, a stand-in in tests. */
+/** Where the keys that wrap the device key live: Android Keystore in the app, a stand-in in tests. */
 interface WrappingKeys {
-    /** The wrapping key, or null when the store certainly has none. Throws when the store fails. */
-    fun key(): SecretKey?
+    /** The wrapping key named `alias`, or null when the store says it has none. Throws when the store fails. */
+    fun key(alias: String): SecretKey?
 
-    /** A new wrapping key, in place of the old one. */
-    fun newKey(): SecretKey
+    /** A new wrapping key named `alias`. Others stay: a key file kept aside stays unwrappable. */
+    fun newKey(alias: String): SecretKey
 }
 
-/** The wrapping key in Android Keystore (StrongBox when the phone has it), with no user authentication. */
+/**
+ * The wrapping keys in Android Keystore (StrongBox when the phone has it),
+ * with no user authentication.
+ *
+ * Android 12's Keystore (keystore2) answers `getKey` with null only for a
+ * key it doesn't have, and throws for a failure (`UnrecoverableKeyException`,
+ * `KeyStoreException`); `containsAlias` says false for a failure too, so it
+ * isn't asked. Android 10 and 11's (keystore1) may answer null when its
+ * service fails as well: [DeviceIdentity] asks twice, and never deletes a
+ * wrapping key, so a file it kept aside after such a null stays unwrappable.
+ */
 class KeystoreWrappingKeys : WrappingKeys {
     private val keyStore: KeyStore by lazy { KeyStore.getInstance(KEYSTORE).apply { load(null) } }
 
-    // Keystore answers null only for a key it doesn't have; any failure is
-    // thrown (`UnrecoverableKeyException`, `KeyStoreException`). Unlike
-    // `containsAlias`, which says false for a failure too.
-    override fun key(): SecretKey? = keyStore.getKey(ALIAS, null) as SecretKey?
+    override fun key(alias: String): SecretKey? = keyStore.getKey(alias, null) as SecretKey?
 
-    override fun newKey(): SecretKey {
-        keyStore.deleteEntry(ALIAS)
+    override fun newKey(alias: String): SecretKey {
         fun spec(strongBox: Boolean) =
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -57,7 +63,6 @@ class KeystoreWrappingKeys : WrappingKeys {
 
     private companion object {
         const val KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "device-identity"
     }
 }
 
@@ -68,12 +73,17 @@ class KeystoreWrappingKeys : WrappingKeys {
  * before there is a vault to unlock. It names the phone to the user's
  * computers, as a computer's key in its credential store does.
  *
+ * Each wrapping key has an alias of its own, named in the key file with what
+ * it wrapped (a file from before names none: `device-identity`), so the two
+ * never disagree, and no wrapping key is deleted.
+ *
  * The rules of [load]:
  * - no file: a new key;
  * - the file and its wrapping key: the key in it;
  * - the store fails (busy, or failing for a moment): thrown with its cause,
  *   nothing changed, and the next try reads the same key;
- * - the store has no wrapping key, asked twice a moment apart: the key is gone;
+ * - the store has no wrapping key by the file's alias, asked twice a moment
+ *   apart: the key is gone;
  * - the file is cut short, or isn't what the wrapping key wrapped (a tag that
  *   doesn't match, which no retry changes): the key is gone.
  *
@@ -102,14 +112,14 @@ class DeviceIdentity(
     @Synchronized
     fun load(): ByteArray {
         if (!file.exists()) return create()
-        val stored = file.readBytes()
-        val wrapping = keys.key() ?: run {
+        val stored = Stored.read(file.readBytes()) ?: return replace()
+        val wrapping = keys.key(stored.alias) ?: run {
             pause(RETRY_MS)
-            keys.key()
+            keys.key(stored.alias)
         } ?: return replace()
-        if (stored.size <= IV_LENGTH + TAG_BITS / 8) return replace()
+        if (stored.wrapped.size <= IV_LENGTH + TAG_BITS / 8) return replace()
         return try {
-            unwrap(stored, wrapping)
+            unwrap(stored.wrapped, wrapping)
         } catch (_: AEADBadTagException) {
             replace()
         }
@@ -127,10 +137,15 @@ class DeviceIdentity(
     fun retiring(): List<String> =
         if (retireFile.exists()) retireFile.readLines().map(String::trim).filter(String::isNotEmpty) else emptyList()
 
-    /** Those records are retired. */
+    /** The records of `keys` are retired, or need not be: they leave the list. */
     @Synchronized
-    fun retired() {
-        retireFile.delete()
+    fun retired(keys: Collection<String>) {
+        val left = retiring().filter { it !in keys }
+        if (left.isEmpty()) {
+            retireFile.delete()
+        } else {
+            write(retireFile, left.joinToString("\n", postfix = "\n").toByteArray())
+        }
     }
 
     /** The key is gone: the old file goes aside, its record onto the list to retire, and a new key comes. */
@@ -146,7 +161,8 @@ class DeviceIdentity(
 
     private fun create(): ByteArray {
         val key = makeKey()
-        write(file, wrap(key))
+        val alias = "$ALIAS_PREFIX-${clock()}"
+        write(file, Stored(alias, wrap(key, keys.newKey(alias))).bytes())
         return key
     }
 
@@ -164,10 +180,38 @@ class DeviceIdentity(
         }
     }
 
-    private fun wrap(key: ByteArray): ByteArray {
+    private fun wrap(key: ByteArray, wrapping: SecretKey): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, keys.newKey())
+        cipher.init(Cipher.ENCRYPT_MODE, wrapping)
         return cipher.iv + cipher.doFinal(key)
+    }
+
+    /**
+     * The key file: `SKD2`, the wrapping key's alias (a byte of length, then
+     * UTF-8), then the IV and what AES-GCM wrapped. A file of before is the
+     * IV and the wrapped key only, under [ALIAS_PREFIX].
+     */
+    private class Stored(val alias: String, val wrapped: ByteArray) {
+        fun bytes(): ByteArray {
+            val name = alias.toByteArray(Charsets.UTF_8)
+            return MAGIC + byteArrayOf(name.size.toByte()) + name + wrapped
+        }
+
+        companion object {
+            private val MAGIC = "SKD2".toByteArray(Charsets.US_ASCII)
+
+            /** What `bytes` hold; null for a file cut short. */
+            fun read(bytes: ByteArray): Stored? {
+                if (bytes.size < MAGIC.size || !bytes.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
+                    return Stored(ALIAS_PREFIX, bytes)
+                }
+                val length = bytes.getOrNull(MAGIC.size)?.toInt()?.and(0xff) ?: return null
+                val start = MAGIC.size + 1
+                if (length == 0 || bytes.size < start + length) return null
+                val alias = String(bytes, start, length, Charsets.UTF_8)
+                return Stored(alias, bytes.copyOfRange(start + length, bytes.size))
+            }
+        }
     }
 
     private fun unwrap(stored: ByteArray, key: SecretKey): ByteArray {
@@ -183,6 +227,9 @@ class DeviceIdentity(
 
         /** How long before asking the store again for a wrapping key it said it hasn't. */
         private const val RETRY_MS = 300L
+
+        /** The wrapping keys' aliases: this, then when each was made. */
+        private const val ALIAS_PREFIX = "device-identity"
 
         /** The phone's own name, as its user set it in the system settings, else its model. */
         fun phoneName(context: Context): String =

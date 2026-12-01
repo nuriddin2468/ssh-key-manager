@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import java.security.KeyStoreException
 import java.util.ArrayDeque
+import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import org.junit.After
@@ -22,20 +23,20 @@ class DeviceIdentityTest {
         folder.deleteRecursively()
     }
 
-    /** A key store holding one key, which answers as told: a key, none, or a failure. */
+    /** A key store, which answers as told when told (a key, none, or a failure), else as it holds. */
     private class Store : WrappingKeys {
-        var current: SecretKey? = null
+        val held = mutableMapOf<String, SecretKey>()
         val answers = ArrayDeque<() -> SecretKey?>()
         var made = 0
 
-        override fun key(): SecretKey? {
-            val answer = answers.pollFirst() ?: return current
+        override fun key(alias: String): SecretKey? {
+            val answer = answers.pollFirst() ?: return held[alias]
             return answer()
         }
 
-        override fun newKey(): SecretKey {
+        override fun newKey(alias: String): SecretKey {
             made++
-            return KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { current = it }
+            return aes().also { held[alias] = it }
         }
     }
 
@@ -97,8 +98,6 @@ class DeviceIdentityTest {
         assertEquals(2, store.made)
         assertEquals(1, aside().size)
         assertEquals(listOf("old-public-key"), identity.retiring())
-        identity.retired()
-        assertTrue(identity.retiring().isEmpty())
     }
 
     @Test
@@ -106,7 +105,7 @@ class DeviceIdentityTest {
         val store = Store()
         val old = identity(store).load()
         // Another wrapping key than the one that wrapped the file.
-        store.current = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        store.held.replaceAll { _, _ -> aes() }
         val new = identity(store).load()
         assertFalse(old.contentEquals(new))
         assertEquals(1, aside().size)
@@ -123,6 +122,54 @@ class DeviceIdentityTest {
     }
 
     @Test
+    fun `a key judged gone on a failing store's word stays in its file kept aside`() {
+        val store = Store()
+        val old = identity(store).load()
+        // Android 10 and 11's Keystore may say "none" when its service fails.
+        store.answers.add { null }
+        store.answers.add { null }
+        identity(store).load()
+        // The old wrapping key was never deleted: the file kept aside still
+        // unwraps, once the store answers again.
+        val keptAside = aside().single()
+        File(folder, "key").delete()
+        keptAside.renameTo(File(folder, "key"))
+        assertArrayEquals(old, identity(store).load())
+        assertEquals(2, store.held.size)
+    }
+
+    @Test
+    fun `a file from before wrapping keys had aliases of their own still loads`() {
+        val store = Store()
+        val legacy = store.newKey("device-identity")
+        val key = ByteArray(64) { it.toByte() }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, legacy) }
+        folder.mkdirs()
+        File(folder, "key").writeBytes(cipher.iv + cipher.doFinal(key))
+        assertArrayEquals(key, identity(store).load())
+    }
+
+    @Test
+    fun `only the records retired leave the list`() {
+        val store = Store()
+        val identity = identity(store)
+        identity.load()
+        identity.remember("first")
+        store.answers.add { null }
+        store.answers.add { null }
+        identity.load()
+        identity.remember("second")
+        store.answers.add { null }
+        store.answers.add { null }
+        identity.load()
+        assertEquals(listOf("first", "second"), identity.retiring())
+        identity.retired(listOf("first"))
+        assertEquals(listOf("second"), identity.retiring())
+        identity.retired(listOf("second"))
+        assertTrue(identity.retiring().isEmpty())
+    }
+
+    @Test
     fun `the public half is written once`() {
         val identity = identity(Store())
         identity.remember("abc")
@@ -132,3 +179,5 @@ class DeviceIdentityTest {
         assertEquals("abc", File(folder, "key.pub").readText())
     }
 }
+
+private fun aes(): SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()

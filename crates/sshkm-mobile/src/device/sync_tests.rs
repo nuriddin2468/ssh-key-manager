@@ -1043,7 +1043,7 @@ fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
         Arc::clone(&pair.phone.hosts),
     )
     .unwrap();
-    assert!(!renewed.retire(&old).unwrap());
+    assert_eq!(renewed.retire(&old).unwrap(), Retirement::NotYet);
     // Added again from a computer.
     let key = renewed.identity.public();
     pair.phone
@@ -1051,9 +1051,15 @@ fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
         .change(|vault| vault.add_own_phone(&key, "Galaxy A56"))
         .unwrap();
     // Never a computer's record, nor its own.
-    assert!(!renewed.retire(&pair.computer.key()).unwrap());
-    assert!(!renewed.retire(&renewed.key()).unwrap());
-    assert!(renewed.retire(&old).unwrap());
+    assert_eq!(
+        renewed.retire(&pair.computer.key()).unwrap(),
+        Retirement::NotNeeded
+    );
+    assert_eq!(
+        renewed.retire(&renewed.key()).unwrap(),
+        Retirement::NotNeeded
+    );
+    assert_eq!(renewed.retire(&old).unwrap(), Retirement::Retired);
     let keys: Vec<String> = renewed
         .my_devices()
         .unwrap()
@@ -1064,5 +1070,5 @@ fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
     assert!(keys.contains(&renewed.key()));
     assert!(keys.contains(&pair.computer.key()));
     // Once is enough.
-    assert!(!renewed.retire(&old).unwrap());
+    assert_eq!(renewed.retire(&old).unwrap(), Retirement::NotNeeded);
 }

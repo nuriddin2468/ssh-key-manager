@@ -115,7 +115,10 @@ master password.
   old file. Only a key that is certainly gone is made anew: no file, Keystore
   without the wrapping key when asked twice a moment apart, or a file cut
   short or that the key doesn't decrypt (`DeviceIdentity`'s rules, each with
-  a test). The old file is kept aside then, never overwritten. Keystore
+  a test). The old file is kept aside then, never overwritten, and each
+  wrapping key has a Keystore alias of its own, named in the key file, so a
+  file kept aside stays unwrappable (Android 10 and 11's Keystore may say it
+  has no key when its service fails). Keystore
   failing for a moment is shown with its cause, crashes nothing, and the next
   try reads the same key. A phone with a new key, or one removed from the
   user's devices, is told so on My devices, with "Add this phone again": the

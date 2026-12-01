@@ -54,6 +54,17 @@ const OWN_VERSION: &str = "2";
 /// Most values the user may see in one sync's review, both sides' counted.
 const MAX_VALUES_SHOWN: u32 = 200;
 
+/// What [`PhoneDevice::retire`] did with an old key's record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Retirement {
+    /// It went.
+    Retired,
+    /// There is none to retire: gone already, or not a phone's.
+    NotNeeded,
+    /// Not yet: this phone isn't one of the user's devices with its new key.
+    NotYet,
+}
+
 /// One of the user's devices, as the phone lists them.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MyDevice {
@@ -566,22 +577,23 @@ impl PhoneDevice {
     /// user's devices, as when the user removes a device, and the next sync
     /// tells them. Only a phone's record, never this phone's own, and only
     /// once this phone is one of the user's devices with its new key.
-    /// Returns whether it went.
-    pub fn retire(&self, old_key: &str) -> Result<bool, CoreError> {
+    pub fn retire(&self, old_key: &str) -> Result<Retirement, CoreError> {
         let me = self.identity.public();
         if old_key == me.to_string() {
-            return Ok(false);
+            return Ok(Retirement::NotNeeded);
         }
         self.vault.change_when(|vault| {
+            if !vault.is_own_device(&me) {
+                return Ok((Retirement::NotYet, false));
+            }
             let phone = vault
                 .own_devices()
                 .iter()
                 .any(|device| device.key == old_key && device.kind == DeviceKind::Phone);
-            if !phone || !vault.is_own_device(&me) {
-                return Ok((false, false));
+            if !phone || !vault.remove_own_device(old_key)? {
+                return Ok((Retirement::NotNeeded, false));
             }
-            let removed = vault.remove_own_device(old_key)?;
-            Ok((removed, removed))
+            Ok((Retirement::Retired, true))
         })
     }
 

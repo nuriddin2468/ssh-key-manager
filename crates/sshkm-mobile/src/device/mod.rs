@@ -34,9 +34,9 @@ use zeroize::Zeroizing;
 
 pub use self::pairing::{LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
-    ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, RiskyEnvironment,
-    RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, VaultItem,
-    VaultItemConflict, VaultItemKind, VaultNotSynced,
+    ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
+    RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview,
+    SyncUi, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced,
 };
 use crate::{CoreError, HostStore, PhoneVault};
 

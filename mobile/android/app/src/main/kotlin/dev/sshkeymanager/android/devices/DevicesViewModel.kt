@@ -9,6 +9,7 @@ import dev.sshkeymanager.android.core.FoundService
 import dev.sshkeymanager.android.core.LocalNetwork
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PhoneDevice
+import dev.sshkeymanager.android.core.Retirement
 import dev.sshkeymanager.android.core.RiskyEnvironment
 import dev.sshkeymanager.android.core.RiskyHost
 import dev.sshkeymanager.android.core.SyncChoices
@@ -100,8 +101,15 @@ class RustSync(
         val old = identity.retiring()
         if (old.isEmpty()) return
         val device = device()
-        old.forEach { key -> runCatching { device.retire(key) } }
-        identity.retired()
+        // Kept for the next time: a record not retired yet, or one that failed.
+        val handled =
+            old.filter { key ->
+                when (runCatching { device.retire(key) }.getOrNull()) {
+                    Retirement.RETIRED, Retirement.NOT_NEEDED -> true
+                    Retirement.NOT_YET, null -> false
+                }
+            }
+        identity.retired(handled)
     }
 
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
@@ -191,7 +199,9 @@ class DevicesViewModel(
 
     private val talk = Conversation()
     private var presence: Job? = null
-    private var awake: Job? = null
+
+    /** What keeps the vault awake, and the sync it does it for. */
+    private val awake = AtomicReference<Pair<Long, Job>?>(null)
 
     /** One presence step at a time: a late one of a screen left finds it left. */
     private val presenceLock = Mutex()
@@ -413,19 +423,25 @@ class DevicesViewModel(
     override fun onCleared() {
         hide()
         if (state.value.sync.busy) cancel()
-        awake?.cancel()
+        awake.getAndSet(null)?.second?.cancel()
     }
 
-    /** Keeps the vault from locking while a sync runs: a sync counts as use. */
-    private fun keepAwake() {
-        awake?.cancel()
-        awake =
+    /** Keeps the vault from locking while the sync of `token` runs: a sync counts as use. */
+    private fun keepAwake(token: Long) {
+        val job =
             viewModelScope.launch(io) {
-                while (isActive) {
+                while (isActive && talk.isCurrent(token)) {
                     onUse()
                     delay(keepAwakeMs)
                 }
             }
+        awake.getAndSet(token to job)?.second?.cancel()
+    }
+
+    /** The sync of `token` is over: what kept the vault awake for it stops, not one for a sync begun since. */
+    private fun letSleep(token: Long) {
+        val kept = awake.get() ?: return
+        if (kept.first == token && awake.compareAndSet(kept, null)) kept.second.cancel()
     }
 
     /** What the core asks the user during a sync. */
@@ -456,20 +472,22 @@ class DevicesViewModel(
         fun begin(): Long {
             val token = tokens.incrementAndGet()
             current.set(token)
-            keepAwake()
+            keepAwake(token)
             return token
         }
 
         /** The sync of `token` is over, if it is the one going on: what waits for an answer gets "no". */
         fun end(token: Long) {
+            letSleep(token)
             if (!current.compareAndSet(token, 0)) return
-            awake?.cancel()
-            awake = null
             waiting.getAndSet(null)?.answer?.complete(null)
         }
 
         /** A sync is going on. */
         fun running(): Boolean = current.get() != 0L
+
+        /** The sync of `token` is the one going on. */
+        fun isCurrent(token: Long): Boolean = current.get() == token
 
         /** Asks the user (`show`) and waits for the answer; null for "no". */
         private fun ask(question: Question, show: () -> Unit): Any? {

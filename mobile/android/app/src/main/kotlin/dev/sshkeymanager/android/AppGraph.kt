@@ -136,7 +136,9 @@ class AppGraph(private val app: Application) {
             try {
                 val name = prefs.deviceName ?: DeviceIdentity.phoneName(app)
                 PhoneDevice(deviceFolder(app).path, key, name, phoneVault, hostStore).also {
-                    identity.remember(it.key())
+                    // Best effort: only for retiring its record should the key
+                    // ever be gone.
+                    runCatching { identity.remember(it.key()) }
                 }
             } finally {
                 key.fill(0)

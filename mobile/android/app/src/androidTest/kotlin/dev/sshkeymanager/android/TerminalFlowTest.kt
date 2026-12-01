@@ -93,7 +93,7 @@ class TerminalFlowTest {
     @Test
     fun aTrustedServerSignsInAndItsShellRuns() {
         toServers()
-        compose.onNodeWithText(string(R.string.unknown_host_trust)).performClick()
+        trust()
 
         // The server takes no key: the password, which the vault doesn't have.
         waitFor(string(R.string.sign_in_password_title, "tester", ALIAS))
@@ -140,12 +140,16 @@ class TerminalFlowTest {
         // A server that takes this phone's key and nothing else.
         server = TestSshServer.start(TestServerOptions(hostKeySeed = 9u, publicKey = key.publicKey))
         toServers()
-        compose.onNodeWithText(string(R.string.unknown_host_trust)).performClick()
+        trust()
 
         // The system's prompt: the screen lock's PIN confirms this one signature.
+        // Waited for through compose, whose clock must run for the app to
+        // show the prompt at all.
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.wait(Until.findObject(By.text(string(R.string.key_prompt_title, ALIAS))), 15_000)
-        device.findObject(By.res("com.android.systemui", "button_use_credential"))?.click()
+        val usePin = By.res("com.android.systemui", "button_use_credential")
+        compose.waitUntil(30_000) { device.hasObject(usePin) }
+        assertTrue(device.hasObject(By.text(string(R.string.key_prompt_title, ALIAS))))
+        device.findObject(usePin).click()
         device.wait(Until.findObject(By.res("com.android.systemui", "lockPassword")), 10_000)
         device.executeShellCommand("input text $pin")
         device.executeShellCommand("input keyevent KEYCODE_ENTER")
@@ -168,6 +172,20 @@ class TerminalFlowTest {
         // process would have been ended by now if it hadn't.
         Thread.sleep(12_000)
         compose.waitUntil(5_000) { terminalService() == null }
+    }
+
+    /**
+     * Trusts the server's key in the dialog, until the dialog is gone: a
+     * click while the dialog's window is still coming up can miss it.
+     */
+    private fun trust() {
+        val title = string(R.string.unknown_host_title)
+        repeat(3) {
+            if (compose.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()) return
+            compose.onNodeWithText(string(R.string.unknown_host_trust)).performClick()
+            runCatching { compose.waitUntil(5_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() } }
+        }
+        assertTrue(compose.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty())
     }
 
     /** The terminal service of this app, if it runs. */

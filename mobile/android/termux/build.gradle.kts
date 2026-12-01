@@ -6,7 +6,8 @@ plugins {
 }
 
 android {
-    namespace = "com.termux"
+    // The view's resources are `com.termux.view.R`, as upstream.
+    namespace = "com.termux.view"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

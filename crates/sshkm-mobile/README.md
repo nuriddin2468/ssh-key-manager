@@ -147,6 +147,7 @@ ends: run it off the main thread. One conversation at a time.
 | `listen(networks, ui)`, `stopListening()` | Takes syncs the user's devices start while the app's Devices screen is open; returns the port to announce. |
 | `SyncUi` | The app's side of a sync: `started`, `decide(peer, SyncReview)` → `SyncChoices` (null cancels), `allowRiskyHosts`, `allowRiskyVariables`, `ended` (a sync a computer started). May block. |
 | `syncValue(item, field, theirs)` | One value of a conflict under review, when the user asks; only fields the review lets show, at most 200 a sync. |
+| `putSshKey(line)` | Puts the phone's SSH key (its `authorized_keys` line) in its own device record, so the user's computers offer to put it on their servers (step J); `true` when the record changed (and was saved). Nothing changes until the phone is one of the user's devices. |
 
 ### SSH (`ssh.rs`)
 

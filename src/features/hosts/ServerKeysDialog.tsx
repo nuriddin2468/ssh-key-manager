@@ -121,13 +121,18 @@ export function ServerKeysDialog({
     const values = { key: name, alias };
     if (!result.read) {
       const context: RunContext =
-        action.type === 'add' ? 'install' : passwordSaved ? 'vaultTest' : 'test';
+        action.type === 'add' || action.type === 'addPhoneKey'
+          ? 'install'
+          : passwordSaved
+            ? 'vaultTest'
+            : 'test';
       return { kind: 'login', run: result, context };
     }
     switch (action.type) {
       case 'list':
         return null;
       case 'add':
+      case 'addPhoneKey':
         if (!result.ok) {
           return {
             kind: 'error',

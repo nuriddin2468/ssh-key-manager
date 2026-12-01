@@ -237,6 +237,9 @@ the Devices screen (kept for the next start; computers hear it in the next conve
 - The phone's device record gets `kind: "phone"` (the computer that adds it writes it), so
   computers with this change show a phone icon; 0.11.0 keeps the field (`Stored::rest`) and
   shows a computer.
+- Step J adds `sshKey` (the phone writes its own) and, on the tombstone of a phone marked
+  lost, `lost` with the name, kind and key kept (see [mobile.md](mobile.md), step J). 0.11.0
+  keeps both and treats a lost phone as a removed one.
 - If a later step needs something new on the wire, it goes behind a name in `Hello`'s
   `features`, as everything since version 1 has: a peer that doesn't name it never gets it.
 

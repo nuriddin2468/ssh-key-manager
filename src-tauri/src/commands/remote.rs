@@ -107,26 +107,61 @@ pub async fn server_keys(
 }
 
 /// [`server_keys`] with the secrets already gathered. The change and the
-/// read happen in one sign-in.
+/// read happen in one sign-in. A phone's key goes on only with the vault
+/// open (`vault_server_keys`), which reads it from the phone's record.
 pub fn read_server_keys(
     state: &AppState,
     alias: &str,
     action: &ServerKeysAction,
     secrets: Secrets,
 ) -> AppResult<ServerKeys> {
-    check_alias(alias)?;
-    let (change, input) = match action {
-        ServerKeysAction::List => (String::new(), None),
-        ServerKeysAction::Add { key_id } => (
-            format!("sh -c '{INSTALL_SCRIPT}'; "),
-            Some(public_line(&find_key(state, key_id)?)?),
-        ),
-        ServerKeysAction::Remove { public_key } => (
-            format!("sh -c '{REMOVE_SCRIPT}'; "),
-            Some(key_blob(public_key)?),
-        ),
+    let change = match action {
+        ServerKeysAction::List => KeysChange::None,
+        ServerKeysAction::Add { key_id } => {
+            KeysChange::Install(public_line(&find_key(state, key_id)?)?)
+        }
+        ServerKeysAction::AddPhoneKey { .. } => {
+            return Err(AppError::invalid(
+                "a phone's key goes on with the vault open",
+            ));
+        }
+        ServerKeysAction::Remove { public_key } => KeysChange::Remove(key_blob(public_key)?),
     };
-    let remote = format!("{change}sh -c '{READ_SCRIPT}'");
+    change_server_keys(state, alias, &change, secrets)
+}
+
+/// What to do to `authorized_keys` before reading it, with what the script
+/// reads on stdin.
+pub enum KeysChange {
+    None,
+    /// Add this key line (checked already).
+    Install(String),
+    /// Remove every line with this base64 blob.
+    Remove(String),
+}
+
+/// `line` as one plain public key line to install: no options, no line
+/// break, nothing `sshd` would read as anything but a key.
+pub fn plain_line(line: &str) -> AppResult<String> {
+    sshkm_core::vault::ssh_key(line)
+        .map(|key| key.line)
+        .ok_or_else(|| AppError::invalid("not one plain public key line"))
+}
+
+/// [`read_server_keys`] with the change worked out.
+pub fn change_server_keys(
+    state: &AppState,
+    alias: &str,
+    change: &KeysChange,
+    secrets: Secrets,
+) -> AppResult<ServerKeys> {
+    check_alias(alias)?;
+    let (change_script, input) = match change {
+        KeysChange::None => (String::new(), None),
+        KeysChange::Install(line) => (format!("sh -c '{INSTALL_SCRIPT}'; "), Some(line.clone())),
+        KeysChange::Remove(blob) => (format!("sh -c '{REMOVE_SCRIPT}'; "), Some(blob.clone())),
+    };
+    let remote = format!("{change_script}sh -c '{READ_SCRIPT}'");
     let run = run_ssh(
         state,
         alias,
@@ -138,10 +173,10 @@ pub fn read_server_keys(
     )?;
 
     let (before, file) = split_read(&run.output.stdout);
-    let [done, changed]: [&[&str]; 2] = match action {
-        ServerKeysAction::List => [&[], &[]],
-        ServerKeysAction::Add { .. } => [&[ADDED, PRESENT], &[ADDED]],
-        ServerKeysAction::Remove { .. } => [&[REMOVED, ABSENT], &[REMOVED]],
+    let [done, changed]: [&[&str]; 2] = match change {
+        KeysChange::None => [&[], &[]],
+        KeysChange::Install(_) => [&[ADDED, PRESENT], &[ADDED]],
+        KeysChange::Remove(_) => [&[REMOVED, ABSENT], &[REMOVED]],
     };
     let marked = |markers: &[&str]| markers.iter().any(|marker| has_line(before, marker));
     let read = file != Read::Failed;
@@ -323,7 +358,7 @@ pub fn run_ssh(
 /// a prompt of its own to the session. A saved password or 2FA code keeps it
 /// on: many servers (FreeBSD, pfSense) ask for the password that way. Their
 /// prompts still never get a passphrase (see [`Connection`]).
-fn askpass_options(secrets: &Secrets) -> Vec<&'static str> {
+pub(crate) fn askpass_options(secrets: &Secrets) -> Vec<&'static str> {
     let mut options = vec!["-o", "BatchMode=no", "-o", "NumberOfPasswordPrompts=1"];
     if secrets.password.is_none() {
         options.extend(["-o", "PasswordAuthentication=no"]);
@@ -451,7 +486,8 @@ const MARKERS: &[&str] = &[ADDED, PRESENT, REMOVED, ABSENT];
 /// It reads the key, takes its base64 blob, creates `~/.ssh` (0700) and
 /// `authorized_keys` (0600 via the umask) if missing, and appends the key
 /// unless a line already has the same blob (with other options or another
-/// comment, say), first ending the last line if it has no newline.
+/// comment, say; a commented-out line doesn't count), first ending the last
+/// line if it has no newline.
 const INSTALL_SCRIPT: &str = concat!(
     "umask 077; ",
     "IFS= read -r key || [ -n \"$key\" ] || exit 65; ",
@@ -460,7 +496,7 @@ const INSTALL_SCRIPT: &str = concat!(
     "[ -d .ssh ] || mkdir -m 700 .ssh || exit 1; ",
     "f=.ssh/authorized_keys; ",
     "if [ -f \"$f\" ] && awk -v b=\"$2\" ",
-    "\"{ for (i = 1; i <= NF; i++) if (\\$i == b) found = 1 } END { exit found ? 0 : 1 }\" ",
+    "\"/^[ \\t]*#/ { next } { for (i = 1; i <= NF; i++) if (\\$i == b) found = 1 } END { exit found ? 0 : 1 }\" ",
     "\"$f\"; then echo sshkm:present; exit 0; fi; ",
     "if [ -s \"$f\" ] && [ -n \"$(tail -c 1 \"$f\")\" ]; then echo >> \"$f\" || exit 1; fi; ",
     "printf \"%s\\n\" \"$key\" >> \"$f\" || exit 1; ",
@@ -733,6 +769,23 @@ mod tests {
     }
 
     #[test]
+    fn plain_lines() {
+        assert_eq!(
+            plain_line(&format!(" {KEY} Galaxy A56\n")).unwrap(),
+            format!("{KEY} Galaxy A56")
+        );
+        for bad in [
+            String::new(),
+            "ssh-ed25519 not-base64".to_owned(),
+            format!("command=\"sh\" {KEY}"),
+            format!("{KEY}\n{KEY}"),
+            format!("cert-authority {KEY}"),
+        ] {
+            assert!(plain_line(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn key_blobs() {
         assert_eq!(key_blob(&format!(" {KEY} alice\n")).unwrap(), &KEY[12..]);
         assert!(key_blob("ssh-ed25519 not-base64").is_err());
@@ -936,6 +989,24 @@ mod tests {
             assert_eq!(
                 fs::read_to_string(&file).unwrap(),
                 format!("{KEY} alice@laptop\n")
+            );
+        }
+
+        #[test]
+        fn a_commented_out_line_with_the_key_is_not_one() {
+            let home = tempfile::tempdir().unwrap();
+            let dir = home.path().join(".ssh");
+            fs::create_dir(&dir).unwrap();
+            let file = dir.join("authorized_keys");
+            fs::write(&file, format!("# {KEY} lost phone\n  #{KEY}\n")).unwrap();
+
+            assert_eq!(
+                install("sh", home.path(), &format!("{KEY} phone")),
+                (true, "sshkm:added".into())
+            );
+            assert_eq!(
+                fs::read_to_string(&file).unwrap(),
+                format!("# {KEY} lost phone\n  #{KEY}\n{KEY} phone\n")
             );
         }
 

@@ -189,6 +189,48 @@ The phone's public key reaches computers with its device record; a computer offe
 it on the servers it reaches. "Device lost" for a phone removes its key from servers and
 renews the own-device key, as for a computer.
 
+Done in the phone key pull request (design agreed on 2026-12-02):
+
+- **The record.** The phone writes its key into its own device record as `sshKey` (an
+  `authorized_keys` line, its `modified` after the record's), making the key when it becomes
+  one of the user's devices and writing it again before each sync. Only the phone writes it
+  (`Vault::set_own_ssh_key` takes its own `Identity`, and only for a phone not removed).
+  Read leniently: a value that isn't one plain public key counts as none and never makes
+  the record invalid. 0.11.0 keeps it with the record (`Stored::rest`) and passes it on.
+- **Putting it on servers.** My devices offers each phone key once ("Put its key on
+  servers…", also in the phone's menu): one dialog with the key's fingerprint and this
+  computer's hosts, ticked where the phone can connect (no `ProxyCommand`, `LocalCommand`,
+  `KnownHostsCommand`; git services left out). Nothing changes until "Add", which runs the
+  existing `INSTALL_SCRIPT` per host (`ServerKeysAction::AddPhoneKey { device, fingerprint,
+  compared }`): the backend reads the line from the phone's record itself, only while it
+  still has the fingerprint the user was shown, and signs in as the host does with the
+  vault's saved password and code. A commented-out line with the key doesn't count as
+  present.
+- **A changed key.** Records are last-writer-wins, so nothing stops another of the user's
+  devices from writing a phone's `sshKey`. Each computer keeps the key it last saw for each
+  phone (`nearby.json`): a different one shows "‹name›'s key changed", and goes on a server
+  only once the user ticked that the phone shows the same fingerprint (`compared`; the
+  backend refuses it otherwise).
+- **"Phone lost…".** One dialog and one button: the phone's tombstone keeps its name, kind
+  and key (`{removed, lost, sshKey}`) and refuses it at once; then the key the tombstone
+  kept comes off each ticked host, signing in by this computer's own key alone, so a host
+  this computer wouldn't get into by itself is left as it is and named. The dialog then
+  tells the user to change the passwords the phone carried and offers "Create a new
+  recovery key" (which renews the own-device key, and the other devices then get the vault
+  again). Other computers learn of the loss at their next sync (a loss replaces a plain
+  removal there, since it carries the key) and offer the same removal for the servers they
+  reach. A plain removal keeps the name, kind and key too, so a phone removed first can
+  still be marked lost. What each computer dealt with stays on it (`nearby.json`, by device
+  and the time of the loss).
+- Hidden in release builds until step K, as "Add a phone" is: the commands refuse unless
+  the build has phones.
+
+**Left for the P2P roadmap (own-device step 6), not in J:** renewing the own-device key by
+itself, with an in-band handover to the user's live own devices (a `Hello.features` flag;
+the renewing device keeps the previous key for them and sends the new one inside the
+session; 0.11.0 devices need adding again), and "Device lost" for computers, which needs a
+computer's own key in its record first (step 5, "access follows you").
+
 ### K. Release
 
 Where the app is published (Google Play, the APK in GitHub Releases, F-Droid), its signing

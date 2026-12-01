@@ -597,6 +597,18 @@ impl PhoneDevice {
         })
     }
 
+    /// Puts this phone's SSH key (`line`, as for `authorized_keys`) in its
+    /// record, so the user's computers offer to put it on their servers;
+    /// returns whether the record changed (then it is saved, and the next
+    /// sync takes it along). Nothing changes until this phone is one of the
+    /// user's devices, nor when its record has the key already.
+    pub fn put_ssh_key(&self, line: &str) -> Result<bool, CoreError> {
+        self.vault.change_when(|vault| {
+            let changed = vault.set_own_ssh_key(&self.identity, line)?;
+            Ok((changed, changed))
+        })
+    }
+
     /// The port the phone listens on, if it does.
     pub fn listening_port(&self) -> Option<u16> {
         lock(&self.listening)

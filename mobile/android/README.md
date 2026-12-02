@@ -135,6 +135,14 @@ master password.
   "reachable" shows once Android confirmed the announcement. Leaving the
   screen stops both, whatever was still starting. Refused, it says so with a
   button to the app's settings.
+  - The phone's networks (`PhoneNetworks`) are the one it uses and, while it
+    shares its hotspot (or USB tethering), the one it serves: read from
+    `NetworkInterface`, as Android knows no network for it. Where a Wi-Fi
+    keeps devices apart, the computer joins the hotspot; "didn't answer"
+    and "couldn't reach" say so.
+  - After a sync the card says what changed on this phone and on the other
+    device, as that device said (`SyncReport.there`), or that an older
+    version didn't say.
 - **Set up a new computer** (step I, on My devices): a computer without a
   vault shows a code under "Get it from my phone"; the phone scans it (an
   add code there, or a join code in the add flow, says which kind it is),

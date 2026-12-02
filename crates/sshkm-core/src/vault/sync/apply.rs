@@ -20,7 +20,7 @@ use keepass::db::{
     CustomDataItem, Entry, EntryId, EntryMut, EntryRef, GroupId, GroupRef, Icon, Times, Value,
 };
 use secrecy::{ExposeSecret, SecretString};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::copy::newest_removals;
@@ -35,8 +35,8 @@ use crate::vault::fields;
 use crate::{Error, Result};
 
 /// How many items of one kind a sync added, changed and removed here.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 #[cfg_attr(
     feature = "ts",
     derive(ts_rs::TS),
@@ -50,8 +50,8 @@ pub struct Counts {
 }
 
 /// What a sync did to the vault here, by kind.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
 pub struct VaultCounts {
     pub logins: Counts,

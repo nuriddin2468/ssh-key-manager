@@ -61,7 +61,7 @@ use crate::sync::{
 use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
-    Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
+    Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
 };
 use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, learned_devices};
 
@@ -270,6 +270,34 @@ pub struct SyncDecisions {
     pub vault_decline: Vec<String>,
 }
 
+/// What one side of a sync changed on its side, as it tells the other in
+/// [`Message::Applied`]: both then say what happened on both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
+pub struct Took {
+    /// Hosts added, changed and deleted.
+    pub hosts: Counts,
+    /// Server keys added to `known_hosts`.
+    pub keys_added: u32,
+    /// What the vault took, by kind.
+    pub vault: VaultCounts,
+}
+
+impl Took {
+    fn of(summary: &SyncSummary) -> Self {
+        Self {
+            hosts: Counts {
+                added: summary.added,
+                changed: summary.changed,
+                removed: summary.removed,
+            },
+            keys_added: summary.keys_added,
+            vault: summary.vault,
+        }
+    }
+}
+
 /// How a sync went on this side.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -297,6 +325,9 @@ pub struct SyncSummary {
     pub vault: VaultCounts,
     /// Why the vault's entries didn't sync, when they didn't.
     pub vault_off: Option<VaultOff>,
+    /// What the other side changed on its side, as it said; `None` when it
+    /// didn't (a version before it), which is shown as not known.
+    pub there: Option<Took>,
 }
 
 /// Why the vault's entries didn't sync.
@@ -441,10 +472,15 @@ fn talk(
     } else {
         &local.config
     });
+    // What changed here, for the other side to show: only what was
+    // written, so nothing when writing failed.
+    let took =
+        (written.is_ok() && !matches!(vault_written, Some(Err(_)))).then(|| Took::of(&summary));
     let Message::Applied {
         hashes: their_hashes,
         deferred: deferred_there,
         vault: their_vault,
+        took: their_took,
     } = swap(
         session,
         &Message::Applied {
@@ -454,6 +490,7 @@ fn talk(
                 .as_ref()
                 .map(|now| now.digests.clone())
                 .unwrap_or_default(),
+            took,
         },
     )?
     else {
@@ -463,6 +500,7 @@ fn talk(
     summary.devices_added = learned.into_iter().map(|device| device.name).collect();
     vault_written.transpose()?;
     summary.deferred_there = deferred_there;
+    summary.there = their_took;
 
     state.base = agree(&local.state.base, &local.hasher, &after, &their_hashes);
     if let (Some(plan), Some(now)) = (&vault, &vault_now) {
@@ -1027,6 +1065,26 @@ mod tests {
             left.config_text()
                 .contains("HostName 10.9.9.9\n    IdentityFile ~/.ssh/id_a")
         );
+    }
+
+    #[test]
+    fn each_side_says_what_the_other_changed_there() {
+        let ((left_sum, left), (right_sum, right)) = sync(
+            Script::own("alice", "s", LEFT),
+            Script::own("bob", "s", RIGHT),
+        );
+        // Each side took the other's host, and says so of the other too.
+        assert_eq!(left_sum.there, Some(Took::of(&right_sum)));
+        assert_eq!(right_sum.there, Some(Took::of(&left_sum)));
+        assert_eq!(left_sum.there.unwrap().hosts.added, 1);
+
+        // Only one side changes now: the other says it took the change, and
+        // that this side had nothing to change.
+        set(&right, &right.config_text().replace("10.0.0.1", "10.9.9.9"));
+        let ((left_sum, _), (right_sum, _)) = sync(left, right);
+        assert_eq!(left_sum.changed, 1);
+        assert_eq!(right_sum.there.unwrap().hosts.changed, 1);
+        assert_eq!(left_sum.there, Some(Took::default()));
     }
 
     #[test]

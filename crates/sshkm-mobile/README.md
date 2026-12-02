@@ -144,7 +144,7 @@ ends: run it off the main thread. One conversation at a time.
 | `myDevices()` | The user's devices (`MyDevice`: this one, phone or not, last sync). |
 | `presenceName()` | What to announce for the current ten minutes; `null` when there is no other device or the vault is locked. |
 | `recognize(services, networks)` | Which NsdManager services are the user's devices (`FoundDevice`, local addresses only). |
-| `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport, peerKey)` (the other device's key, which tells it from another of the same name) or `Failed(peer, Failure)`. |
+| `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport, peerKey)` (the other device's key, which tells it from another of the same name) or `Failed(peer, Failure)`. `SyncReport.there` is what the other device said it changed (`ThereReport`), `null` when it didn't (an older version). |
 | `listen(networks, ui)`, `stopListening()` | Takes syncs the user's devices start while the app's Devices screen is open; returns the port to announce. |
 | `SyncUi` | The app's side of a sync: `started`, `decide(peer, SyncReview)` → `SyncChoices` (null cancels), `allowRiskyHosts`, `allowRiskyVariables`, `ended` (a sync a computer started). May block. |
 | `syncValue(item, field, theirs)` | One value of a conflict under review, when the user asks; only fields the review lets show, at most 200 a sync. |

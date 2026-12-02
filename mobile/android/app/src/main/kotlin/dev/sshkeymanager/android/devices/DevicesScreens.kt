@@ -345,8 +345,9 @@ private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: ()
     }
 }
 
+/** How a sync goes, or went: shown on My devices. */
 @Composable
-private fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> Unit) {
+internal fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> Unit) {
     when (sync) {
         is SyncState.Running ->
             Row(
@@ -388,14 +389,25 @@ private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
                 if (peer != null) stringResource(R.string.sync_done, peer) else stringResource(R.string.sync_done_unnamed),
                 style = MaterialTheme.typography.titleMedium,
             )
-            CountsLine(R.string.sync_logins, report.logins)
-            CountsLine(R.string.sync_environments, report.environments)
-            CountsLine(R.string.sync_hosts, report.hosts)
-            if (report.keysAdded > 0u) {
-                Text(pluralStringResource(R.plurals.sync_keys_added, report.keysAdded.toInt(), report.keysAdded.toInt()))
+            // What changed on each side: here, and there as the other device said.
+            SideHeading(stringResource(R.string.devices_this))
+            val here = Took.here(report)
+            if (here.nothing && report.devicesAdded.isEmpty()) {
+                Text(stringResource(R.string.sync_nothing_to_change), style = MaterialTheme.typography.bodyMedium)
             }
+            TookLines(here)
             report.devicesAdded.takeIf { it.isNotEmpty() }?.let {
                 Text(stringResource(R.string.sync_devices_added, it.joinToString(", ")))
+            }
+            SideHeading(peer ?: stringResource(R.string.sync_side_other))
+            val there = Took.there(report)
+            when {
+                // An older version doesn't say: not known, never "nothing".
+                there == null ->
+                    Text(stringResource(R.string.sync_there_unknown), style = MaterialTheme.typography.bodyMedium)
+                there.nothing ->
+                    Text(stringResource(R.string.sync_nothing_to_change), style = MaterialTheme.typography.bodyMedium)
+                else -> TookLines(there)
             }
             if (report.keysDiffer.isNotEmpty()) {
                 Text(
@@ -416,6 +428,48 @@ private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
             }
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.pair_done)) }
         }
+    }
+}
+
+/** What a sync changed on one side. */
+internal class Took(
+    val hosts: Counts,
+    val keysAdded: UInt,
+    val logins: Counts,
+    val environments: Counts,
+    val shared: Counts,
+    val folders: Counts,
+) {
+    /** The vault's other items (shared environments, folders), in one line. */
+    val others = Counts(shared.added + folders.added, shared.changed + folders.changed, shared.removed + folders.removed)
+
+    val nothing: Boolean
+        get() = listOf(hosts, logins, environments, others).all { it.added + it.changed + it.removed == 0u } && keysAdded == 0u
+
+    companion object {
+        /** What changed on this phone. */
+        fun here(report: SyncReport) =
+            Took(report.hosts, report.keysAdded, report.logins, report.environments, report.shared, report.folders)
+
+        /** What changed on the other device, as it said; `null` when it didn't (an older version): not known. */
+        fun there(report: SyncReport): Took? =
+            report.there?.let { Took(it.hosts, it.keysAdded, it.logins, it.environments, it.shared, it.folders) }
+    }
+}
+
+@Composable
+private fun SideHeading(name: String) {
+    Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+}
+
+@Composable
+private fun TookLines(took: Took) {
+    CountsLine(R.string.sync_logins, took.logins)
+    CountsLine(R.string.sync_environments, took.environments)
+    CountsLine(R.string.sync_hosts, took.hosts)
+    CountsLine(R.string.sync_other_items, took.others)
+    if (took.keysAdded > 0u) {
+        Text(pluralStringResource(R.plurals.sync_keys_added, took.keysAdded.toInt(), took.keysAdded.toInt()))
     }
 }
 

@@ -1,0 +1,174 @@
+package dev.sshkeymanager.android
+
+import android.content.res.Configuration
+import android.content.res.Resources
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.sshkeymanager.android.core.Answer
+import dev.sshkeymanager.android.core.CodeKind
+import dev.sshkeymanager.android.core.ConversationUi
+import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.Failure
+import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.PairingEnd
+import dev.sshkeymanager.android.core.Step
+import dev.sshkeymanager.android.core.SyncReport
+import dev.sshkeymanager.android.core.ThereReport
+import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.devices.SyncState
+import dev.sshkeymanager.android.devices.SyncStatus
+import dev.sshkeymanager.android.pairing.CheckedCode
+import dev.sshkeymanager.android.pairing.PairingBridge
+import dev.sshkeymanager.android.pairing.PairingFlow
+import dev.sshkeymanager.android.pairing.PairingViewModel
+import dev.sshkeymanager.android.setup.receivedSummary
+import java.util.Locale
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * What the phone's screens show at the moments the first run with a real
+ * phone looked at: the six digits at the code compare, a sync that failed,
+ * what a sync changed on both sides, and what came with a vault.
+ */
+@RunWith(AndroidJUnit4::class)
+class PhoneScreensTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun string(id: Int, vararg args: Any) = context.getString(id, *args)
+
+    private object Home : Networks {
+        override fun current() = listOf(LocalNetwork("192.168.1.40", 24u))
+
+        override fun onLocalNetwork() = true
+    }
+
+    /** The core, scripted: it asks the user to compare `482913`, then adds the phone on a match. */
+    private class ComparingCore : PairingBridge {
+        val answers = LinkedBlockingQueue<Answer>()
+
+        override fun read(text: String, networks: List<LocalNetwork>): CheckedCode =
+            object : CheckedCode {
+                override val kind = CodeKind.ADD
+                override val key = "key of Mac mini"
+            }
+
+        override fun pair(code: CheckedCode, ui: ConversationUi): PairingEnd {
+            ui.show("Mac mini", Step.Compare("482913"))
+            repeat(200) {
+                val said = ui.answer(100u)
+                if (said != Answer.NOT_YET) {
+                    answers.put(said)
+                    return if (said == Answer.MATCHES) PairingEnd.Added("Mac mini") else PairingEnd.Failed(Failure.DECLINED)
+                }
+            }
+            return PairingEnd.Failed(Failure.TIMED_OUT)
+        }
+
+        override fun give(code: CheckedCode, ui: ConversationUi) = error("not giving")
+
+        override fun cancel() {}
+    }
+
+    @Test
+    fun theSixDigitsShowAtTheCodeCompare() {
+        val core = ComparingCore()
+        val model = PairingViewModel(core, Home, onReceived = {})
+        // Scanned: straight to the conversation, no camera in this test.
+        compose.runOnUiThread {
+            model.scan()
+            model.onScanned("sshkm:add?v=1&…")
+        }
+        compose.setContent { PairingFlow(viewModel = model, debugCard = null) }
+        compose.waitUntil(5_000) {
+            runCatching { compose.onNodeWithText("482 913").assertIsDisplayed() }.isSuccess
+        }
+        compose.onNodeWithText(string(R.string.pair_compare_title)).assertIsDisplayed()
+        // Read out digit by digit.
+        compose.onNodeWithContentDescription("4 8 2 9 1 3").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.pair_matches)).performClick()
+        assertEquals(Answer.MATCHES, core.answers.poll(5, TimeUnit.SECONDS))
+        compose.waitUntil(5_000) {
+            runCatching { compose.onNodeWithText(string(R.string.pair_added, "Mac mini")).assertIsDisplayed() }.isSuccess
+        }
+    }
+
+    @Test
+    fun aSyncThatFailedSaysSoAndWhy() {
+        compose.setContent {
+            SyncStatus(SyncState.Failed("Nuriddins-MBP", Failure.NOT_REACHED), onCancel = {}, onDismiss = {})
+        }
+        compose.onNodeWithText(string(R.string.sync_failed)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.sync_failure_not_reached)).assertIsDisplayed()
+    }
+
+    private val zero = Counts(0u, 0u, 0u)
+
+    private fun report(there: ThereReport?) =
+        SyncReport(
+            hosts = zero,
+            keysAdded = 0u,
+            keysDiffer = emptyList(),
+            devicesAdded = emptyList(),
+            deferred = 0u,
+            deferredThere = 0u,
+            conflicts = 0u,
+            failed = 0u,
+            logins = zero,
+            environments = zero,
+            shared = zero,
+            folders = zero,
+            vaultNotSynced = null,
+            there = there,
+        )
+
+    @Test
+    fun aSyncSaysWhatChangedOnBothSidesAndWhatIsNotKnown() {
+        var sync: SyncState by mutableStateOf(
+            SyncState.Done(
+                "Nuriddins-MBP",
+                report(ThereReport(zero, 0u, Counts(0u, 1u, 0u), zero, zero, zero)),
+            ),
+        )
+        compose.setContent { SyncStatus(sync, onCancel = {}, onDismiss = {}) }
+        // Here nothing; there the login it took.
+        compose.onNodeWithText(string(R.string.devices_this)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.sync_nothing_to_change)).assertIsDisplayed()
+        compose.onNodeWithText("Nuriddins-MBP").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.sync_logins, 0, 1, 0)).assertIsDisplayed()
+
+        // An older computer doesn't say: not known, not "nothing".
+        sync = SyncState.Done("Nuriddins-MBP", report(null))
+        compose.onNodeWithText(string(R.string.sync_there_unknown)).assertIsDisplayed()
+    }
+
+    private fun resources(locale: Locale): Resources {
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        return context.createConfigurationContext(configuration).resources
+    }
+
+    @Test
+    fun whatCameIsOneLineAndNamesServerPasswordsOnlyWhenSomeCame() {
+        val english = resources(Locale.ENGLISH)
+        assertEquals("1 login", receivedSummary(english, 1, 0))
+        assertEquals("12 logins and 1 server password", receivedSummary(english, 12, 1))
+        assertEquals("2 logins and 3 server passwords", receivedSummary(english, 2, 3))
+        val russian = resources(Locale.forLanguageTag("ru"))
+        assertEquals("5 логинов и 2 пароля от серверов", receivedSummary(russian, 5, 2))
+        assertEquals("1 логин", receivedSummary(russian, 1, 0))
+    }
+}

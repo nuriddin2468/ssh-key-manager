@@ -256,6 +256,17 @@ pub enum VaultNotSynced {
     Version,
 }
 
+/// What a sync changed on the other device, as it said.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ThereReport {
+    pub hosts: Counts,
+    pub keys_added: u32,
+    pub logins: Counts,
+    pub environments: Counts,
+    pub shared: Counts,
+    pub folders: Counts,
+}
+
 /// What a sync did here.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncReport {
@@ -277,6 +288,9 @@ pub struct SyncReport {
     pub shared: Counts,
     pub folders: Counts,
     pub vault_not_synced: Option<VaultNotSynced>,
+    /// What the other device changed on its side, as it said; `None` when
+    /// it didn't (a version before it), which is shown as not known.
+    pub there: Option<ThereReport>,
 }
 
 /// How a sync ended.
@@ -1041,6 +1055,14 @@ fn report(summary: &SyncSummary) -> SyncReport {
                 service: cloud_name(service),
             },
             VaultOff::Version => VaultNotSynced::Version,
+        }),
+        there: summary.there.map(|there| ThereReport {
+            hosts: counts(there.hosts),
+            keys_added: there.keys_added,
+            logins: counts(there.vault.logins),
+            environments: counts(there.vault.environments),
+            shared: counts(there.vault.shared),
+            folders: counts(there.vault.folders),
         }),
     }
 }

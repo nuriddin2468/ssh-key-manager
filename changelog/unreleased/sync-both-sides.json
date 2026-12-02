@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "After a sync, the summary says what changed on both devices: on this computer and on the other one. If the other computer has an older version, it doesn’t report its changes, and the summary says so instead of “nothing changed”.",
+  "ru": "После синхронизации сводка показывает, что изменилось на обоих устройствах: на этом компьютере и на другом. Если на другом компьютере более старая версия, он не сообщает о своих изменениях, и сводка так и пишет, а не «ничего не изменилось».",
+  "uz": "Sinxronlashdan keyin xulosa ikkala qurilmada nima oʻzgarganini koʻrsatadi: shu kompyuterda va boshqasida. Boshqa kompyuterda eskiroq versiya boʻlsa, u oʻz oʻzgarishlarini aytmaydi va xulosa «hech narsa oʻzgarmadi» oʻrniga shuni yozadi."
+}

@@ -45,8 +45,9 @@ import {
   deletionGroups,
   fieldLabel,
   fieldLabels,
+  hereLines,
   isActive,
-  summaryLines,
+  thereLines,
   vaultOffText,
 } from './model';
 import { FAILURES } from './PairingDialog';
@@ -410,7 +411,9 @@ function Summary({ peer, summary }: { peer: string; summary: SyncSummary }) {
     summary.conflicts ? t('nearby.sync.conflictsLeft', { count: summary.conflicts }) : null,
     summary.failed ? t('nearby.sync.failed', { count: summary.failed }) : null,
   ].filter((note) => note !== null);
-  const lines = summaryLines(t, summary);
+  // What changed on each side: here, and there as the other side said.
+  const here = hereLines(t, summary);
+  const there = thereLines(t, summary.there);
   return (
     <>
       <div className="flex gap-2.5 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5 font-medium">
@@ -419,15 +422,23 @@ function Summary({ peer, summary }: { peer: string; summary: SyncSummary }) {
           className="mt-0.5 size-4 shrink-0 text-ok"
           strokeWidth={2}
         />
-        {lines.length > 1 ? (
-          <ul className="flex flex-col gap-0.5">
-            {lines.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>{lines[0]}</p>
-        )}
+        <ul className="flex flex-col gap-0.5">
+          <li>
+            {t('nearby.sync.side', {
+              name: t('nearby.sync.thisComputer'),
+              changes: here.join('; '),
+            })}
+          </li>
+          <li>
+            {there !== null ? (
+              t('nearby.sync.side', { name: peer, changes: there.join('; ') })
+            ) : (
+              <span className="font-normal text-fg-2">
+                {t('nearby.sync.thereUnknown', { peer })}
+              </span>
+            )}
+          </li>
+        </ul>
       </div>
       {summary.vaultOff ? (
         <p className="flex gap-2.5 rounded-xl border border-info-solid/30 bg-info-solid/10 px-3 py-2.5 text-[12.5px] leading-[18px] text-fg-2">

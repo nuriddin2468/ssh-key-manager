@@ -563,6 +563,21 @@ function syncSummary(decisions: SyncDecisions | null): SyncSummary {
             folders: { added: 1, changed: 0, removed: 0 },
           },
     vaultOff: SWITCH === 'cloud' ? { type: 'cloud', service: 'iCloudDrive', here: true } : null,
+    // What the iMac changed there, as it said; a cloud vault's peer is shown
+    // as an older version that doesn't say.
+    there:
+      SWITCH === 'cloud'
+        ? null
+        : {
+            hosts: { added: 1, changed: 0, removed: 0 },
+            keysAdded: 0,
+            vault: {
+              logins: { added: 1, changed: 0, removed: 0 },
+              environments: { added: 0, changed: 0, removed: 0 },
+              shared: { added: 0, changed: 0, removed: 0 },
+              folders: { added: 0, changed: 0, removed: 0 },
+            },
+          },
   };
 }
 

@@ -20,7 +20,10 @@ Agreed with the user on 2026-11-16 and 2026-11-20.
   through UniFFI's Swift bindings.
 - **No Bluetooth.** Own devices sync over the local network with the protocol computers
   already speak (Noise `XXpsk0`, mDNS `v=2`, since 0.11.0). Where a network keeps devices
-  apart (hotels, offices), the computer joins the phone's hotspot; that needs no code.
+  apart (hotels, offices, many home routers), the computer joins the phone's hotspot. The
+  phone then counts the network it serves as local, as it does its Wi-Fi: the hotspot's
+  addresses come from `NetworkInterface`, since Android knows no network for it (see
+  [phone-sync.md](phone-sync.md#the-phones-own-hotspot)).
 - **The phone is a full own device.** It keeps its own copy of the vault and its own sync
   snapshot per peer (`sync/<peer>.json`), so computer A ↔ phone ↔ computer B works through
   the existing three-way merge, deletions included. It edits entries, not only shows them.

@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EnvDialog } from './EnvDialog';
 import { ALL, answer, detailOf, renderIn, SHOP, SITE, stubPointer, summary } from './testing';
@@ -50,7 +51,10 @@ const blogDev = () => {
 const input = { project: 'p-site', part: 'blog', name: 'dev', notes: '' };
 
 beforeAll(stubPointer);
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
 
 describe('a new environment', () => {
   it('starts in the project’s only part, and offers its parts and none', async () => {
@@ -266,6 +270,57 @@ describe('the folder of its part', () => {
       { type: 'folder', folder: '~/code/shop', path: 'apps/admin' },
     );
     expect(api.envsCreate).not.toHaveBeenCalled();
+  });
+
+  /** Takes `apps/admin/.env.local` in a new `admin · local`, which the backend answers with. */
+  async function adoptLocal(answer: object) {
+    const onDone = inShop();
+    api.envsFilesAdopt.mockResolvedValue({ id: 'e7', added: 2, replaced: 0, ...answer });
+    api.envsGet.mockResolvedValue(detailOf(summary('e7', 'p-shop', 'admin', 'local')));
+    fireEvent.click(await screen.findByRole('radio', { name: 'apps/admin' }));
+    type(stage(), 'local');
+    click('Create environment');
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith('e7'));
+  }
+
+  it('says the environment is saved and the file isn’t when the round left it unwritten', async () => {
+    const success = vi.spyOn(toast, 'success');
+    const warning = vi.spyOn(toast, 'warning');
+    await adoptLocal({
+      fileProblem: { type: 'state', state: { type: 'failed', message: 'permission denied' } },
+    });
+    expect(warning).toHaveBeenCalledWith(
+      'local is saved, but .env.local wasn’t written',
+      expect.objectContaining({
+        description:
+          'Check that you can read and write the file and its folder, then sync again. permission denied How the file stands shows under the environment.',
+      }),
+    );
+    expect(success).not.toHaveBeenCalled();
+  });
+
+  it('handles a vault that locked before the file was written as everywhere, and says so', async () => {
+    const error = vi.spyOn(toast, 'error');
+    const warning = vi.spyOn(toast, 'warning');
+    await adoptLocal({
+      fileProblem: {
+        type: 'error',
+        error: { code: 'vault_locked', message: 'the vault is locking' },
+      },
+    });
+    expect(error).toHaveBeenCalledWith('The vault is locked. Unlock it and try again.');
+    expect(warning).toHaveBeenCalledWith(
+      'local is saved, but .env.local wasn’t written',
+      expect.anything(),
+    );
+  });
+
+  it('says only that it is made when the file is in step', async () => {
+    const success = vi.spyOn(toast, 'success');
+    const warning = vi.spyOn(toast, 'warning');
+    await adoptLocal({});
+    expect(success).toHaveBeenCalled();
+    expect(warning).not.toHaveBeenCalled();
   });
 
   it('offers no file to a remote stage, nor when it is unchecked', async () => {

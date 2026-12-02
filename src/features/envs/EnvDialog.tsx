@@ -1,10 +1,12 @@
 import { Pencil, Plus } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { errorMessage } from '@/api/useAppMutation';
 import type { EnvDetail } from '@/bindings/EnvDetail';
+import type { EnvFile } from '@/bindings/EnvFile';
 import type { EnvSummary } from '@/bindings/EnvSummary';
+import type { FileProblem } from '@/bindings/FileProblem';
 import { Button } from '@/components/ui/Button';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
@@ -13,6 +15,7 @@ import { useVaultMutation } from '@/features/passwords/vault';
 import { useProjects } from '@/features/projects/queries';
 import { FirstPartField, useFirstPart } from './FirstPart';
 import { useFolderField } from './FolderField';
+import { toastFileProblem } from './files/errors';
 import { refreshFileReports } from './files/queries';
 import {
   KEEPASS_PERSONAL,
@@ -84,29 +87,45 @@ export function EnvDialog({ env, all, defaultProject, onDone, onSaved }: EnvDial
   });
 
   const input = { project: projectId, part: part.trim(), name, notes };
+  // A found file the environment took, saved with it but not in step after:
+  // the file and why, kept from the call, whatever the form shows by then.
+  const fileProblem = useRef<{ file: EnvFile; problem: FileProblem } | undefined>(undefined);
   const save = useVaultMutation(
     async () => {
+      fileProblem.current = undefined;
       if (env) return api.envsUpdate(env.id, input, firstPart.rename, folder.change);
-      if (!folder.adopt || projectId === null) {
+      const found = folder.adopt?.file;
+      if (!found || projectId === null) {
         return api.envsCreate(input, firstPart.rename, folder.change);
       }
       // A `.env` file found in the folder: its variables come in, and the
       // app keeps it in sync from now on.
       const adopted = await api.envsFilesAdopt(
         projectId,
-        folder.adopt.file,
+        found,
         { type: 'new', project: projectId, part: part.trim(), name: name.trim(), notes },
         [],
         firstPart.rename,
         folder.change,
       );
+      fileProblem.current = adopted.fileProblem
+        ? { file: found, problem: adopted.fileProblem }
+        : undefined;
       void refreshFileReports();
       return api.envsGet(adopted.id);
     },
     {
       success: (saved) =>
-        env ? t('envs.saved', { name: saved.name }) : t('envs.created', { name: saved.name }),
+        fileProblem.current
+          ? undefined
+          : env
+            ? t('envs.saved', { name: saved.name })
+            : t('envs.created', { name: saved.name }),
       onSuccess: (saved) => {
+        if (fileProblem.current) {
+          const { file, problem } = fileProblem.current;
+          toastFileProblem(t, file, saved.name, problem);
+        }
         onSaved?.(saved);
         onDone(saved.id);
       },

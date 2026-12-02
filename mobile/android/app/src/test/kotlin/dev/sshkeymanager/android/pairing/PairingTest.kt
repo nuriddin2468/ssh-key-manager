@@ -5,6 +5,8 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import dev.sshkeymanager.android.MainDispatcherRule
 import dev.sshkeymanager.android.core.Answer
+import dev.sshkeymanager.android.core.Authorization
+import dev.sshkeymanager.android.core.CodeKind
 import dev.sshkeymanager.android.core.ConversationUi
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.ErrorCode
@@ -47,11 +49,17 @@ class PairingTest {
             return when (text) {
                 "newer" -> throw CoreException.Failed(ErrorCode.UNSUPPORTED, "test")
                 "junk" -> throw CoreException.Failed(ErrorCode.INVALID_INPUT, "test")
-                else -> object : CheckedCode {}
+                else ->
+                    object : CheckedCode {
+                        override val kind = if (text.startsWith("sshkm:join")) CodeKind.JOIN else CodeKind.ADD
+                        override val key = "key of Mac mini"
+                    }
             }
         }
 
         override fun pair(code: CheckedCode, ui: ConversationUi) = script(ui)
+
+        override fun give(code: CheckedCode, ui: ConversationUi) = script(ui)
 
         override fun cancel() {
             cancelled++
@@ -202,4 +210,140 @@ class PairingTest {
         assertNull(QrDecoder.decode(ByteArray(stride * height) { 0x80.toByte() }, stride, width, height))
         assertNull(QrDecoder.decode(ByteArray(10), stride, width, height))
     }
+
+    private fun giving(bridge: PairingBridge) = PairingViewModel(bridge, Home, onReceived = {}, io = Dispatchers.IO, giving = true)
+
+    /** Waits for the user's yes to giving, as the core does. */
+    private fun ConversationUi.waitForYes(): Authorization {
+        repeat(100) {
+            val said = authorization(100u)
+            if (said !is Authorization.NotYet) return said
+        }
+        return Authorization.NotYet
+    }
+
+    @Test
+    fun `each flow takes its own kind of code and says what the other kind is`() =
+        runTest(main.dispatcher) {
+            val adding = model(FakePairing { error("not reached") })
+            adding.scan()
+            adding.onScanned("sshkm:join?v=1&…")
+            assertEquals(PairingState.Scanning(WrongCode.JOIN_CODE), adding.uiState.value)
+
+            val model = giving(FakePairing { error("not reached") })
+            model.scan()
+            model.onScanned("sshkm:add?v=1&…")
+            assertEquals(PairingState.Scanning(WrongCode.ADD_CODE), model.uiState.value)
+        }
+
+    @Test
+    fun `giving the vault asks for a yes the core checks, and asks again after a wrong one`() =
+        runTest(main.dispatcher) {
+            val yeses = LinkedBlockingQueue<Authorization>()
+            var handed: ByteArray? = null
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Compare("482913"))
+                    ui.waitForAnswer()
+                    ui.show("Mac mini", Step.Authorize(false))
+                    yeses.put(ui.waitForYes())
+                    // The core found it wrong.
+                    ui.show("Mac mini", Step.Authorize(true))
+                    // The core copies what it's handed (as UniFFI does), and keeps the array to see it wiped.
+                    val yes = ui.waitForYes()
+                    yeses.put(if (yes is Authorization.DeviceKey) Authorization.DeviceKey(yes.slotId, yes.key.copyOf()) else yes)
+                    handed = (yes as? Authorization.DeviceKey)?.key
+                    ui.show("Mac mini", Step.Transfer(50uL, 100uL))
+                    PairingEnd.Added("Mac mini")
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Working && it.step is Step.Compare }
+            model.codesMatch(true)
+            assertEquals(PairingState.Authorize("Mac mini", wrong = false), model.reaches { it is PairingState.Authorize })
+            model.giveWithPassword("not it")
+            assertEquals(
+                Authorization.MasterPassword("not it"),
+                withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) },
+            )
+            assertEquals(PairingState.Authorize("Mac mini", wrong = true), model.reaches { it is PairingState.Authorize })
+
+            // The fingerprint's key: a copy goes to the core.
+            val key = ByteArray(32) { 7 }
+            model.giveWithKey("slot", key)
+            val given = withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) } as Authorization.DeviceKey
+            assertEquals("slot", given.slotId)
+            assertTrue(given.key.all { it == 7.toByte() })
+            assertEquals(PairingState.Given("Mac mini", "key of Mac mini"), model.reaches { it is PairingState.Given })
+            // The core never asks again after its yes: the key handed over is wiped as the conversation ends.
+            assertTrue(handed!!.all { it == 0.toByte() })
+            // The caller's own array is the caller's to wipe.
+            assertTrue(key.all { it == 7.toByte() })
+        }
+
+    @Test
+    fun `a fingerprint key left over when the conversation ends is wiped, and a late one is never handed over`() {
+        val talk = Conversation(onStep = { _, _ -> }, onAskAdded = { _, _ -> })
+        val first = ByteArray(32) { 7 }
+        val second = ByteArray(32) { 8 }
+        // A double tap: two yeses, of which the core takes one.
+        talk.authorize(Authorization.DeviceKey("slot", first))
+        talk.authorize(Authorization.DeviceKey("slot", second))
+        val taken = talk.authorization(100u) as Authorization.DeviceKey
+        assertTrue(taken.key === first)
+        talk.end()
+        assertTrue(first.all { it == 0.toByte() })
+        assertTrue(second.all { it == 0.toByte() })
+        // A yes given after the end is wiped at once and never reaches the core.
+        val late = ByteArray(32) { 9 }
+        talk.authorize(Authorization.DeviceKey("slot", late))
+        assertTrue(late.all { it == 0.toByte() })
+        assertEquals(Authorization.NotYet, talk.authorization(10u))
+    }
+
+    @Test
+    fun `a second tap on the yes counts for nothing`() =
+        runTest(main.dispatcher) {
+            val yeses = LinkedBlockingQueue<Authorization>()
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Authorize(false))
+                    yeses.put(ui.waitForYes())
+                    // Whatever else came is still waiting: nothing, after a second tap.
+                    yeses.put(ui.authorization(200u))
+                    PairingEnd.Added("Mac mini")
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Authorize }
+            model.giveWithPassword("the master password")
+            model.giveWithPassword("the master password")
+            assertEquals(
+                Authorization.MasterPassword("the master password"),
+                withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) },
+            )
+            assertEquals(Authorization.NotYet, withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) })
+            model.reaches { it is PairingState.Given }
+        }
+
+    @Test
+    fun `not giving it cancels`() =
+        runTest(main.dispatcher) {
+            var said: Authorization? = null
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Authorize(false))
+                    said = ui.waitForYes()
+                    PairingEnd.Failed(Failure.CANCELLED)
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Authorize }
+            model.cancel()
+            model.reaches { it == PairingState.Intro }
+            assertEquals(Authorization.Cancel, said)
+        }
 }

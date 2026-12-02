@@ -17,12 +17,15 @@ use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::Identity;
 use sshkm_core::p2p::connection::pipe;
-use sshkm_core::p2p::conversation::{Device, PairingFailure, SyncLocal, SyncStore, SyncWrite};
+use sshkm_core::p2p::conversation::{
+    Device, PairingFailure, PairingPhase, SyncLocal, SyncStore, SyncWrite,
+};
 use sshkm_core::p2p::{Message, accept_own, connect_own};
 use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
 use sshkm_core::vault::{EntryInput, Vault};
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
+use zeroize::Zeroizing;
 
 use super::side::PhoneSide;
 use super::tests::{Computer, PhoneUser, add, phone};
@@ -219,6 +222,14 @@ fn a_sync_both_ways_brings_logins_hosts_and_devices() {
     assert_eq!(phone_report.logins.added, 1);
     assert_eq!(phone_report.hosts.added, 1);
     assert_eq!(report(&on_computer).logins.added, 1);
+    // Each side says which device it synced with by its key: a name can be
+    // any device's.
+    assert!(
+        matches!(&on_phone, SyncEnd::Synced { peer_key, .. } if *peer_key == pair.computer.key())
+    );
+    assert!(
+        matches!(&on_computer, SyncEnd::Synced { peer_key, .. } if *peer_key == pair.phone.key())
+    );
     let expected = ["Bank", "Mail", "Phone-made", "prod"];
     assert_eq!(titles(&pair.phone), expected);
     assert_eq!(titles(&pair.computer), expected);
@@ -1071,6 +1082,297 @@ fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
     assert!(keys.contains(&pair.computer.key()));
     // Once is enough.
     assert_eq!(renewed.retire(&old).unwrap(), Retirement::NotNeeded);
+}
+
+/// A computer without a vault, being given one as the desktop app is: it
+/// answers the code compare, and keeps what came.
+#[derive(Default)]
+struct NewComputer {
+    took: Mutex<Option<(Vec<u8>, SecretString)>>,
+}
+
+impl sshkm_core::p2p::conversation::User for NewComputer {
+    fn show(&self, _peer: Option<&str>, _phase: &PairingPhase) {}
+
+    fn answer(&self, _wait: Duration) -> Result<Option<bool>, PairingFailure> {
+        Ok(Some(true))
+    }
+}
+
+impl Device for NewComputer {
+    fn name(&self) -> String {
+        "Mac mini".into()
+    }
+
+    fn knows(&self, _peer: sshkm_core::p2p::PeerKey) -> Result<Option<String>, PairingFailure> {
+        Ok(None)
+    }
+
+    fn save(&self, _peer: sshkm_core::p2p::PeerKey, _name: &str) -> Result<(), PairingFailure> {
+        Err(PairingFailure::Broken)
+    }
+
+    fn store(
+        &self,
+        _item: &sshkm_core::p2p::protocol::Item,
+    ) -> Result<sshkm_core::p2p::conversation::Stored, PairingFailure> {
+        Err(PairingFailure::Broken)
+    }
+
+    fn takes(
+        &self,
+        intent: Option<sshkm_core::p2p::protocol::Intent>,
+    ) -> Result<(), PairingFailure> {
+        // Without a vault, only being given one.
+        match intent {
+            Some(sshkm_core::p2p::protocol::Intent::AddDevice) => Ok(()),
+            _ => Err(PairingFailure::VaultLocked),
+        }
+    }
+
+    fn removed(&self, _peer: sshkm_core::p2p::PeerKey) -> bool {
+        false
+    }
+
+    fn vault(
+        &self,
+        _hash: &[u8],
+        _initiator: bool,
+    ) -> Option<sshkm_core::p2p::protocol::VaultState> {
+        Some(sshkm_core::p2p::protocol::VaultState::Missing)
+    }
+
+    fn take_vault(
+        &self,
+        file: Zeroizing<Vec<u8>>,
+        secret: sshkm_core::p2p::protocol::SecretText,
+    ) -> Result<(), PairingFailure> {
+        *self.took.lock().unwrap() = Some((
+            file.to_vec(),
+            SecretString::from(secret.expose().to_owned()),
+        ));
+        Ok(())
+    }
+}
+
+impl SyncStore for NewComputer {
+    fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        Ok(Vec::new())
+    }
+}
+
+/// The phone gives its vault to `computer` over a pipe, its user answering
+/// as `user` says: how it ended on each side.
+fn give_to(
+    phone: &PhoneDevice,
+    user: &PhoneUser,
+    computer: &Arc<NewComputer>,
+) -> (PairingEnd, PairingPhase) {
+    let identity = Identity::generate().unwrap();
+    let named = identity.public();
+    let key = [11; 32];
+    let (at_phone, at_computer) = pipe();
+    let taker = Arc::clone(computer);
+    let computer_side = thread::spawn(move || {
+        let Ok(mut session) = sshkm_core::p2p::accept_joining(at_computer, &identity, &key) else {
+            return PairingPhase::Failed {
+                reason: PairingFailure::Broken,
+            };
+        };
+        sshkm_core::p2p::conversation::conversation(&mut session, taker.as_ref(), None)
+    });
+    let end = match sshkm_core::p2p::connect_joining(at_phone, &phone.identity, &key, named) {
+        Ok(session) => phone.given(session, user),
+        Err(_) => PairingEnd::Failed {
+            reason: Failure::WrongComputer,
+        },
+    };
+    (end, computer_side.join().unwrap())
+}
+
+#[test]
+fn the_phone_gives_a_new_computer_its_vault_on_its_user_s_master_password() {
+    let pair = paired();
+    let user = PhoneUser::new(Answer::Matches);
+    // A wrong master password first: no yes, the user is told, and tries again.
+    user.authorizations.lock().unwrap().extend([
+        Authorization::MasterPassword {
+            password: "not it".into(),
+        },
+        Authorization::MasterPassword {
+            password: MASTER.into(),
+        },
+    ]);
+    let computer = Arc::new(NewComputer::default());
+    let (end, there) = give_to(&pair.phone, &user, &computer);
+    assert_eq!(
+        end,
+        PairingEnd::Added {
+            computer: "Mac mini".into()
+        }
+    );
+    assert_eq!(there, PairingPhase::SetMaster);
+    let steps = shown(&user);
+    assert!(
+        steps
+            .iter()
+            .any(|step| matches!(step, Step::Compare { .. }))
+    );
+    assert!(steps.contains(&Step::Authorize { wrong: false }));
+    assert!(steps.contains(&Step::Authorize { wrong: true }));
+    // What came is this phone's vault, whole.
+    let (file, secret) = computer.took.lock().unwrap().take().unwrap();
+    let came = sshkm_core::vault::describe_shared(&file, &secret).unwrap();
+    assert_eq!(came.logins, 1);
+    assert_eq!(came.servers, 1);
+    // The computer is one of the user's devices now.
+    let devices = pair.phone.my_devices().unwrap();
+    assert!(
+        devices
+            .iter()
+            .any(|device| device.name == "Mac mini" && !device.phone)
+    );
+}
+
+/// The steps a phone's user was shown.
+fn shown(user: &PhoneUser) -> Vec<Step> {
+    user.steps
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, step)| step.clone())
+        .collect()
+}
+
+#[test]
+fn the_fingerprint_s_key_confirms_giving() {
+    let pair = paired();
+    let slot = pair.phone.vault.enable_device_unlock().unwrap();
+    let user = PhoneUser::new(Answer::Matches);
+    user.authorizations
+        .lock()
+        .unwrap()
+        .push_back(Authorization::DeviceKey {
+            slot_id: slot.slot_id.clone(),
+            key: slot.key.clone(),
+        });
+    let computer = Arc::new(NewComputer::default());
+    let (end, there) = give_to(&pair.phone, &user, &computer);
+    assert!(matches!(end, PairingEnd::Added { .. }), "{end:?}");
+    assert_eq!(there, PairingPhase::SetMaster);
+    assert!(computer.took.lock().unwrap().is_some());
+    assert!(!shown(&user).contains(&Step::Authorize { wrong: true }));
+}
+
+#[test]
+fn a_key_that_isn_t_the_fingerprint_slot_s_gives_nothing() {
+    let pair = paired();
+    let slot = pair.phone.vault.enable_device_unlock().unwrap();
+    let mut wrong = slot.key.clone();
+    wrong[0] ^= 1;
+    let user = PhoneUser::new(Answer::Matches);
+    // Only keys that aren't the slot's, then the user gives up.
+    user.authorizations.lock().unwrap().extend([
+        Authorization::DeviceKey {
+            slot_id: slot.slot_id.clone(),
+            key: wrong,
+        },
+        Authorization::DeviceKey {
+            slot_id: "no such slot".into(),
+            key: slot.key.clone(),
+        },
+    ]);
+    let computer = Arc::new(NewComputer::default());
+    let (end, there) = give_to(&pair.phone, &user, &computer);
+    assert_eq!(
+        end,
+        PairingEnd::Failed {
+            reason: Failure::Cancelled
+        }
+    );
+    assert!(matches!(there, PairingPhase::Failed { .. }));
+    assert!(computer.took.lock().unwrap().is_none());
+    let steps = shown(&user);
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|step| **step == Step::Authorize { wrong: true })
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn a_phone_whose_user_doesn_t_give_it_gives_nothing() {
+    let pair = paired();
+    let user = PhoneUser::new(Answer::Matches);
+    let computer = Arc::new(NewComputer::default());
+    let (end, there) = give_to(&pair.phone, &user, &computer);
+    assert_eq!(
+        end,
+        PairingEnd::Failed {
+            reason: Failure::Cancelled
+        }
+    );
+    assert!(matches!(there, PairingPhase::Failed { .. }));
+    assert!(computer.took.lock().unwrap().is_none());
+    assert!(!shown(&user).contains(&Step::Authorize { wrong: true }));
+}
+
+#[test]
+fn a_code_s_kind_decides_what_the_phone_does_with_it() {
+    let pair = paired();
+    let key = Identity::generate().unwrap().public();
+    let home = vec![LocalNetwork {
+        address: "192.168.1.40".into(),
+        prefix: 24,
+    }];
+    let code = |kind| {
+        let invite = sshkm_core::p2p::invite::Invite::new(
+            kind,
+            key,
+            4000,
+            &["192.168.1.24".parse().unwrap()],
+            &[],
+        )
+        .unwrap();
+        read_code(&invite.text(), home.clone()).unwrap()
+    };
+    let add = code(sshkm_core::p2p::invite::InviteKind::Add);
+    let join = code(sshkm_core::p2p::invite::InviteKind::Join);
+    assert_eq!(add.kind(), CodeKind::Add);
+    assert_eq!(join.kind(), CodeKind::Join);
+    // The computer's device key, by which the phone knows it afterwards.
+    assert_eq!(join.key(), key.to_string());
+    let user = || Arc::new(PhoneUser::new(Answer::Matches));
+    // Neither conversation takes the other kind's code.
+    assert_eq!(
+        pair.phone.give(add, user()),
+        PairingEnd::Failed {
+            reason: Failure::AddCode
+        }
+    );
+    assert_eq!(
+        pair.phone.pair(Arc::clone(&join), user()),
+        PairingEnd::Failed {
+            reason: Failure::JoinCode
+        }
+    );
+    // Only one of the user's devices, with its vault open, gives it.
+    pair.phone.vault.lock();
+    assert_eq!(
+        pair.phone.give(Arc::clone(&join), user()),
+        PairingEnd::Failed {
+            reason: Failure::VaultLocked
+        }
+    );
+    let (_dir, stranger) = with_the_vault_only(&pair);
+    assert_eq!(
+        stranger.give(join, user()),
+        PairingEnd::Failed {
+            reason: Failure::NotOwn
+        }
+    );
 }
 
 #[test]

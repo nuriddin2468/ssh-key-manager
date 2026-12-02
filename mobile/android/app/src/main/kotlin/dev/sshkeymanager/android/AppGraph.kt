@@ -17,6 +17,7 @@ import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
 import dev.sshkeymanager.android.devices.Discovery
+import dev.sshkeymanager.android.devices.FirstSyncWait
 import dev.sshkeymanager.android.devices.LocalNetworkAccess
 import dev.sshkeymanager.android.devices.NsdDiscovery
 import dev.sshkeymanager.android.devices.RustSync
@@ -169,6 +170,9 @@ class AppGraph(private val app: Application) {
             ContextCompat.checkSelfPermission(app, ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
     }
     val discovery: Discovery = NsdDiscovery(app)
+
+    /** The new computer this phone gave its vault to, until it synced with it. */
+    val firstSync = FirstSyncWait()
 
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =

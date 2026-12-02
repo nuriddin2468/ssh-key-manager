@@ -44,6 +44,9 @@ sealed interface Route {
 
     /** Adding this phone, which has the vault, to the user's devices again: a computer's code. */
     data object AddAgain : Route
+
+    /** Setting up a new computer, which gets this phone's vault: its code. */
+    data object GiveVault : Route
 }
 
 /** A screen on the back stack, with its own view models. */

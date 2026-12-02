@@ -285,6 +285,9 @@ pub enum SyncEnd {
     Synced {
         peer: Option<String>,
         report: SyncReport,
+        /// The other device's key (standard base64), by which the app
+        /// knows which device it was: a name can be any device's.
+        peer_key: String,
     },
     Failed {
         peer: Option<String>,
@@ -659,7 +662,7 @@ impl PhoneDevice {
 impl PhoneDevice {
     /// Why there is no [`Self::session_key`]: the vault is locked (or
     /// missing), or this phone isn't one of the user's devices.
-    fn unkeyed(&self) -> Failure {
+    pub(super) fn unkeyed(&self) -> Failure {
         if self.vault.read(|_| Ok(())).is_err() {
             Failure::VaultLocked
         } else {
@@ -699,6 +702,7 @@ impl PhoneDevice {
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
         *lock(&self.current) = Some(Current::new());
+        let peer_key = session.remote();
         let side = PhoneSide::syncing(self, ui);
         let end = if connects {
             conversation(&mut session, &side, Some(Purpose::Sync))
@@ -711,6 +715,7 @@ impl PhoneDevice {
             PairingPhase::Synced { summary } => SyncEnd::Synced {
                 peer,
                 report: report(&summary),
+                peer_key: peer_key.to_string(),
             },
             PairingPhase::Failed { reason } => SyncEnd::Failed {
                 peer,
@@ -821,6 +826,7 @@ impl PhoneDevice {
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
         *lock(&self.current) = Some(Current::new());
+        let peer_key = session.remote();
         let side = PhoneSide::syncing(self, ui);
         let end = conversation_after(&mut session, &side, None, Some(hello));
         lock(&self.current).take();
@@ -829,6 +835,7 @@ impl PhoneDevice {
             PairingPhase::Synced { summary } => SyncEnd::Synced {
                 peer,
                 report: report(&summary),
+                peer_key: peer_key.to_string(),
             },
             PairingPhase::Failed { reason } => SyncEnd::Failed {
                 peer,

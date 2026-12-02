@@ -135,6 +135,19 @@ master password.
   "reachable" shows once Android confirmed the announcement. Leaving the
   screen stops both, whatever was still starting. Refused, it says so with a
   button to the app's settings.
+- **Set up a new computer** (step I, on My devices): a computer without a
+  vault shows a code under "Get it from my phone"; the phone scans it (an
+  add code there, or a join code in the add flow, says which kind it is),
+  the six digits are compared, and the user confirms "Give your vault to
+  {computer}?" with the fingerprint (`BiometricPrompt` with a
+  `CryptoObject` on the fingerprint-unlock key, whose released key the core
+  checks) or the master password (which the core verifies). The vault goes
+  from the core to the computer. The fingerprint's key is wiped once the
+  conversation ends, with any second tap's; a second tap counts for
+  nothing. My devices then waits, reachable, for the computer's first sync,
+  which brings it the hosts and server keys: "Waiting for {computer} to
+  sync — Stop", up to five minutes, ended by that computer's sync (by its
+  device key, not its name), by leaving the screen or locking.
 - **A sync** counts as use throughout, so the vault doesn't lock under it,
   however long the other device's user takes. Each question the core asks
   (the review, risky hosts or variables) has its own answer, given once: by

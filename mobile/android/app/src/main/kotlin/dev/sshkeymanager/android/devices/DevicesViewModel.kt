@@ -185,6 +185,8 @@ data class DevicesState(
     val onLocalNetwork: Boolean = true,
     /** Why this phone's device key couldn't be read, if it couldn't. */
     val keyProblem: String? = null,
+    /** The new computer this phone gave its vault to, which is to sync with it now. */
+    val waitingFor: String? = null,
     val sync: SyncState = SyncState.Idle,
 ) {
     /** This phone is one of the user's devices: else it is added again from a computer. */
@@ -213,6 +215,8 @@ class DevicesViewModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val keepAwakeMs: Long = KEEP_AWAKE_MS,
     private val presenceCheckMs: Long = PRESENCE_CHECK_MS,
+    private val firstSync: FirstSyncWait = FirstSyncWait(),
+    private val firstSyncMs: Long = FIRST_SYNC_MS,
 ) : ViewModel() {
     private val state = MutableStateFlow(DevicesState())
     val uiState: StateFlow<DevicesState> = state.asStateFlow()
@@ -220,6 +224,31 @@ class DevicesViewModel(
     private val talk = Conversation()
     private var presence: Job? = null
 
+    /** Ends the wait for a new computer's first sync when its time is up. */
+    private var waitTimer: Job? = null
+
+    init {
+        // A computer this phone just gave its vault to syncs with it next:
+        // the screen says so for a while, the phone reachable meanwhile.
+        viewModelScope.launch {
+            firstSync.computer.collect { computer ->
+                state.update { it.copy(waitingFor = computer?.name) }
+                waitTimer?.cancel()
+                waitTimer =
+                    computer?.let {
+                        viewModelScope.launch(io) {
+                            delay(firstSyncMs)
+                            firstSync.done()
+                        }
+                    }
+            }
+        }
+    }
+
+    /** The user stops waiting for the new computer's first sync. */
+    fun stopWaiting() {
+        firstSync.done()
+    }
     /** What keeps the vault awake, and the sync it does it for. */
     private val awake = AtomicReference<Pair<Long, Job>?>(null)
 
@@ -316,6 +345,12 @@ class DevicesViewModel(
             }
     }
 
+    /** The user left the screen: [hide], and no more waiting for a new computer's first sync. */
+    fun leave() {
+        hide()
+        firstSync.done()
+    }
+
     /** The screen is off: stop looking and being found. A sync going on goes on. */
     fun hide() {
         presence?.cancel()
@@ -386,6 +421,9 @@ class DevicesViewModel(
         onUse()
         reload()
         onChanged()
+        // The new computer this phone gave its vault to has synced with it:
+        // that computer by its key, not any device of the same name.
+        if (end is SyncEnd.Synced && end.peerKey == firstSync.computer.value?.key) firstSync.done()
         if (talk.running()) return
         state.update {
             it.copy(
@@ -444,7 +482,7 @@ class DevicesViewModel(
     }
 
     override fun onCleared() {
-        hide()
+        leave()
         if (state.value.sync.busy) cancel()
         awake.getAndSet(null)?.second?.cancel()
     }
@@ -572,6 +610,9 @@ class DevicesViewModel(
 
         /** How often a sync counts as use: well within the shortest time the vault locks after. */
         const val KEEP_AWAKE_MS = 15_000L
+
+        /** How long the phone waits, reachable, for a new computer's first sync. */
+        const val FIRST_SYNC_MS = 5 * 60_000L
     }
 }
 

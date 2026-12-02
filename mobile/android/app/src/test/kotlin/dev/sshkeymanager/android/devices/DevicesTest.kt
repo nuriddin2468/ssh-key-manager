@@ -162,6 +162,8 @@ class DevicesTest {
         access: LocalNetworkAccess = LocalNetworkAccess { true },
         networks: Networks = Home(),
         presenceCheckMs: Long = DevicesViewModel.PRESENCE_CHECK_MS,
+        firstSync: FirstSyncWait = FirstSyncWait(),
+        firstSyncMs: Long = DevicesViewModel.FIRST_SYNC_MS,
     ) = DevicesViewModel(
         bridge,
         discovery,
@@ -172,6 +174,8 @@ class DevicesTest {
         io = Dispatchers.IO,
         keepAwakeMs = 20,
         presenceCheckMs = presenceCheckMs,
+        firstSync = firstSync,
+        firstSyncMs = firstSyncMs,
     )
 
     /** On screen, once it is reachable and has its list: the work [DevicesViewModel.show] starts is done. */
@@ -227,7 +231,7 @@ class DevicesTest {
                     ui.started("MacBook Pro", false)
                     decided = ui.decide("MacBook Pro", review)
                     allowed = ui.allowRiskyHosts("MacBook Pro", review.riskyHosts)
-                    SyncEnd.Synced("MacBook Pro", report)
+                    SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                 }
             val discovery = FakeDiscovery()
             val uses = AtomicInteger()
@@ -271,7 +275,7 @@ class DevicesTest {
                         SyncEnd.Failed("MacBook Pro", Failure.PEER_LEFT)
                     } else {
                         second = ui.decide("MacBook Pro", review)
-                        SyncEnd.Synced("MacBook Pro", report)
+                        SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                     }
                 }
             val discovery = FakeDiscovery()
@@ -298,7 +302,7 @@ class DevicesTest {
             val bridge =
                 FakeSync { ui ->
                     ui.decide("MacBook Pro", review)
-                    SyncEnd.Synced("MacBook Pro", report)
+                    SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                 }
             val discovery = FakeDiscovery()
             val uses = AtomicInteger()
@@ -329,7 +333,7 @@ class DevicesTest {
                     if (ui.decide("MacBook Pro", review) == null) {
                         SyncEnd.Failed("MacBook Pro", Failure.CANCELLED)
                     } else {
-                        SyncEnd.Synced("MacBook Pro", report)
+                        SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                     }
                 }
             val discovery = FakeDiscovery()
@@ -499,7 +503,7 @@ class DevicesTest {
                 FakeSync { _ ->
                     // The computer connects as soon as this sync's turn is over.
                     bridge.incoming!!.started("Mac mini", true)
-                    SyncEnd.Synced("MacBook Pro", report)
+                    SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                 }
             val discovery = FakeDiscovery()
             val uses = AtomicInteger()
@@ -513,7 +517,7 @@ class DevicesTest {
             val before = uses.get()
             withContext(Dispatchers.Default) { Thread.sleep(200) }
             assertTrue(uses.get() > before)
-            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report))
+            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report, "key of Mac mini"))
             assertEquals("Mac mini", (model.reaches { it.sync is SyncState.Done }.sync as SyncState.Done).peer)
             model.hide()
         }
@@ -526,7 +530,7 @@ class DevicesTest {
                 FakeSync { ui ->
                     ui.decide("MacBook Pro", review)
                     hostsAnswer = ui.allowRiskyHosts("MacBook Pro", review.riskyHosts)
-                    SyncEnd.Synced("MacBook Pro", report)
+                    SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
                 }
             val discovery = FakeDiscovery()
             val model = model(bridge, discovery)
@@ -565,5 +569,51 @@ class DevicesTest {
             assertEquals(0, notYet.retired.get())
             assertEquals(0, notYet.published.get())
             other.hide()
+        }
+
+    @Test
+    fun `after giving the vault the phone waits for the new computer's sync, until it came, Stop, or leaving`() =
+        runTest(main.dispatcher) {
+            val wait = FirstSyncWait()
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, FakeDiscovery(), firstSync = wait)
+            model.showAndSettle()
+            wait.expect("key of Mac mini", "Mac mini")
+            model.reaches { it.waitingFor == "Mac mini" }
+            // The screen going off and on again doesn't end it.
+            model.hide()
+            model.show()
+            assertEquals("Mac mini", model.uiState.value.waitingFor)
+            // Another device that goes by the same name synced: still waiting.
+            bridge.incoming!!.started("Mac mini", true)
+            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report, "key of another Mac mini"))
+            model.reaches { it.sync is SyncState.Done }
+            assertEquals("Mac mini", model.uiState.value.waitingFor)
+            // The new computer synced.
+            bridge.incoming!!.started("Mac mini", true)
+            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report, "key of Mac mini"))
+            model.reaches { it.waitingFor == null && it.sync is SyncState.Done }
+
+            wait.expect("key of Mac mini", "Mac mini")
+            model.reaches { it.waitingFor == "Mac mini" }
+            model.stopWaiting()
+            model.reaches { it.waitingFor == null }
+
+            wait.expect("key of Mac mini", "Mac mini")
+            model.reaches { it.waitingFor == "Mac mini" }
+            model.leave()
+            assertEquals(null, wait.computer.value)
+        }
+
+    @Test
+    fun `the wait for a new computer ends when its time is up`() =
+        runTest(main.dispatcher) {
+            val wait = FirstSyncWait()
+            val model = model(FakeSync { error("not reached") }, FakeDiscovery(), firstSync = wait, firstSyncMs = 100)
+            model.show()
+            wait.expect("key of Mac mini", "Mac mini")
+            model.reaches { it.waitingFor == "Mac mini" }
+            model.reaches { it.waitingFor == null }
+            model.hide()
         }
 }

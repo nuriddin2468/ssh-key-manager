@@ -52,6 +52,7 @@ class PairingTest {
                 else ->
                     object : CheckedCode {
                         override val kind = if (text.startsWith("sshkm:join")) CodeKind.JOIN else CodeKind.ADD
+                        override val key = "key of Mac mini"
                     }
             }
         }
@@ -239,6 +240,7 @@ class PairingTest {
     fun `giving the vault asks for a yes the core checks, and asks again after a wrong one`() =
         runTest(main.dispatcher) {
             val yeses = LinkedBlockingQueue<Authorization>()
+            var handed: ByteArray? = null
             val bridge =
                 FakePairing { ui ->
                     ui.show("Mac mini", Step.Compare("482913"))
@@ -247,7 +249,10 @@ class PairingTest {
                     yeses.put(ui.waitForYes())
                     // The core found it wrong.
                     ui.show("Mac mini", Step.Authorize(true))
-                    yeses.put(ui.waitForYes())
+                    // The core copies what it's handed (as UniFFI does), and keeps the array to see it wiped.
+                    val yes = ui.waitForYes()
+                    yeses.put(if (yes is Authorization.DeviceKey) Authorization.DeviceKey(yes.slotId, yes.key.copyOf()) else yes)
+                    handed = (yes as? Authorization.DeviceKey)?.key
                     ui.show("Mac mini", Step.Transfer(50uL, 100uL))
                     PairingEnd.Added("Mac mini")
                 }
@@ -270,7 +275,57 @@ class PairingTest {
             val given = withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) } as Authorization.DeviceKey
             assertEquals("slot", given.slotId)
             assertTrue(given.key.all { it == 7.toByte() })
-            assertEquals(PairingState.Given("Mac mini"), model.reaches { it is PairingState.Given })
+            assertEquals(PairingState.Given("Mac mini", "key of Mac mini"), model.reaches { it is PairingState.Given })
+            // The core never asks again after its yes: the key handed over is wiped as the conversation ends.
+            assertTrue(handed!!.all { it == 0.toByte() })
+            // The caller's own array is the caller's to wipe.
+            assertTrue(key.all { it == 7.toByte() })
+        }
+
+    @Test
+    fun `a fingerprint key left over when the conversation ends is wiped, and a late one is never handed over`() {
+        val talk = Conversation(onStep = { _, _ -> }, onAskAdded = { _, _ -> })
+        val first = ByteArray(32) { 7 }
+        val second = ByteArray(32) { 8 }
+        // A double tap: two yeses, of which the core takes one.
+        talk.authorize(Authorization.DeviceKey("slot", first))
+        talk.authorize(Authorization.DeviceKey("slot", second))
+        val taken = talk.authorization(100u) as Authorization.DeviceKey
+        assertTrue(taken.key === first)
+        talk.end()
+        assertTrue(first.all { it == 0.toByte() })
+        assertTrue(second.all { it == 0.toByte() })
+        // A yes given after the end is wiped at once and never reaches the core.
+        val late = ByteArray(32) { 9 }
+        talk.authorize(Authorization.DeviceKey("slot", late))
+        assertTrue(late.all { it == 0.toByte() })
+        assertEquals(Authorization.NotYet, talk.authorization(10u))
+    }
+
+    @Test
+    fun `a second tap on the yes counts for nothing`() =
+        runTest(main.dispatcher) {
+            val yeses = LinkedBlockingQueue<Authorization>()
+            val bridge =
+                FakePairing { ui ->
+                    ui.show("Mac mini", Step.Authorize(false))
+                    yeses.put(ui.waitForYes())
+                    // Whatever else came is still waiting: nothing, after a second tap.
+                    yeses.put(ui.authorization(200u))
+                    PairingEnd.Added("Mac mini")
+                }
+            val model = giving(bridge)
+            model.scan()
+            model.onScanned("sshkm:join?v=1&…")
+            model.reaches { it is PairingState.Authorize }
+            model.giveWithPassword("the master password")
+            model.giveWithPassword("the master password")
+            assertEquals(
+                Authorization.MasterPassword("the master password"),
+                withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) },
+            )
+            assertEquals(Authorization.NotYet, withContext(Dispatchers.Default) { yeses.poll(5, TimeUnit.SECONDS) })
+            model.reaches { it is PairingState.Given }
         }
 
     @Test

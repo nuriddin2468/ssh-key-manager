@@ -142,10 +142,12 @@ master password.
   {computer}?" with the fingerprint (`BiometricPrompt` with a
   `CryptoObject` on the fingerprint-unlock key, whose released key the core
   checks) or the master password (which the core verifies). The vault goes
-  from the core to the computer. My devices then waits, reachable, for the
-  computer's first sync, which brings it the hosts and server keys:
-  "Waiting for {computer} to sync — Stop", up to five minutes, ended by
-  leaving the screen or locking.
+  from the core to the computer. The fingerprint's key is wiped once the
+  conversation ends, with any second tap's; a second tap counts for
+  nothing. My devices then waits, reachable, for the computer's first sync,
+  which brings it the hosts and server keys: "Waiting for {computer} to
+  sync — Stop", up to five minutes, ended by that computer's sync (by its
+  device key, not its name), by leaving the screen or locking.
 - **A sync** counts as use throughout, so the vault doesn't lock under it,
   however long the other device's user takes. Each question the core asks
   (the review, risky hosts or variables) has its own answer, given once: by

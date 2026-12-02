@@ -136,7 +136,7 @@ ends: run it off the main thread. One conversation at a time.
 | `newDeviceKey()` | A new device key (64 bytes) for the app to wrap with Keystore at once. |
 | `PhoneDevice(folder, deviceKey, name, vault, hosts)` | This phone with its device key (wiped here), its name, `folder` for what sync keeps (`sync/`), its vault and the `HostStore` a sync writes the carried hosts to. |
 | `key()`, `name()`, `setName(name)` | The device key's public half; the name the user's devices see. |
-| `readCode(text, networks)` | `ScannedCode` if `text` is a computer's code with an address on the phone's networks (the only ones it connects to); `Unsupported` for a newer app's. `kind()`: `CodeKind.ADD` ("Add a phone") or `JOIN` ("Get it from my phone", step I). |
+| `readCode(text, networks)` | `ScannedCode` if `text` is a computer's code with an address on the phone's networks (the only ones it connects to); `Unsupported` for a newer app's. `kind()`: `CodeKind.ADD` ("Add a phone") or `JOIN` ("Get it from my phone", step I); `key()`: the computer's device key. |
 | `pair(code, ui)` | An add code: becomes one of the user's devices with the code's computer: `PairingEnd.Received(computer)` (the vault waits for the master password), `Added(computer)`, or `Failed(Failure)` (`CODE_CLOSED`, `NOT_REACHED`, `WRONG_COMPUTER`, …). |
 | `give(code, ui)` | A join code: gives this phone's vault to the code's computer, which has none (step I): `Added(computer)` once it has, or `Failed`. Only one of the user's devices with its vault open gives it. The file and its secret go from the vault to the session, never to the app. |
 | `ConversationUi` | The app's side of pairing: `show(peer, Step)`, `answer(waitMs)` (`Answer`), `allowAdded(computer, code)`, and for giving, `authorization(waitMs)`: `Authorization.DeviceKey(slotId, key)` (what the fingerprint released) or `MasterPassword(password)`, which the core checks against the vault (`Step.Authorize(wrong = true)` when one doesn't). May block. |
@@ -144,7 +144,7 @@ ends: run it off the main thread. One conversation at a time.
 | `myDevices()` | The user's devices (`MyDevice`: this one, phone or not, last sync). |
 | `presenceName()` | What to announce for the current ten minutes; `null` when there is no other device or the vault is locked. |
 | `recognize(services, networks)` | Which NsdManager services are the user's devices (`FoundDevice`, local addresses only). |
-| `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport)` or `Failed(peer, Failure)`. |
+| `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport, peerKey)` (the other device's key, which tells it from another of the same name) or `Failed(peer, Failure)`. |
 | `listen(networks, ui)`, `stopListening()` | Takes syncs the user's devices start while the app's Devices screen is open; returns the port to announce. |
 | `SyncUi` | The app's side of a sync: `started`, `decide(peer, SyncReview)` → `SyncChoices` (null cancels), `allowRiskyHosts`, `allowRiskyVariables`, `ended` (a sync a computer started). May block. |
 | `syncValue(item, field, theirs)` | One value of a conflict under review, when the user asks; only fields the review lets show, at most 200 a sync. |

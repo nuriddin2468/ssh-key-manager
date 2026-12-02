@@ -232,7 +232,7 @@ class DevicesViewModel(
         // the screen says so for a while, the phone reachable meanwhile.
         viewModelScope.launch {
             firstSync.computer.collect { computer ->
-                state.update { it.copy(waitingFor = computer) }
+                state.update { it.copy(waitingFor = computer?.name) }
                 waitTimer?.cancel()
                 waitTimer =
                     computer?.let {
@@ -421,8 +421,9 @@ class DevicesViewModel(
         onUse()
         reload()
         onChanged()
-        // The new computer this phone gave its vault to has synced with it.
-        if (end is SyncEnd.Synced && end.peer != null && end.peer == state.value.waitingFor) firstSync.done()
+        // The new computer this phone gave its vault to has synced with it:
+        // that computer by its key, not any device of the same name.
+        if (end is SyncEnd.Synced && end.peerKey == firstSync.computer.value?.key) firstSync.done()
         if (talk.running()) return
         state.update {
             it.copy(

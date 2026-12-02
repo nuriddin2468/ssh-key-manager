@@ -32,6 +32,9 @@ import kotlinx.coroutines.withContext
 interface CheckedCode {
     /** What the code is for: adding this phone, or giving a computer the vault. */
     val kind: CodeKind
+
+    /** The device key of the code's computer, by which the phone knows it afterwards. */
+    val key: String
 }
 
 /** What pairing asks of the core (`PhoneDevice`); tests stand in for it. */
@@ -57,6 +60,7 @@ interface PairingBridge {
 class RustPairing(private val device: () -> PhoneDevice, private val made: () -> PhoneDevice?) : PairingBridge {
     private class Code(val code: ScannedCode) : CheckedCode {
         override val kind: CodeKind = code.kind()
+        override val key: String = code.key()
     }
 
     override fun read(text: String, networks: List<LocalNetwork>): CheckedCode = Code(readCode(text, networks))
@@ -106,8 +110,8 @@ sealed interface PairingState {
      */
     data class Authorize(val computer: String, val wrong: Boolean) : PairingState
 
-    /** `computer` has this phone's vault now, and syncs with the phone next. */
-    data class Given(val computer: String) : PairingState
+    /** `computer` (device key `key`) has this phone's vault now, and syncs with the phone next. */
+    data class Given(val computer: String, val key: String) : PairingState
 
     /** This phone, which had the vault, is one of the user's devices now. */
     data class Added(val computer: String) : PairingState
@@ -188,6 +192,9 @@ class PairingViewModel(
                         conversation = null
                         state.value = PairingState.KeyUnreadable(error.message ?: error.toString())
                         return@withContext null
+                    } finally {
+                        // No fingerprint key outlives the conversation.
+                        talk.end()
                     }
                 } ?: return@launch
             conversation = null
@@ -197,7 +204,7 @@ class PairingViewModel(
                     state.value = PairingState.Intro
                 }
                 is PairingEnd.Added ->
-                    state.value = if (giving) PairingState.Given(end.computer) else PairingState.Added(end.computer)
+                    state.value = if (giving) PairingState.Given(end.computer, code.key) else PairingState.Added(end.computer)
                 is PairingEnd.Failed ->
                     state.value = if (end.reason == Failure.CANCELLED) PairingState.Intro else PairingState.Failed(end.reason)
             }
@@ -225,15 +232,25 @@ class PairingViewModel(
      */
     fun giveWithKey(slotId: String, key: ByteArray) {
         val talk = conversation ?: return
-        state.update { if (it is PairingState.Authorize) PairingState.Working(it.computer, Step.Approving) else it }
+        if (!approving()) return
         talk.authorize(Authorization.DeviceKey(slotId, key.copyOf()))
     }
 
     /** The user's yes to giving the vault, with the master password, for the core to check. */
     fun giveWithPassword(password: String) {
         val talk = conversation ?: return
-        state.update { if (it is PairingState.Authorize) PairingState.Working(it.computer, Step.Approving) else it }
+        if (!approving()) return
         talk.authorize(Authorization.MasterPassword(password))
+    }
+
+    /** From asking for the yes to checking it; false if it wasn't asking (a second tap, say), which counts for nothing. */
+    private fun approving(): Boolean {
+        var asked = false
+        state.update {
+            asked = it is PairingState.Authorize
+            if (it is PairingState.Authorize) PairingState.Working(it.computer, Step.Approving) else it
+        }
+        return asked
     }
 
     /** Stops what is going on and goes back to the first screen. */
@@ -271,9 +288,13 @@ class Conversation(
     private val answers = LinkedBlockingQueue<Answer>()
     private val added = LinkedBlockingQueue<Boolean>()
     private val authorizations = LinkedBlockingQueue<Authorization>()
+    private val keys = Any()
 
-    /** The fingerprint's key last handed over, wiped at the next question. */
-    private var handed: ByteArray? = null
+    /** The fingerprint's key last handed over, wiped at the next question or at the end. */
+    private var handed: ByteArray? = null // guarded by keys
+
+    /** The conversation is over: a yes given now is wiped, never handed over. */
+    private var ended = false // guarded by keys
 
     override fun show(peer: String?, step: Step) = onStep(peer, step)
 
@@ -285,15 +306,49 @@ class Conversation(
     }
 
     override fun authorization(waitMs: UInt): Authorization {
-        handed?.fill(0)
-        handed = null
+        synchronized(keys) {
+            handed?.fill(0)
+            handed = null
+        }
         val given = authorizations.poll(waitMs.toLong(), TimeUnit.MILLISECONDS) ?: return Authorization.NotYet
-        if (given is Authorization.DeviceKey) handed = given.key
+        if (given is Authorization.DeviceKey) {
+            synchronized(keys) {
+                if (ended) {
+                    given.key.fill(0)
+                    return Authorization.Cancel
+                }
+                handed = given.key
+            }
+        }
         return given
     }
 
     fun authorize(authorization: Authorization) {
-        authorizations.offer(authorization)
+        synchronized(keys) {
+            if (ended) {
+                wipe(authorization)
+                return
+            }
+            authorizations.offer(authorization)
+        }
+    }
+
+    /**
+     * The conversation ended: wipes the fingerprint key handed over last,
+     * which the core never asks after again once it has its yes, and any
+     * yes still waiting (a second tap, or one the core no longer asked for).
+     */
+    fun end() {
+        synchronized(keys) {
+            ended = true
+            handed?.fill(0)
+            handed = null
+            while (true) wipe(authorizations.poll() ?: break)
+        }
+    }
+
+    private fun wipe(authorization: Authorization) {
+        if (authorization is Authorization.DeviceKey) authorization.key.fill(0)
     }
 
     fun say(answer: Answer) {

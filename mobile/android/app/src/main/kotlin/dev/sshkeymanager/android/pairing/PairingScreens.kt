@@ -80,12 +80,12 @@ import kotlinx.coroutines.launch
 /**
  * How this user confirms giving the vault to a new computer: with the
  * fingerprint, if fingerprint unlock is on (`withFingerprint` shows the
- * prompt and hands the key Keystore released to `use`), or the master
- * password.
+ * prompt with `text` and hands the key Keystore released to `use`), or the
+ * master password.
  */
 class GiveConfirm(
     val fingerprint: Boolean,
-    val withFingerprint: suspend (use: (slotId: String, key: ByteArray) -> Unit) -> Unit,
+    val withFingerprint: suspend (text: PromptText, use: (slotId: String, key: ByteArray) -> Unit) -> Unit,
 )
 
 /**
@@ -93,7 +93,8 @@ class GiveConfirm(
  * without a vault, or (`again`) for a phone with the vault that isn't one of
  * them any more, which `onLeave` leaves. `debugCard` is the debug build's
  * test vault. With `give`, the other way round: setting up a new computer,
- * which gets this phone's vault; `onGiven` names it once it has.
+ * which gets this phone's vault; `onGiven` names it, and its device key,
+ * once it has.
  */
 @Composable
 fun PairingFlow(
@@ -102,7 +103,7 @@ fun PairingFlow(
     again: Boolean = false,
     onLeave: (() -> Unit)? = null,
     give: GiveConfirm? = null,
-    onGiven: (String) -> Unit = {},
+    onGiven: (computer: String, key: String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BackHandler(enabled = state !is PairingState.Intro || onLeave != null) {
@@ -125,11 +126,11 @@ fun PairingFlow(
                 is PairingState.Working ->
                     Working(current, giving = give != null, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
                 is PairingState.Authorize ->
-                    Authorize(current, give ?: GiveConfirm(false) {}, viewModel)
+                    Authorize(current, give ?: GiveConfirm(false) { _, _ -> }, viewModel)
                 is PairingState.Given ->
                     Ended(stringResource(R.string.give_done_title, current.computer), ok = true, body = stringResource(R.string.give_done_body)) {
                         viewModel.done()
-                        onGiven(current.computer)
+                        onGiven(current.computer, current.key)
                     }
                 is PairingState.ConfirmAdded -> ConfirmAdded(current, onAnswer = viewModel::allowAdded)
                 is PairingState.Added -> Ended(stringResource(R.string.pair_added, current.computer), ok = true, onDone = finish)
@@ -180,6 +181,7 @@ private fun Authorize(state: PairingState.Authorize, give: GiveConfirm, viewMode
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
     var promptFailed by remember { mutableStateOf(false) }
+    val prompt = givePromptText(state.computer)
     Heading(stringResource(R.string.give_confirm_title, state.computer), stringResource(R.string.give_confirm_body, state.computer))
     if (state.wrong || promptFailed) {
         Text(
@@ -195,7 +197,7 @@ private fun Authorize(state: PairingState.Authorize, give: GiveConfirm, viewMode
                 promptFailed = false
                 scope.launch {
                     try {
-                        give.withFingerprint { slotId, key -> viewModel.giveWithKey(slotId, key) }
+                        give.withFingerprint(prompt) { slotId, key -> viewModel.giveWithKey(slotId, key) }
                     } catch (_: PromptException) {
                         promptFailed = true
                     } catch (_: FingerprintException) {
@@ -465,11 +467,11 @@ private fun Ended(text: String, ok: Boolean, body: String? = null, onDone: () ->
     }
 }
 
-/** What the fingerprint prompt says when it confirms giving the vault. */
+/** What the fingerprint prompt says when it confirms giving the vault to `computer`. */
 @Composable
-fun givePromptText() =
+private fun givePromptText(computer: String) =
     PromptText(
-        title = stringResource(R.string.give_prompt_title),
+        title = stringResource(R.string.give_prompt_title, computer),
         subtitle = null,
         cancel = stringResource(R.string.give_prompt_cancel),
     )

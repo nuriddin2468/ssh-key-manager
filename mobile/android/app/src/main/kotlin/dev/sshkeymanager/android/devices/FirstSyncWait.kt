@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.asStateFlow
  * says so and keeps the phone reachable (see [DevicesViewModel]).
  */
 class FirstSyncWait {
-    private val waiting = MutableStateFlow<String?>(null)
-    val computer: StateFlow<String?> = waiting.asStateFlow()
+    /** The computer waited for: its device key, which tells it from others, and its name, to show. */
+    data class Computer(val key: String, val name: String)
 
-    fun expect(computer: String) {
-        waiting.value = computer
+    private val waiting = MutableStateFlow<Computer?>(null)
+    val computer: StateFlow<Computer?> = waiting.asStateFlow()
+
+    fun expect(key: String, name: String) {
+        waiting.value = Computer(key, name)
     }
 
     fun done() {

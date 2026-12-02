@@ -585,7 +585,7 @@
     <string name="give_transfer">Ombor yuborilmoqda… %1$d%%</string>
     <string name="give_done_title">Ombor endi %1$sda</string>
     <string name="give_done_body">U oʻz asosiy parolini qoʻyadi, soʻng serverlaringiz va ularning kalitlari uchun shu telefon bilan sinxronlanadi. Shunga qadar «Mening qurilmalarim»ni yopmang.</string>
-    <string name="give_prompt_title">Omborni berish</string>
+    <string name="give_prompt_title">Omborni %1$sga berish</string>
     <string name="give_prompt_cancel">Asosiy parolni kiritish</string>
     <string name="scan_add_code">Bu kod telefonni kompyuterga qoʻshadi. Yangi kompyuterni sozlash uchun u «Telefonimdan olish»da koʻrsatadigan kodni skanerlang.</string>
     <string name="scan_join_code">Bu yangi kompyuterning kodi. Unga omborni berish uchun «Mening qurilmalarim»ni oching va «Yangi kompyuterni sozlash»ni bosing.</string>

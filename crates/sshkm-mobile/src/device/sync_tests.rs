@@ -222,6 +222,14 @@ fn a_sync_both_ways_brings_logins_hosts_and_devices() {
     assert_eq!(phone_report.logins.added, 1);
     assert_eq!(phone_report.hosts.added, 1);
     assert_eq!(report(&on_computer).logins.added, 1);
+    // Each side says which device it synced with by its key: a name can be
+    // any device's.
+    assert!(
+        matches!(&on_phone, SyncEnd::Synced { peer_key, .. } if *peer_key == pair.computer.key())
+    );
+    assert!(
+        matches!(&on_computer, SyncEnd::Synced { peer_key, .. } if *peer_key == pair.phone.key())
+    );
     let expected = ["Bank", "Mail", "Phone-made", "prod"];
     assert_eq!(titles(&pair.phone), expected);
     assert_eq!(titles(&pair.computer), expected);
@@ -1204,13 +1212,7 @@ fn the_phone_gives_a_new_computer_its_vault_on_its_user_s_master_password() {
         }
     );
     assert_eq!(there, PairingPhase::SetMaster);
-    let steps: Vec<Step> = user
-        .steps
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(_, step)| step.clone())
-        .collect();
+    let steps = shown(&user);
     assert!(
         steps
             .iter()
@@ -1232,29 +1234,77 @@ fn the_phone_gives_a_new_computer_its_vault_on_its_user_s_master_password() {
     );
 }
 
+/// The steps a phone's user was shown.
+fn shown(user: &PhoneUser) -> Vec<Step> {
+    user.steps
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, step)| step.clone())
+        .collect()
+}
+
 #[test]
-fn the_fingerprint_s_key_confirms_giving_and_a_cancel_gives_nothing() {
+fn the_fingerprint_s_key_confirms_giving() {
     let pair = paired();
     let slot = pair.phone.vault.enable_device_unlock().unwrap();
     let user = PhoneUser::new(Answer::Matches);
-    user.authorizations.lock().unwrap().extend([
-        // A key that isn't the slot's: no yes.
-        Authorization::DeviceKey {
-            slot_id: slot.slot_id.clone(),
-            key: vec![0; 32],
-        },
-        Authorization::DeviceKey {
+    user.authorizations
+        .lock()
+        .unwrap()
+        .push_back(Authorization::DeviceKey {
             slot_id: slot.slot_id.clone(),
             key: slot.key.clone(),
-        },
-    ]);
+        });
     let computer = Arc::new(NewComputer::default());
     let (end, there) = give_to(&pair.phone, &user, &computer);
     assert!(matches!(end, PairingEnd::Added { .. }), "{end:?}");
     assert_eq!(there, PairingPhase::SetMaster);
     assert!(computer.took.lock().unwrap().is_some());
+    assert!(!shown(&user).contains(&Step::Authorize { wrong: true }));
+}
 
-    // The user doesn't give it: nothing goes.
+#[test]
+fn a_key_that_isn_t_the_fingerprint_slot_s_gives_nothing() {
+    let pair = paired();
+    let slot = pair.phone.vault.enable_device_unlock().unwrap();
+    let mut wrong = slot.key.clone();
+    wrong[0] ^= 1;
+    let user = PhoneUser::new(Answer::Matches);
+    // Only keys that aren't the slot's, then the user gives up.
+    user.authorizations.lock().unwrap().extend([
+        Authorization::DeviceKey {
+            slot_id: slot.slot_id.clone(),
+            key: wrong,
+        },
+        Authorization::DeviceKey {
+            slot_id: "no such slot".into(),
+            key: slot.key.clone(),
+        },
+    ]);
+    let computer = Arc::new(NewComputer::default());
+    let (end, there) = give_to(&pair.phone, &user, &computer);
+    assert_eq!(
+        end,
+        PairingEnd::Failed {
+            reason: Failure::Cancelled
+        }
+    );
+    assert!(matches!(there, PairingPhase::Failed { .. }));
+    assert!(computer.took.lock().unwrap().is_none());
+    let steps = shown(&user);
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|step| **step == Step::Authorize { wrong: true })
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn a_phone_whose_user_doesn_t_give_it_gives_nothing() {
+    let pair = paired();
     let user = PhoneUser::new(Answer::Matches);
     let computer = Arc::new(NewComputer::default());
     let (end, there) = give_to(&pair.phone, &user, &computer);
@@ -1266,6 +1316,7 @@ fn the_fingerprint_s_key_confirms_giving_and_a_cancel_gives_nothing() {
     );
     assert!(matches!(there, PairingPhase::Failed { .. }));
     assert!(computer.took.lock().unwrap().is_none());
+    assert!(!shown(&user).contains(&Step::Authorize { wrong: true }));
 }
 
 #[test]
@@ -1291,6 +1342,8 @@ fn a_code_s_kind_decides_what_the_phone_does_with_it() {
     let join = code(sshkm_core::p2p::invite::InviteKind::Join);
     assert_eq!(add.kind(), CodeKind::Add);
     assert_eq!(join.kind(), CodeKind::Join);
+    // The computer's device key, by which the phone knows it afterwards.
+    assert_eq!(join.key(), key.to_string());
     let user = || Arc::new(PhoneUser::new(Answer::Matches));
     // Neither conversation takes the other kind's code.
     assert_eq!(

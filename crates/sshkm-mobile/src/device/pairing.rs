@@ -77,6 +77,12 @@ impl ScannedCode {
             InviteKind::Join => CodeKind::Join,
         }
     }
+
+    /// The device key of the code's computer (standard base64): the one
+    /// this phone checks it talks to, and knows it by afterwards.
+    pub fn key(&self) -> String {
+        self.invite.key().to_string()
+    }
 }
 
 /// Reads a QR code's text, if it is a computer's code (either kind) naming

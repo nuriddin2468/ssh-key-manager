@@ -76,6 +76,9 @@ const PAGE_LOOK: Record<Exclude<Page, 'tools' | 'project'>, { icon: LucideIcon; 
   settings: { icon: SettingsIcon, tone: 'slate' },
 };
 
+/** The sections also found by their former names, as `palette.aliases` lists them. */
+const ALIASES = { hosts: 'palette.aliases.hosts', known: 'palette.aliases.known' } as const;
+
 const EMPTY_PROJECTS: [] = [];
 
 export const COPIED = {
@@ -243,6 +246,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
                 ? shortcutLabel(',')
                 : undefined,
           verbs: [t('palette.verbs.openPage'), 'go', 'open', 'page'],
+          // The sections' former names find them too.
+          keywords: page in ALIASES ? t(ALIASES[page as keyof typeof ALIASES]).split(', ') : [],
+          primary: true,
           scope: 'actions',
           ...PAGE_LOOK[page],
           run: () => navigate({ page } as Route),

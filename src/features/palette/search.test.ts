@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import en from '@/i18n/locales/en';
 import {
   byRecent,
   fold,
@@ -112,6 +113,23 @@ describe('rank', () => {
     expect(titles(items, 'pro')).toEqual(['key:open']);
     // Naming the action brings its item back.
     expect(titles(items, 'copy macbook')).toEqual(['key:copy']);
+  });
+
+  it('finds the renamed sections by their former names', () => {
+    const page = (id: 'hosts' | 'known') =>
+      item(`page:${id}`, en.nav[id], {
+        keywords: en.palette.aliases[id].split(', '),
+        primary: true,
+      });
+    const items = [page('hosts'), page('known'), item('page:hostsFile', en.nav.hostsFile)];
+    expect(en.nav.hosts).toBe('Servers');
+    expect(en.nav.known).toBe('Server keys');
+    // The hosts file by its title first, then Servers by its former name,
+    // then Server keys (once "Known hosts").
+    expect(titles(items, 'hosts')).toEqual(['page:hostsFile', 'page:hosts', 'page:known']);
+    expect(titles(items, 'known hosts')).toEqual(['page:known']);
+    expect(titles(items, 'known_hosts')).toEqual(['page:known']);
+    expect(titles(items, 'servers')[0]).toBe('page:hosts');
   });
 
   it('returns nothing for an empty query', () => {

@@ -359,7 +359,7 @@ every string in en, ru and uz, then `design:accessibility-review` and
 `design:design-critique` on the result (`?nearby=sync` and `?nearby=cloud` in the
 browser preview).
 
-**Sync dialog** (`SyncDialog.tsx`), description: "Hosts, server keys and the vault go both
+**Sync dialog** (`SyncDialog.tsx`), description: "Servers, server keys and the vault go both
 ways. Sign-in keys stay where they are."
 
 **Review** (`Decide`), sections only when they have something:

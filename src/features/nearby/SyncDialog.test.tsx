@@ -23,6 +23,9 @@ function status(pairing: Pairing | null): NearbyStatus {
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
+    phones: false,
+    inviteUntil: null,
+    firstSync: null,
     reachable: true,
     present: true,
     ownFound: [],
@@ -36,6 +39,8 @@ const deciding: Pairing = {
   peer: 'iMac',
   outgoing: true,
   kind: 'sync',
+  phone: false,
+  received: null,
   phase: {
     type: 'decide',
     review: {
@@ -219,6 +224,8 @@ describe('SyncDialog', () => {
         peer: 'iMac',
         outgoing: true,
         kind: 'sync',
+        phone: false,
+        received: null,
         phase: {
           type: 'synced',
           summary: {
@@ -241,7 +248,7 @@ describe('SyncDialog', () => {
     show();
 
     const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
-    expect(within(dialog).getByText('2 hosts added, 1 host changed')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 servers added, 1 server changed')).toBeInTheDocument();
     expect(within(dialog).getByText('Passwords: 3 added, 1 deleted')).toBeInTheDocument();
     expect(
       within(dialog).getByText(
@@ -260,6 +267,8 @@ describe('SyncDialog', () => {
         peer: 'iMac',
         outgoing: true,
         kind: 'sync',
+        phone: false,
+        received: null,
         phase: {
           type: 'synced',
           summary: {

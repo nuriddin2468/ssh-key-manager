@@ -18,6 +18,7 @@ mod history;
 mod menu;
 pub mod nearby;
 mod process;
+mod profile;
 pub mod quick;
 mod secret_gate;
 mod state;
@@ -43,6 +44,12 @@ pub use crate::error::{AppError, AppResult};
 use crate::commands::Shared;
 use crate::state::AppState;
 use crate::vault::LockReason;
+
+/// Whether this run may start: a dev build started in a dev profile whose
+/// name it can't use would run as the installed app ([`profile::check`]).
+pub fn check_profile() -> Result<(), String> {
+    profile::check()
+}
 
 #[allow(clippy::too_many_lines, reason = "mostly the list of commands")]
 pub fn run() {
@@ -173,10 +180,16 @@ pub fn run() {
             commands::chat::chat_delete,
             commands::nearby::nearby_join,
             commands::nearby::nearby_add_device,
+            commands::nearby::nearby_invite,
+            commands::nearby::nearby_join_invite,
             commands::nearby::nearby_authorize,
             commands::nearby::nearby_finish_join,
             commands::nearby::nearby_devices,
             commands::nearby::nearby_remove_device,
+            commands::nearby::nearby_key_offered,
+            commands::nearby::nearby_mark_lost,
+            commands::nearby::nearby_lost_phones,
+            commands::nearby::nearby_lost_handled,
             commands::nearby::nearby_set_reachable,
             commands::nearby::nearby_sync,
             commands::nearby::nearby_decide,

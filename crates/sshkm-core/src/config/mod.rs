@@ -15,6 +15,7 @@
 
 mod jump;
 mod lexer;
+mod resolve;
 mod risky;
 
 use std::{
@@ -27,6 +28,8 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use self::lexer::split_args;
 use self::lexer::{Directive, LineKind, lex, render_value};
+pub use self::resolve::{EffectiveOption, EffectiveSettings};
+#[cfg(feature = "ssh-audit")]
 pub(crate) use self::risky::matches_pattern;
 pub use self::risky::{Risk, RiskyDirective};
 use crate::{
@@ -35,8 +38,9 @@ use crate::{
     text::{self, Eol, Line},
 };
 
-/// Largest config file that is loaded.
-const MAX_CONFIG_SIZE: u64 = 4 * 1024 * 1024;
+/// Largest config file that is loaded (the phone keeps its carried host
+/// blocks to the same bound).
+pub const MAX_CONFIG_SIZE: u64 = 4 * 1024 * 1024;
 /// Indentation of options in new blocks when the file has no example.
 const DEFAULT_INDENT: &str = "    ";
 

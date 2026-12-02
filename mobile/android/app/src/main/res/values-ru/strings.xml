@@ -1,0 +1,592 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="action_back">Назад</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_lock">Заблокировать</string>
+    <string name="action_more">Ещё</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_show">Показать: %1$s</string>
+    <string name="action_hide">Скрыть: %1$s</string>
+    <string name="action_copy">Копировать: %1$s</string>
+    <string name="state_shown">Показано</string>
+    <string name="state_hidden">Скрыто</string>
+    <plurals name="clipboard_clears">
+        <item quantity="one">%1$s: скопировано. Буфер обмена очистится через %2$d секунду.</item>
+        <item quantity="few">%1$s: скопировано. Буфер обмена очистится через %2$d секунды.</item>
+        <item quantity="many">%1$s: скопировано. Буфер обмена очистится через %2$d секунд.</item>
+        <item quantity="other">%1$s: скопировано. Буфер обмена очистится через %2$d секунды.</item>
+    </plurals>
+    <string name="copied">%1$s: скопировано</string>
+
+    <!-- No vault yet: adding this phone by a computer's QR code -->
+    <string name="novault_debug_title">Отладочная сборка</string>
+    <string name="novault_debug_body">Загрузить выдуманное хранилище, как будто его прислал компьютер.</string>
+    <string name="novault_debug_action">Загрузить тестовое хранилище</string>
+
+    <string name="pair_title">Добавьте телефон в свои устройства</string>
+    <string name="pair_body">Он получит хранилище, общее для ваших компьютеров, а вы зададите для телефона свой мастер-пароль.</string>
+    <string name="pair_steps_title">На компьютере</string>
+    <string name="pair_step1">Откройте SSH Key Manager и разблокируйте хранилище.</string>
+    <string name="pair_step2">В «Рядом» в разделе «Мои устройства» выберите «Добавить телефон».</string>
+    <string name="pair_step3">Отсканируйте показанный код. Телефон должен быть в той же сети Wi‑Fi.</string>
+    <string name="pair_scan">Сканировать код</string>
+    <string name="scan_title">Отсканируйте код на компьютере</string>
+    <string name="scan_hint">Наведите камеру на QR-код в окне «Добавить телефон».</string>
+    <string name="scan_camera">Камера, ищет код</string>
+    <string name="scan_permission">Чтобы сканировать, разрешите доступ к камере. Чтобы связаться с компьютером, разрешите доступ к устройствам в сети.</string>
+    <string name="scan_denied">Без камеры и доступа к устройствам в сети телефон не может отсканировать код и связаться с компьютером. Разрешите их в настройках приложения.</string>
+    <string name="scan_settings">Открыть настройки</string>
+    <string name="scan_no_camera">У этого телефона нет камеры, чтобы отсканировать код.</string>
+    <string name="scan_not_code">Это не код из «Добавить телефон», или компьютер в другой сети. Отсканируйте код на своём компьютере.</string>
+    <string name="scan_newer">Этот код из более новой версии SSH Key Manager. Обновите приложение и отсканируйте его снова.</string>
+    <string name="pair_connecting">Подключение к компьютеру…</string>
+    <string name="pair_compare_title">Сравните коды</string>
+    <string name="pair_compare">%1$s показывает код. Он совпадает с этим?</string>
+    <string name="pair_compare_unnamed">Компьютер показывает код. Он совпадает с этим?</string>
+    <string name="pair_matches">Совпадает</string>
+    <string name="pair_differs">Не совпадает</string>
+    <string name="pair_waiting">Ждём, пока %1$s сравнит код…</string>
+    <string name="pair_approving">Подтвердите на %1$s через Touch ID, Windows Hello или мастер-пароль.</string>
+    <string name="pair_transfer">Получение хранилища… %1$d%%</string>
+    <string name="pair_added">Теперь этот телефон — одно из ваших устройств вместе с %1$s.</string>
+    <string name="pair_done">Готово</string>
+    <string name="pair_confirm_title">Добавить телефон вместе с %1$s?</string>
+    <string name="pair_confirm_body">На этом телефоне уже то же хранилище. Добавляйте, только если %1$s показывает этот же код.</string>
+    <string name="pair_confirm_add">Добавить</string>
+    <string name="pair_confirm_dont">Не добавлять</string>
+    <string name="pair_failed_title">Телефон не добавлен</string>
+    <string name="pair_scan_again">Сканировать новый код</string>
+    <string name="pair_failure_code_closed">Этот код уже использован или закрыт. Покажите на компьютере новый код и отсканируйте его. Если вы этот код не использовали, его мог использовать кто-то другой: не подтверждайте на компьютере код, которого нет на этом телефоне.</string>
+    <string name="pair_failure_not_reached">Компьютер не ответил. Проверьте, что телефон в той же сети Wi‑Fi, и попробуйте снова.</string>
+    <string name="pair_failure_wrong_computer">Ответил не тот компьютер, что показал код, а другое устройство. Ничего не добавлено. Покажите новый код и попробуйте снова.</string>
+    <string name="pair_failure_busy">Идёт другое подключение. Попробуйте, когда оно закончится.</string>
+    <string name="pair_failure_declined">Вы ответили, что коды не совпадают, поэтому ничего не добавлено.</string>
+    <string name="pair_failure_peer_declined">На компьютере отказались.</string>
+    <string name="pair_failure_cancelled">Отменено.</string>
+    <string name="pair_failure_peer_left">Компьютер прервал подключение. Попробуйте снова.</string>
+    <string name="pair_failure_timed_out">Никто не ответил вовремя. Попробуйте снова.</string>
+    <string name="pair_failure_vault_locked">Хранилище на этом телефоне заблокировано. Разблокируйте его и отсканируйте новый код.</string>
+    <string name="pair_failure_version">На компьютере версия SSH Key Manager, с которой это приложение не может связаться. Обновите оба.</string>
+    <string name="pair_failure_broken">Что-то пошло не так. Попробуйте снова.</string>
+    <string name="pair_failure_not_saved">Не удалось сохранить хранилище на телефоне. Попробуйте снова.</string>
+    <string name="pair_failure_other_vault">На этом компьютере другое хранилище. На телефоне одно хранилище, и два хранилища никогда не объединяются.</string>
+    <string name="pair_failure_not_own">Этот телефон или этот компьютер удалён из ваших устройств. Добавьте телефон с компьютера, который всё ещё среди них.</string>
+    <string name="received_title">Хранилище с %1$s</string>
+    <string name="received_title_test">Тестовое хранилище</string>
+    <string name="received_body">Убедитесь, что оно ваше, прежде чем задать мастер-пароль для телефона.</string>
+    <string name="received_keep">Задать мастер-пароль</string>
+    <string name="received_not_mine">Это не моё хранилище</string>
+    <string name="received_discard_title">Выбросить это хранилище?</string>
+    <string name="received_discard_body">На телефоне от него ничего не останется. Добавьте телефон снова со своего компьютера.</string>
+    <string name="received_discard">Выбросить</string>
+    <string name="received_keep_it">Оставить</string>
+    <plurals name="received_logins">
+        <item quantity="one">%d логин</item>
+        <item quantity="few">%d логина</item>
+        <item quantity="many">%d логинов</item>
+        <item quantity="other">%d логина</item>
+    </plurals>
+    <plurals name="received_servers">
+        <item quantity="one">и пароль %d сервера</item>
+        <item quantity="few">и пароли %d серверов</item>
+        <item quantity="many">и пароли %d серверов</item>
+        <item quantity="other">и пароли %d сервера</item>
+    </plurals>
+
+    <!-- My devices and syncing with them (step E) -->
+    <string name="devices_title">Мои устройства</string>
+    <string name="devices_hint">Компьютеры могут синхронизироваться с телефоном, пока открыт этот экран и хранилище разблокировано.</string>
+    <string name="devices_reachable">Ваши устройства могут связаться с телефоном, пока открыт этот экран.</string>
+    <string name="devices_denied">Телефон не может связаться с локальной сетью. Разрешите доступ к устройствам в сети в настройках приложения.</string>
+    <string name="devices_empty">Пока только этот телефон. Чтобы добавить компьютер, откройте там SSH Key Manager и выберите «Добавить телефон» в разделе «Мои устройства» в «Рядом».</string>
+    <string name="devices_none_here">Сейчас ни одного вашего устройства нет в этой сети Wi‑Fi. Откройте SSH Key Manager на одном из них и разблокируйте хранилище.</string>
+    <string name="devices_phone">Телефон</string>
+    <string name="devices_this">Этот телефон</string>
+    <string name="devices_here">В этой сети</string>
+    <string name="devices_away">Не в этой сети</string>
+    <string name="devices_sync">Синхронизировать</string>
+    <string name="sync_running">Синхронизация с %1$s…</string>
+    <string name="sync_running_unnamed">Синхронизация…</string>
+    <string name="sync_done">Синхронизировано с %1$s</string>
+    <string name="sync_done_unnamed">Синхронизировано</string>
+    <string name="sync_failed">Синхронизация не прошла</string>
+    <string name="sync_logins">Пароли — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_environments">Окружения — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_hosts">Серверы — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>
+    <string name="sync_keys_differ">Ключи серверов различаются для %1$s. На телефоне остаются его собственные.</string>
+    <string name="sync_vault_cloud">Хранилище не синхронизировано: на том компьютере оно в %1$s, который и так держит его в актуальном виде.</string>
+    <string name="sync_vault_version">Хранилище не синхронизировано: тому компьютеру нужна новая версия SSH Key Manager.</string>
+    <string name="sync_risky_hosts_title">Разрешить эти серверы с %1$s?</string>
+    <string name="sync_risky_hosts_body">Они запускают программу или выходят за пределы сервера при подключении. Телефон их никогда не запускает, но другие ваши устройства могут получить их с него.</string>
+    <string name="sync_risky_variables_title">Разрешить эти переменные с %1$s?</string>
+    <string name="sync_risky_variables_body">В оболочке или файле .env они заставляют программы загружать код.</string>
+    <string name="sync_allow">Разрешить</string>
+    <string name="sync_dont_allow">Не разрешать</string>
+    <string name="review_title">Синхронизация с %1$s</string>
+    <string name="review_body">Некоторые изменения требуют вашего решения. То, что вы не выберете, подождёт следующей синхронизации.</string>
+    <string name="review_conflicts">Изменено на обоих</string>
+    <string name="review_history">Версия, которую вы не оставите, сохранится среди прежних версий записи.</string>
+    <string name="review_risky">Запускает программу или открывает доступ</string>
+    <string name="review_loads_code">Заставляют программы загружать код: %1$s</string>
+    <string name="review_delete_too">Удалить их и здесь</string>
+    <string name="review_go_on">Продолжить</string>
+    <string name="review_keep_mine">Оставить версию телефона</string>
+    <string name="review_take_theirs">Взять версию %1$s</string>
+    <string name="review_deleted_here">Удалено здесь, изменено на %1$s</string>
+    <string name="review_deleted_there">Изменено здесь, удалено на %1$s</string>
+    <string name="review_changed_both">Изменено здесь и на %1$s</string>
+    <string name="review_differs">Различается: %1$s</string>
+    <string name="review_show_values">Показать %1$s</string>
+    <string name="review_value_here">Этот телефон: %1$s</string>
+    <string name="review_value_there">%1$s: %2$s</string>
+    <plurals name="sync_keys_added">
+        <item quantity="one">Добавлен %d ключ сервера</item>
+        <item quantity="few">Добавлено %d ключа серверов</item>
+        <item quantity="many">Добавлено %d ключей серверов</item>
+        <item quantity="other">Добавлено %d ключа серверов</item>
+    </plurals>
+    <plurals name="sync_conflicts_wait">
+        <item quantity="one">%d запись, изменённая на обоих, ждёт вашего выбора</item>
+        <item quantity="few">%d записи, изменённые на обоих, ждут вашего выбора</item>
+        <item quantity="many">%d записей, изменённых на обоих, ждут вашего выбора</item>
+        <item quantity="other">%d записи, изменённые на обоих, ждут вашего выбора</item>
+    </plurals>
+    <plurals name="sync_deferred">
+        <item quantity="one">%d изменение ждёт вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="few">%d изменения ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="many">%d изменений ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+        <item quantity="other">%d изменения ждут вас: запустите синхронизацию с телефона, чтобы решить.</item>
+    </plurals>
+    <plurals name="review_deletions">
+        <item quantity="one">Удалено на %1$s: %2$d</item>
+        <item quantity="few">Удалено на %1$s: %2$d</item>
+        <item quantity="many">Удалено на %1$s: %2$d</item>
+        <item quantity="other">Удалено на %1$s: %2$d</item>
+    </plurals>
+
+    <!-- This phone's master password -->
+    <string name="setup_title">Задайте мастер-пароль для этого телефона</string>
+    <string name="setup_body">Его вы вводите, чтобы открыть хранилище на телефоне. Он может отличаться от мастер-паролей на компьютерах.</string>
+    <string name="field_master">Мастер-пароль</string>
+    <string name="field_master_repeat">Повторите мастер-пароль</string>
+    <string name="setup_mismatch">Пароли не совпадают.</string>
+    <string name="setup_empty">Введите мастер-пароль.</string>
+    <string name="setup_weak">Легко подобрать. Добавьте слово-другое.</string>
+    <string name="setup_action">Задать пароль и открыть</string>
+
+    <!-- Unlock -->
+    <string name="unlock_title">Хранилище заблокировано</string>
+    <string name="unlock_body">Введите мастер-пароль, чтобы открыть его.</string>
+    <string name="unlock_action">Разблокировать</string>
+    <string name="unlock_fingerprint">Разблокировать отпечатком</string>
+    <string name="unlock_after_restart">Телефон перезагрузился. Введите мастер-пароль один раз, и отпечаток снова заработает.</string>
+    <string name="unlock_weekly">Прошла неделя с тех пор, как вы вводили мастер-пароль. Введите его один раз, и отпечаток снова заработает.</string>
+    <string name="unlock_changed">На телефон добавили отпечаток, поэтому разблокировка отпечатком выключилась. Введите мастер-пароль, затем включите её снова.</string>
+    <string name="unlock_gone">Разблокировка отпечатком больше не настроена для этого хранилища. Введите мастер-пароль и снова включите её в настройках.</string>
+    <string name="error_wrong_master">Неверный мастер-пароль.</string>
+    <string name="error_too_many">Слишком много неверных паролей. Подождите несколько секунд и попробуйте снова.</string>
+    <string name="error_fingerprint_lockout">Слишком много попыток с отпечатком. Введите мастер-пароль.</string>
+    <string name="prompt_unlock_title">Разблокировать хранилище</string>
+    <string name="prompt_unlock_cancel">Ввести мастер-пароль</string>
+    <string name="prompt_enable_title">Включить разблокировку отпечатком</string>
+    <string name="prompt_enable_subtitle">Подтвердите отпечатком пальца.</string>
+
+    <!-- The vault can't be read -->
+    <string name="unreadable_title">Хранилище не открывается</string>
+    <string name="unreadable_body">Его файлы на телефоне повреждены или созданы более новой версией приложения. Обновите приложение и попробуйте снова.</string>
+
+    <!-- Passwords list -->
+    <string name="logins_title">Пароли</string>
+    <string name="logins_search">Поиск паролей</string>
+    <string name="logins_search_hint">Название, пользователь или сайт</string>
+    <string name="logins_clear_search">Очистить поиск</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_otp">2FA</string>
+    <string name="filter_trash">Корзина</string>
+    <string name="logins_add">Добавить запись</string>
+    <string name="logins_empty_title">Паролей пока нет</string>
+    <string name="logins_empty_body">Добавьте логин сайта здесь. Логины с компьютеров придут с синхронизацией в следующей версии.</string>
+    <string name="logins_no_match">Ничего не найдено по запросу «%1$s».</string>
+    <string name="logins_filter_empty">Здесь пока ничего нет.</string>
+    <string name="trash_empty">Корзина пуста.</string>
+    <string name="kind_host">Пароль сервера · %1$s</string>
+    <string name="kind_key">Парольная фраза ключа</string>
+    <string name="otp_badge">2FA</string>
+    <string name="otp_badge_label">Есть код 2FA</string>
+    <string name="menu_generator">Генератор паролей</string>
+    <string name="menu_settings">Настройки</string>
+    <string name="offer_title">Разблокировать отпечатком?</string>
+    <string name="offer_body">Открывайте хранилище касанием, без ввода мастер-пароля.</string>
+    <string name="offer_body_again">Разблокировка отпечатком выключилась, когда добавили отпечаток. Включить её снова?</string>
+    <string name="offer_turn_on">Включить</string>
+    <string name="offer_not_now">Не сейчас</string>
+    <string name="fingerprint_on">Разблокировка отпечатком включена.</string>
+
+    <!-- An entry -->
+    <string name="field_title">Название</string>
+    <string name="field_username">Имя пользователя</string>
+    <string name="field_password">Пароль</string>
+    <string name="field_website">Сайт</string>
+    <string name="field_notes">Заметки</string>
+    <string name="field_otp">Код 2FA</string>
+    <string name="field_otp_secret">Секрет 2FA</string>
+    <string name="password_none">Пароль не сохранён</string>
+    <plurals name="otp_changes_in">
+        <item quantity="one">Новый код через %d секунду</item>
+        <item quantity="few">Новый код через %d секунды</item>
+        <item quantity="many">Новый код через %d секунд</item>
+        <item quantity="other">Новый код через %d секунды</item>
+    </plurals>
+    <string name="otp_unreadable">Этот код 2FA нельзя показать на телефоне.</string>
+    <string name="detail_edit">Изменить</string>
+    <string name="detail_trash">Переместить в корзину</string>
+    <string name="detail_restore">Восстановить</string>
+    <string name="detail_in_trash">В корзине</string>
+    <string name="detail_password_changed">Пароль задан %1$s</string>
+    <string name="trash_confirm_title">Переместить «%1$s» в корзину?</string>
+    <string name="trash_confirm_body">Запись можно будет восстановить из корзины.</string>
+    <string name="moved_to_trash">Запись «%1$s» перемещена в корзину</string>
+    <string name="restored">Запись «%1$s» восстановлена</string>
+    <string name="detail_gone">Этой записи больше нет.</string>
+
+    <!-- New and edited entries -->
+    <string name="edit_new_title">Новая запись</string>
+    <string name="edit_title">Изменить запись</string>
+    <string name="edit_title_hint">например, GitHub</string>
+    <string name="edit_new_password">Новый пароль</string>
+    <string name="edit_keep_password">Оставьте пустым, чтобы сохранить текущий пароль.</string>
+    <string name="edit_generate">Сгенерировать пароль</string>
+    <string name="edit_otp_hint">Вставьте ссылку otpauth:// или ключ настройки, который показывает сайт.</string>
+    <string name="edit_otp_saved">2FA настроена</string>
+    <string name="edit_otp_replace">Заменить</string>
+    <string name="edit_otp_remove">Удалить</string>
+    <string name="edit_otp_keep">Оставить текущий</string>
+    <string name="edit_otp_removing">Секрет 2FA удалится при сохранении.</string>
+    <string name="edit_title_required">Введите название.</string>
+    <string name="edit_otp_invalid">Это не похоже на секрет 2FA. Вставьте ссылку otpauth:// или ключ настройки.</string>
+
+    <!-- Password generator -->
+    <string name="generator_title">Генератор паролей</string>
+    <string name="generator_password">Сгенерированный пароль</string>
+    <string name="generator_again">Сгенерировать другой</string>
+    <string name="generator_use">Использовать этот пароль</string>
+    <string name="generator_length">Длина: %1$d</string>
+    <string name="generator_lowercase">Строчные буквы</string>
+    <string name="generator_uppercase">Заглавные буквы</string>
+    <string name="generator_digits">Цифры</string>
+    <string name="generator_symbols">Символы</string>
+    <string name="generator_ambiguous">Без похожих символов (I l 1 O 0 o)</string>
+    <string name="generator_strength">Надёжность: %1$s</string>
+    <string name="strength_0">Очень слабый</string>
+    <string name="strength_1">Слабый</string>
+    <string name="strength_2">Средний</string>
+    <string name="strength_3">Хороший</string>
+    <string name="strength_4">Надёжный</string>
+    <string name="error_settings">С такими настройками пароль не составить.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_security">Безопасность</string>
+    <string name="settings_lock_after">Блокировать через</string>
+    <string name="settings_lock_after_body">Хранилище заблокируется, если вы не пользуетесь приложением столько времени, открыто оно или нет.</string>
+    <string name="lock_after_30s">30 секунд</string>
+    <string name="lock_after_1m">1 минуту</string>
+    <string name="lock_after_5m">5 минут</string>
+    <string name="lock_after_15m">15 минут</string>
+    <string name="settings_fingerprint">Разблокировка отпечатком</string>
+    <string name="settings_fingerprint_body">Мастер-пароль всё равно понадобится после перезагрузки телефона и раз в неделю.</string>
+    <string name="settings_fingerprint_none">Сначала добавьте отпечаток в настройках телефона.</string>
+    <string name="settings_fingerprint_unsupported">На этом телефоне нет сканера отпечатков, подходящего для хранилища.</string>
+    <string name="settings_lock_now">Заблокировать сейчас</string>
+    <string name="settings_about">О приложении</string>
+    <string name="settings_version">Версия %1$s</string>
+
+    <!-- Autofill in other apps -->
+    <string name="action_close">Закрыть</string>
+    <string name="autofill_locked_title">Разблокировать SSH Key Manager</string>
+    <string name="autofill_locked_subtitle">Чтобы вставить сохранённый логин</string>
+    <string name="autofill_search_title">Найти в хранилище</string>
+    <string name="autofill_refused_title">Логин не вставлен</string>
+    <string name="autofill_refused_subtitle_changed">Подписано не тем, кем раньше</string>
+    <string name="autofill_refused_subtitle_unverified">Android не может определить, кто сделал приложение</string>
+    <string name="autofill_refused_subtitle_fake_browser">Это не тот браузер, за который себя выдаёт</string>
+    <string name="autofill_refused_subtitle_insecure">Эта страница не защищена</string>
+    <string name="autofill_untitled">Без названия</string>
+    <string name="autofill_pick_title">Выберите логин</string>
+    <string name="autofill_pick_for">Куда вставить: %1$s</string>
+    <string name="autofill_suggested">Подходящие</string>
+    <string name="autofill_all">Все логины</string>
+    <string name="autofill_no_logins">В хранилище пока нет логинов.</string>
+    <string name="autofill_confirm_app_title">Вставить логин «%1$s» в приложение «%2$s»?</string>
+    <string name="autofill_confirm_app_body">Это приложение ещё не получало этот логин. Вставляйте, только если вы сами открыли приложение, чтобы войти. В следующий раз логин вставится без вопроса.\n\nID приложения: %1$s</string>
+    <string name="autofill_fill">Вставить</string>
+    <string name="autofill_dont_fill">Не вставлять</string>
+    <string name="autofill_confirm_site_title">Вставить логин «%1$s» на сайт %2$s?</string>
+    <string name="autofill_confirm_site_body">Он сохранён для %1$s, а не для этого сайта. Так сайты-подделки крадут логины. Вставляйте, только если уверены, что сайт тот самый.</string>
+    <string name="autofill_confirm_site_body_none">У него не сохранён сайт, поэтому приложение не может проверить этот. Вставляйте, только если уверены, что сайт тот самый.</string>
+    <string name="autofill_fill_anyway">Всё равно вставить</string>
+    <string name="autofill_confirm_browser_title">Вставить логин «%1$s» в %2$s?</string>
+    <string name="autofill_confirm_browser_body">%1$s не сообщил, какой это сайт, поэтому приложение не может его проверить. Вставляйте, только если уверены, что сайт тот самый.</string>
+    <string name="autofill_refused_dialog_title">Логин не вставлен</string>
+    <string name="autofill_refused_changed">Приложение «%1$s» (%2$s) подписано другим разработчиком, чем приложение, которое вы разрешили раньше. Возможно, это подделка.</string>
+    <string name="autofill_refused_reinstalled">Если вы переустановили его из другого магазина, удалите его в SSH Key Manager в разделе «Настройки → Автозаполнение» и попробуйте снова.</string>
+    <string name="autofill_refused_unverified">Android не может определить, кто сделал приложение «%1$s» (%2$s), поэтому логин не вставлен.</string>
+    <string name="autofill_no_vault_title">Пока нечего вставлять</string>
+    <string name="autofill_no_vault_body">Сначала откройте SSH Key Manager и настройте хранилище на этом телефоне.</string>
+    <string name="autofill_gone">Этого логина больше нет в хранилище.</string>
+    <string name="autofill_nothing_to_fill">У этого логина нет имени пользователя или пароля.</string>
+    <string name="settings_autofill">Автозаполнение</string>
+    <string name="settings_autofill_body">Вставлять сохранённые логины в других приложениях и на сайтах</string>
+    <string name="settings_autofill_on">Вкл.</string>
+    <string name="settings_autofill_off">Выкл.</string>
+    <string name="autofill_settings_title">Автозаполнение</string>
+    <string name="autofill_status_on">Автозаполнение включено</string>
+    <string name="autofill_status_on_body">Когда вы входите в приложение или на сайт, SSH Key Manager предлагает сохранённые логины.</string>
+    <string name="autofill_status_off">Автозаполнение выключено</string>
+    <string name="autofill_status_off_body">Включите, чтобы вставлять сохранённые логины в других приложениях и на сайтах. Android попросит выбрать SSH Key Manager службой автозаполнения.</string>
+    <string name="autofill_unsupported">Этот телефон не поддерживает службы автозаполнения.</string>
+    <string name="autofill_turn_on">Включить автозаполнение</string>
+    <string name="autofill_turn_off">Выключить автозаполнение</string>
+    <string name="autofill_how_title">Как это работает</string>
+    <string name="autofill_how_names">В подсказках видны только название логина и имя пользователя. Пароль попадает в поле, когда вы выберете логин.</string>
+    <string name="autofill_how_web">На сайтах предлагаются только логины, сохранённые для этого сайта, и только в браузерах, которым приложение доверяет: Chrome, Firefox, Samsung Internet, Edge, Brave и других.</string>
+    <string name="autofill_how_apps">В приложениях предлагаются логины, у которых вместо сайта указан ID приложения (androidapp://…), и логины, которые вы уже вставляли туда. Когда логин впервые идёт в приложение, вас спросят, и телефон запомнит, кто подписал приложение. Приложение-подделка ничего не получит.</string>
+    <string name="autofill_how_locked">Если хранилище заблокировано, сначала разблокируйте его. То, что вы вводите в других приложениях, не сохраняется.</string>
+    <string name="autofill_apps_title">Разрешённые приложения</string>
+    <string name="autofill_apps_empty">Пока нет. Здесь появятся приложения, которым вы разрешили логин.</string>
+    <string name="autofill_forget">Удалить</string>
+    <string name="autofill_forget_label">Удалить приложение «%1$s»</string>
+    <string name="autofill_forgotten">Приложение «%1$s» удалено из списка. В следующий раз вас спросят снова.</string>
+
+    <string name="autofill_refused_fake_browser">Приложение «%1$s» (%2$s) называется как браузер, но подписано не его разработчиком. Возможно, это подделка, поэтому логин не вставлен.</string>
+    <string name="autofill_refused_insecure">%1$s — незащищённая страница (http), а этот логин сохранён для защищённого сайта (https). Логины никогда не вставляются на незащищённые страницы.</string>
+    <string name="autofill_confirm_again_body">Эту подсказку открыли повторно. Вставляйте, только если вы сами только что её выбрали.</string>
+    <string name="autofill_attention_title">Автозаполнению нужно внимание</string>
+    <string name="autofill_attention_subtitle">Нажмите, чтобы узнать почему</string>
+    <string name="autofill_apps_damaged">Список разрешённых приложений не читается, поэтому ни одно приложение не получит логин. Сбросьте его в SSH Key Manager в разделе «Настройки → Автозаполнение».</string>
+    <string name="autofill_apps_damaged_settings">Список разрешённых приложений не читается, поэтому ни одно приложение не получит логин, пока вы его не сбросите. После этого каждое приложение спросит снова.</string>
+    <string name="autofill_apps_reset">Сбросить разрешённые приложения</string>
+    <string name="autofill_apps_reset_done">Разрешённые приложения сброшены. Каждое приложение спросит снова.</string>
+
+    <!-- Errors -->
+    <string name="error_conflict">Хранилище тем временем изменилось, поэтому изменения не сохранены. Попробуйте снова.</string>
+    <string name="error_storage">Не удалось записать в память телефона. Освободите место и попробуйте снова.</string>
+    <string name="error_other">Что-то пошло не так. Попробуйте снова.</string>
+    <string name="pair_again_title">Добавьте телефон снова</string>
+    <string name="pair_again_body">На компьютере, который входит в ваши устройства, покажите код для телефона и отсканируйте его здесь. Хранилище на телефоне останется.</string>
+    <string name="devices_key_problem">Не удаётся прочитать ключ устройства этого телефона (%1$s). Попробуйте ещё раз чуть позже; если не помогает, перезапустите телефон.</string>
+    <string name="devices_no_wifi">Телефон не подключён к Wi‑Fi. Подключите его к той же сети Wi‑Fi, что и компьютеры.</string>
+    <string name="devices_not_added_title">Этот телефон не входит в ваши устройства</string>
+    <string name="devices_not_added_body">Его удалили из них, или у него новый ключ устройства. Добавьте его снова с компьютера, который входит в ваши устройства.</string>
+    <string name="devices_add_again">Добавить телефон снова</string>
+    <string name="devices_rename">Переименовать</string>
+    <string name="devices_rename_title">Название телефона</string>
+    <string name="devices_rename_label">Название</string>
+    <string name="devices_rename_save">Сохранить</string>
+    <string name="review_value_unavailable">(нельзя показать)</string>
+    <string name="sync_failure_not_reached">Не удалось связаться с устройством. Проверьте, что оба в одной сети Wi‑Fi и хранилище на нём разблокировано, и попробуйте снова.</string>
+    <string name="sync_failure_busy">На телефоне уже идёт другая синхронизация или добавление. Попробуйте, когда они закончатся.</string>
+    <string name="sync_failure_declined">На другом устройстве отказались.</string>
+    <string name="sync_failure_peer_left">Другое устройство отключилось до начала синхронизации: возможно, оно занято другим устройством. Попробуйте ещё раз чуть позже.</string>
+    <string name="sync_failure_timed_out">Ответа не было слишком долго. Попробуйте снова.</string>
+    <string name="sync_failure_vault_locked">Хранилище на этом телефоне заблокировано. Разблокируйте его и попробуйте снова.</string>
+    <string name="sync_failure_version">На том устройстве версия SSH Key Manager, которая синхронизирует иначе. Обновите оба.</string>
+    <string name="sync_failure_broken">Соединение прервалось. Попробуйте снова.</string>
+    <string name="sync_failure_not_saved">Полученное не удалось сохранить на телефоне, поэтому здесь ничего не изменилось. Попробуйте снова.</string>
+    <string name="sync_failure_not_own">Этот телефон больше не входит в ваши устройства или то устройство не входит. Добавьте телефон снова с компьютера, который входит в ваши устройства.</string>
+
+    <!-- Servers -->
+    <string name="menu_servers">Серверы</string>
+    <string name="servers_title">Серверы</string>
+    <string name="servers_sessions">Открытые сеансы</string>
+    <string name="servers_all">Серверы</string>
+    <string name="servers_empty_title">Серверов пока нет</string>
+    <string name="servers_empty_body">Серверы приходят с ваших компьютеров вместе с хранилищем. Когда телефон синхронизируется с одним из них, они появятся здесь.</string>
+    <string name="servers_unreadable">Не удалось прочитать серверы, которые хранит телефон.</string>
+    <string name="servers_reset_body">Сброс начнёт заново без серверов, а повреждённые файлы отложит в сторону. Следующая синхронизация с одним из ваших компьютеров вернёт серверы и их ключи.</string>
+    <string name="servers_reset">Сбросить серверы телефона</string>
+    <string name="servers_via">%1$s · через %2$s</string>
+    <string name="servers_na_program">Недоступен на телефоне: настройки %1$s запускают программу (%2$s).</string>
+    <string name="servers_na_undecided">Недоступен на телефоне: к %1$s относится строка, которую может проверить только сам ssh.</string>
+    <string name="servers_na_odd_line">Недоступен на телефоне: в настройках серверов есть строка, которую ssh может прочитать иначе, чем приложение.</string>
+    <string name="servers_bad_settings">Настройки %1$s нельзя использовать: промежуточный сервер ведёт по кругу или слишком далеко, либо значение неверно.</string>
+
+    <!-- A server key the phone doesn't know -->
+    <string name="unknown_host_title">Доверять этому серверу?</string>
+    <string name="unknown_host_body">Телефон подключается к %1$s (%2$s) впервые. Проверьте, что это ключ сервера, и доверьтесь ему.</string>
+    <string name="unknown_host_other_types">Ваши компьютеры знают этот сервер по ключу другого типа (%1$s), а сейчас он его не предлагает. Если вы этого не ждали, спросите администратора сервера.</string>
+    <string name="unknown_host_syncs">Ключ сохранится и попадёт на ваши компьютеры при следующей синхронизации.</string>
+    <string name="unknown_host_trust">Доверять и подключиться</string>
+    <string name="unknown_host_decline">Не подключаться</string>
+    <string name="fingerprint_label">Ключ %1$s</string>
+
+    <!-- A server key that changed -->
+    <string name="host_key_changed_title">Ключ %1$s изменился</string>
+    <string name="host_key_changed_body">Сервер прислал не тот ключ, которому доверяют ваши компьютеры. Возможно, сервер переустановили, а возможно, кто-то перехватывает соединение. Телефон не будет подключаться.</string>
+    <string name="host_key_changed_now">Ключ %1$s, присланный сейчас</string>
+    <string name="host_key_changed_known">Ключ %1$s, которому доверяют компьютеры</string>
+    <string name="host_key_changed_fix">Сверьте новый ключ с администратором сервера. Если он верный, замените старый на компьютере: изменение придёт на телефон при следующей синхронизации.</string>
+
+    <!-- Signing in -->
+    <string name="sign_in_title">Вход как %1$s на %2$s</string>
+    <string name="sign_in_password_title">Пароль %1$s на %2$s</string>
+    <string name="sign_in_password">Пароль</string>
+    <string name="sign_in_code">Одноразовый код</string>
+    <string name="sign_in_answer">Ответ</string>
+    <string name="sign_in_action">Войти</string>
+    <string name="sign_in_again">Сервер это не принял. Попробуйте ещё раз.</string>
+    <string name="sign_in_saved_refused">Сервер не принял пароль, сохранённый в хранилище. Введите его здесь.</string>
+    <string name="user_name_title">Войти на %1$s как</string>
+    <string name="user_name_body">В настройках сервера не указан пользователь. Телефон запомнит введённое имя для этого сервера.</string>
+    <string name="user_name_label">Имя пользователя</string>
+    <string name="user_name_connect">Подключиться</string>
+    <string name="key_prompt_title">Вход на %1$s</string>
+    <string name="key_prompt_subtitle">Как %1$s на %2$s, ключом этого телефона</string>
+
+    <!-- Terminal -->
+    <string name="terminal_description">Терминал: %1$s</string>
+    <string name="terminal_paste">Вставить</string>
+    <string name="terminal_menu">Сеансы и другое</string>
+    <string name="terminal_switch_to">Перейти к %1$s</string>
+    <string name="terminal_new_session">Новый сеанс</string>
+    <string name="terminal_disconnect">Отключиться</string>
+    <string name="terminal_change_user">Войти другим пользователем</string>
+    <string name="terminal_change_user_short">Сменить пользователя</string>
+    <string name="terminal_key_not_kept">Не удалось сохранить ключ сервера на телефоне. Следующее подключение спросит снова.</string>
+    <string name="terminal_connecting">Подключение к %1$s…</string>
+    <string name="terminal_connect">Подключиться</string>
+    <string name="terminal_reconnect">Переподключиться</string>
+    <string name="terminal_retry">Повторить</string>
+    <string name="terminal_close">Закрыть</string>
+    <string name="terminal_lost">Соединение потеряно.</string>
+    <string name="terminal_disconnected">Отключено.</string>
+    <string name="session_disconnected">Отключено</string>
+    <string name="terminal_cancelled">Не подключено.</string>
+    <string name="terminal_ended">Сеанс завершён.</string>
+    <string name="terminal_ended_status">Сеанс завершён (код выхода %1$d).</string>
+    <string name="terminal_ended_signal">Сеанс завершён (сигнал %1$s).</string>
+    <string name="session_connecting">Подключение…</string>
+    <string name="session_open">Подключено</string>
+    <string name="session_ended">Завершён</string>
+    <string name="session_lost">Соединение потеряно</string>
+    <string name="session_not_connected">Не подключено</string>
+    <string name="key_ctrl">Control</string>
+    <string name="key_alt">Alt</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_left">Стрелка влево</string>
+    <string name="key_up">Стрелка вверх</string>
+    <string name="key_down">Стрелка вниз</string>
+    <string name="key_right">Стрелка вправо</string>
+
+    <!-- Why a connection didn't open -->
+    <string name="error_ssh_no_user">В настройках %1$s не указан пользователь.</string>
+    <string name="error_ssh_name">Не удаётся найти %1$s. Проверьте сеть телефона и имя сервера.</string>
+    <string name="error_ssh_refused">%1$s отклонил соединение.</string>
+    <string name="error_ssh_timed_out">%1$s не ответил вовремя.</string>
+    <string name="error_ssh_unreachable">Из этой сети %1$s недоступен.</string>
+    <string name="error_ssh_jump">%1$s не смог подключиться к %2$s.</string>
+    <string name="error_ssh_revoked">Ключ %1$s отозван на ваших компьютерах. Телефон не будет подключаться.</string>
+    <string name="error_ssh_declined">Не подключено: вы не доверились ключу %1$s.</string>
+    <string name="error_ssh_incompatible">У %1$s и этого телефона нет общего шифрования.</string>
+    <string name="error_ssh_auth">%1$s не принял вход. Чтобы входить ключом телефона, сначала добавьте ключ на сервер (Серверы → Ключ этого телефона).</string>
+    <string name="error_ssh_signer">Ключ телефона не смог подписать. Попробуйте ещё раз.</string>
+    <string name="error_ssh_key_invalidated">Ключ телефона больше не работает: блокировку экрана отключили. Создайте новый ключ и снова добавьте его на серверы.</string>
+    <string name="error_ssh_shell">%1$s не открыл оболочку.</string>
+    <string name="error_ssh_other">Не удалось подключиться к %1$s.</string>
+
+    <!-- This phone's key -->
+    <string name="phone_key_title">Ключ этого телефона</string>
+    <string name="phone_key_ready_title">Телефон входит своим ключом</string>
+    <string name="phone_key_ready_body">Ключ не покидает защищённое железо телефона, а каждое новое подключение запрашивает отпечаток пальца или блокировку экрана.</string>
+    <string name="phone_key_copy">Копировать</string>
+    <string name="phone_key_share">Поделиться</string>
+    <string name="phone_key_copied">Открытый ключ скопирован</string>
+    <string name="phone_key_how">Когда телефон синхронизируется с вашими компьютерами, каждый предложит добавить этот ключ на серверы, к которым у него есть доступ. Или добавьте эту строку в ~/.ssh/authorized_keys на сервере сами.</string>
+    <string name="phone_key_none_title">У телефона пока нет ключа</string>
+    <string name="phone_key_none_body">Его создаст первое подключение, или создайте его сейчас, чтобы заранее добавить на серверы. Он хранится в защищённом железе телефона.</string>
+    <string name="phone_key_make">Создать ключ телефона</string>
+    <string name="phone_key_no_lock_title">Сначала включите блокировку экрана</string>
+    <string name="phone_key_no_lock_body">Каждое подключение ключом телефона запрашивает отпечаток пальца или блокировку экрана, поэтому без блокировки экрана ключа нет. Пока её нет, серверы могут впускать вас по паролю.</string>
+    <string name="phone_key_no_fingerprint_title">Сначала добавьте отпечаток пальца</string>
+    <string name="phone_key_no_fingerprint_body">В этой версии Android ключ телефона запрашивает отпечаток пальца при каждом подключении. Пока его нет, серверы могут впускать вас по паролю.</string>
+    <string name="phone_key_open_settings">Открыть настройки безопасности</string>
+    <string name="phone_key_check_again">Проверить снова</string>
+    <string name="phone_key_invalidated_title">Ключ телефона больше не работает</string>
+    <string name="phone_key_invalidated_body">Блокировку экрана отключили, и Android удалил ключ. Создайте новый и снова добавьте его на серверы; старый теперь бесполезен.</string>
+    <string name="phone_key_make_new">Создать новый ключ</string>
+    <string name="phone_key_failed">Защищённое железо телефона не ответило. Попробуйте ещё раз.</string>
+
+    <!-- Open sessions in the background -->
+    <string name="terminal_channel">Открытые SSH-сеансы</string>
+    <string name="terminal_channel_description">Показывается, пока открыты SSH-сеансы, чтобы они продолжали работать, когда вы выходите из приложения.</string>
+    <plurals name="terminal_notification_title">
+        <item quantity="one">Открыт %1$d SSH-сеанс</item>
+        <item quantity="few">Открыто %1$d SSH-сеанса</item>
+        <item quantity="many">Открыто %1$d SSH-сеансов</item>
+        <item quantity="other">Открыто %1$d SSH-сеанса</item>
+    </plurals>
+    <string name="terminal_notification_public">Открыты SSH-сеансы</string>
+    <string name="terminal_disconnect_all">Отключить все</string>
+
+    <!-- A server's details -->
+    <string name="server_details">Подробнее о %1$s</string>
+    <string name="server_connect">Подключиться</string>
+    <string name="server_connection">Подключение</string>
+    <string name="server_host">Адрес</string>
+    <string name="server_port">Порт</string>
+    <string name="server_user">Пользователь</string>
+    <string name="server_user_typed">Введено на этом телефоне</string>
+    <string name="server_user_vault">Из его записи в хранилище</string>
+    <string name="server_user_asked">Спрашивается при подключении</string>
+    <string name="server_jump">Промежуточный сервер</string>
+    <string name="server_jump_n">Промежуточный сервер %1$d</string>
+    <string name="server_hop_user_typed">Пользователь введён на этом телефоне для %1$s</string>
+    <string name="server_hop_user_vault">Пользователь из записи %1$s в хранилище</string>
+    <string name="server_hop_user_asked">Пользователь спрашивается при подключении</string>
+    <string name="server_keys">Ключи сервера</string>
+    <string name="server_keys_none">Пока нет. При первом подключении телефон покажет ключ сервера, чтобы вы его проверили.</string>
+    <string name="server_key_revoked">%1$s · отозван, никогда не принимается</string>
+    <string name="server_key_ca">%1$s · центр сертификации, на телефоне не используется</string>
+    <string name="server_login">Запись в хранилище</string>
+    <string name="server_login_none">В хранилище нет записи для этого сервера.</string>
+    <string name="server_login_open">Открыть запись</string>
+    <string name="server_gone">Этого сервера больше нет на телефоне.</string>
+
+    <!-- Environments -->
+    <string name="menu_environments">Окружения</string>
+    <string name="envs_title">Окружения</string>
+    <string name="envs_personal">Личное</string>
+    <string name="envs_no_part">Без части</string>
+    <string name="envs_empty_title">Окружений пока нет</string>
+    <string name="envs_empty_body">Окружения приходят с ваших компьютеров вместе с хранилищем. Добавляйте и меняйте их там, а здесь их можно смотреть и копировать значения.</string>
+    <plurals name="envs_variables">
+        <item quantity="one">%1$d переменная</item>
+        <item quantity="few">%1$d переменные</item>
+        <item quantity="many">%1$d переменных</item>
+        <item quantity="other">%1$d переменной</item>
+    </plurals>
+    <plurals name="envs_variables_secret">
+        <item quantity="one">%1$d переменная · секретных: %2$d</item>
+        <item quantity="few">%1$d переменные · секретных: %2$d</item>
+        <item quantity="many">%1$d переменных · секретных: %2$d</item>
+        <item quantity="other">%1$d переменной · секретных: %2$d</item>
+    </plurals>
+    <string name="envs_variables_heading">Переменные</string>
+    <string name="envs_no_variables">В этом окружении нет переменных.</string>
+    <string name="envs_secret">Секретная</string>
+    <plurals name="envs_shared">
+        <item quantity="one">Общее значение, используется в %1$d окружении</item>
+        <item quantity="few">Общее значение, используется в %1$d окружениях</item>
+        <item quantity="many">Общее значение, используется в %1$d окружениях</item>
+        <item quantity="other">Общее значение, используется в %1$d окружения</item>
+    </plurals>
+    <string name="envs_empty_value">Пусто</string>
+    <string name="envs_unresolved">Нет значения: ссылается на запись хранилища, которую приложение не может использовать (удалена или не общее значение). Задайте переменной своё значение на компьютере.</string>
+    <string name="envs_read_only">На телефоне окружения только для чтения. Чтобы изменить окружение, откройте SSH Key Manager на компьютере.</string>
+    <string name="envs_gone">Этого окружения больше нет в хранилище.</string>
+    <string name="pair_failure_join_code">Это код нового компьютера: он получает хранилище с телефона, на котором оно есть. Чтобы добавить этот телефон, покажите код из «Добавить телефон» на компьютере с вашим хранилищем.</string>
+</resources>

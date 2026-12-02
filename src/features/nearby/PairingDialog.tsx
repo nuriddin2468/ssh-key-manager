@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Laptop, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Laptop, Smartphone, XCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -146,7 +146,11 @@ export function PairingDialog() {
   const description = aboutItem
     ? t('nearby.send.description')
     : device
-      ? t('nearby.own.description')
+      ? current.phone
+        ? current.outgoing
+          ? t('nearby.own.descriptionPhone')
+          : t('nearby.own.descriptionFromPhone')
+        : t('nearby.own.description')
       : t('nearby.pairing.description');
 
   return (
@@ -157,7 +161,11 @@ export function PairingDialog() {
           closable={!active}
           icon={
             <Tile tone="orange" size={44} glow>
-              <Laptop className="size-5" strokeWidth={2} />
+              {current.phone ? (
+                <Smartphone className="size-5" strokeWidth={2} />
+              ) : (
+                <Laptop className="size-5" strokeWidth={2} />
+              )}
             </Tile>
           }
           title={title}
@@ -274,7 +282,9 @@ export function PairingDialog() {
             {phase.type === 'transfer' ? (
               <TransferStep done={phase.done} total={phase.total} />
             ) : null}
-            {phase.type === 'setMaster' ? <SetMasterStep id={current.id} peer={peer} /> : null}
+            {phase.type === 'setMaster' ? (
+              <SetMasterStep id={current.id} peer={peer} received={current.received} />
+            ) : null}
             {phase.type === 'added' ? (
               <OkBox>
                 {phase.vault
@@ -282,7 +292,21 @@ export function PairingDialog() {
                   : t('nearby.own.added', { peer })}
               </OkBox>
             ) : null}
-            {phase.type === 'joined' ? <OkBox>{t('nearby.own.joined')}</OkBox> : null}
+            {phase.type === 'joined' ? (
+              current.phone ? (
+                <>
+                  <OkBox>{t('nearby.own.joinedPhone')}</OkBox>
+                  {status.data?.firstSync ? (
+                    <p className="flex items-center gap-2.5 text-[13px] text-fg-2">
+                      <Spinner className="size-4" />
+                      {t('nearby.own.firstSync', { peer: status.data.firstSync })}
+                    </p>
+                  ) : null}
+                </>
+              ) : (
+                <OkBox>{t('nearby.own.joined')}</OkBox>
+              )
+            ) : null}
             {phase.type === 'paired' || phase.type === 'known' ? (
               <p className="flex gap-2.5 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5 font-medium">
                 <CheckCircle2
@@ -375,7 +399,7 @@ export function PairingDialog() {
               </Button>
             ) : (
               <>
-                {phase.type === 'joined' ? (
+                {phase.type === 'joined' && !current.phone ? (
                   <Button
                     size="lg"
                     onClick={() => {

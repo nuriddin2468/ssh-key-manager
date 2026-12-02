@@ -24,8 +24,9 @@ use crate::{
     text::{self, Eol, Line},
 };
 
-/// Largest `known_hosts` file that is loaded.
-const MAX_KNOWN_HOSTS_SIZE: u64 = 32 * 1024 * 1024;
+/// Largest `known_hosts` file that is loaded (the phone keeps its carried
+/// lines to the same bound).
+pub const MAX_KNOWN_HOSTS_SIZE: u64 = 32 * 1024 * 1024;
 
 /// Line marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -254,7 +254,7 @@ impl Terminals {
 /// What `ssh -G` says about `alias`; `None` if it cannot read its
 /// configuration (the session then shows `ssh`'s own error).
 pub(crate) fn resolve(alias: &str) -> Option<Resolved> {
-    let output = process::run("ssh", &["-G", "--", alias], Duration::from_secs(10)).ok()?;
+    let output = process::run_ssh(&["-G", "--", alias], Duration::from_secs(10)).ok()?;
     output.success.then(|| Resolved::parse(&output.stdout))
 }
 
@@ -267,9 +267,11 @@ pub(crate) fn account(resolved: &Resolved) -> Option<PromptAccount> {
     Some(PromptAccount::new(resolved.user.clone()?, host))
 }
 
-/// `ssh -o ConnectTimeout=10 -- <alias>` asking `askpass` for secrets.
+/// `ssh -o ConnectTimeout=10 -- <alias>` asking `askpass` for secrets (a
+/// dev profile's options first: [`crate::profile::ssh_options`]).
 fn ssh_command(alias: &str, home: &std::path::Path, askpass: &Session) -> CommandBuilder {
     let mut command = CommandBuilder::new("ssh");
+    command.args(crate::profile::ssh_options());
     command.args(["-o", "ConnectTimeout=10", "--", alias]);
     for (name, value) in askpass.env() {
         command.env(name, value);

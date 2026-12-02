@@ -83,7 +83,14 @@ the app's business (asking the user, system dialogs, finding peers, files on dis
 traits. The desktop app's behaviour doesn't change; its tests keep passing, and the
 conversation gets tests over in-memory pipes.
 
+Done in [#75](https://github.com/nuriddin2468/ssh-key-manager/pull/75): the conversation is
+`sshkm_core::p2p::conversation`, over any `p2p::connection::Connection`, and reaches the device
+through `Side`: `User` (screens and system dialogs), `Device` (name, contacts, own devices, vault
+proof) and `SyncStore` (host blocks and server keys, records, snapshots, the vault's entries).
+
 ### B. Core on Android, UniFFI crate and the app's shell
+
+Done in [#78](https://github.com/nuriddin2468/ssh-key-manager/pull/78).
 
 - `sshkm-core` builds for `aarch64-linux-android` and `x86_64-linux-android` (the
   emulator): what only computers use (ssh-agent, `~/.ssh` audit and permissions, the trash,
@@ -101,6 +108,8 @@ conversation gets tests over in-memory pipes.
 
 ### C. The vault on the phone
 
+Done in [#81](https://github.com/nuriddin2468/ssh-key-manager/pull/81).
+
 Opening a vault the phone has (it gets one in E; until then a test vault), unlocking with
 the master password and with the fingerprint (a key slot whose key lives in Keystore,
 invalidated when a new fingerprint is enrolled), lock after a timeout and when the app
@@ -110,6 +119,11 @@ Secret fields turn off the keyboard's learning.
 
 ### D. SSH in the core
 
+Done in [#80](https://github.com/nuriddin2468/ssh-key-manager/pull/80): `crates/sshkm-ssh`
+(see its README), the settings in effect for a host in the core (`SshConfig::effective`),
+prompt classification shared with the desktop (`sshkm_core::prompt`), and the Kotlin API in
+`crates/sshkm-mobile/src/ssh.rs`.
+
 A client on `russh` in the core: connect by host alias from the carried host blocks
 (the whitelist above), ProxyJump chains through direct-tcpip channels, host key check
 against the carried `known_hosts` with the same rules as computers, authentication with a
@@ -118,6 +132,8 @@ password or keyboard-interactive answers from the vault, and one-time codes. A s
 gives the app bytes in and out and a resize call. No UI.
 
 ### E. The phone as one of my devices: pairing and sync
+
+Design: [phone-sync.md](phone-sync.md) (approved 2026-11-20).
 
 The computer shows a QR code for "Add a device"; the phone scans it and the two pair as
 own devices (the code-compare rules of own-device pairing still hold; the QR carries what
@@ -132,10 +148,23 @@ An Android Autofill service that offers the vault's logins in other apps and in 
 matching web domains with the same rules as the browser extension and apps by package name
 and signing certificate; filling needs the vault unlocked.
 
+Done in [#88](https://github.com/nuriddin2468/ssh-key-manager/pull/88): the matching in the core
+(`crates/sshkm-mobile/src/vault/autofill`: web domains only from browsers on an allowlist, by
+package and signing certificate; apps by `androidapp://<package>`, asked about at the first fill
+of each login, the app's certificates kept on the phone, never synced), the service, the fill
+activity and Settings → Autofill (see `mobile/android/README.md`). Saving logins from other apps
+and passkeys are not part of it.
+
 ### G. Environments and servers, to look at
 
 Environments (variables, values one at a time, copy) and servers (hosts the phone carries,
 their server keys), read only.
+
+Done in the environments and servers pull request: Environments in the overflow menu,
+grouped as on computers, values shown one at a time and copied (every clip sensitive, a
+secret one's cleared); each server's details on the Servers screen (its settings as the
+phone uses them, its server keys with fingerprints, its vault entry). See
+`mobile/android/README.md`.
 
 ### H. The terminal
 
@@ -143,16 +172,65 @@ The phone's key (made on first use, in Keystore), the terminal screen on D, extr
 copy and paste, several sessions, the foreground service, reconnect after the network
 changes.
 
+Done in [#83](https://github.com/nuriddin2468/ssh-key-manager/pull/83) (the hosts the phone
+carries, `HostStore`) and the terminal's pull request: the key (every signature with the
+fingerprint or the screen lock), Servers, the terminal on Termux's emulator and view
+(vendored in `mobile/android/termux`), a `specialUse` foreground service. See
+`mobile/android/README.md`.
+
 ### I. A new computer from the phone
 
 A computer without a vault gets the vault, hosts and server keys from the phone (the
-moved-vault flow, confirmed on the phone with the fingerprint).
+moved-vault flow, confirmed on the phone with the fingerprint). Design:
+[phone-sync.md](phone-sync.md#a-new-computer-from-the-phone-step-i).
 
 ### J. The phone's key on servers, and a lost phone
 
 The phone's public key reaches computers with its device record; a computer offers to put
 it on the servers it reaches. "Device lost" for a phone removes its key from servers and
 renews the own-device key, as for a computer.
+
+Done in the phone key pull request (design agreed on 2026-12-02):
+
+- **The record.** The phone writes its key into its own device record as `sshKey` (an
+  `authorized_keys` line, its `modified` after the record's), making the key when it becomes
+  one of the user's devices and writing it again before each sync. Only the phone writes it
+  (`Vault::set_own_ssh_key` takes its own `Identity`, and only for a phone not removed).
+  Read leniently: a value that isn't one plain public key counts as none and never makes
+  the record invalid. 0.11.0 keeps it with the record (`Stored::rest`) and passes it on.
+- **Putting it on servers.** My devices offers each phone key once ("Put its key on
+  servers…", also in the phone's menu): one dialog with the key's fingerprint and this
+  computer's hosts, ticked where the phone can connect (no `ProxyCommand`, `LocalCommand`,
+  `KnownHostsCommand`; git services left out). Nothing changes until "Add", which runs the
+  existing `INSTALL_SCRIPT` per host (`ServerKeysAction::AddPhoneKey { device, fingerprint,
+  compared }`): the backend reads the line from the phone's record itself, only while it
+  still has the fingerprint the user was shown, and signs in as the host does with the
+  vault's saved password and code. A commented-out line with the key doesn't count as
+  present.
+- **A changed key.** Records are last-writer-wins, so nothing stops another of the user's
+  devices from writing a phone's `sshKey`. Each computer keeps the key it last saw for each
+  phone (`nearby.json`): a different one shows "‹name›'s key changed", and goes on a server
+  only once the user ticked that the phone shows the same fingerprint (`compared`; the
+  backend refuses it otherwise).
+- **"Phone lost…".** One dialog and one button: the phone's tombstone keeps its name, kind
+  and key (`{removed, lost, sshKey}`) and refuses it at once; then the key the tombstone
+  kept comes off each ticked host, signing in by this computer's own key alone, so a host
+  this computer wouldn't get into by itself is left as it is and named. The dialog then
+  tells the user to change the passwords the phone carried and offers "Create a new
+  recovery key" (which renews the own-device key, and the other devices then get the vault
+  again). Other computers learn of the loss at their next sync (a loss replaces a plain
+  removal there, since it carries the key) and offer the same removal for the servers they
+  reach. A plain removal keeps the name, kind and key too, so a phone removed first can
+  still be marked lost. What each computer dealt with stays on it (`nearby.json`, by device
+  and the time of the loss).
+- Hidden in release builds until step K, as "Add a phone" is: the commands refuse unless
+  the build has phones.
+
+**Left for the P2P roadmap (own-device step 6), not in J:** renewing the own-device key by
+itself, with an in-band handover to the user's live own devices (a `Hello.features` flag;
+the renewing device keeps the previous key for them and sends the new one inside the
+session; 0.11.0 devices need adding again), and "Device lost" for computers, which needs a
+computer's own key in its record first (step 5, "access follows you").
 
 ### K. Release
 

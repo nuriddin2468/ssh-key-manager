@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The autofill service (autofill/VaultAutofillService.kt). Its settings are
+  the app's own (Settings, Autofill). Suggestions may also show in the
+  keyboard on Android 11 and newer; Android 10 ignores the attribute.
+-->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:supportsInlineSuggestions="true"
+    tools:ignore="UnusedAttribute" />

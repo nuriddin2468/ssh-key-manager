@@ -1,5 +1,5 @@
-//! The user's own computers: a separate, higher level of trust than a
-//! contact. An own device has the vault, gets synced with, and a later
+//! The user's own devices, computers and phones: a separate, higher level
+//! of trust than a contact. An own device has the vault, gets synced with, and a later
 //! version lets it install this computer's key on servers.
 //!
 //! Each is kept in the database's custom data as `sshkm.device.<device
@@ -19,6 +19,9 @@
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`.
+//!
+//! A record may carry the device's SSH key, and a tombstone whether the
+//! device was lost ([`keys`]).
 
 use std::path::Path;
 
@@ -35,6 +38,9 @@ use crate::p2p::PeerKey;
 use crate::p2p::own::{OwnKey, SEED_LEN, Seed, new_seed};
 use crate::p2p::protocol::clean_name;
 use crate::{Error, Result};
+
+mod keys;
+pub use keys::{DeviceSshKey, LostDevice, ssh_key};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
 /// Where the random value of the key own devices share is kept.
@@ -55,7 +61,25 @@ pub struct OwnDevice {
     pub name: String,
     /// When it became one of the user's devices: RFC 3339, UTC.
     pub added: String,
+    /// What it is, as the computer that added it wrote.
+    pub kind: DeviceKind,
+    /// Its SSH key, if its record carries one (a phone writes its own).
+    pub ssh_key: Option<DeviceSshKey>,
 }
+
+/// What one of the user's devices is: a phone, as the computer that added
+/// it wrote (`kind: "phone"` in its record), or else a computer. Versions
+/// before kinds write none and keep the field when they pass a record on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeviceKind {
+    #[default]
+    Computer,
+    Phone,
+}
+
+/// What a phone's record says it is.
+const PHONE: &str = "phone";
 
 /// A device's record as it goes to the user's other devices: the stored
 /// JSON as it is.
@@ -78,6 +102,9 @@ struct Stored {
     /// When it was removed, for a tombstone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     removed: Option<String>,
+    /// `phone` for a phone; none for a computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
     /// Whatever a later version keeps here.
     #[serde(flatten)]
     rest: Map<String, Value>,
@@ -120,6 +147,8 @@ impl Vault {
                 let stored = stored(key, item)?;
                 stored.removed.is_none().then(|| OwnDevice {
                     key: key.to_owned(),
+                    kind: stored.kind(),
+                    ssh_key: stored.ssh_key(),
                     name: stored.name,
                     added: stored.added,
                 })
@@ -154,8 +183,19 @@ impl Vault {
     /// was removed comes back: the app calls this for the computer the user
     /// adds after "Add device" and the user's own confirmation, and on the
     /// computer being added, only for one that is not
-    /// [removed](Self::is_removed_device).
+    /// [removed](Self::is_removed_device). A device recorded already keeps
+    /// its kind.
     pub fn add_own_device(&mut self, key: &PeerKey, name: &str) -> Result<bool> {
+        self.add_device(key, name, None)
+    }
+
+    /// [`Self::add_own_device`] for a phone, which the app adds after the
+    /// phone scanned this computer's QR code.
+    pub fn add_own_phone(&mut self, key: &PeerKey, name: &str) -> Result<bool> {
+        self.add_device(key, name, Some(DeviceKind::Phone))
+    }
+
+    fn add_device(&mut self, key: &PeerKey, name: &str, kind: Option<DeviceKind>) -> Result<bool> {
         let name = clean_name(name);
         if name.is_empty() {
             return Err(Error::invalid("a device needs a name"));
@@ -164,41 +204,44 @@ impl Vault {
         let key = key.to_string();
         let now = rfc3339(Times::now());
         let mut stored = match self.record(&key) {
-            Some(stored) if stored.removed.is_none() && stored.name == name => return Ok(false),
+            Some(stored)
+                if stored.removed.is_none()
+                    && stored.name == name
+                    && kind.is_none_or(|kind| kind == stored.kind()) =>
+            {
+                return Ok(false);
+            }
             Some(stored) if stored.removed.is_none() => stored,
             _ => Stored {
                 name: String::new(),
                 added: now.clone(),
                 modified: String::new(),
                 removed: None,
+                kind: None,
                 rest: Map::new(),
             },
         };
         stored.name = name;
         stored.modified = now;
+        if let Some(kind) = kind {
+            stored.kind = (kind == DeviceKind::Phone).then(|| PHONE.to_owned());
+        }
         self.put(&key, &stored)?;
         Ok(true)
     }
 
-    /// Removes one of the user's devices, leaving a tombstone. Returns
-    /// whether it was one.
+    /// Removes one of the user's devices, leaving a tombstone that keeps its
+    /// name, kind and SSH key (so it can still be [marked
+    /// lost](Self::mark_lost)). Returns whether it was one.
     pub fn remove_own_device(&mut self, key: &str) -> Result<bool> {
-        if PeerKey::from_base64(key).is_err()
-            || self.record(key).is_none_or(|s| s.removed.is_some())
-        {
+        if PeerKey::from_base64(key).is_err() {
             return Ok(false);
         }
+        let Some(stored) = self.record(key).filter(|s| s.removed.is_none()) else {
+            return Ok(false);
+        };
         let now = rfc3339(Times::now());
-        self.put(
-            key,
-            &Stored {
-                name: String::new(),
-                added: String::new(),
-                modified: now.clone(),
-                removed: Some(now),
-                rest: Map::new(),
-            },
-        )?;
+        self.put(key, &stored.tombstone(now, false))?;
         Ok(true)
     }
 
@@ -353,6 +396,14 @@ pub(super) fn time(text: &str) -> Option<OffsetDateTime> {
 }
 
 impl Stored {
+    fn kind(&self) -> DeviceKind {
+        if self.kind.as_deref() == Some(PHONE) {
+            DeviceKind::Phone
+        } else {
+            DeviceKind::Computer
+        }
+    }
+
     /// Every time the record has; each was checked by [`parse`].
     fn times(&self) -> impl Iterator<Item = OffsetDateTime> + '_ {
         [
@@ -392,6 +443,8 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
             &record.key,
             OwnDevice {
                 key: record.key.clone(),
+                kind: incoming.kind(),
+                ssh_key: incoming.ssh_key(),
                 name: incoming.name,
                 added: incoming.added,
             },
@@ -402,14 +455,18 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
 
 /// Whether `incoming` (stored as `json`) takes the place of `mine`.
 ///
-/// - A tombstone here is final: nothing from a sync replaces it.
+/// - A tombstone here is final: nothing from a sync replaces it, but for a
+///   device marked lost elsewhere taking the place of a plain removal (the
+///   same device stays removed; the loss tells of its key).
 /// - A tombstone from the other device removes a device here unless it was
 ///   added here after that removal (it was added again).
 /// - Between two devices, the record changed later wins, at the same second
 ///   the greater JSON, so both computers pick the same.
 fn wins(incoming: &Stored, json: &str, mine: &Stored) -> bool {
     if mine.removed.is_some() {
-        return false;
+        // Only a loss replaces a plain removal: it carries the key to take
+        // off servers.
+        return incoming.lost().is_some() && mine.lost().is_none();
     }
     if let Some(removed) = &incoming.removed {
         return time(removed) >= time(&mine.added);
@@ -475,6 +532,67 @@ mod tests {
         assert_eq!(vault.own_devices().len(), 1);
         // The tombstone goes along to the other devices.
         assert_eq!(vault.device_records().len(), 2);
+    }
+
+    #[test]
+    fn a_phone_is_recorded_as_one_and_its_kind_travels() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (phone, laptop) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        assert!(here.add_own_phone(&phone, "Galaxy A56").unwrap());
+        assert!(!here.add_own_phone(&phone, "Galaxy A56").unwrap());
+        // Recorded again as a plain device, it stays a phone.
+        assert!(!here.add_own_device(&phone, "Galaxy A56").unwrap());
+        assert!(here.add_own_device(&laptop, "MacBook").unwrap());
+        let kinds: Vec<_> = here
+            .own_devices()
+            .into_iter()
+            .map(|d| (d.name, d.kind))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("Galaxy A56".to_owned(), DeviceKind::Phone),
+                ("MacBook".to_owned(), DeviceKind::Computer)
+            ]
+        );
+        let records = here.device_records();
+        let phone_record = records.iter().find(|r| r.key == phone.to_string()).unwrap();
+        assert!(
+            phone_record.record.contains(r#""kind":"phone""#),
+            "{}",
+            phone_record.record
+        );
+
+        // Another vault takes the record with its kind; one of a kind this
+        // version doesn't know is a computer here, and travels on as it is.
+        let mut there = vault(&dir, "there");
+        assert!(there.merge_own_devices(&records).unwrap());
+        assert_eq!(there.own_devices()[0].kind, DeviceKind::Phone);
+        let now = from_now(0);
+        let watch =
+            format!(r#"{{"name":"Watch","added":"{now}","modified":"{now}","kind":"watch"}}"#);
+        let watch_key = Identity::generate().unwrap().public();
+        assert!(
+            there
+                .merge_own_devices(&[record(&watch_key, &watch)])
+                .unwrap()
+        );
+        let watch = there
+            .own_devices()
+            .into_iter()
+            .find(|d| d.name == "Watch")
+            .unwrap();
+        assert_eq!(watch.kind, DeviceKind::Computer);
+        assert!(
+            there
+                .device_records()
+                .iter()
+                .any(|r| r.record.contains(r#""kind":"watch""#))
+        );
     }
 
     #[test]

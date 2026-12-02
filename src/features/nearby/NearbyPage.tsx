@@ -9,6 +9,7 @@ import {
   Pencil,
   Plug,
   Radar,
+  Smartphone,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -39,11 +40,13 @@ import { Tabs } from '@/components/ui/Tabs';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { formatDate } from '@/lib/format';
+import { AddPhoneDialog } from './AddPhoneDialog';
 import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
-import { clock, isActive, isAddress, secondsLeft } from './model';
+import { clock, isActive, isAddress } from './model';
 import { setStatus, useContacts, useNearby } from './queries';
+import { useCountdown } from './useCountdown';
 
 /**
  * Other copies of the app on the local network: this device's name and
@@ -69,6 +72,7 @@ export function NearbyPage() {
   const [byAddress, setByAddress] = useState(false);
   const [toRemove, setToRemove] = useState<Contact | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
+  const [fromPhone, setFromPhone] = useState(false);
   const left = useCountdown(status.data?.visibleUntil ?? null);
 
   // Look for others while the page is open.
@@ -158,6 +162,15 @@ export function NearbyPage() {
                     onClick={() => join.mutate(true)}
                   >
                     {t('nearby.getVault')}
+                  </Button>
+                ) : null}
+                {vault === 'missing' && !joining && data?.phones ? (
+                  <Button
+                    size="sm"
+                    icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+                    onClick={() => setFromPhone(true)}
+                  >
+                    {t('nearby.phone.join.button')}
                   </Button>
                 ) : null}
                 {vault === 'locked' ? (
@@ -442,23 +455,12 @@ export function NearbyPage() {
           label={t('nearby.chat.removeChat')}
         />
       </ConfirmDialog>
+      <AddPhoneDialog join open={fromPhone} onClose={() => setFromPhone(false)} />
     </>
   );
 }
 
 const COMPUTERS_PANEL = 'nearby-panel-computers';
-
-/** Seconds left until `until`, ticking every second; `null` without one. */
-function useCountdown(until: string | null): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!until) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  return secondsLeft(until, now);
-}
 
 function RenameForm({ initial, onDone }: { initial: string; onDone: () => void }) {
   const { t } = useTranslation();

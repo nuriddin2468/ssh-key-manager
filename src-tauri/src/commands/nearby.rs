@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use sshkm_core::p2p::conversation::SyncDecisions;
 use sshkm_core::vault::Contact;
 use sshkm_core::vault::envs::files::CloudService;
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
@@ -12,8 +13,7 @@ use tauri::{AppHandle, State};
 use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
-use crate::nearby::sync::SyncDecisions;
-use crate::nearby::{MyDevice, Nearby, NearbyStatus, SharedNearby};
+use crate::nearby::{InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
 
 async fn on_nearby<T, F>(nearby: &SharedNearby, work: F) -> AppResult<T>
 where
@@ -95,6 +95,27 @@ pub async fn nearby_join(nearby: State<'_, SharedNearby>, on: bool) -> AppResult
     on_nearby(&nearby, move |nearby| nearby.join(on)).await
 }
 
+/// Shows a new QR code for a phone to scan to become one of the user's
+/// devices, or (`on` false) stops showing it. Only builds that offer it.
+#[tauri::command]
+pub async fn nearby_invite(
+    nearby: State<'_, SharedNearby>,
+    on: bool,
+) -> AppResult<Option<InviteCode>> {
+    on_nearby(&nearby, move |nearby| nearby.invite(on)).await
+}
+
+/// On a computer without a vault: shows a new QR code for a phone to scan
+/// to give this computer the vault, or (`on` false) stops showing it. Only
+/// builds that offer it.
+#[tauri::command]
+pub async fn nearby_join_invite(
+    nearby: State<'_, SharedNearby>,
+    on: bool,
+) -> AppResult<Option<InviteCode>> {
+    on_nearby(&nearby, move |nearby| nearby.join_invite(on)).await
+}
+
 /// Makes a device found nearby (its id) or at an address one of the user's
 /// devices, giving it the vault if it has none. Returns the conversation's
 /// id; the rest comes as events.
@@ -144,6 +165,52 @@ pub async fn nearby_remove_device(
         Ok(())
     })
     .await
+}
+
+/// Remembers that this computer offered to put the key of `fingerprint`
+/// of the phone `device` on its servers.
+#[tauri::command]
+pub async fn nearby_key_offered(
+    nearby: State<'_, SharedNearby>,
+    device: String,
+    fingerprint: String,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| {
+        nearby.key_offered(&device, &fingerprint)
+    })
+    .await
+}
+
+/// Marks one of the user's phones lost: it is removed from the user's
+/// devices, and the others learn of its SSH key to take off servers. Its
+/// chat stays, to read.
+#[tauri::command]
+pub async fn nearby_mark_lost(
+    nearby: State<'_, SharedNearby>,
+    key: String,
+) -> AppResult<LostPhone> {
+    on_nearby(&nearby, move |nearby| {
+        let lost = nearby.mark_lost(&key)?;
+        nearby.chat_forget(&key, false);
+        Ok(lost)
+    })
+    .await
+}
+
+/// The phones marked lost whose SSH key this computer hasn't dealt with.
+#[tauri::command]
+pub async fn nearby_lost_phones(nearby: State<'_, SharedNearby>) -> AppResult<Vec<LostPhone>> {
+    on_nearby(&nearby, |nearby| nearby.lost_phones()).await
+}
+
+/// Remembers that this computer dealt with the phone `key` lost at `lost`.
+#[tauri::command]
+pub async fn nearby_lost_handled(
+    nearby: State<'_, SharedNearby>,
+    key: String,
+    lost: String,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.lost_handled(&key, &lost)).await
 }
 
 /// Whether this computer is announced to the user's devices while the

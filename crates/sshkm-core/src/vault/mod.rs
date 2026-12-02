@@ -31,6 +31,7 @@ mod export;
 mod generator;
 mod import;
 pub(crate) mod kdf;
+#[cfg(feature = "leaks")]
 mod known;
 mod location;
 mod own_devices;
@@ -61,12 +62,17 @@ pub use self::generator::{
     GenerateOptions, Generated, SecretPreset, Strength, TokenEncoding, UuidVersion, generate,
     generate_preset, strength,
 };
+#[cfg(feature = "browser-import")]
 pub use self::import::{
-    BrowserFamily, BrowserKeyStore, BrowserLogins, BrowserProfile, BrowserReadError, CsvFormat,
-    ImportComparison, ImportOutcome, ImportPreview, ImportRow, SafeStorage, browser_profiles,
+    BrowserFamily, BrowserKeyStore, BrowserLogins, BrowserProfile, BrowserReadError, SafeStorage,
+    browser_profiles,
 };
+pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview, ImportRow};
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
-pub use self::own_devices::{DeviceRecord, MAX_RECORDS, OwnDevice, check_records, learned_devices};
+pub use self::own_devices::{
+    DeviceKind, DeviceRecord, DeviceSshKey, LostDevice, MAX_RECORDS, OwnDevice, check_records,
+    learned_devices, ssh_key,
+};
 use self::slots::KeySlots;
 use crate::{Error, Result, fsutil};
 
@@ -96,6 +102,25 @@ pub fn is_otp_field(name: &str) -> bool {
         .any(|otp| name == otp.to_ascii_lowercase())
         || name.starts_with("timeotp-secret")
         || name.starts_with("hmacotp-secret")
+}
+
+/// The entry that holds the password of the server `alias` (a `Host` name):
+/// of the host entries outside the recycle bin that name it, the one made
+/// first (one without a time, from an older file, counts as older still;
+/// then by id). Titles don't decide, so an entry made later, one another
+/// device sent say, never takes the place of the one this vault had. The
+/// desktop app and the phone both bind a server to its entry this way.
+pub fn host_entry<'a>(entries: &'a [EntrySummary], alias: &str) -> Option<&'a EntrySummary> {
+    entries
+        .iter()
+        .filter(|e| !e.in_trash && e.kind == EntryKind::Host && e.host.as_deref() == Some(alias))
+        .min_by(|a, b| {
+            a.created
+                .is_some()
+                .cmp(&b.created.is_some())
+                .then_with(|| a.created.cmp(&b.created))
+                .then_with(|| a.id.cmp(&b.id))
+        })
 }
 
 /// What Windows Hello signs to unlock the vault `vault_id` on a computer; see
@@ -167,6 +192,32 @@ pub fn check_shared(database: &[u8], secret: &SecretString) -> Result<()> {
         return Err(Error::invalid("the vault is too large"));
     }
     parse_database(database, secret).map(drop)
+}
+
+/// What a vault another device gave holds, for the user to tell it is
+/// theirs before keeping it: how many logins and how many servers'
+/// passwords (the recycle bin's too).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SharedContents {
+    pub logins: u32,
+    pub servers: u32,
+}
+
+/// [`check_shared`], and what the vault holds.
+pub fn describe_shared(database: &[u8], secret: &SecretString) -> Result<SharedContents> {
+    if u64::try_from(database.len()).unwrap_or(u64::MAX) > MAX_DATABASE_SIZE {
+        return Err(Error::invalid("the vault is too large"));
+    }
+    let db = parse_database(database, secret)?;
+    let mut contents = SharedContents::default();
+    for entry in db.iter_all_entries().filter(envs::is_login) {
+        match EntryKind::parse(entry.get(KIND_FIELD).unwrap_or_default()) {
+            EntryKind::Login => contents.logins = contents.logins.saturating_add(1),
+            EntryKind::Host => contents.servers = contents.servers.saturating_add(1),
+            EntryKind::Key => {}
+        }
+    }
+    Ok(contents)
 }
 
 /// Looks at the vault's files without decrypting anything. A damaged key

@@ -16,8 +16,9 @@ file, so KeePassXC and other KeePass apps open it too.
 | `paths` | `SshPaths` (`~/.ssh`, `%USERPROFILE%\.ssh`), `expand_tilde`, `display_path` (`~/…`). |
 | `fsutil` | `atomic_write` (temp file + fsync + rename, keeps permissions, follows symlinks), `write_new` (never overwrites), `backup` (timestamped copies, newest 20 kept). |
 | `keys` | `scan` a directory by content (OpenSSH, legacy PEM, PKCS#8, `.pub`), `inspect` one file, `generate` (Ed25519, RSA 3072/4096, ECDSA), `change_passphrase`, `load_private`, `regenerate_public`, `import`, `move_to_trash`. |
-| `config` | Lossless `ssh_config` model: byte-for-byte round trip, read view of `Host`/`Match` blocks, minimal-diff edits (`upsert_host`, `delete_host`, `remove_identity_file`, `remove_option`, `append_option`), `identity_usage`. |
+| `config` | Lossless `ssh_config` model: byte-for-byte round trip, read view of `Host`/`Match` blocks, minimal-diff edits (`upsert_host`, `delete_host`, `remove_identity_file`, `remove_option`, `append_option`), `identity_usage`, and the settings in effect for a host without `ssh -G` (`effective`: first match, patterns, `Match`, and the lines that would run a program), for the phone. |
 | `known_hosts` | Lossless `known_hosts` model: plain and hashed (`\|1\|salt\|hash`) entries, markers, matching with `*`/`?`/`!` and `[host]:port`, `remove_host`, `remove_lines`. |
+| `prompt` | What a server's prompt asks for (password, one-time code, other), shared by the desktop's askpass and the phone's SSH client. |
 | `agent` | Synchronous `ssh-agent` client: status, list, add (lifetime / confirm constraints), remove, remove all. Unix socket or Windows named pipe. |
 | `perms` | Permission checks and fixes: Unix modes; Windows ACLs via one batched PowerShell call, compared by SID, fixed with `icacls`. |
 | `audit` | Findings (DSA, short RSA, no passphrase, open permissions, missing/mismatched `.pub`, duplicates, dangling `IdentityFile`, legacy format, `StrictHostKeyChecking no`, `UserKnownHostsFile /dev/null`, `ForwardAgent`, too many agent keys without `IdentitiesOnly`) with stable ids and one-click fixes (`apply_config_fix` applies only those the rules offer). |
@@ -29,6 +30,29 @@ All errors are one `Error` enum with a stable `code()` (`not_found`,
 `permission_denied`, `conflict`, `vault_locked`) that serialises as `{ "code": …, "message": … }`. Statuses
 and findings are machine-readable kinds with parameters, so the UI can localise
 them.
+
+## Features
+
+What only computers use is behind cargo features, all on by default, so the
+desktop app builds as it always has. The phone app (`crates/sshkm-mobile`)
+takes the crate with `default-features = false`; the vault (KDBX, generator,
+2FA codes), `p2p`, `sync`, `config`, `known_hosts` and `keys` build either
+way, for `aarch64-linux-android` and `x86_64-linux-android` too.
+
+| Feature | Gates |
+|---|---|
+| `ssh-agent` | `agent`: the client for the system ssh-agent. |
+| `ssh-audit` | `audit`: the audit of `~/.ssh` and its config fixes. `Severity`, which the vault's audit shares, is at the crate root. |
+| `trash` | `keys::move_to_trash` and the `trash` crate. |
+| `browser-import` | `vault::import::browser`: logins from browsers' SQLite databases (`rusqlite` with bundled SQLite, `cbc`, `des`). |
+| `shell-history` | `shell_history`: hosts found in the shell history. |
+| `leaks` | `leaks`, and the vault's list of secrets to look for. Needs `shell-history`. |
+| `env-files` | The disk side of `vault::envs::files`: finding, reading and writing `.env` files, named pipes, AI agents' files, put-away on lock. The bindings, levels and kinds stay: they are vault data and sync. Needs `leaks`. |
+| `tunnels` | `tunnels`: saved port forwards and their `ssh` processes. |
+| `ts` | TypeScript declarations (below); off by default. |
+
+`cargo test -p sshkm-core --no-default-features` runs the tests that hold
+without them.
 
 ## TypeScript bindings
 

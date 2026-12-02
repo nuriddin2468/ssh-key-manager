@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only the permissions a step of docs/mobile.md needs: USE_BIOMETRIC for the
+  fingerprint prompt of fingerprint unlock (step C) and of the phone's SSH
+  key, granted at install. For the terminal (step H): INTERNET to reach the
+  user's servers, ACCESS_NETWORK_STATE to notice the network changing,
+  FOREGROUND_SERVICE(_SPECIAL_USE) to keep open sessions while the app is in
+  the background, all granted at install; POST_NOTIFICATIONS, asked once when
+  a session first opens, for the notification that says sessions are open
+  (they run without it).
+  Step E (docs/phone-sync.md), becoming one of the user's devices and
+  syncing with them: CAMERA (runtime) to scan a computer's QR code;
+  ACCESS_LOCAL_NETWORK (runtime from Android 17; apps targeting less get it
+  with INTERNET) for TCP to and from computers on the Wi-Fi and NsdManager;
+  INTERNET for sockets; ACCESS_NETWORK_STATE for the phone's own addresses on
+  the Wi-Fi, to connect only within it; CHANGE_WIFI_MULTICAST_STATE for the
+  multicast lock NsdManager needs on Android 10 to 13.
+  No backup of app data: allowBackup="false" turns off backup and restore
+  (Android 11 and older and adb), and the data extraction rules exclude
+  everything from cloud backup and device-to-device transfer (Android 12+).
+  Every window is FLAG_SECURE (SshkmApplication).
+
+  Autofill (step F): the service only the system may bind
+  (BIND_AUTOFILL_SERVICE), and the activity its suggestions open, which no
+  other app may start. <queries> names the browsers on the core's allowlist
+  (crates/sshkm-mobile/src/vault/autofill/browsers.rs) and asks for the apps
+  with a launcher icon, so Android 11+ lets the service read the signing
+  certificates of the app asking.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
+    <!-- Scanning needs a camera, but a phone without one still opens the vault. -->
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+
+    <!-- Step F: hides other apps' overlays while autofill asks (Android 12+),
+         so the app asking can't draw over the question. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <queries>
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <package android:name="com.chrome.dev" />
+        <package android:name="com.chrome.canary" />
+        <package android:name="org.mozilla.firefox" />
+        <package android:name="org.mozilla.firefox_beta" />
+        <package android:name="org.mozilla.fenix" />
+        <package android:name="org.mozilla.focus" />
+        <package android:name="org.mozilla.focus.beta" />
+        <package android:name="org.mozilla.focus.nightly" />
+        <package android:name="org.mozilla.klar" />
+        <package android:name="com.sec.android.app.sbrowser" />
+        <package android:name="com.sec.android.app.sbrowser.beta" />
+        <package android:name="com.microsoft.emmx" />
+        <package android:name="com.microsoft.emmx.beta" />
+        <package android:name="com.microsoft.emmx.dev" />
+        <package android:name="com.microsoft.emmx.canary" />
+        <package android:name="com.brave.browser" />
+        <package android:name="com.brave.browser_beta" />
+        <package android:name="com.brave.browser_nightly" />
+        <package android:name="com.vivaldi.browser" />
+        <package android:name="com.vivaldi.browser.snapshot" />
+        <package android:name="com.duckduckgo.mobile.android" />
+        <package android:name="com.opera.browser" />
+        <package android:name="com.opera.browser.beta" />
+        <package android:name="com.opera.mini.native" />
+        <package android:name="com.opera.mini.native.beta" />
+        <package android:name="com.yandex.browser" />
+        <package android:name="com.yandex.browser.beta" />
+        <package android:name="com.yandex.browser.alpha" />
+        <package android:name="app.vanadium.browser" />
+        <package android:name="org.mozilla.fennec_fdroid" />
+        <package android:name="io.github.forkmaintainers.iceraven" />
+        <package android:name="org.cromite.cromite" />
+        <package android:name="org.ironfoxoss.ironfox" />
+        <package android:name="org.ironfoxoss.ironfox.nightly" />
+        <!-- Apps with an icon in the launcher, which is where people sign in:
+             Android 11+ shows the service their signing certificates (and
+             names) only with this, else every app would be refused as
+             unverified. Not QUERY_ALL_PACKAGES. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".SshkmApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SshKeyManager">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Fills the vault's logins in other apps (autofill/VaultAutofillService.kt). -->
+        <service
+            android:name=".autofill.VaultAutofillService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- What a suggestion opens: unlock, pick, ask, fill. Started only by
+             the suggestions' own PendingIntents. -->
+        <activity
+            android:name=".autofill.AutofillActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.SshKeyManager.Autofill"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Locks the vault and clears a copied secret when the app is in the
+             background by then (vault/Deadlines.kt). Only the system binds it. -->
+        <service
+            android:name=".vault.DeadlineJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Keeps open SSH sessions while the app is in the background, with a
+             notification (terminal/TerminalService.kt). No other type fits an
+             interactive shell; the subtype says what it is for Google Play. -->
+        <service
+            android:name=".terminal.TerminalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the SSH terminal sessions the user opened to their own servers connected while the app is in the background, until the user disconnects them (from the app or the notification)." />
+        </service>
+    </application>
+
+</manifest>

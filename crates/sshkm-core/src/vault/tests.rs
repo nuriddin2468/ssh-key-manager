@@ -673,6 +673,34 @@ fn kdbx3_file() -> Vec<u8> {
 }
 
 #[test]
+fn a_shared_vault_says_what_it_holds() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.add_entry(&login("GitHub", "hunter2")).unwrap();
+    vault.add_entry(&login("Mail", "p1")).unwrap();
+    vault
+        .add_entry(&EntryInput {
+            title: "prod".into(),
+            password: Some(s("sesame")),
+            kind: EntryKind::Host,
+            host: Some("prod".into()),
+            ..EntryInput::default()
+        })
+        .unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let file = vault.saved_bytes().unwrap().to_vec();
+    let secret = vault.share_secret();
+    assert_eq!(
+        describe_shared(&file, &secret).unwrap(),
+        SharedContents {
+            logins: 2,
+            servers: 1
+        }
+    );
+    assert!(describe_shared(&file, &s("another secret")).is_err());
+}
+
+#[test]
 fn the_wrong_key_for_a_kdbx3_file_is_a_wrong_password() {
     assert!(matches!(
         check_shared(&kdbx3_file(), &s("anything")),
@@ -855,4 +883,51 @@ fn recovery_over_a_damaged_key_slots_file_keeps_one_written_meanwhile() {
     assert!(matches!(vault.write_slots(slots), Err(Error::Conflict(_))));
     assert_eq!(std::fs::read(&fx.paths.keys).unwrap(), good);
     assert!(aside.exists());
+}
+
+fn host_summary(id: &str, title: &str, host: &str, created: Option<&str>) -> EntrySummary {
+    EntrySummary {
+        id: id.into(),
+        title: title.into(),
+        username: String::new(),
+        url: String::new(),
+        kind: EntryKind::Host,
+        host: Some(host.into()),
+        key_fingerprint: None,
+        has_password: true,
+        has_otp: false,
+        group: None,
+        in_trash: false,
+        created: created.map(str::to_owned),
+        modified: None,
+    }
+}
+
+#[test]
+fn an_entry_made_later_never_takes_an_alias_over() {
+    // As `Vault::entries` lists them: by title.
+    let entries = [
+        host_summary("received", "Prod DB", "prod", Some("2026-11-13T10:00:00Z")),
+        host_summary("mine", "Work prod", "prod", Some("2026-02-01T08:00:00Z")),
+    ];
+    assert_eq!(host_entry(&entries, "prod").unwrap().id, "mine");
+    // One from a file without times counts as older.
+    let entries = [
+        host_summary("dated", "A", "prod", Some("2020-01-01T00:00:00Z")),
+        host_summary("undated", "B", "prod", None),
+    ];
+    assert_eq!(host_entry(&entries, "prod").unwrap().id, "undated");
+    // Nor does the recycle bin, another kind or another alias count.
+    let mut trashed = host_summary("trashed", "A", "prod", None);
+    trashed.in_trash = true;
+    let mut login = host_summary("login", "B", "prod", None);
+    login.kind = EntryKind::Login;
+    let entries = [
+        trashed,
+        login,
+        host_summary("other", "C", "staging", None),
+        host_summary("live", "D", "prod", Some("2026-01-01T00:00:00Z")),
+    ];
+    assert_eq!(host_entry(&entries, "prod").unwrap().id, "live");
+    assert!(host_entry(&entries, "db").is_none());
 }

@@ -36,7 +36,7 @@ ticks it here, with its link.
 - **Projects are labels, not folders.** An item can belong to several projects (a shared
   bastion, one GitHub key). **Personal** is everything in no project; it is never shared.
 - **Projects are the main navigation.** A project's page is where things are _used_
-  (connect, copy, run, open a terminal in its folder); the type sections — Keys, Hosts,
+  (connect, copy, run, open a terminal in its folder); the type sections — Keys, Servers,
   Passwords, Environments — become a library where things are _managed_. Projects must
   replace navigation, not add a dimension next to it.
 - **Projects are suggested, not built by hand**: from environments' project names, Git

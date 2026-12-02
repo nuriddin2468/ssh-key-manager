@@ -1,0 +1,307 @@
+package dev.sshkeymanager.android.ui
+
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.sshkeymanager.android.AppGraph
+import dev.sshkeymanager.android.DebugTools
+import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.autofill.AppLabels
+import dev.sshkeymanager.android.autofill.AutofillSettingsScreen
+import dev.sshkeymanager.android.autofill.AutofillSettingsViewModel
+import dev.sshkeymanager.android.autofill.SystemAutofillStatus
+import dev.sshkeymanager.android.biometric.Prompter
+import dev.sshkeymanager.android.biometric.SystemPrompter
+import dev.sshkeymanager.android.core.coreVersion
+import dev.sshkeymanager.android.envs.EnvironmentScreen
+import dev.sshkeymanager.android.envs.EnvironmentViewModel
+import dev.sshkeymanager.android.envs.EnvironmentsScreen
+import dev.sshkeymanager.android.envs.EnvironmentsViewModel
+import dev.sshkeymanager.android.generator.GeneratorScreen
+import dev.sshkeymanager.android.generator.GeneratorViewModel
+import dev.sshkeymanager.android.generator.RustPasswordTools
+import dev.sshkeymanager.android.logins.DetailScreen
+import dev.sshkeymanager.android.logins.DetailViewModel
+import dev.sshkeymanager.android.logins.EditScreen
+import dev.sshkeymanager.android.logins.EditViewModel
+import dev.sshkeymanager.android.logins.LoginsScreen
+import dev.sshkeymanager.android.logins.LoginsViewModel
+import dev.sshkeymanager.android.settings.SettingsScreen
+import dev.sshkeymanager.android.settings.SettingsViewModel
+import dev.sshkeymanager.android.core.ReceivedVault
+import dev.sshkeymanager.android.devices.DevicesScreen
+import dev.sshkeymanager.android.devices.DevicesViewModel
+import dev.sshkeymanager.android.pairing.PairingFlow
+import dev.sshkeymanager.android.pairing.PairingViewModel
+import dev.sshkeymanager.android.setup.DebugCard
+import dev.sshkeymanager.android.setup.ReceivedScreen
+import dev.sshkeymanager.android.setup.SetupScreen
+import dev.sshkeymanager.android.setup.SetupViewModel
+import dev.sshkeymanager.android.terminal.CoreHosts
+import dev.sshkeymanager.android.terminal.KeyPrompter
+import dev.sshkeymanager.android.terminal.PhoneKeyScreen
+import dev.sshkeymanager.android.terminal.PhoneKeyViewModel
+import dev.sshkeymanager.android.terminal.ServerDetailScreen
+import dev.sshkeymanager.android.terminal.ServerDetailViewModel
+import dev.sshkeymanager.android.terminal.ServersScreen
+import dev.sshkeymanager.android.terminal.ServersViewModel
+import dev.sshkeymanager.android.terminal.SystemKeyPrompter
+import dev.sshkeymanager.android.terminal.TerminalScreen
+import dev.sshkeymanager.android.ui.components.Heading
+import dev.sshkeymanager.android.ui.components.LocalUse
+import dev.sshkeymanager.android.ui.components.NoKeyboardLearning
+import dev.sshkeymanager.android.ui.components.ScreenColumn
+import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.unlock.UnlockScreen
+import dev.sshkeymanager.android.unlock.UnlockViewModel
+import dev.sshkeymanager.android.vault.VaultState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/** The app: whichever screen the vault's state calls for. */
+@Composable
+fun VaultApp(graph: AppGraph) {
+    val session = graph.session
+    val state by session.vaultState.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    val prompter: Prompter = remember(activity) { activity?.let(::SystemPrompter) ?: Prompter { _, _ -> error("no activity") } }
+    val keyPrompter: KeyPrompter = remember(activity) { activity?.let(::SystemKeyPrompter) ?: KeyPrompter { _, _ -> error("no activity") } }
+    val navigator: Navigator = viewModel()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { session.start() }
+    // Locking drops every screen of the open vault, and what they held.
+    LaunchedEffect(state) { if (state !is VaultState.Unlocked) navigator.reset() }
+
+    val touch: () -> Unit = remember(session) { session::touch }
+    NoKeyboardLearning(onInput = touch) {
+        CompositionLocalProvider(LocalUse provides touch) {
+            when (val current = state) {
+                VaultState.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                VaultState.Missing -> {
+                    val cache = LocalContext.current.cacheDir
+                    val testVault = DebugTools.testVault(graph, cache)
+                    PairingFlow(
+                        viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = session::load) },
+                        debugCard = testVault?.let { load -> { DebugCard { scope.launch { load() } } } },
+                    )
+                }
+                VaultState.Received -> ReceivedThenSetup(graph)
+                is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session) }, prompter)
+                VaultState.Unlocked -> UnlockedApp(graph, navigator, prompter, keyPrompter)
+                is VaultState.Unreadable -> UnreadableScreen(onRetry = { scope.launch { session.load() } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompter, keyPrompter: KeyPrompter) {
+    val session = graph.session
+    val entry = navigator.top
+    BackHandler(enabled = navigator.entries.size > 1) { navigator.pop() }
+    val back: () -> Unit = { navigator.pop() }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+        key(entry.key) {
+            when (val route = entry.route) {
+                Route.Logins ->
+                    LoginsScreen(
+                        viewModel = viewModel { LoginsViewModel(session) },
+                        prompter = prompter,
+                        onOpen = { navigator.push(Route.Detail(it)) },
+                        onAdd = { navigator.push(Route.Edit(null)) },
+                        onGenerator = { navigator.push(Route.Generator) },
+                        onSettings = { navigator.push(Route.Settings) },
+                        onServers = { navigator.push(Route.Servers) },
+                        onEnvironments = { navigator.push(Route.Environments) },
+                        onDevices = { navigator.push(Route.Devices) },
+                    )
+                is Route.Detail ->
+                    DetailScreen(
+                        viewModel = viewModel { DetailViewModel(route.id, session, graph.clipboard, SystemClock::elapsedRealtime) },
+                        onBack = back,
+                        onEdit = { navigator.push(Route.Edit(route.id)) },
+                    )
+                is Route.Edit ->
+                    EditScreen(
+                        viewModel = viewModel { EditViewModel(route.id, session) },
+                        onBack = back,
+                        onSaved = { id ->
+                            navigator.pop()
+                            // A new entry opens; an edited one is already under the form.
+                            if (route.id == null) navigator.push(Route.Detail(id))
+                        },
+                    )
+                Route.Generator ->
+                    GeneratorScreen(
+                        viewModel = viewModel { GeneratorViewModel(RustPasswordTools, graph.clipboard) },
+                        onBack = back,
+                    )
+                Route.Devices ->
+                    DevicesScreen(
+                        viewModel = viewModel {
+                            DevicesViewModel(
+                                bridge = graph.syncing,
+                                discovery = graph.discovery,
+                                networks = graph.networks,
+                                access = graph.localNetwork,
+                                onUse = session::touch,
+                                onChanged = { session.changed() },
+                            )
+                        },
+                        onBack = back,
+                        onAddAgain = { navigator.push(Route.AddAgain) },
+                    )
+                Route.AddAgain ->
+                    PairingFlow(
+                        viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}) },
+                        debugCard = null,
+                        again = true,
+                        onLeave = back,
+                    )
+                Route.Settings ->
+                    SettingsScreen(
+                        viewModel = viewModel { SettingsViewModel(session, graph.settings, coreVersion()) },
+                        prompter = prompter,
+                        onBack = back,
+                        onAutofill = { navigator.push(Route.Autofill) },
+                    )
+                Route.Autofill -> {
+                    val context = LocalContext.current
+                    AutofillSettingsScreen(
+                        viewModel =
+                            viewModel {
+                                AutofillSettingsViewModel(session, graph.autofill, SystemAutofillStatus(context), AppLabels(context)::of)
+                            },
+                        onBack = back,
+                    )
+                }
+                Route.Servers -> {
+                    LaunchedEffect(Unit) { DebugTools.onServers() }
+                    ServersScreen(
+                        viewModel = viewModel { ServersViewModel(CoreHosts(graph.hostStore), Dispatchers.IO) },
+                        sessions = graph.terminals,
+                        prompter = keyPrompter,
+                        onBack = back,
+                        onOpenSession = { id -> navigator.push(Route.Terminal(id)) },
+                        onPhoneKey = { navigator.push(Route.PhoneKey) },
+                        onDetails = { alias -> navigator.push(Route.ServerDetail(alias)) },
+                    )
+                }
+                is Route.ServerDetail ->
+                    ServerDetailScreen(
+                        viewModel =
+                            viewModel {
+                                ServerDetailViewModel(
+                                    alias = route.alias,
+                                    hosts = CoreHosts(graph.hostStore),
+                                    io = Dispatchers.IO,
+                                    login = { alias -> session.read { serverLogin(alias) } },
+                                    users = graph.userNames,
+                                )
+                            },
+                        alias = route.alias,
+                        sessions = graph.terminals,
+                        prompter = keyPrompter,
+                        onBack = back,
+                        onOpenSession = { id -> navigator.push(Route.Terminal(id)) },
+                        onOpenLogin = { id -> navigator.push(Route.Detail(id)) },
+                    )
+                Route.Environments ->
+                    EnvironmentsScreen(
+                        viewModel = viewModel { EnvironmentsViewModel(session) },
+                        onBack = back,
+                        onOpen = { id -> navigator.push(Route.Environment(id)) },
+                    )
+                is Route.Environment ->
+                    EnvironmentScreen(
+                        viewModel = viewModel { EnvironmentViewModel(route.id, session, graph.clipboard, SystemClock::elapsedRealtime) },
+                        onBack = back,
+                    )
+                is Route.Terminal -> {
+                    val tab = graph.terminals.find(route.tab)
+                    if (tab == null) {
+                        // Closed meanwhile (from the notification, say).
+                        LaunchedEffect(route) { navigator.pop() }
+                    } else {
+                        TerminalScreen(
+                            tab = tab,
+                            sessions = graph.terminals,
+                            prompter = keyPrompter,
+                            onBack = back,
+                            onSwitch = { id ->
+                                navigator.pop()
+                                navigator.push(Route.Terminal(id))
+                            },
+                            onServers = {
+                                navigator.popTo { it == Route.Servers }
+                                if (navigator.top.route != Route.Servers) navigator.push(Route.Servers)
+                            },
+                        )
+                    }
+                }
+                Route.PhoneKey ->
+                    PhoneKeyScreen(
+                        viewModel = viewModel { PhoneKeyViewModel(graph.phoneKeys, Dispatchers.IO) },
+                        clipboard = graph.clipboard,
+                        onBack = back,
+                    )
+            }
+        }
+    }
+}
+
+/** What came from the computer, then this phone's master password for it. */
+@Composable
+private fun ReceivedThenSetup(graph: AppGraph) {
+    val session = graph.session
+    val scope = rememberCoroutineScope()
+    var keep by rememberSaveable { mutableStateOf(false) }
+    // Read before anything shows: no title flashes by while it is read.
+    var loaded by remember { mutableStateOf(false) }
+    var received by remember { mutableStateOf<ReceivedVault?>(null) }
+    LaunchedEffect(Unit) {
+        received = session.received()
+        loaded = true
+    }
+    when {
+        keep -> SetupScreen(viewModel { SetupViewModel(session, RustPasswordTools) })
+        !loaded -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        else -> ReceivedScreen(received, onKeep = { keep = true }, onDiscard = { scope.launch { session.discardReceived() } })
+    }
+}
+
+@Composable
+private fun UnreadableScreen(onRetry: () -> Unit) {
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        ScreenColumn(Modifier.padding(padding), spacing = 20) {
+            Heading(stringResource(R.string.unreadable_title), stringResource(R.string.unreadable_body))
+            SecondaryButton(stringResource(R.string.action_retry), onClick = onRetry)
+        }
+    }
+}

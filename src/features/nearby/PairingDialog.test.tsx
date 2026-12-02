@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   nearbyAnswer: vi.fn(),
   nearbyClose: vi.fn(),
   nearbySync: vi.fn(),
+  nearbyFinishJoin: vi.fn(),
   listKeys: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
@@ -28,6 +29,9 @@ function status(pairing: Pairing | null): NearbyStatus {
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
+    phones: false,
+    inviteUntil: null,
+    firstSync: null,
     reachable: true,
     present: true,
     ownFound: [],
@@ -47,7 +51,7 @@ const login: ItemSummary = {
 };
 
 function sending(phase: PairingPhase): Pairing {
-  return { id: 3, peer: 'iMac', outgoing: true, kind: 'pair', phase };
+  return { id: 3, peer: 'iMac', outgoing: true, kind: 'pair', phone: false, phase, received: null };
 }
 
 /** The backend's `nearby-changed` event. */
@@ -157,7 +161,7 @@ describe('PairingDialog', () => {
       within(dialog).getByText('admin · for prod · deploy@10.0.4.12:2222 · via bastion'),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/used only for a host here that leads to the same server/),
+      within(dialog).getByText(/used only for a server here with the same server key/),
     ).toBeInTheDocument();
   });
 
@@ -189,7 +193,15 @@ describe('PairingDialog', () => {
   });
 
   it('closes when the backend lets the pairing go', async () => {
-    show({ id: 4, peer: 'iMac', outgoing: true, kind: 'pair', phase: { type: 'paired' } });
+    show({
+      id: 4,
+      peer: 'iMac',
+      outgoing: true,
+      kind: 'pair',
+      phone: false,
+      received: null,
+      phase: { type: 'paired' },
+    });
     await screen.findByRole('dialog', { name: 'Pair with iMac' });
 
     changed(null);
@@ -206,5 +218,65 @@ describe('PairingDialog', () => {
     changed({ ...sending({ type: 'connecting' }), id: 5 });
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('says what came from a phone and which, and throws it away on "This isn’t my vault"', async () => {
+    show({
+      id: 6,
+      peer: 'Galaxy A56',
+      outgoing: false,
+      kind: 'device',
+      phone: true,
+      received: { logins: 42, servers: 1 },
+      phase: { type: 'setMaster' },
+    });
+    const dialog = await screen.findByRole('dialog', { name: 'Galaxy A56 adds this computer' });
+    expect(within(dialog).getByText('From Galaxy A56: 42 logins, 1 server.')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Take a vault only from your own phone, and only if both screens show the same code.',
+      ),
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'This isn’t my vault' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete the vault that came?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Delete it' }));
+    expect(api.nearbyClose).toHaveBeenCalledWith(6);
+    expect(api.nearbyFinishJoin).not.toHaveBeenCalled();
+  });
+
+  it('brings the servers from the phone that gave the vault, without a "Sync now"', async () => {
+    queryClient.setQueryData(['nearby', 'status'], {
+      ...status(null),
+      firstSync: 'Galaxy A56',
+    });
+    show({
+      id: 7,
+      peer: 'Galaxy A56',
+      outgoing: false,
+      kind: 'device',
+      phone: true,
+      received: null,
+      phase: { type: 'joined' },
+    });
+    act(() =>
+      setStatus({
+        ...status({
+          id: 7,
+          peer: 'Galaxy A56',
+          outgoing: false,
+          kind: 'device',
+          phone: true,
+          received: null,
+          phase: { type: 'joined' },
+        }),
+        firstSync: 'Galaxy A56',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByText('Bringing your servers and their keys from Galaxy A56…'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
   });
 });

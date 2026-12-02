@@ -2,19 +2,24 @@
 //! a public key with the saved password, the current 2FA code and any saved
 //! key passphrases, none of which pass through the UI.
 
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
 use sshkm_core::keys;
-use sshkm_core::vault::{EntryKind, EntrySummary, SecretField, Vault};
+pub(crate) use sshkm_core::vault::host_entry;
+use sshkm_core::vault::{EntryKind, SecretField, Vault};
 use sshkm_core::{ExposeSecret, SecretString};
 use tauri::{AppHandle, State};
 
 use super::config::{checked, connection_test, with_typed_passphrase};
-use super::remote::{check_alias, install_key, read_server_keys, run_ssh};
+use super::remote::{
+    KeysChange, change_server_keys, check_alias, install_key, plain_line, read_server_keys, run_ssh,
+};
 use super::{Shared, blocking};
 use crate::askpass::Secrets;
 use crate::error::AppResult;
+use crate::nearby::SharedNearby;
 use crate::state::AppState;
 use crate::types::{ConnectionTest, KeyInstall, ServerKeys, ServerKeysAction};
 
@@ -59,20 +64,58 @@ pub async fn vault_install_public_key(
 }
 
 /// [`server_keys`](super::remote::server_keys), signing in with the saved
-/// password and 2FA code.
+/// password and 2FA code; with `key_only`, by a key of this computer's alone
+/// (password and keyboard-interactive logins off, saved key passphrases
+/// offered), so the change happens only where this computer gets in by its
+/// own key.
+///
+/// A phone's key (`AddPhoneKey`) is read from the phone's device record,
+/// never taken from the page.
 #[tauri::command]
 pub async fn vault_server_keys(
     app: AppHandle,
     state: State<'_, Shared>,
+    nearby: State<'_, SharedNearby>,
     alias: String,
     action: ServerKeysAction,
+    key_only: Option<bool>,
 ) -> AppResult<ServerKeys> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         check_alias(&alias)?;
-        let secrets = saved_secrets(state, &app, &alias)?;
-        read_server_keys(state, &alias, &action, secrets)
+        let secrets = login_secrets(
+            saved_secrets(state, &app, &alias)?,
+            key_only.unwrap_or(false),
+        );
+        match &action {
+            ServerKeysAction::AddPhoneKey {
+                device,
+                fingerprint,
+                compared,
+            } => {
+                let line = nearby.phone_key_to_install(device, fingerprint, *compared)?;
+                change_server_keys(
+                    state,
+                    &alias,
+                    &KeysChange::Install(plain_line(&line)?),
+                    secrets,
+                )
+            }
+            _ => read_server_keys(state, &alias, &action, secrets),
+        }
     })
     .await
+}
+
+/// What a run signs in with: everything saved for the host, or with
+/// `key_only` its key passphrases alone, so `ssh` gets in by a key of this
+/// computer's or not at all.
+fn login_secrets(secrets: Secrets, key_only: bool) -> Secrets {
+    if key_only {
+        secrets.without_login_secrets()
+    } else {
+        secrets
+    }
 }
 
 /// Tests that `alias` lets the user in with a key alone: password and
@@ -154,24 +197,6 @@ pub(crate) fn saved_secrets(state: &AppState, app: &AppHandle, alias: &str) -> A
     })
 }
 
-/// The entry for `alias`'s password: of the host entries outside the
-/// recycle bin that name it, the one made first (one without a time, from
-/// an older file, counts as older still; then by id). Titles don't decide,
-/// so an entry made later, one another computer sent say, never takes the
-/// place of the one this vault had.
-pub(crate) fn host_entry<'a>(entries: &'a [EntrySummary], alias: &str) -> Option<&'a EntrySummary> {
-    entries
-        .iter()
-        .filter(|e| !e.in_trash && e.kind == EntryKind::Host && e.host.as_deref() == Some(alias))
-        .min_by(|a, b| {
-            a.created
-                .is_some()
-                .cmp(&b.created.is_some())
-                .then_with(|| a.created.cmp(&b.created))
-                .then_with(|| a.id.cmp(&b.id))
-        })
-}
-
 /// The entry's current 2FA code, waiting for the next one if this one is
 /// about to expire.
 pub(crate) fn fresh_code(vault: &Vault, id: &str) -> AppResult<SecretString> {
@@ -186,51 +211,28 @@ pub(crate) fn fresh_code(vault: &Vault, id: &str) -> AppResult<SecretString> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn entry(id: &str, title: &str, host: &str, created: Option<&str>) -> EntrySummary {
-        EntrySummary {
-            id: id.into(),
-            title: title.into(),
-            username: String::new(),
-            url: String::new(),
-            kind: EntryKind::Host,
-            host: Some(host.into()),
-            key_fingerprint: None,
-            has_password: true,
-            has_otp: false,
-            group: None,
-            in_trash: false,
-            created: created.map(str::to_owned),
-            modified: None,
-        }
-    }
+    use crate::commands::remote::askpass_options;
 
     #[test]
-    fn an_entry_made_later_never_takes_an_alias_over() {
-        // As `Vault::entries` lists them: by title.
-        let entries = [
-            entry("received", "Prod DB", "prod", Some("2026-11-13T10:00:00Z")),
-            entry("mine", "Work prod", "prod", Some("2026-02-01T08:00:00Z")),
-        ];
-        assert_eq!(host_entry(&entries, "prod").unwrap().id, "mine");
-        // One from a file without times counts as older.
-        let entries = [
-            entry("dated", "A", "prod", Some("2020-01-01T00:00:00Z")),
-            entry("undated", "B", "prod", None),
-        ];
-        assert_eq!(host_entry(&entries, "prod").unwrap().id, "undated");
-        // Nor does the recycle bin, another kind or another alias count.
-        let mut trashed = entry("trashed", "A", "prod", None);
-        trashed.in_trash = true;
-        let mut login = entry("login", "B", "prod", None);
-        login.kind = EntryKind::Login;
-        let entries = [
-            trashed,
-            login,
-            entry("other", "C", "staging", None),
-            entry("live", "D", "prod", Some("2026-01-01T00:00:00Z")),
-        ];
-        assert_eq!(host_entry(&entries, "prod").unwrap().id, "live");
-        assert!(host_entry(&entries, "db").is_none());
+    fn key_only_signs_in_by_a_key_alone() {
+        let saved = || {
+            Secrets::new(Some("pw".into()), Some("123456".into()))
+                .with_passphrase("/k", "pp".into())
+        };
+        let off = |secrets: &Secrets, option: &str| {
+            askpass_options(secrets)
+                .windows(2)
+                .any(|pair| pair == ["-o", option])
+        };
+        let only = login_secrets(saved(), true);
+        assert!(only.password.is_none() && only.one_time_code.is_none());
+        // Its own keys' saved passphrases still go with it.
+        assert_eq!(only.passphrases.len(), 1);
+        assert!(off(&only, "PasswordAuthentication=no"));
+        assert!(off(&only, "KbdInteractiveAuthentication=no"));
+
+        let all = login_secrets(saved(), false);
+        assert!(all.password.is_some() && all.one_time_code.is_some());
+        assert!(!off(&all, "PasswordAuthentication=no"));
     }
 }

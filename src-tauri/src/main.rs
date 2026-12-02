@@ -21,6 +21,12 @@ fn main() -> ExitCode {
     if let Some(code) = sshkm_app_lib::browser::run_host_from_args() {
         return code;
     }
+    // A dev build in a dev profile whose name it can't use would run as the
+    // installed app (its credential store names, the browser bridge).
+    if let Err(problem) = sshkm_app_lib::check_profile() {
+        eprintln!("{problem}");
+        return ExitCode::FAILURE;
+    }
     sshkm_app_lib::run();
     ExitCode::SUCCESS
 }

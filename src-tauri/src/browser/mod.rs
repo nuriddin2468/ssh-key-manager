@@ -16,6 +16,9 @@
 //!   ([`manifests`]); turning it off removes the registrations and stops the
 //!   listener. A copy of the app in a temporary folder, or on macOS on a
 //!   mounted volume, is never registered ([`host_program`]).
+//! - A dev build in a dev profile ([`crate::profile`]) keeps the bridge off:
+//!   the endpoint file and the browsers' registrations are the installed
+//!   app's, which it neither writes nor removes.
 //!
 //! What the extension may ask, and the pairing that guards it, is the
 //! [`broker`]'s business; the cryptography and the page matching are in
@@ -267,7 +270,24 @@ pub struct Bridge {
     running: Mutex<Option<Serving>>,
     /// Why the listener could not start, for the settings page.
     problem: Mutex<Option<String>>,
+    /// A dev profile's run: the bridge stays off ([`Startup::Off`]).
+    profiled: bool,
 }
+
+/// What the bridge does as the app starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Startup {
+    /// Autofill is on: listen, and refresh the browsers' registrations.
+    Serve,
+    /// Autofill is off: remove an endpoint file a crash left behind.
+    Forget,
+    /// A dev profile: touch nothing of the installed app's.
+    Off,
+}
+
+/// Why autofill is off in a dev profile, for the settings page.
+const OFF_IN_PROFILE: &str = "Browser autofill is off in a dev profile: the browsers' \
+    registrations and the bridge's endpoint are the installed app's.";
 
 /// The bridge while it listens. Dropping it stops listening and removes the
 /// endpoint file, if that still names this bridge.
@@ -304,11 +324,16 @@ impl Drop for Serving {
 impl Bridge {
     /// `data_dir` is the app's data folder, home of the setting.
     pub fn new(data_dir: &Path) -> Self {
+        Self::with_profile(data_dir, crate::profile::active())
+    }
+
+    fn with_profile(data_dir: &Path, profiled: bool) -> Self {
         Self {
             settings_file: data_dir.join(SETTINGS_FILE),
             broker: Arc::new(Broker::default()),
             running: Mutex::new(None),
-            problem: Mutex::new(None),
+            problem: Mutex::new(profiled.then(|| OFF_IN_PROFILE.to_owned())),
+            profiled,
         }
     }
 
@@ -332,25 +357,45 @@ impl Bridge {
     /// an endpoint file left behind by a crash: on Windows another user could
     /// otherwise wait for the host under the pipe name it gives.
     pub fn start_if_enabled(&self, app: &AppHandle) {
-        if self.enabled() {
-            self.start(app);
-        } else {
-            forget_endpoint();
+        match self.startup() {
+            Startup::Serve => self.start(app),
+            Startup::Forget => forget_endpoint(),
+            Startup::Off => log::info!("browser: off in a dev profile"),
         }
     }
 
-    /// Turns browser autofill on or off and saves the choice.
+    fn startup(&self) -> Startup {
+        if self.profiled {
+            Startup::Off
+        } else if self.enabled() {
+            Startup::Serve
+        } else {
+            Startup::Forget
+        }
+    }
+
+    /// Turns browser autofill on or off and saves the choice. Refused in a
+    /// dev profile, before anything is written.
     pub fn set_enabled(&self, app: &AppHandle, enabled: bool) -> AppResult<()> {
-        let mut json = serde_json::to_vec_pretty(&Settings { enabled })
-            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
-        json.push(b'\n');
-        fsutil::atomic_write(&self.settings_file, &json, 0o600)?;
+        self.save_enabled(enabled)?;
         if enabled {
             self.start(app);
         } else {
             self.stop();
             manifests::remove();
         }
+        Ok(())
+    }
+
+    /// Saves whether autofill is on.
+    fn save_enabled(&self, enabled: bool) -> AppResult<()> {
+        if self.profiled {
+            return Err(AppError::new(ErrorCode::Unsupported, OFF_IN_PROFILE));
+        }
+        let mut json = serde_json::to_vec_pretty(&Settings { enabled })
+            .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))?;
+        json.push(b'\n');
+        fsutil::atomic_write(&self.settings_file, &json, 0o600)?;
         Ok(())
     }
 
@@ -547,6 +592,40 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dev_profile_keeps_the_bridge_off_and_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let on = dir.path().join("on");
+        std::fs::create_dir(&on).unwrap();
+        std::fs::write(on.join(SETTINGS_FILE), br#"{"enabled":true}"#).unwrap();
+        let off = dir.path().join("off");
+        std::fs::create_dir(&off).unwrap();
+
+        // Neither listening (with autofill on) nor removing the endpoint
+        // file (with it off): both are the installed app's.
+        for folder in [&on, &off] {
+            let profiled = Bridge::with_profile(folder, true);
+            assert_eq!(profiled.startup(), Startup::Off);
+            assert_eq!(profiled.problem().as_deref(), Some(OFF_IN_PROFILE));
+        }
+        // Turning it on or off is refused before anything is written, so
+        // neither the browsers' registrations nor the setting change.
+        let profiled = Bridge::with_profile(&off, true);
+        for enabled in [true, false] {
+            let refused = profiled.save_enabled(enabled).unwrap_err();
+            assert_eq!(refused.code(), ErrorCode::Unsupported);
+        }
+        assert!(!off.join(SETTINGS_FILE).exists());
+
+        // Outside a profile, as ever.
+        assert_eq!(Bridge::with_profile(&on, false).startup(), Startup::Serve);
+        assert_eq!(Bridge::with_profile(&off, false).startup(), Startup::Forget);
+        Bridge::with_profile(&off, false)
+            .save_enabled(true)
+            .unwrap();
+        assert!(Bridge::with_profile(&off, false).enabled());
+    }
 
     #[test]
     fn app_id_matches_the_tauri_config() {

@@ -1,7 +1,18 @@
-import { Cloud, Laptop, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Cloud,
+  KeyRound,
+  Laptop,
+  MessageSquare,
+  MoreHorizontal,
+  RefreshCw,
+  ShieldAlert,
+  Smartphone,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
+import { queryClient } from '@/api/queries';
 import { useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import type { MyDevice } from '@/bindings/MyDevice';
@@ -10,17 +21,23 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { IconButton } from '@/components/ui/IconButton';
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
 import { Spinner } from '@/components/ui/Spinner';
 import { SwitchRow } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
 import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
+import { AddPhoneDialog } from './AddPhoneDialog';
 import { isActive } from './model';
-import { setStatus, useMyDevices, useVaultCloud } from './queries';
+import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
+import { PhoneNotices } from './PhoneNotices';
+import { nearbyKeys, setStatus, useMyDevices, useVaultCloud } from './queries';
 
 /**
- * The user's own computers: they share the vault and sync hosts. Each can
- * be synced with while it is on this network, and removed.
+ * The user's own computers and phones: they share the vault and sync hosts.
+ * Each can be synced with while it is on this network, and removed; a
+ * phone's key can go on this computer's servers, and come off them when the
+ * phone is lost.
  */
 export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const { t, i18n } = useTranslation();
@@ -28,7 +45,16 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const cloud = useVaultCloud().data ?? null;
   const [toRemove, setToRemove] = useState<MyDevice | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
+  const [addingPhone, setAddingPhone] = useState(false);
+  const [keyFor, setKeyFor] = useState<PhoneOfMine | null>(null);
+  const [lostFor, setLostFor] = useState<PhoneOfMine | null>(null);
   const { navigate } = useRouter();
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
+  const offered = (phone: PhoneOfMine) => {
+    if (phone.sshKey) {
+      void api.nearbyKeyOffered(phone.key, phone.sshKey.fingerprint).finally(refresh);
+    }
+  };
 
   const sync = useAppMutation((key: string | null) => api.nearbySync(key));
   const reachable = useAppMutation((on: boolean) => api.nearbySetReachable(on), {
@@ -46,6 +72,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const others = list.filter((device) => !device.this);
   const found = new Set(status?.ownFound ?? []);
   const busy = isActive(status?.pairing) || sync.isPending;
+  // Phones are hidden until the Android app is published (step K).
+  const phones = status?.phones ?? false;
   const anyFound = others.some((device) => found.has(device.key));
 
   return (
@@ -57,6 +85,17 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           </h2>
           <span className="text-[12.5px] text-subtle">{t('nearby.devices.hint')}</span>
         </div>
+        {status?.phones ? (
+          <Button
+            size="sm"
+            variant="soft"
+            disabled={busy}
+            icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+            onClick={() => setAddingPhone(true)}
+          >
+            {t('nearby.phone.add')}
+          </Button>
+        ) : null}
         {others.length > 0 ? (
           <Button
             size="sm"
@@ -70,6 +109,16 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           </Button>
         ) : null}
       </div>
+
+      {phones ? (
+        <PhoneNotices
+          phones={others.filter(
+            (device) => device.keyState === 'new' || device.keyState === 'changed',
+          )}
+          onOffer={setKeyFor}
+          onNotNow={offered}
+        />
+      ) : null}
 
       {devices.isPending ? (
         <div className="grid place-items-center py-4 text-subtle">
@@ -85,7 +134,16 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                 className="flex items-center gap-3 border-b border-line-soft px-4 py-3 last:border-b-0"
               >
                 <Tile tone="orange" size={34}>
-                  <Laptop className="size-4" strokeWidth={2} />
+                  {device.phone ? (
+                    <Smartphone
+                      role="img"
+                      aria-label={t('nearby.devices.phone')}
+                      className="size-4"
+                      strokeWidth={2}
+                    />
+                  ) : (
+                    <Laptop className="size-4" strokeWidth={2} />
+                  )}
                 </Tile>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium">{device.name}</span>
@@ -117,6 +175,13 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             </span>
                           </>
                         ) : null}
+                        {phones &&
+                        (device.keyState === 'changed' || device.keyState === 'unchecked') ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-warning">{t('nearby.devices.keyChanged')}</span>
+                          </>
+                        ) : null}
                       </>
                     )}
                   </span>
@@ -145,11 +210,43 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                     >
                       {t('nearby.chat.message')}
                     </Button>
-                    <IconButton
-                      label={t('nearby.devices.remove', { name: device.name })}
-                      icon={<Trash2 className="size-[15px]" strokeWidth={1.9} />}
-                      onClick={() => setToRemove(device)}
-                    />
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <IconButton
+                          label={t('nearby.devices.more', { name: device.name })}
+                          icon={<MoreHorizontal className="size-4" strokeWidth={2} />}
+                        />
+                      </MenuTrigger>
+                      <MenuContent align="end">
+                        {phones && device.phone && device.sshKey ? (
+                          <MenuItem
+                            icon={<KeyRound className="size-4" strokeWidth={2} />}
+                            onSelect={() => setKeyFor(device)}
+                          >
+                            {t('nearby.phoneKey.menu')}
+                          </MenuItem>
+                        ) : null}
+                        {phones && device.phone ? (
+                          <>
+                            <MenuItem
+                              destructive
+                              icon={<ShieldAlert className="size-4" strokeWidth={2} />}
+                              onSelect={() => setLostFor(device)}
+                            >
+                              {t('nearby.phoneLost.menu')}
+                            </MenuItem>
+                            <MenuSeparator />
+                          </>
+                        ) : null}
+                        <MenuItem
+                          destructive
+                          icon={<Trash2 className="size-4" strokeWidth={2} />}
+                          onSelect={() => setToRemove(device)}
+                        >
+                          {t('nearby.devices.removeItem')}
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
                   </>
                 )}
               </li>
@@ -183,6 +280,23 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         />
       </div>
       <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.what')}</p>
+
+      <AddPhoneDialog open={addingPhone} onClose={() => setAddingPhone(false)} />
+      <PhoneServersDialog
+        phone={keyFor}
+        change="add"
+        onClose={() => {
+          if (keyFor) offered(keyFor);
+          setKeyFor(null);
+        }}
+      />
+      <PhoneLostDialog
+        phone={lostFor}
+        onClose={() => {
+          setLostFor(null);
+          refresh();
+        }}
+      />
 
       <ConfirmDialog
         open={toRemove !== null}

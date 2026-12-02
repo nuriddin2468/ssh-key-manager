@@ -68,6 +68,7 @@ import type { ImportOutcome } from '@/bindings/ImportOutcome';
 import type { ImportPasswords } from '@/bindings/ImportPasswords';
 import type { ImportPick } from '@/bindings/ImportPick';
 import type { ImportTarget } from '@/bindings/ImportTarget';
+import type { InviteCode } from '@/bindings/InviteCode';
 import type { KeepSide } from '@/bindings/KeepSide';
 import type { KeyFileFormat } from '@/bindings/KeyFileFormat';
 import type { KeyFileInfo } from '@/bindings/KeyFileInfo';
@@ -80,6 +81,7 @@ import type { LeakFinding } from '@/bindings/LeakFinding';
 import type { LeakRedaction } from '@/bindings/LeakRedaction';
 import type { LeakStatus } from '@/bindings/LeakStatus';
 import type { LineOptions } from '@/bindings/LineOptions';
+import type { LostPhone } from '@/bindings/LostPhone';
 import type { MyDevice } from '@/bindings/MyDevice';
 import type { NameLookup } from '@/bindings/NameLookup';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
@@ -366,9 +368,12 @@ export const api = {
     call<KeyInstall>('vault_install_public_key', { alias, keyId }),
   /** Tests that the host lets the user in with a key alone (no password). */
   vaultTestKeyLogin: (alias: string) => call<ConnectionTest>('vault_test_key_login', { alias }),
-  /** `serverKeys`, signing in with the saved password and 2FA code. */
-  vaultServerKeys: (alias: string, action: ServerKeysAction) =>
-    call<ServerKeys>('vault_server_keys', { alias, action }),
+  /**
+   * `serverKeys`, signing in with the saved password and 2FA code; with
+   * `keyOnly`, by a key of this computer's alone (saved passphrases offered).
+   */
+  vaultServerKeys: (alias: string, action: ServerKeysAction, keyOnly = false) =>
+    call<ServerKeys>('vault_server_keys', { alias, action, keyOnly }),
 
   nearbyStatus: () => call<NearbyStatus>('nearby_status'),
   nearbySetName: (name: string) => call<NearbyStatus>('nearby_set_name', { name }),
@@ -392,6 +397,9 @@ export const api = {
     call<void>('nearby_remove_contact', { key, deleteChat }),
   /** A computer without a vault: visible for ten minutes to be given one, or hidden. */
   nearbyJoin: (on: boolean) => call<NearbyStatus>('nearby_join', { on }),
+  /** Shows a new QR code for a phone to scan to become one of the user's devices, or stops showing it. */
+  nearbyInvite: (on: boolean) => call<InviteCode | null>('nearby_invite', { on }),
+  nearbyJoinInvite: (on: boolean) => call<InviteCode | null>('nearby_join_invite', { on }),
   /** Makes a device found nearby one of the user's devices, giving it the vault if it has none. */
   nearbyAddDevice: (target: string) => call<number>('nearby_add_device', { target }),
   /** The yes to adding a device: with the master password, or Touch ID / Windows Hello without one. */
@@ -403,6 +411,16 @@ export const api = {
   nearbyDevices: () => call<MyDevice[]>('nearby_devices'),
   nearbyRemoveDevice: (key: string, deleteChat = false) =>
     call<void>('nearby_remove_device', { key, deleteChat }),
+  /** This computer offered to put the key of `fingerprint` of the phone `device` on its servers. */
+  nearbyKeyOffered: (device: string, fingerprint: string) =>
+    call<void>('nearby_key_offered', { device, fingerprint }),
+  /** Marks one of the user's phones lost: removed from the devices, its key to come off servers. */
+  nearbyMarkLost: (key: string) => call<LostPhone>('nearby_mark_lost', { key }),
+  /** Phones marked lost whose key this computer hasn't taken off its servers yet. */
+  nearbyLostPhones: () => call<LostPhone[]>('nearby_lost_phones'),
+  /** This computer dealt with the phone `key` lost at `lost`. */
+  nearbyLostHandled: (key: string, lost: string) =>
+    call<void>('nearby_lost_handled', { key, lost }),
   /** Whether the user's devices can find this computer while the vault is unlocked. */
   nearbySetReachable: (reachable: boolean) =>
     call<NearbyStatus>('nearby_set_reachable', { reachable }),

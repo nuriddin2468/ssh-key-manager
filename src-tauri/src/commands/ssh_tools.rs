@@ -640,7 +640,8 @@ fn line_blob(line: &str) -> AppResult<String> {
 /// line on stdin; one line with no `'` and no `!`, as the install script of
 /// [`super::remote`] is, which it follows: `~/.ssh` (0700) and
 /// `authorized_keys` (0600) made if missing, the line added unless one has
-/// the blob already, after ending a last line that has no newline.
+/// the blob already (a commented-out line doesn't count), after ending a
+/// last line that has no newline.
 const INSTALL_LINE_SCRIPT: &str = concat!(
     "umask 077; ",
     "IFS= read -r b || exit 65; ",
@@ -650,7 +651,7 @@ const INSTALL_LINE_SCRIPT: &str = concat!(
     "[ -d .ssh ] || mkdir -m 700 .ssh || exit 1; ",
     "f=.ssh/authorized_keys; ",
     "if [ -f \"$f\" ] && awk -v b=\"$b\" ",
-    "\"{ for (i = 1; i <= NF; i++) if (\\$i == b) found = 1 } END { exit found ? 0 : 1 }\" ",
+    "\"/^[ \\t]*#/ { next } { for (i = 1; i <= NF; i++) if (\\$i == b) found = 1 } END { exit found ? 0 : 1 }\" ",
     "\"$f\"; then echo sshkm:present; exit 0; fi; ",
     "if [ -s \"$f\" ] && [ -n \"$(tail -c 1 \"$f\")\" ]; then echo >> \"$f\" || exit 1; fi; ",
     "printf \"%s\\n\" \"$key\" >> \"$f\" || exit 1; ",
@@ -832,5 +833,38 @@ mod tests {
         assert_eq!(run().trim(), PRESENT);
         let file = std::fs::read_to_string(home.path().join(".ssh/authorized_keys")).unwrap();
         assert_eq!(file, format!("{line}\n"));
+    }
+
+    /// A commented-out line with the key is not the key.
+    #[cfg(unix)]
+    #[test]
+    fn the_install_script_skips_commented_out_lines() {
+        use std::io::Write as _;
+
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join(".ssh");
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("authorized_keys");
+        std::fs::write(&file, format!("# {KEY}\n  #{KEY}\n")).unwrap();
+        let blob = line_blob(KEY).unwrap();
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", INSTALL_LINE_SCRIPT])
+            .env("HOME", home.path())
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(format!("{blob}\n{KEY}\n").as_bytes())
+            .unwrap();
+        let out = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+        assert_eq!(out.trim(), ADDED);
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            format!("# {KEY}\n  #{KEY}\n{KEY}\n")
+        );
     }
 }

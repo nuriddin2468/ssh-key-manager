@@ -16,6 +16,10 @@ const CSS = readFileSync(join(SRC, 'styles', 'app.css'), 'utf8');
 const ALLOWED = new Map([
   ['src/components/Logo.tsx', 'the brand mark, the same in both themes'],
   ['src/components/ui/Tile.tsx', 'icon tiles: a white glyph on a coloured gradient in both themes'],
+  [
+    'src/features/nearby/AddPhoneDialog.tsx',
+    'the QR code a phone scans: black on white in both themes, as cameras read it best',
+  ],
   ['src/features/terminal/screen.ts', 'xterm takes plain colours: both terminal palettes'],
 ]);
 

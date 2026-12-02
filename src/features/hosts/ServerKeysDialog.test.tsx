@@ -102,7 +102,7 @@ describe('ServerKeysDialog', () => {
     api.serverKeys.mockResolvedValue(file([entry('laptop'), entry('colleague', { line: 2 })]));
     show();
 
-    const list = await screen.findByRole('list', { name: 'Keys on prod' });
+    const list = await screen.findByRole('list', { name: 'Sign-in keys on prod' });
     expect(api.serverKeys).toHaveBeenCalledExactlyOnceWith('prod', { type: 'list' });
     const [mine, theirs] = within(list).getAllByRole('listitem');
     expect(within(mine as HTMLElement).getByText('This computer')).toBeInTheDocument();

@@ -245,7 +245,7 @@ describe('SyncDialog', () => {
     show();
 
     const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
-    expect(within(dialog).getByText('2 hosts added, 1 host changed')).toBeInTheDocument();
+    expect(within(dialog).getByText('2 servers added, 1 server changed')).toBeInTheDocument();
     expect(within(dialog).getByText('Passwords: 3 added, 1 deleted')).toBeInTheDocument();
     expect(
       within(dialog).getByText(

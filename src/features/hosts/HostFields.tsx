@@ -222,6 +222,7 @@ export function JumpHostSelect({ value, onChange, hosts, hostId }: JumpHostSelec
   return (
     <Select
       label={t('hosts.proxyJump')}
+      hint={t('hosts.proxyJumpHint')}
       mono
       value={value || NONE}
       onValueChange={(next) => onChange(next === NONE ? '' : next)}

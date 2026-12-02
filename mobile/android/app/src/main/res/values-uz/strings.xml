@@ -108,13 +108,13 @@
     <string name="sync_failed">Sinxronlash amalga oshmadi</string>
     <string name="sync_logins">Parollar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_environments">Muhitlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
-    <string name="sync_hosts">Hostlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_hosts">Serverlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_devices_added">Qurilmalaringizga qoʻshildi: %1$s</string>
     <string name="sync_keys_differ">%1$s uchun server kalitlari farq qiladi. Telefonda oʻzinikilar qoladi.</string>
     <string name="sync_vault_cloud">Ombor sinxronlanmadi: u kompyuterda u %1$s ichida, u uni oʻzi bir xil holatda saqlaydi.</string>
     <string name="sync_vault_version">Ombor sinxronlanmadi: u kompyuterga SSH Key Manager’ning yangi versiyasi kerak.</string>
-    <string name="sync_risky_hosts_title">%1$s’dagi bu hostlarga ruxsat berilsinmi?</string>
-    <string name="sync_risky_hosts_body">Ular ulanish boshlanganda dastur ishga tushiradi yoki hostdan tashqariga chiqadi. Telefon ularni hech qachon ishga tushirmaydi, lekin boshqa qurilmalaringiz ularni undan olishi mumkin.</string>
+    <string name="sync_risky_hosts_title">%1$s’dagi bu serverlarga ruxsat berilsinmi?</string>
+    <string name="sync_risky_hosts_body">Ular ulanish boshlanganda dastur ishga tushiradi yoki serverdan tashqariga chiqadi. Telefon ularni hech qachon ishga tushirmaydi, lekin boshqa qurilmalaringiz ularni undan olishi mumkin.</string>
     <string name="sync_risky_variables_title">%1$s’dagi bu oʻzgaruvchilarga ruxsat berilsinmi?</string>
     <string name="sync_risky_variables_body">Shell yoki .env faylida ular dasturlarni kod yuklashga majbur qiladi.</string>
     <string name="sync_allow">Ruxsat berish</string>
@@ -396,7 +396,7 @@
     <string name="servers_na_program">Telefonda mavjud emas: %1$s sozlamalari dastur ishga tushiradi (%2$s).</string>
     <string name="servers_na_undecided">Telefonda mavjud emas: %1$s uchun faqat ssh oʻzi tekshira oladigan qator bor.</string>
     <string name="servers_na_odd_line">Telefonda mavjud emas: server sozlamalarida ssh bu ilovadan boshqacha oʻqishi mumkin boʻlgan qator bor.</string>
-    <string name="servers_bad_settings">%1$s sozlamalaridan foydalanib boʻlmaydi: oraliq host aylanib qoladi yoki juda uzoqqa ketadi, yoxud qiymat notoʻgʻri.</string>
+    <string name="servers_bad_settings">%1$s sozlamalaridan foydalanib boʻlmaydi: oraliq server aylanib qoladi yoki juda uzoqqa ketadi, yoxud qiymat notoʻgʻri.</string>
 
     <!-- A server key the phone doesn't know -->
     <string name="unknown_host_title">Bu serverga ishonasizmi?</string>
@@ -518,14 +518,14 @@
     <string name="server_details">%1$s tafsilotlari</string>
     <string name="server_connect">Ulanish</string>
     <string name="server_connection">Ulanish sozlamalari</string>
-    <string name="server_host">Host nomi</string>
+    <string name="server_host">Manzil</string>
     <string name="server_port">Port</string>
     <string name="server_user">Foydalanuvchi</string>
     <string name="server_user_typed">Shu telefonda kiritilgan</string>
     <string name="server_user_vault">Ombordagi yozuvidan</string>
     <string name="server_user_asked">Ulanishda soʻraladi</string>
-    <string name="server_jump">Oraliq host</string>
-    <string name="server_jump_n">Oraliq host %1$d</string>
+    <string name="server_jump">Oraliq server</string>
+    <string name="server_jump_n">Oraliq server %1$d</string>
     <string name="server_hop_user_typed">Foydalanuvchi shu telefonda %1$s uchun kiritilgan</string>
     <string name="server_hop_user_vault">Foydalanuvchi ombordagi %1$s yozuvidan</string>
     <string name="server_hop_user_asked">Foydalanuvchi ulanishda soʻraladi</string>

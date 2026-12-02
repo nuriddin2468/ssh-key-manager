@@ -5,7 +5,7 @@
 <h1 align="center">SSH Key Manager</h1>
 
 <p align="center">
-  Your SSH keys, hosts and passwords in one clear window.<br>
+  Your SSH keys, servers and passwords in one clear window.<br>
   For macOS, Windows and Linux · in English, Русский and Oʻzbekcha
 </p>
 
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/project.png" alt="SSH Key Manager: a project's page, with its hosts, folders, environments, logins, keys and tunnels" width="900">
+  <img src="docs/screenshots/project.png" alt="SSH Key Manager: a project's page, with its servers, folders, environments, logins, keys and tunnels" width="900">
 </p>
 
 ---
@@ -68,19 +68,19 @@ Builds are not code-signed yet (it's on the [roadmap](#roadmap)), so your system
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/keys.png" alt="Keys: every key with its type, status and the hosts that use it"><p align="center"><b>Keys</b>: everything about each key, and quick fixes</p></td>
+    <td width="50%"><img src="docs/screenshots/keys.png" alt="Keys: every key with its type, status and the servers that use it"><p align="center"><b>Keys</b>: everything about each key, and quick fixes</p></td>
     <td width="50%"><img src="docs/screenshots/generate.png" alt="Generate a new key dialog"><p align="center"><b>New key</b>: Ed25519, RSA or ECDSA in one dialog</p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/hosts.png" alt="Hosts: each host in ~/.ssh/config as a card that says whether it works"><p align="center"><b>Hosts</b>: every server, and whether you can get in</p></td>
+    <td width="50%"><img src="docs/screenshots/hosts.png" alt="Servers: each server in ~/.ssh/config as a card that says whether it works"><p align="center"><b>Servers</b>: every server, and whether you can get in</p></td>
     <td width="50%"><img src="docs/screenshots/agent.png" alt="Agent: keys unlocked in ssh-agent with time left"><p align="center"><b>Agent</b>: unlock keys for 1 hour, 8 hours or until logout</p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/known.png" alt="Known hosts: trusted server keys, including hashed entries"><p align="center"><b>Known hosts</b>: the servers you trust, and safe clean-up</p></td>
+    <td width="50%"><img src="docs/screenshots/known.png" alt="Server keys: trusted server keys, including hashed entries"><p align="center"><b>Server keys</b>: the servers you trust, and safe clean-up</p></td>
     <td width="50%"><img src="docs/screenshots/hosts-file.png" alt="Hosts file: the entries of /etc/hosts, in groups that can be turned on and off"><p align="center"><b>Hosts file</b>: <code>/etc/hosts</code> with groups and switches</p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/passwords.png" alt="Passwords: logins, SSH hosts and key passphrases in an encrypted vault"><p align="center"><b>Passwords</b>: an encrypted vault for servers and websites</p></td>
+    <td width="50%"><img src="docs/screenshots/passwords.png" alt="Passwords: logins, SSH servers and key passphrases in an encrypted vault"><p align="center"><b>Passwords</b>: an encrypted vault for servers and websites</p></td>
     <td width="50%"><img src="docs/screenshots/terminal.png" alt="Terminal: an ssh session in a tab, signed in with a password and 2FA code from the vault"><p align="center"><b>Terminal</b>: sessions in tabs, signed in from the vault</p></td>
   </tr>
   <tr>
@@ -95,32 +95,32 @@ Builds are not code-signed yet (it's on the [roadmap](#roadmap)), so your system
 
 <sub>Screenshots show sample data.</sub>
 
-**Projects.** Group the hosts, keys, logins, environments and folders of one piece of work, then use them from its page: connect, copy a password, run an environment, open a terminal in its folder. The app suggests projects from what it finds; anything in no project is under Personal.
+**Projects.** Group the servers, keys, logins, environments and folders of one piece of work, then use them from its page: connect, copy a password, run an environment, open a terminal in its folder. The app suggests projects from what it finds; anything in no project is under Personal.
 
 **Audit.** One button checks your keys, config, file permissions and hosts file, and tells you, in a sentence, how things stand.
 
 **Keys**
 - See every key in `~/.ssh` at a glance: its type, fingerprint, whether it has a passphrase, whether it is loaded in the agent, and which servers use it.
-- Create a new key (Ed25519, RSA or ECDSA). The same dialog can save its passphrase in your vault, unlock it in the agent and add a host for it.
+- Create a new key (Ed25519, RSA or ECDSA). The same dialog can save its passphrase in your vault, unlock it in the agent and add a server for it.
 - Copy a public key in one click, ready to paste into GitHub, GitLab or a server.
 - Add, change or remove a passphrase. Import existing keys.
 - Rotate an old key (RSA, DSA, one without a passphrase): a new Ed25519 key goes to every server that uses the old one, is checked to sign in on its own, and only then replaces it in your config. The old key comes off those servers and goes to the Trash when you say so.
 - Deleted keys go to the Trash, so you can get them back.
 
-**Hosts.** Every host in `~/.ssh/config` gets a card that says where it stands: it works, the server didn't accept your key, its key isn't trusted yet, and so on. Check a host or connect to it right from its card.
-- Open a host to edit it with a form instead of a text editor, so you can type `ssh prod` instead of the full address, user, port and key. The form follows how you sign in: with a key, a password, or both.
+**Servers.** Every server in `~/.ssh/config` gets a card that says where it stands: it works, the server didn't accept your key, its key isn't trusted yet, and so on. Check a server or connect to it right from its card.
+- Open a server to edit it with a form instead of a text editor, so you can type `ssh prod` instead of the full address, user, port and key. The form follows how you sign in: with a key, a password, or both.
 - Your comments and formatting are kept exactly as they were, and a backup is made before every change.
 - Each check and terminal session goes into a short history: when, and whether it worked. Never what the server printed.
 - If a key needs its passphrase for a check, the app asks first, or takes it from your vault.
-- See which keys can sign in to a server (its `~/.ssh/authorized_keys`), add one of yours or remove one. The app won't remove your last way in.
+- See the sign-in keys of a server (its `~/.ssh/authorized_keys`), add one of yours or remove one. The app won't remove your last way in.
 - Move a server from a password to a key in a guided step.
-- See where a host's name leads: a line in your hosts file, or DNS.
+- See where a server's name leads: a line in your hosts file, or DNS.
 - Prefer text? Edit the raw file in the app.
 
 **Agent.** See which keys are unlocked right now. Unlock a key for 1 hour, 8 hours or until you log out, and lock one or all with a click.
 
-**Known hosts**
-- Browse the servers you have trusted, including hashed entries.
+**Server keys**
+- Browse the servers you have trusted (`known_hosts`), including hashed entries.
 - Seeing "REMOTE HOST IDENTIFICATION HAS CHANGED"? The app fetches the server's current key and compares it with the saved one, so you know whether it is safe to remove the old entry.
 
 **Hosts file.** The hosts file (`/etc/hosts` on macOS and Linux) decides where ssh, git and your browser connect before DNS is asked.
@@ -153,10 +153,10 @@ Builds are not code-signed yet (it's on the [roadmap](#roadmap)), so your system
 
 **Nearby**
 - Pair with a colleague's computer, or another of your own, on the same network: both screens show a six-digit code, and you pair only if they match.
-- Send a password, a host, a group of your hosts file or your public key. Nothing is saved until the other side accepts, and a hosts file group is written only after they review the change and give the administrator password.
+- Send a password, a server, a group of your hosts file or your public key. Nothing is saved until the other side accepts, and a hosts file group is written only after they review the change and give the administrator password.
 - Computers talk to each other directly and encrypted. There is no server in between, and your computer is visible to others only for ten minutes after you ask.
 - **My devices**: set up a new computer of your own from one you have. It gets your vault over the network after you compare the codes and confirm with Touch ID or your master password, and sets its own master password.
-- Keep your hosts and server keys in step across your devices with **Sync now**. Each computer keeps its own sign-in keys; changes that run a program, many deletions and conflicts wait for your choice.
+- Keep your servers and server keys in step across your devices with **Sync now**. Each computer keeps its own sign-in keys; changes that run a program, many deletions and conflicts wait for your choice.
 
 **Audit**
 - Finds the things that weaken security or quietly break SSH:
@@ -197,7 +197,7 @@ No. It works with the agent your system already runs and the keys already in `~/
 Open **Settings → Files → Backups**. The app keeps the 20 most recent copies of each file.
 
 **Can I use it with keys outside `~/.ssh`?**
-Hosts can point to keys anywhere, and the app shows them. The key list itself covers `~/.ssh`.
+Servers can point to keys anywhere, and the app shows them. The key list itself covers `~/.ssh`.
 
 **Something doesn't look right?**
 [Open an issue](https://github.com/nuriddin2468/ssh-key-manager/issues/new) with your system and what you expected to see.

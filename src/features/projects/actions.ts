@@ -5,6 +5,7 @@ import { invalidateAll } from '@/api/queries';
 import { useDialogs } from '@/app/dialogs';
 import type { Project } from '@/bindings/Project';
 import type { ProjectMember } from '@/bindings/ProjectMember';
+import { refreshFileReports } from '@/features/envs/files/queries';
 import { markLocked, useVaultMutation } from '@/features/passwords/vault';
 import { refreshSuggestions } from './queries';
 
@@ -27,6 +28,9 @@ export function useSetMember() {
     {
       onSuccess: (_, { project, member, included }) => {
         void refreshSuggestions();
+        // A folder's `.env` files come or go with it on the project's page.
+        const folder = member.type === 'folder';
+        if (folder) void refreshFileReports();
         const message = included
           ? t('projects.added', { name: project.name })
           : t('projects.removed', { name: project.name });
@@ -36,7 +40,10 @@ export function useSetMember() {
           action: {
             label: t('projects.undo'),
             onClick: () =>
-              void api.projectsSetMember(project.id, member, !included).then(() => invalidateAll()),
+              void api.projectsSetMember(project.id, member, !included).then(() => {
+                void invalidateAll();
+                if (folder) void refreshFileReports();
+              }),
           },
         });
       },

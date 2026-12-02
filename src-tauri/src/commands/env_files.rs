@@ -18,8 +18,8 @@ use sshkm_core::ErrorCode;
 use sshkm_core::paths::home_dir;
 use sshkm_core::vault::envs::files::{
     self as managed, CloudRoots, CloudService, EnvFile, EnvFileComparison, EnvFileReport,
-    EnvFileStatus, EnvFilesOverview, EnvFilesSynced, EnvKind, EnvUndo, FileLevel, GitInfo,
-    GitState, KeepSide, Preference,
+    EnvFileStatus, EnvFilesOverview, EnvFilesSynced, EnvKind, EnvUndo, FileLevel, FileState,
+    GitInfo, GitState, KeepSide, Preference,
 };
 use sshkm_core::vault::envs::{
     self, EnvDetail, EnvImportPreview, EnvInput, ImportChoice, PartRename, looks_secret,
@@ -27,7 +27,7 @@ use sshkm_core::vault::envs::{
 use sshkm_core::vault::projects::{self, PartFolderChoice};
 use tauri::{AppHandle, State};
 
-use super::envs::{EnvImported, ImportTarget, unignored_in_git};
+use super::envs::{EnvImported, FileProblem, ImportTarget, unignored_in_git};
 use super::{Shared, blocking};
 use crate::env_files::{EnvFiles, context};
 use crate::error::{AppError, AppResult};
@@ -527,9 +527,14 @@ pub async fn envs_files_adopt(
                     .map_or_else(|| looks_secret(&var.name, &var.value), |c| c.secret),
             })
             .collect();
-        let vars = envs::chosen_variables(parsed, &every);
-        let imported = state.vault.change(&app, &state.backup_dir, |vault| {
+        let (imported, seen) = state.vault.change(&app, &state.backup_dir, |vault| {
             vault.name_first_part(rename.as_ref())?;
+            // What the file held as read, by the key the round compares with
+            // (made here if the vault has none yet): the round after the
+            // save writes it only if it still holds that, so an edit made in
+            // between isn't lost.
+            let seen = vault.env_file_revision(&parsed);
+            let vars = envs::chosen_variables(parsed, &every);
             let id = match &target {
                 // In the project whose folder has the file.
                 ImportTarget::New {
@@ -552,30 +557,62 @@ pub async fn envs_files_adopt(
             let counts = vault.import_env_variables(&id, &vars)?;
             vault.bind_env_file(&id, &file, &ctx)?;
             super::projects::apply_folder_choice(vault, &id, folder.as_ref())?;
-            Ok(EnvImported { id, counts })
+            Ok((
+                EnvImported {
+                    id,
+                    counts,
+                    file_problem: None,
+                },
+                seen,
+            ))
         })?;
         // A folder whose AI tools' rules the user asked for gets its line.
         super::env_agents::follow_choice(&app, state, &file.folder);
         // The vault holds the file's variables now, and perhaps more: the
         // file gets those too, keeping its own lines, unless it changed
-        // since it was read.
-        let file = managed::check_env_file(&file)?;
-        let seen = state
-            .vault
-            .with(&app, |vault| {
-                Ok(vault.compare_env_file(&imported.id, &file, &ctx)?)
-            })?
-            .revision;
-        let prefer = Preference {
-            env_id: &imported.id,
-            file: &file,
-            keep: KeepSide::Vault,
-            seen: seen.as_deref(),
-        };
-        files.sync(&app, state, Some(prefer), true)?;
-        Ok(imported)
+        // since it was read. The environment is saved by now, so a file the
+        // round leaves out of step is said as the file's problem, not as a
+        // save that didn't happen.
+        let synced = managed::check_env_file(&file)
+            .map_err(AppError::from)
+            .and_then(|file| {
+                let prefer = Preference {
+                    env_id: &imported.id,
+                    file: &file,
+                    keep: KeepSide::Vault,
+                    seen: Some(&seen),
+                };
+                files.sync(&app, state, Some(prefer), true)
+            });
+        let file_problem = adopted_problem(synced, &imported.id, &file);
+        if let Some(problem) = &file_problem {
+            log::warn!("env files: a file taken under management isn't in step: {problem:?}");
+        }
+        Ok(EnvImported {
+            file_problem,
+            ..imported
+        })
     })
     .await
+}
+
+/// Why the file `file` of `id`, just taken under management, isn't in step
+/// after the round `synced`: where the round left it, else what stopped
+/// the round; nothing when it holds what the environment holds.
+fn adopted_problem(
+    synced: AppResult<EnvFilesSynced>,
+    id: &str,
+    file: &EnvFile,
+) -> Option<FileProblem> {
+    match synced.and_then(|synced| status_of(synced, id, file)) {
+        Ok(status) if status.state == FileState::InSync => None,
+        Ok(status) => Some(FileProblem::State {
+            state: status.state,
+        }),
+        Err(error) => Some(FileProblem::Error {
+            error: error.info(),
+        }),
+    }
 }
 
 /// The state of the file a binding names, from a round's files.
@@ -701,6 +738,61 @@ fn take_into(vault: &mut sshkm_core::vault::Vault, project: &str, id: &str) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn synced_with(id: &str, file: &EnvFile, state: FileState) -> EnvFilesSynced {
+        EnvFilesSynced {
+            files: vec![EnvFileStatus {
+                env_id: id.into(),
+                label: "Shop".into(),
+                env_name: "dev".into(),
+                file: file.clone(),
+                level: FileLevel::Always,
+                location: None,
+                state,
+            }],
+            ..EnvFilesSynced::default()
+        }
+    }
+
+    #[test]
+    fn a_file_taken_under_management_is_a_problem_unless_the_round_left_it_in_step() {
+        let file = EnvFile {
+            folder: "~/code/shop".into(),
+            path: ".env".into(),
+        };
+        let in_step = synced_with("e1", &file, FileState::InSync);
+        assert_eq!(adopted_problem(Ok(in_step), "e1", &file), None);
+
+        // A write that failed (read-only file, full disk) is the file's state,
+        // with the round itself Ok.
+        let failed = FileState::Failed {
+            message: "permission denied".into(),
+        };
+        let synced = synced_with("e1", &file, failed.clone());
+        assert_eq!(
+            adopted_problem(Ok(synced), "e1", &file),
+            Some(FileProblem::State { state: failed })
+        );
+        for state in [FileState::Conflict, FileState::FolderMissing] {
+            let synced = synced_with("e1", &file, state.clone());
+            assert_eq!(
+                adopted_problem(Ok(synced), "e1", &file),
+                Some(FileProblem::State { state })
+            );
+        }
+
+        // A round without the file says so, and one that failed says why.
+        let other = synced_with("e2", &file, FileState::InSync);
+        assert!(matches!(
+            adopted_problem(Ok(other), "e1", &file),
+            Some(FileProblem::Error { error }) if error.code == ErrorCode::NotFound
+        ));
+        let locked = AppError::new(ErrorCode::VaultLocked, "the vault is locking");
+        assert!(matches!(
+            adopted_problem(Err(locked), "e1", &file),
+            Some(FileProblem::Error { error }) if error.code == ErrorCode::VaultLocked
+        ));
+    }
 
     #[test]
     fn a_file_goes_into_this_projects_environment_or_personals_not_anothers() {

@@ -84,16 +84,10 @@ export function WhyItFailed({
   });
   const fixPermissions = useMutation({
     mutationFn: api.diagnoseFixPermissions,
+    // Not offered: said in the panel with Open Audit, which works there
+    // inside a dialog too (a toast's button waits for the dialog to close).
     onSuccess: (fixed) => {
       if (fixed) toast.success(t('diagnose.permissionsFixed'));
-      else {
-        toast.info(t('diagnose.permissionsNotOffered'), {
-          action: {
-            label: t('diagnose.fix.openAudit'),
-            onClick: () => navigate({ page: 'audit' }),
-          },
-        });
-      }
     },
     onError: (error) => toastError(t, error),
   });
@@ -242,6 +236,14 @@ export function WhyItFailed({
           <Note>
             {lookupText(t, name, lookup.data, lookupName(hostsFile.data?.view.entries ?? [], name))}
           </Note>
+        ) : null}
+        {fixPermissions.data === false ? (
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Note>{t('diagnose.permissionsNotOffered')}</Note>
+            <Button size="sm" variant="ghost" onClick={() => navigate({ page: 'audit' })}>
+              {t('diagnose.fix.openAudit')}
+            </Button>
+          </div>
         ) : null}
       </div>
 

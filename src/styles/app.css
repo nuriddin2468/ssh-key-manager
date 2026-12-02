@@ -932,3 +932,12 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Toasts stay clickable over an open dialog (App.tsx), but their buttons
+   wait for it to close: one that leaves the page or opens another dialog
+   would take the dialog and what was typed in it along. Radix marks the
+   page `data-scroll-locked` while a dialog, menu or select is open. */
+body[data-scroll-locked] [data-sonner-toast] [data-action] {
+  pointer-events: none;
+  opacity: 0.45;
+}

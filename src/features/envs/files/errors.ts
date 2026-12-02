@@ -6,10 +6,13 @@
 
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
+import { failureOf } from '@/api/useAppMutation';
 import type { EnvFile } from '@/bindings/EnvFile';
+import type { FileProblem } from '@/bindings/FileProblem';
 import { conflictCopyPath } from '@/features/passwords/model';
+import { handleVaultError } from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
-import { fileName, isTemplateName } from './model';
+import { fileName, isTemplateName, stateDetail, stateText } from './model';
 
 /**
  * A conflict over the vault's own files (another computer saved it, its
@@ -74,4 +77,26 @@ export function ignoreFailed(t: TFunction, error: unknown, file: EnvFile): boole
   if (appError.code === 'vault_locked' || isVaultConflict(appError)) return false;
   toast.error(t('envs.center.ignoreFailed', { file: fileName(file) }));
   return true;
+}
+
+/**
+ * A file taken under management whose environment is saved, but which the
+ * round after didn't leave in step (the backend's `fileProblem`): said as
+ * that, with why, so nobody takes it for a save that didn't happen and
+ * tries again. A locked vault or a conflict over it is also handled as
+ * everywhere else.
+ */
+export function toastFileProblem(t: TFunction, file: EnvFile, env: string, problem: FileProblem) {
+  let reason: string[];
+  if (problem.type === 'state') {
+    reason = [stateText(t, problem.state), stateDetail(problem.state) ?? ''];
+  } else {
+    handleVaultError(t, problem.error);
+    const { text, detail } = failureOf(t, problem.error);
+    reason = [text, detail ?? ''];
+  }
+  toast.warning(t('envs.adopt.fileProblem', { file: fileName(file), env }), {
+    description: [...reason, t('envs.adopt.fileProblemNext')].filter(Boolean).join(' '),
+    duration: 12_000,
+  });
 }

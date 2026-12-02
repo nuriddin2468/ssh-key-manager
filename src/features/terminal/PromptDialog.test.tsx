@@ -77,7 +77,7 @@ describe('the host key dialog', () => {
     // The host the text names is not in the app's own words.
     expect(screen.queryByRole('heading', { name: /bank\.example/ })).toBeNull();
     expect(
-      screen.getByRole('heading', { name: 'ssh or a server asks to trust a host key' }),
+      screen.getByRole('heading', { name: 'ssh or a server asks to trust a server key' }),
     ).toBeVisible();
     expect(screen.getByText(/older than 8\.5/)).toBeVisible();
     expect(screen.getByText('The question as sent')).toBeVisible();

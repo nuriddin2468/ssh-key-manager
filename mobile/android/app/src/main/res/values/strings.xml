@@ -110,13 +110,13 @@
     <string name="sync_failed">The sync didn’t go through</string>
     <string name="sync_logins">Passwords — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_environments">Environments — added: %1$d, changed: %2$d, deleted: %3$d</string>
-    <string name="sync_hosts">Hosts — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_hosts">Servers — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_devices_added">Added to your devices: %1$s</string>
     <string name="sync_keys_differ">Server keys differ for %1$s. This phone keeps its own.</string>
     <string name="sync_vault_cloud">The vault wasn’t synced: on that computer it’s in %1$s, which keeps it in step.</string>
     <string name="sync_vault_version">The vault wasn’t synced: that computer needs the new version of SSH Key Manager.</string>
-    <string name="sync_risky_hosts_title">Allow these hosts from %1$s?</string>
-    <string name="sync_risky_hosts_body">They run a program or reach beyond the host when a connection starts. This phone never runs them, but your other devices may get them from it.</string>
+    <string name="sync_risky_hosts_title">Allow these servers from %1$s?</string>
+    <string name="sync_risky_hosts_body">They run a program or reach beyond the server when a connection starts. This phone never runs them, but your other devices may get them from it.</string>
     <string name="sync_risky_variables_title">Allow these variables from %1$s?</string>
     <string name="sync_risky_variables_body">They make programs load code when set in a shell or a .env file.</string>
     <string name="sync_allow">Allow</string>
@@ -393,12 +393,12 @@
     <string name="servers_empty_body">Your servers come from your computers, with the vault. Once this phone syncs with one, they appear here.</string>
     <string name="servers_unreadable">Couldn’t read the servers this phone carries.</string>
     <string name="servers_reset_body">Reset starts again with no servers, keeping the damaged files aside. The next sync with one of your computers brings the servers and their keys back.</string>
-    <string name="servers_reset">Reset carried hosts</string>
+    <string name="servers_reset">Reset carried servers</string>
     <string name="servers_via">%1$s · via %2$s</string>
     <string name="servers_na_program">Not available on the phone: the settings of %1$s run a program (%2$s).</string>
     <string name="servers_na_undecided">Not available on the phone: a line only ssh itself can check applies to %1$s.</string>
     <string name="servers_na_odd_line">Not available on the phone: the server settings have a line that ssh may read differently from this app.</string>
-    <string name="servers_bad_settings">The settings of %1$s can’t be used: a jump host that loops or goes too deep, or a value that isn’t valid.</string>
+    <string name="servers_bad_settings">The settings of %1$s can’t be used: a jump server that loops or goes too deep, or a value that isn’t valid.</string>
 
     <!-- A server key the phone doesn't know -->
     <string name="unknown_host_title">Trust this server?</string>
@@ -520,14 +520,14 @@
     <string name="server_details">Details of %1$s</string>
     <string name="server_connect">Connect</string>
     <string name="server_connection">Connection</string>
-    <string name="server_host">Host name</string>
+    <string name="server_host">Address</string>
     <string name="server_port">Port</string>
     <string name="server_user">User</string>
     <string name="server_user_typed">Typed on this phone</string>
     <string name="server_user_vault">From its vault entry</string>
     <string name="server_user_asked">Asked when you connect</string>
-    <string name="server_jump">Jump host</string>
-    <string name="server_jump_n">Jump host %1$d</string>
+    <string name="server_jump">Jump server</string>
+    <string name="server_jump_n">Jump server %1$d</string>
     <string name="server_hop_user_typed">User typed on this phone for %1$s</string>
     <string name="server_hop_user_vault">User from the vault entry of %1$s</string>
     <string name="server_hop_user_asked">User asked when you connect</string>

@@ -334,6 +334,34 @@ struct Inner {
 struct FirstSync {
     key: PeerKey,
     name: String,
+    /// The sync started with it last: the user closing that one stops
+    /// looking for the phone.
+    sync: Option<u32>,
+}
+
+/// How a first sync with the phone that gave the vault ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tried {
+    Synced,
+    /// A failure that can pass on another try: the phone wasn't reached, the
+    /// connection broke, or nobody answered in time.
+    Again,
+    /// Cancelled, declined or refused, closed by the user, or out of time:
+    /// no new try.
+    Stop,
+}
+
+impl Tried {
+    fn after(phase: &PairingPhase) -> Self {
+        match phase {
+            PairingPhase::Synced { .. } => Self::Synced,
+            PairingPhase::Failed {
+                reason:
+                    PairingFailure::Unreachable | PairingFailure::Broken | PairingFailure::TimedOut,
+            } => Self::Again,
+            _ => Self::Stop,
+        }
+    }
 }
 
 struct Visible {
@@ -735,6 +763,11 @@ impl Nearby {
     /// Syncs with one of the user's devices found on the network (`key`),
     /// or with each found, one after another. The results come as events.
     pub fn sync(self: &Arc<Self>, key: Option<&str>) -> AppResult<()> {
+        self.start_sync(key).map(|_| ())
+    }
+
+    /// [`Self::sync`]: the id of the (first) sync it started.
+    fn start_sync(self: &Arc<Self>, key: Option<&str>) -> AppResult<u32> {
         let identity = self.identity()?;
         self.require_vault()?;
         let mut targets: Vec<(PeerKey, Vec<SocketAddr>)> = Vec::new();
@@ -764,7 +797,7 @@ impl Nearby {
                 nearby.connect_and_run(id, &addresses, &identity, Goal::Sync, answers, &cancelled);
             }
         });
-        Ok(())
+        Ok(id)
     }
 
     fn start(self: &Arc<Self>, target: &str, goal: Goal) -> AppResult<u32> {
@@ -943,7 +976,11 @@ impl Nearby {
     /// syncs with it once found: the first sync brings the hosts and server
     /// keys. The phone stays reachable for as long after it gave the vault.
     fn first_sync_with(self: &Arc<Self>, key: PeerKey, name: String) {
-        self.lock().first_sync = Some(FirstSync { key, name });
+        self.lock().first_sync = Some(FirstSync {
+            key,
+            name,
+            sync: None,
+        });
         self.changed();
         let nearby = Arc::clone(self);
         thread::spawn(move || {
@@ -963,10 +1000,21 @@ impl Nearby {
                 if !wanted {
                     break;
                 }
-                // Found: a sync. One that fails is tried again, while there
-                // is time.
-                if found && nearby.sync(Some(&target)).is_ok() && nearby.synced_by(until) {
-                    break;
+                // Found: a sync. One that failed in a way that can pass is
+                // tried again, while there is time; one the user cancelled,
+                // declined or closed, or the phone refused, isn't.
+                if found && let Ok(id) = nearby.start_sync(Some(&target)) {
+                    if let Some(first) = nearby
+                        .lock()
+                        .first_sync
+                        .as_mut()
+                        .filter(|first| first.key == key)
+                    {
+                        first.sync = Some(id);
+                    }
+                    if nearby.first_sync_ended(id, until) != Tried::Again {
+                        break;
+                    }
                 }
                 thread::sleep(Duration::from_secs(2));
             }
@@ -983,25 +1031,20 @@ impl Nearby {
         });
     }
 
-    /// Waits for the sync just started to end, or for `until`: whether it
-    /// synced.
-    fn synced_by(&self, until: Instant) -> bool {
+    /// Waits for sync `id` to end, or for `until`: how it ended. One the
+    /// user closed (gone), or still going at `until`, stops the tries.
+    fn first_sync_ended(&self, id: u32, until: Instant) -> Tried {
         loop {
             let sync = self
                 .lock()
                 .pairing
                 .as_ref()
-                .filter(|slot| slot.view.kind == ConversationKind::Sync)
-                .map(|slot| {
-                    (
-                        slot.active(),
-                        matches!(slot.view.phase, PairingPhase::Synced { .. }),
-                    )
-                });
+                .filter(|slot| slot.view.id == id)
+                .map(|slot| (slot.active(), Tried::after(&slot.view.phase)));
             match sync {
                 Some((true, _)) if Instant::now() < until => thread::sleep(Duration::from_secs(1)),
-                Some((_, synced)) => return synced,
-                None => return false,
+                Some((false, tried)) => return tried,
+                Some((true, _)) | None => return Tried::Stop,
             }
         }
     }
@@ -1033,13 +1076,30 @@ impl Nearby {
     /// Cancels a conversation that is going on, or forgets one that is over.
     pub fn close(&self, id: u32) {
         let mut inner = self.lock();
+        // The first sync with the phone that gave the vault, closed: the
+        // user stops it, and this computer looks for the phone no more.
+        let first = inner
+            .first_sync
+            .as_ref()
+            .is_some_and(|first| first.sync == Some(id));
+        if first {
+            inner.first_sync = None;
+        }
         let Some(slot) = inner.pairing.as_ref().filter(|slot| slot.view.id == id) else {
+            drop(inner);
+            if first {
+                self.changed();
+            }
             return;
         };
         if slot.active() && slot.view.phase != PairingPhase::SetMaster {
             slot.cancelled.store(true, Ordering::SeqCst);
             if let Some(socket) = &slot.socket {
                 let _ = socket.shutdown(std::net::Shutdown::Both);
+                drop(inner);
+                if first {
+                    self.changed();
+                }
             } else {
                 // Still connecting: nothing to hang up yet, and connecting
                 // can take a while. It ends here; the thread stops once
@@ -2531,7 +2591,7 @@ fn random_hex() -> String {
 
 #[cfg(test)]
 mod tests {
-    use sshkm_core::p2p::conversation::{Review, VaultReview};
+    use sshkm_core::p2p::conversation::{Review, SyncSummary, VaultReview};
 
     use super::*;
 
@@ -3100,6 +3160,107 @@ mod tests {
         nearby.close(id);
         assert!(nearby.status().pairing.is_none());
         assert!(nearby.lock().pairing.is_none());
+    }
+
+    #[test]
+    fn a_first_sync_is_tried_again_only_after_a_failure_that_can_pass() {
+        let failed = |reason| PairingPhase::Failed { reason };
+        assert_eq!(
+            Tried::after(&PairingPhase::Synced {
+                summary: SyncSummary::default()
+            }),
+            Tried::Synced
+        );
+        for reason in [
+            PairingFailure::Unreachable,
+            PairingFailure::Broken,
+            PairingFailure::TimedOut,
+        ] {
+            assert_eq!(Tried::after(&failed(reason)), Tried::Again, "{reason:?}");
+        }
+        // Cancelled, declined or refused: no new try, nor a dialog back.
+        for reason in [
+            PairingFailure::Cancelled,
+            PairingFailure::Declined,
+            PairingFailure::PeerDeclined,
+            PairingFailure::PeerLeft,
+            PairingFailure::NotOwn,
+            PairingFailure::OtherVault,
+            PairingFailure::VaultLocked,
+            PairingFailure::Version,
+            PairingFailure::Unsupported,
+            PairingFailure::PeerUnsupported,
+        ] {
+            assert_eq!(Tried::after(&failed(reason)), Tried::Stop, "{reason:?}");
+        }
+    }
+
+    #[test]
+    fn a_first_sync_ends_as_its_own_slot_did() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let (id, _answers, _cancelled) = nearby.claim(true, ConversationKind::Sync).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        at(
+            &nearby,
+            id,
+            PairingPhase::Failed {
+                reason: PairingFailure::Unreachable,
+            },
+        );
+        assert_eq!(nearby.first_sync_ended(id, until), Tried::Again);
+        at(
+            &nearby,
+            id,
+            PairingPhase::Failed {
+                reason: PairingFailure::Cancelled,
+            },
+        );
+        assert_eq!(nearby.first_sync_ended(id, until), Tried::Stop);
+        at(
+            &nearby,
+            id,
+            PairingPhase::Synced {
+                summary: SyncSummary::default(),
+            },
+        );
+        assert_eq!(nearby.first_sync_ended(id, until), Tried::Synced);
+        // Another conversation's slot is not this sync's: stop.
+        assert_eq!(nearby.first_sync_ended(id + 1, until), Tried::Stop);
+        // Still going when the time is up: stop (it goes on by itself).
+        at(&nearby, id, PairingPhase::Connecting);
+        assert_eq!(nearby.first_sync_ended(id, Instant::now()), Tried::Stop);
+    }
+
+    #[test]
+    fn closing_the_first_sync_stops_looking_for_the_phone() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let phone = Identity::generate().unwrap().public();
+        let (id, _answers, _cancelled) = nearby.claim(true, ConversationKind::Sync).unwrap();
+        let first = |sync| FirstSync {
+            key: phone,
+            name: "Galaxy A56".into(),
+            sync,
+        };
+        // Closing another conversation leaves it looking.
+        nearby.lock().first_sync = Some(first(Some(id + 1)));
+        at(
+            &nearby,
+            id,
+            PairingPhase::Failed {
+                reason: PairingFailure::Unreachable,
+            },
+        );
+        nearby.close(id);
+        assert_eq!(nearby.status().first_sync.as_deref(), Some("Galaxy A56"));
+        // Closing the first sync's dialog, going on or ended, stops it.
+        let (id, _answers, _cancelled) = nearby.claim(true, ConversationKind::Sync).unwrap();
+        nearby.lock().first_sync = Some(first(Some(id)));
+        nearby.close(id);
+        assert_eq!(nearby.status().first_sync, None);
+        assert_eq!(
+            nearby.first_sync_ended(id, Instant::now() + Duration::from_secs(5)),
+            Tried::Stop
+        );
     }
 
     #[test]

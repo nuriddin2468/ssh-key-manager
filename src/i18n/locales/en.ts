@@ -562,7 +562,7 @@ const en = {
         'It goes into ~/.ssh/config, and the server’s key into known_hosts. You choose the sign-in key.',
       offeredPassword: 'It’s saved in Passwords.',
       offeredServerPassword:
-        'It’s saved in Passwords, and used only for a server here with the same address.',
+        'It’s saved in Passwords, and used only for a server here with the same server key.',
       offeredGroup:
         'Nothing is written to your hosts file yet: you’ll see the change first and save it with your administrator password.',
       offeredKey: 'It’s saved in Keys as a public key only: the private key stays with its owner.',

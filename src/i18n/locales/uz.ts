@@ -573,7 +573,7 @@ const uz = {
         'Xost ~/.ssh/config ga, server kaliti known_hosts ga qoʻshiladi. Kirish kalitini oʻzingiz tanlaysiz.',
       offeredPassword: 'Parol «Parollar»da saqlanadi.',
       offeredServerPassword:
-        'Parol «Parollar»da saqlanadi va faqat shu yerdagi manzili bir xil server uchun ishlatiladi.',
+        'Parol «Parollar»da saqlanadi va faqat shu yerdagi server kaliti bir xil boʻlgan server uchun ishlatiladi.',
       offeredGroup:
         'Hosts faylingizga hozircha hech narsa yozilmaydi: avval oʻzgarishlarni koʻrasiz va ularni administrator paroli bilan saqlaysiz.',
       offeredKey: '«Kalitlar»da faqat ochiq kalit sifatida saqlanadi: yopiq kalit egasida qoladi.',

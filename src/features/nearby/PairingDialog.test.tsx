@@ -159,7 +159,7 @@ describe('PairingDialog', () => {
       within(dialog).getByText('admin · for prod · deploy@10.0.4.12:2222 · via bastion'),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/used only for a server here with the same address/),
+      within(dialog).getByText(/used only for a server here with the same server key/),
     ).toBeInTheDocument();
   });
 

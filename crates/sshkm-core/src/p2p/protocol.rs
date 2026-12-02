@@ -34,6 +34,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use zeroize::Zeroizing;
 
 use super::chat::ChatFrame;
+use super::conversation::Took;
 use crate::hosts_file::{is_system_name, is_valid_name};
 use crate::keys::validate_file_name;
 use crate::sync::Manifest;
@@ -147,6 +148,16 @@ pub enum Message {
         /// sides sync them.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         vault: BTreeMap<String, String>,
+        /// What the sender changed on its side, so the other can say what
+        /// happened on both. A version before it sends none, nor does a side
+        /// whose writes failed: the other side then says it doesn't know,
+        /// never that nothing changed. One that doesn't read counts as none.
+        #[serde(
+            default,
+            deserialize_with = "lenient_took",
+            skip_serializing_if = "Option::is_none"
+        )]
+        took: Option<Took>,
     },
     /// A frame of a chat session; only to a peer whose `Hello` named
     /// [`CHAT`].
@@ -154,6 +165,22 @@ pub enum Message {
     /// A message of a kind a later version sends: never sent.
     #[serde(other)]
     Unknown,
+}
+
+/// `Applied`'s `took` as it came. One that doesn't read (a negative count,
+/// one too large) is taken as absent: it says only what the other side
+/// changed, and never ends a sync both sides have written by then.
+fn lenient_took<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Took>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Lenient {
+        Took(Took),
+        Other(serde::de::IgnoredAny),
+    }
+    Ok(match Option::<Lenient>::deserialize(deserializer)? {
+        Some(Lenient::Took(took)) => Some(took),
+        Some(Lenient::Other(_)) | None => None,
+    })
 }
 
 #[allow(
@@ -1142,6 +1169,7 @@ mod tests {
             hashes: BTreeMap::new(),
             deferred: 0,
             vault: BTreeMap::new(),
+            took: None,
         };
         assert_eq!(
             serde_json::to_string(&applied).unwrap(),
@@ -1157,6 +1185,89 @@ mod tests {
         };
         let json = serde_json::to_string(&with_vault).unwrap();
         assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), with_vault);
+    }
+
+    #[test]
+    fn what_each_side_took_goes_along_with_older_peers_both_ways() {
+        use crate::vault::sync::{Counts, VaultCounts};
+        /// `Applied` as 0.11.0 has it.
+        #[derive(Deserialize, Debug, PartialEq)]
+        #[serde(tag = "type", rename_all = "camelCase")]
+        enum Before {
+            Applied {
+                hashes: BTreeMap<String, String>,
+                deferred: u32,
+                #[serde(default)]
+                vault: BTreeMap<String, String>,
+            },
+        }
+        // From a 0.11.0 peer: no `took`, so this side doesn't know what
+        // changed there.
+        let old = r#"{"type":"applied","hashes":{"a":"1"},"deferred":2}"#;
+        let Message::Applied {
+            hashes,
+            deferred,
+            took,
+            ..
+        } = serde_json::from_str::<Message>(old).unwrap()
+        else {
+            panic!("not applied");
+        };
+        assert_eq!((hashes.len(), deferred, took), (1, 2, None));
+
+        // To one: the field it doesn't know is passed over, the rest read
+        // as before (its `Applied`, as 0.11.0 has it).
+        let took = Took {
+            hosts: Counts {
+                added: 1,
+                changed: 0,
+                removed: 0,
+            },
+            keys_added: 2,
+            vault: VaultCounts {
+                logins: Counts {
+                    added: 0,
+                    changed: 3,
+                    removed: 0,
+                },
+                ..VaultCounts::default()
+            },
+        };
+        let new = Message::Applied {
+            hashes: BTreeMap::from([("a".into(), "1".into())]),
+            deferred: 2,
+            vault: BTreeMap::new(),
+            took: Some(took),
+        };
+        let json = serde_json::to_string(&new).unwrap();
+        assert!(json.contains(r#""took":{"#), "{json}");
+        assert_eq!(
+            serde_json::from_str::<Before>(&json).unwrap(),
+            Before::Applied {
+                hashes: BTreeMap::from([("a".into(), "1".into())]),
+                deferred: 2,
+                vault: BTreeMap::new(),
+            }
+        );
+        // Between two of this version it goes whole.
+        assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), new);
+
+        // One that doesn't read is taken as absent, never a broken sync.
+        for took in [
+            r#"{"hosts":{"added":-1}}"#,
+            r#"{"keysAdded":4294967296}"#,
+            r#""all""#,
+            "null",
+        ] {
+            let json = format!(r#"{{"type":"applied","hashes":{{}},"deferred":0,"took":{took}}}"#);
+            assert!(
+                matches!(
+                    serde_json::from_str::<Message>(&json),
+                    Ok(Message::Applied { took: None, .. })
+                ),
+                "{json}"
+            );
+        }
     }
 
     #[test]

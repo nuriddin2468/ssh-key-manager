@@ -39,7 +39,7 @@ use serde::Serialize;
 pub use self::side::{Device, Side, Stored, SyncStore, User, VaultItems};
 pub use self::sync::{
     MASS_DELETE, Review, RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState,
-    SyncSummary, SyncWrite, VaultOff, VaultReview,
+    SyncSummary, SyncWrite, Took, VaultOff, VaultReview,
 };
 use super::connection::Connection;
 use super::protocol::{

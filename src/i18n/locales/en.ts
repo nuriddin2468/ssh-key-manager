@@ -800,6 +800,10 @@ const en = {
       keysAdded_other: '{{count}} server keys added',
       devicesAdded: 'Added to your devices: {{names}}',
       nothing: 'Nothing needed changing.',
+      thisComputer: 'This computer',
+      side: '{{name}}: {{changes}}',
+      nothingToChange: 'nothing to change',
+      thereUnknown: '{{peer}} didn’t say what it changed.',
       deferred_one: '{{count}} change waits for your choice at the next sync.',
       deferred_other: '{{count}} changes wait for your choice at the next sync.',
       deferredThere_one:

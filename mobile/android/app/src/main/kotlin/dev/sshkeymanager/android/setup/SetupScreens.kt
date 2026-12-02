@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.setup
 
+import android.content.res.Resources
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +39,7 @@ import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.SecretField
 import dev.sshkeymanager.android.ui.components.StrengthMeter
 import dev.sshkeymanager.android.ui.components.strengthLabel
+import dev.sshkeymanager.android.ui.toCount
 
 /** The debug build's way to a vault without a computer, on the first screen. */
 @Composable
@@ -90,13 +92,8 @@ fun ReceivedScreen(received: ReceivedVault?, onKeep: () -> Unit, onDiscard: () -
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            pluralStringResource(R.plurals.received_logins, received.logins.toInt(), received.logins.toInt()),
+                            receivedSummary(LocalResources.current, received.logins.toCount(), received.servers.toCount()),
                             style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            pluralStringResource(R.plurals.received_servers, received.servers.toInt(), received.servers.toInt()),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -174,4 +171,15 @@ fun SetupScreen(viewModel: SetupViewModel) {
             }
         }
     }
+}
+
+/**
+ * What came, in one line: "12 logins and 3 server passwords", or the logins
+ * alone when no server's password came.
+ */
+internal fun receivedSummary(resources: Resources, logins: Int, servers: Int): String {
+    val loginsText = resources.getQuantityString(R.plurals.received_logins, logins, logins)
+    if (servers == 0) return loginsText
+    val serversText = resources.getQuantityString(R.plurals.received_servers, servers, servers)
+    return resources.getString(R.string.received_both, loginsText, serversText)
 }

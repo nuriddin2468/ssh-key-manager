@@ -243,6 +243,24 @@ the Devices screen (kept for the next start; computers hear it in the next conve
 - If a later step needs something new on the wire, it goes behind a name in `Hello`'s
   `features`, as everything since version 1 has: a peer that doesn't name it never gets it.
 
+### What changed on both sides
+
+After a sync each side says what changed on both: here, and on the other device as that
+device said.
+- **On the wire, an addition.** `Message::Applied`, the last message of a sync, carries the
+  sender's own counts in an optional `took`: hosts added, changed and deleted, server keys
+  added, and the vault's items by kind. It is sent only for what was written, as `vault` was
+  added: `serde(default)`, left out when absent.
+- **Older peers, failed writes.** A 0.11.0 peer passes the field over, as JSON does with a
+  field it doesn't know. None comes from such a peer, nor from a side whose writes failed,
+  and a `took` that doesn't read (a negative count) counts as none rather than breaking the
+  sync. The summary's `there` is then `None`, shown as "didn't say what it changed", never
+  as nothing changed. Tests read an old-shaped `Applied` both ways, and run a sync where one
+  side's hosts or vault weren't written.
+- **Where it shows.** The desktop's sync dialog lists "This computer: …" and "‹device›: …".
+  The phone's summary card (My devices) shows "This phone" and the other device the same
+  way.
+
 ## Android: what the app asks for
 
 Local network protection: opt-in for testing on Android 16, enforced on Android 17 for apps
@@ -357,6 +375,36 @@ first sync. The same QR pairing as above, with the roles the other way round.
 - **Compatibility.** Nothing new on the wire after the handshake: the same `Hello`,
   `AddDevice` with `joins`, file, secret and `Received`. A computer needs this version to
   show a join code.
+
+## The phone's own hotspot
+
+Many networks keep the devices on them apart (guest networks, hotels, offices, and home
+routers with "client isolation"). The phone then can't reach the computer, nor the computer
+the phone, though both are on the same Wi-Fi. Found in the first run with a real phone: it
+said only "your computer didn't answer".
+
+- **The way out.** The computer joins the phone's hotspot. The phone counts the network it
+  serves as local, as it does its Wi-Fi, for the QR code's addresses, for the computers it
+  finds and for whom it lets connect.
+  - Android knows no network for a hotspot (the phone serves it), so its addresses come from
+    `java.net.NetworkInterface`. Since Android 11 an app sees only interfaces with an
+    address, without hardware addresses; the IP addresses and flags are all this needs.
+  - A served network is an interface named as a hotspot's, tethering's or Wi-Fi Direct's
+    (`ap*`, `swlan*`, `softap*`, `wlan*`, `rndis*`, `ncm*`, `usb*`, `bt-pan`, `p2p*`; never
+    mobile data's `rmnet*`, `ccmni*`, `v4-*`, as a carrier's IMS network is hidden from apps
+    and has a private address), up, not loopback or a tunnel, and none of the networks
+    Android connects the phone through (Wi-Fi, mobile data, a VPN), with a private or
+    link-local IPv4 address on a network of more than two addresses: the rule the Wi-Fi's
+    addresses already go by (`servedNetworks`, unit-tested with made-up interfaces). USB
+    tethering counts the same way.
+  - Everything else stays: private and link-local addresses only, the handshake's limits,
+    the local-network permission.
+- **Saying so.** "Your computer didn't answer" (pairing) and "Couldn't reach that device"
+  (sync) now say that the network may keep devices apart, and how to use the phone's
+  hotspot instead, or another network.
+- **Not checked yet on a real phone**: the hotspot's addresses, and whether Android's mDNS
+  announces and finds on the hotspot (pairing by QR doesn't need it; a sync the computer
+  starts does). That waits for a run with the user.
 
 ## Tests
 

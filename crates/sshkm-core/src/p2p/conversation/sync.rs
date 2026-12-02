@@ -61,7 +61,7 @@ use crate::sync::{
 use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
-    Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
+    Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
 };
 use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, learned_devices};
 
@@ -270,6 +270,34 @@ pub struct SyncDecisions {
     pub vault_decline: Vec<String>,
 }
 
+/// What one side of a sync changed on its side, as it tells the other in
+/// [`Message::Applied`]: both then say what happened on both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
+pub struct Took {
+    /// Hosts added, changed and deleted.
+    pub hosts: Counts,
+    /// Server keys added to `known_hosts`.
+    pub keys_added: u32,
+    /// What the vault took, by kind.
+    pub vault: VaultCounts,
+}
+
+impl Took {
+    fn of(summary: &SyncSummary) -> Self {
+        Self {
+            hosts: Counts {
+                added: summary.added,
+                changed: summary.changed,
+                removed: summary.removed,
+            },
+            keys_added: summary.keys_added,
+            vault: summary.vault,
+        }
+    }
+}
+
 /// How a sync went on this side.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -297,6 +325,9 @@ pub struct SyncSummary {
     pub vault: VaultCounts,
     /// Why the vault's entries didn't sync, when they didn't.
     pub vault_off: Option<VaultOff>,
+    /// What the other side changed on its side, as it said; `None` when it
+    /// didn't (a version before it, or its writes failed): not known.
+    pub there: Option<Took>,
 }
 
 /// Why the vault's entries didn't sync.
@@ -441,32 +472,30 @@ fn talk(
     } else {
         &local.config
     });
-    let Message::Applied {
-        hashes: their_hashes,
-        deferred: deferred_there,
-        vault: their_vault,
-    } = swap(
+    // What changed here goes along for the other side to show: only what
+    // was written, so nothing when writing failed.
+    let wrote = written.is_ok() && !matches!(vault_written, Some(Err(_)));
+    let there = swap_applied(
         session,
-        &Message::Applied {
+        Applied {
             hashes: digests(&after),
             deferred: summary.deferred,
             vault: vault_now
                 .as_ref()
                 .map(|now| now.digests.clone())
                 .unwrap_or_default(),
+            took: wrote.then(|| Took::of(&summary)),
         },
-    )?
-    else {
-        return Err(PairingFailure::Broken);
-    };
+    )?;
     written?;
     summary.devices_added = learned.into_iter().map(|device| device.name).collect();
     vault_written.transpose()?;
-    summary.deferred_there = deferred_there;
+    summary.deferred_there = there.deferred;
+    summary.there = there.took;
 
-    state.base = agree(&local.state.base, &local.hasher, &after, &their_hashes);
+    state.base = agree(&local.state.base, &local.hasher, &after, &there.hashes);
     if let (Some(plan), Some(now)) = (&vault, &vault_now) {
-        remember_vault(&mut state, &local.state.vault, plan, now, &their_vault);
+        remember_vault(&mut state, &local.state.vault, plan, now, &there.vault);
     }
     let offered = digests(&theirs.hosts);
     state
@@ -475,6 +504,42 @@ fn talk(
     state.synced = OffsetDateTime::now_utc().format(&Rfc3339).ok();
     side.sync_keep(peer, &state)?;
     Ok(PairingPhase::Synced { summary })
+}
+
+/// What a side has after a sync, as its [`Message::Applied`] says.
+struct Applied {
+    hashes: BTreeMap<String, String>,
+    deferred: u32,
+    vault: BTreeMap<String, String>,
+    took: Option<Took>,
+}
+
+/// Swaps what each side has after the sync: this side's, the other's back.
+fn swap_applied(
+    session: &mut Session<impl Connection>,
+    mine: Applied,
+) -> Result<Applied, PairingFailure> {
+    let sent = Message::Applied {
+        hashes: mine.hashes,
+        deferred: mine.deferred,
+        vault: mine.vault,
+        took: mine.took,
+    };
+    let Message::Applied {
+        hashes,
+        deferred,
+        vault,
+        took,
+    } = swap(session, &sent)?
+    else {
+        return Err(PairingFailure::Broken);
+    };
+    Ok(Applied {
+        hashes,
+        deferred,
+        vault,
+        took,
+    })
 }
 
 /// Sends this side's manifest and reads the other's, checked.
@@ -1030,6 +1095,44 @@ mod tests {
     }
 
     #[test]
+    fn each_side_says_what_the_other_changed_there() {
+        let ((left_sum, left), (right_sum, right)) = sync(
+            Script::own("alice", "s", LEFT),
+            Script::own("bob", "s", RIGHT),
+        );
+        // Each side took the other's host, and says so of the other too.
+        assert_eq!(left_sum.there, Some(Took::of(&right_sum)));
+        assert_eq!(right_sum.there, Some(Took::of(&left_sum)));
+        assert_eq!(left_sum.there.unwrap().hosts.added, 1);
+
+        // Only one side changes now: the other says it took the change, and
+        // that this side had nothing to change.
+        set(&right, &right.config_text().replace("10.0.0.1", "10.9.9.9"));
+        let ((left_sum, _), (right_sum, _)) = sync(left, right);
+        assert_eq!(left_sum.changed, 1);
+        assert_eq!(right_sum.there.unwrap().hosts.changed, 1);
+        assert_eq!(left_sum.there, Some(Took::default()));
+    }
+
+    #[test]
+    fn a_side_that_couldn_t_write_sends_no_took_and_the_other_doesn_t_know() {
+        let mut left = Script::own("alice", "s", LEFT);
+        left.write_fails = true;
+        let ((left_end, _), (right_end, _)) =
+            talk(left, Script::own("bob", "s", RIGHT), Purpose::Sync);
+        // Its hosts weren't written: its sync fails...
+        assert_eq!(
+            left_end,
+            PairingPhase::Failed {
+                reason: PairingFailure::NotSaved
+            }
+        );
+        // ...and its `Applied` said nothing of what it took: the other side
+        // doesn't know, which is never "nothing".
+        assert_eq!(synced(&right_end).there, None);
+    }
+
+    #[test]
     fn project_records_go_both_ways() {
         let record = |id: &str, name: &str| ProjectRecord {
             id: id.into(),
@@ -1354,6 +1457,19 @@ mod tests {
     }
 
     #[test]
+    fn a_side_whose_vault_wasn_t_written_sends_no_took_either() {
+        let (_dir, mut left, right, _) = vault_pair();
+        add_login(&right, "Blog");
+        left.vault_write_fails = true;
+        let ((left_end, _), (right_end, _)) = talk(left, right, Purpose::Sync);
+        assert!(
+            matches!(left_end, PairingPhase::Failed { .. }),
+            "{left_end:?}"
+        );
+        assert_eq!(synced(&right_end).there, None);
+    }
+
+    #[test]
     fn the_vault_syncs_by_entries_when_both_sides_do() {
         let (_dir, left, right, mail) = vault_pair();
         let shop = add_login(&left, "Shop");
@@ -1364,6 +1480,9 @@ mod tests {
         assert_eq!(left_sum.vault.logins.added, 1);
         assert_eq!(right_sum.vault.logins.added, 1);
         assert_eq!((left_sum.vault_off, right_sum.vault_off), (None, None));
+        // Each says what the other's vault took.
+        assert_eq!(left_sum.there.unwrap().vault.logins.added, 1);
+        assert_eq!(right_sum.there.unwrap().vault.logins.added, 1);
         assert_eq!(title(&right, &shop).as_deref(), Some("Shop"));
         assert_eq!(title(&left, &blog).as_deref(), Some("Blog"));
         // Both keep a snapshot of the same items.

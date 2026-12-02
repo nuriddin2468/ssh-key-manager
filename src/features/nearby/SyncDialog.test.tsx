@@ -241,6 +241,11 @@ describe('SyncDialog', () => {
             failed: 0,
             vault: { ...noVault, logins: { added: 3, changed: 0, removed: 1 } },
             vaultOff: null,
+            there: {
+              hosts: { added: 0, changed: 1, removed: 0 },
+              keysAdded: 0,
+              vault: noVault,
+            },
           },
         },
       }),
@@ -248,8 +253,13 @@ describe('SyncDialog', () => {
     show();
 
     const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
-    expect(within(dialog).getByText('2 servers added, 1 server changed')).toBeInTheDocument();
-    expect(within(dialog).getByText('Passwords: 3 added, 1 deleted')).toBeInTheDocument();
+    // Both sides: here, and on iMac as it said.
+    expect(
+      within(dialog).getByText(
+        'This computer: 2 servers added, 1 server changed; Passwords: 3 added, 1 deleted',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('iMac: 1 server changed')).toBeInTheDocument();
     expect(
       within(dialog).getByText(
         '3 changes wait for confirmation on iMac. Sync from there to review them.',
@@ -284,13 +294,18 @@ describe('SyncDialog', () => {
             failed: 0,
             vault: noVault,
             vaultOff: { type: 'cloud', service: 'dropbox', here: false },
+            // An older iMac doesn't say what it changed.
+            there: null,
           },
         },
       }),
     );
     show();
     const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
-    expect(within(dialog).getByText('Nothing needed changing.')).toBeInTheDocument();
+    expect(within(dialog).getByText('This computer: nothing to change')).toBeInTheDocument();
+    // Not known, which is never shown as nothing.
+    expect(within(dialog).getByText('iMac didn’t say what it changed.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('iMac: nothing to change')).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(
         'The vault wasn’t synced: on iMac it’s in Dropbox, which keeps it in step. Open the same file on this computer.',

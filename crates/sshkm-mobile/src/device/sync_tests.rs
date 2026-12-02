@@ -222,6 +222,10 @@ fn a_sync_both_ways_brings_logins_hosts_and_devices() {
     assert_eq!(phone_report.logins.added, 1);
     assert_eq!(phone_report.hosts.added, 1);
     assert_eq!(report(&on_computer).logins.added, 1);
+    // Each side says what the other changed there too.
+    let there = phone_report.there.unwrap();
+    assert_eq!((there.logins.added, there.hosts.added), (1, 0));
+    assert_eq!(report(&on_computer).there.unwrap().hosts.added, 1);
     // Each side says which device it synced with by its key: a name can be
     // any device's.
     assert!(

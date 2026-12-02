@@ -57,7 +57,7 @@
     <string name="pair_failed_title">Telefon qoʻshilmadi</string>
     <string name="pair_scan_again">Yangi kodni skanerlash</string>
     <string name="pair_failure_code_closed">Bu kod ishlatilgan yoki yopilgan. Kompyuterda yangi kod koʻrsating va uni skanerlang. Agar bu kodni siz ishlatmagan boʻlsangiz, uni boshqa kimdir ishlatgan boʻlishi mumkin: kompyuterda bu telefonda yoʻq kodni tasdiqlamang.</string>
-    <string name="pair_failure_not_reached">Kompyuter javob bermadi. Telefon xuddi shu Wi‑Fi tarmogʻida ekanini tekshiring va qayta urinib koʻring.</string>
+    <string name="pair_failure_not_reached">Kompyuter javob bermadi. Ikkalasi bitta Wi‑Fi’da boʻlsa, bu tarmoq qurilmalarni bir-biridan ajratib qoʻyishi mumkin: bu telefonda hotspotni (modem rejimini) yoqing, kompyuterni unga ulang va yangi kod koʻrsating. Yoki qurilmalar bir-birini koʻradigan boshqa Wi‑Fi’dan foydalaning.</string>
     <string name="pair_failure_wrong_computer">Kodni koʻrsatgan kompyuter oʻrniga boshqa qurilma javob berdi. Hech narsa qoʻshilmadi. Yangi kod koʻrsating va qayta urinib koʻring.</string>
     <string name="pair_failure_busy">Boshqa ulanish davom etmoqda. U tugagach, qayta urinib koʻring.</string>
     <string name="pair_failure_declined">Siz kodlar mos kelmaydi dedingiz, shuning uchun hech narsa qoʻshilmadi.</string>
@@ -85,9 +85,10 @@
         <item quantity="other">%d ta login</item>
     </plurals>
     <plurals name="received_servers">
-        <item quantity="one">va %d ta server paroli</item>
-        <item quantity="other">va %d ta server paroli</item>
+        <item quantity="one">%d ta server paroli</item>
+        <item quantity="other">%d ta server paroli</item>
     </plurals>
+    <string name="received_both">%1$s va %2$s</string>
 
     <!-- My devices and syncing with them (step E) -->
     <string name="devices_title">Mening qurilmalarim</string>
@@ -109,6 +110,10 @@
     <string name="sync_logins">Parollar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_environments">Muhitlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_hosts">Serverlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_nothing_to_change">Oʻzgartiradigan narsa yoʻq</string>
+    <string name="sync_there_unknown">Unda nima oʻzgarganini aytmadi.</string>
+    <string name="sync_other_items">Boshqalar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
+    <string name="sync_side_other">Boshqa qurilma</string>
     <string name="sync_devices_added">Qurilmalaringizga qoʻshildi: %1$s</string>
     <string name="sync_keys_differ">%1$s uchun server kalitlari farq qiladi. Telefonda oʻzinikilar qoladi.</string>
     <string name="sync_vault_cloud">Ombor sinxronlanmadi: u kompyuterda u %1$s ichida, u uni oʻzi bir xil holatda saqlaydi.</string>
@@ -362,7 +367,7 @@
     <string name="pair_again_title">Bu telefonni qayta qoʻshing</string>
     <string name="pair_again_body">Qurilmalaringizdan biri boʻlgan kompyuterda telefon uchun kod koʻrsating va uni shu yerda skanerlang. Telefondagi ombor saqlanib qoladi.</string>
     <string name="devices_key_problem">Bu telefonning qurilma kalitini oʻqib boʻlmadi (%1$s). Birozdan keyin qayta urinib koʻring; yordam bermasa, telefonni qayta ishga tushiring.</string>
-    <string name="devices_no_wifi">Bu telefon Wi‑Fi’ga ulanmagan. Uni kompyuterlaringiz ulangan Wi‑Fi’ga ulang.</string>
+    <string name="devices_no_wifi">Bu telefon Wi‑Fi’ga ulanmagan. Uni kompyuterlaringiz ulangan Wi‑Fi’ga ulang yoki unda hotspotni (modem rejimini) yoqib, kompyuterni unga ulang.</string>
     <string name="devices_not_added_title">Bu telefon qurilmalaringiz qatorida emas</string>
     <string name="devices_not_added_body">U ulardan olib tashlangan yoki uning qurilma kaliti yangi. Uni qurilmalaringizdan biri boʻlgan kompyuterdan qayta qoʻshing.</string>
     <string name="devices_add_again">Telefonni qayta qoʻshish</string>
@@ -371,7 +376,7 @@
     <string name="devices_rename_label">Nomi</string>
     <string name="devices_rename_save">Saqlash</string>
     <string name="review_value_unavailable">(koʻrsatib boʻlmaydi)</string>
-    <string name="sync_failure_not_reached">Qurilmaga ulanib boʻlmadi. Ikkalasi bitta Wi‑Fi’da ekanini va undagi ombor ochiqligini tekshirib, qayta urinib koʻring.</string>
+    <string name="sync_failure_not_reached">Qurilmaga ulanib boʻlmadi. Undagi ombor ochiqligini tekshiring. Ikkalasi bitta Wi‑Fi’da boʻlsa, bu tarmoq qurilmalarni bir-biridan ajratib qoʻyishi mumkin: bu telefonda hotspotni (modem rejimini) yoqing va boshqa qurilmani unga ulang yoki boshqa Wi‑Fi’dan foydalaning.</string>
     <string name="sync_failure_busy">Telefonda boshqa sinxronlash yoki qoʻshish ketyapti. Tugagach, qayta urinib koʻring.</string>
     <string name="sync_failure_declined">Boshqa qurilmada rad etildi.</string>
     <string name="sync_failure_peer_left">Boshqa qurilma sinxronlash boshlanmasidan uzildi: u boshqa qurilma bilan band boʻlishi mumkin. Birozdan keyin qayta urinib koʻring.</string>

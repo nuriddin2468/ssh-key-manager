@@ -36,7 +36,7 @@ pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
     RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview,
-    SyncUi, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced,
+    SyncUi, ThereReport, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced,
 };
 use crate::{CoreError, HostStore, PhoneVault};
 

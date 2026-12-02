@@ -12,6 +12,7 @@ import {
   conflictStory,
   fieldLabel,
   fieldLabels,
+  hereLines,
   isActive,
   isAddress,
   mayShow,
@@ -20,6 +21,7 @@ import {
   serverAddress,
   summaryLine,
   summaryLines,
+  thereLines,
 } from './model';
 
 describe('secondsLeft', () => {
@@ -106,6 +108,7 @@ describe('summaryLine', () => {
       folders: { added: 0, changed: 0, removed: 0 },
     },
     vaultOff: null,
+    there: null,
   };
 
   it('names what changed, and says when nothing did', () => {
@@ -257,5 +260,37 @@ describe('isAddress', () => {
     expect(isAddress('host:0')).toBe(false);
     expect(isAddress('host:70000')).toBe(false);
     expect(isAddress('a b:22')).toBe(false);
+  });
+});
+
+describe('hereLines and thereLines', () => {
+  const t = ((key: string, options?: { count?: number }) =>
+    options?.count === undefined ? key : `${key}:${options.count}`) as unknown as TFunction;
+  const none = { added: 0, changed: 0, removed: 0 };
+  const vault = { logins: none, environments: none, shared: none, folders: none };
+  const summary: SyncSummary = {
+    ...none,
+    keysAdded: 0,
+    devicesAdded: [],
+    keysDiffer: [],
+    deferred: 0,
+    deferredThere: 0,
+    conflicts: 0,
+    failed: 0,
+    vault,
+    vaultOff: null,
+    there: null,
+  };
+
+  it('says nothing changed on a side only when that side said so', () => {
+    expect(hereLines(t, summary)).toEqual(['nearby.sync.nothingToChange']);
+    // The other side didn't say (an older version): not known, not nothing.
+    expect(thereLines(t, summary.there)).toBeNull();
+    expect(thereLines(t, { hosts: none, keysAdded: 0, vault })).toEqual([
+      'nearby.sync.nothingToChange',
+    ]);
+    expect(thereLines(t, { hosts: { ...none, changed: 2 }, keysAdded: 1, vault })).toEqual([
+      'nearby.sync.changed:2, nearby.sync.keysAdded:1',
+    ]);
   });
 });

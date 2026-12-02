@@ -13,6 +13,8 @@ import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
+import dev.sshkeymanager.android.core.ThereReport
+import dev.sshkeymanager.android.ui.toCount
 import dev.sshkeymanager.android.device.Networks
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -59,6 +61,14 @@ class DevicesTest {
             shared = Counts(0u, 0u, 0u),
             folders = Counts(0u, 0u, 0u),
             vaultNotSynced = null,
+            there = ThereReport(
+                hosts = Counts(0u, 0u, 0u),
+                keysAdded = 0u,
+                logins = Counts(0u, 0u, 0u),
+                environments = Counts(0u, 0u, 0u),
+                shared = Counts(0u, 0u, 0u),
+                folders = Counts(0u, 0u, 0u),
+            ),
         )
 
     private val review =
@@ -606,6 +616,29 @@ class DevicesTest {
         }
 
     @Test
+    fun `a first sync attempt of the new computer that failed is shown with why, and the wait goes on`() =
+        runTest(main.dispatcher) {
+            val wait = FirstSyncWait()
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, FakeDiscovery(), firstSync = wait)
+            model.showAndSettle()
+            wait.expect("key of Mac mini", "Mac mini")
+            model.reaches { it.waitingFor == "Mac mini" }
+            // The computer's first try broke off: the phone says so, not silent,
+            // and keeps waiting for its next one.
+            bridge.incoming!!.started("Mac mini", true)
+            bridge.incoming!!.ended(SyncEnd.Failed("Mac mini", Failure.BROKEN))
+            val failed = model.reaches { it.sync is SyncState.Failed }.sync as SyncState.Failed
+            assertEquals(SyncState.Failed("Mac mini", Failure.BROKEN), failed)
+            assertEquals("Mac mini", model.uiState.value.waitingFor)
+            // Its next one goes through.
+            bridge.incoming!!.started("Mac mini", true)
+            bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report, "key of Mac mini"))
+            model.reaches { it.waitingFor == null && it.sync is SyncState.Done }
+            model.hide()
+        }
+
+    @Test
     fun `the wait for a new computer ends when its time is up`() =
         runTest(main.dispatcher) {
             val wait = FirstSyncWait()
@@ -616,4 +649,27 @@ class DevicesTest {
             model.reaches { it.waitingFor == null }
             model.hide()
         }
+
+    @Test
+    fun `a sync says what changed on both sides, and doesn't know when the other didn't say`() {
+        val zero = Counts(0u, 0u, 0u)
+        // Here: a login and a server; there: nothing to change.
+        assertEquals(false, Took.here(report).nothing)
+        assertEquals(true, Took.there(report)!!.nothing)
+        // There: a folder changed counts too, with the vault's other items.
+        val folder = report.copy(there = report.there!!.copy(folders = Counts(0u, 1u, 0u)))
+        val there = Took.there(folder)!!
+        assertEquals(false, there.nothing)
+        assertEquals(Counts(0u, 1u, 0u), there.others)
+        // An older version doesn't say: not known, never "nothing to change".
+        assertEquals(null, Took.there(report.copy(there = null)))
+        assertEquals(true, Took.here(report.copy(hosts = zero, logins = zero)).nothing)
+        // Whatever numbers the other device says, nothing wraps round to none.
+        val huge = report.there!!.copy(hosts = Counts(UInt.MAX_VALUE, 1u, 0u), shared = Counts(UInt.MAX_VALUE, 0u, 0u), folders = Counts(5u, 0u, 0u))
+        val big = Took.there(report.copy(there = huge))!!
+        assertEquals(false, big.nothing)
+        assertEquals(UInt.MAX_VALUE, big.others.added)
+        assertEquals(Int.MAX_VALUE, UInt.MAX_VALUE.toCount())
+        assertEquals(7, 7u.toCount())
+    }
 }

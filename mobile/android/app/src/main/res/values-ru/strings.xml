@@ -59,7 +59,7 @@
     <string name="pair_failed_title">Телефон не добавлен</string>
     <string name="pair_scan_again">Сканировать новый код</string>
     <string name="pair_failure_code_closed">Этот код уже использован или закрыт. Покажите на компьютере новый код и отсканируйте его. Если вы этот код не использовали, его мог использовать кто-то другой: не подтверждайте на компьютере код, которого нет на этом телефоне.</string>
-    <string name="pair_failure_not_reached">Компьютер не ответил. Проверьте, что телефон в той же сети Wi‑Fi, и попробуйте снова.</string>
+    <string name="pair_failure_not_reached">Компьютер не ответил. Если оба в одной сети Wi‑Fi, эта сеть может не пускать устройства друг к другу: включите точку доступа на этом телефоне, подключите к ней компьютер и покажите новый код. Или используйте другую сеть Wi‑Fi, где устройства видят друг друга.</string>
     <string name="pair_failure_wrong_computer">Ответил не тот компьютер, что показал код, а другое устройство. Ничего не добавлено. Покажите новый код и попробуйте снова.</string>
     <string name="pair_failure_busy">Идёт другое подключение. Попробуйте, когда оно закончится.</string>
     <string name="pair_failure_declined">Вы ответили, что коды не совпадают, поэтому ничего не добавлено.</string>
@@ -89,11 +89,12 @@
         <item quantity="other">%d логина</item>
     </plurals>
     <plurals name="received_servers">
-        <item quantity="one">и пароль %d сервера</item>
-        <item quantity="few">и пароли %d серверов</item>
-        <item quantity="many">и пароли %d серверов</item>
-        <item quantity="other">и пароли %d сервера</item>
+        <item quantity="one">%d пароль от сервера</item>
+        <item quantity="few">%d пароля от серверов</item>
+        <item quantity="many">%d паролей от серверов</item>
+        <item quantity="other">%d пароля от серверов</item>
     </plurals>
+    <string name="received_both">%1$s и %2$s</string>
 
     <!-- My devices and syncing with them (step E) -->
     <string name="devices_title">Мои устройства</string>
@@ -115,6 +116,10 @@
     <string name="sync_logins">Пароли — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_environments">Окружения — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_hosts">Серверы — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_nothing_to_change">Менять нечего</string>
+    <string name="sync_there_unknown">Не сообщило, что у него изменилось.</string>
+    <string name="sync_other_items">Остальное — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_side_other">Другое устройство</string>
     <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>
     <string name="sync_keys_differ">Ключи серверов различаются для %1$s. На телефоне остаются его собственные.</string>
     <string name="sync_vault_cloud">Хранилище не синхронизировано: на том компьютере оно в %1$s, который и так держит его в актуальном виде.</string>
@@ -378,7 +383,7 @@
     <string name="pair_again_title">Добавьте телефон снова</string>
     <string name="pair_again_body">На компьютере, который входит в ваши устройства, покажите код для телефона и отсканируйте его здесь. Хранилище на телефоне останется.</string>
     <string name="devices_key_problem">Не удаётся прочитать ключ устройства этого телефона (%1$s). Попробуйте ещё раз чуть позже; если не помогает, перезапустите телефон.</string>
-    <string name="devices_no_wifi">Телефон не подключён к Wi‑Fi. Подключите его к той же сети Wi‑Fi, что и компьютеры.</string>
+    <string name="devices_no_wifi">Телефон не подключён к Wi‑Fi. Подключите его к той же сети Wi‑Fi, что и компьютеры, или включите на нём точку доступа и подключите к ней компьютер.</string>
     <string name="devices_not_added_title">Этот телефон не входит в ваши устройства</string>
     <string name="devices_not_added_body">Его удалили из них, или у него новый ключ устройства. Добавьте его снова с компьютера, который входит в ваши устройства.</string>
     <string name="devices_add_again">Добавить телефон снова</string>
@@ -387,7 +392,7 @@
     <string name="devices_rename_label">Название</string>
     <string name="devices_rename_save">Сохранить</string>
     <string name="review_value_unavailable">(нельзя показать)</string>
-    <string name="sync_failure_not_reached">Не удалось связаться с устройством. Проверьте, что оба в одной сети Wi‑Fi и хранилище на нём разблокировано, и попробуйте снова.</string>
+    <string name="sync_failure_not_reached">Не удалось связаться с устройством. Проверьте, что хранилище на нём разблокировано. Если оба в одной сети Wi‑Fi, эта сеть может не пускать устройства друг к другу: включите точку доступа на этом телефоне и подключите к ней другое устройство, или используйте другую сеть Wi‑Fi.</string>
     <string name="sync_failure_busy">На телефоне уже идёт другая синхронизация или добавление. Попробуйте, когда они закончатся.</string>
     <string name="sync_failure_declined">На другом устройстве отказались.</string>
     <string name="sync_failure_peer_left">Другое устройство отключилось до начала синхронизации: возможно, оно занято другим устройством. Попробуйте ещё раз чуть позже.</string>

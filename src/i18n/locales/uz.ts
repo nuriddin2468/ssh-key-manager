@@ -815,6 +815,10 @@ const uz = {
       keysAdded_other: '{{count}} ta server kaliti qoʻshildi',
       devicesAdded: 'Qurilmalaringizga qoʻshildi: {{names}}',
       nothing: 'Hech narsani oʻzgartirish kerak boʻlmadi.',
+      thisComputer: 'Shu kompyuter',
+      side: '{{name}}: {{changes}}',
+      nothingToChange: 'oʻzgartiradigan narsa yoʻq',
+      thereUnknown: '{{peer}} unda nima oʻzgarganini aytmadi.',
       deferred_one: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferred_other: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferredThere_one:

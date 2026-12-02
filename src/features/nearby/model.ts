@@ -7,8 +7,10 @@ import type { Pairing } from '@/bindings/Pairing';
 import type { PairingFailure } from '@/bindings/PairingFailure';
 import type { Review } from '@/bindings/Review';
 import type { Server } from '@/bindings/Server';
+import type { SyncCounts } from '@/bindings/SyncCounts';
 import type { SyncItemKind } from '@/bindings/SyncItemKind';
 import type { SyncSummary } from '@/bindings/SyncSummary';
+import type { Took } from '@/bindings/Took';
 import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
 import type { VaultCounts } from '@/bindings/VaultCounts';
@@ -106,23 +108,53 @@ export function vaultLines(t: TFunction, counts: VaultCounts): string[] {
   });
 }
 
-/** The lines of what a sync changed here: hosts and server keys, then the vault by kind. */
-export function summaryLines(t: TFunction, summary: SyncSummary): string[] {
-  const hosts = [
-    summary.added ? t('nearby.sync.added', { count: summary.added }) : null,
-    summary.changed ? t('nearby.sync.changed', { count: summary.changed }) : null,
-    summary.removed ? t('nearby.sync.removed', { count: summary.removed }) : null,
-    summary.keysAdded ? t('nearby.sync.keysAdded', { count: summary.keysAdded }) : null,
+/** The lines of what one side changed: hosts and server keys, then the vault by kind. */
+function changeLines(
+  t: TFunction,
+  hosts: SyncCounts,
+  keysAdded: number,
+  vault: VaultCounts,
+): string[] {
+  const parts = [
+    hosts.added ? t('nearby.sync.added', { count: hosts.added }) : null,
+    hosts.changed ? t('nearby.sync.changed', { count: hosts.changed }) : null,
+    hosts.removed ? t('nearby.sync.removed', { count: hosts.removed }) : null,
+    keysAdded ? t('nearby.sync.keysAdded', { count: keysAdded }) : null,
   ].filter((part) => part !== null);
-  const lines = [
-    ...(hosts.length > 0 ? [hosts.join(', ')] : []),
-    ...vaultLines(t, summary.vault),
-    // A device made the user's through a sync is always named.
+  return [...(parts.length > 0 ? [parts.join(', ')] : []), ...vaultLines(t, vault)];
+}
+
+/** What a sync changed here, and the devices it made the user's, which are always named. */
+function hereChanges(t: TFunction, summary: SyncSummary): string[] {
+  return [
+    ...changeLines(t, summary, summary.keysAdded, summary.vault),
     ...(summary.devicesAdded.length > 0
       ? [t('nearby.sync.devicesAdded', { names: summary.devicesAdded.join(', ') })]
       : []),
   ];
+}
+
+/** The lines of what a sync changed here: hosts and server keys, then the vault by kind. */
+export function summaryLines(t: TFunction, summary: SyncSummary): string[] {
+  const lines = hereChanges(t, summary);
   return lines.length > 0 ? lines : [t('nearby.sync.nothing')];
+}
+
+/** What a sync changed here, for the summary of both sides. */
+export function hereLines(t: TFunction, summary: SyncSummary): string[] {
+  const lines = hereChanges(t, summary);
+  return lines.length > 0 ? lines : [t('nearby.sync.nothingToChange')];
+}
+
+/**
+ * What a sync changed on the other side, as it said; `null` when it didn't
+ * (a version before it, or its writes failed): not known, which is never
+ * shown as nothing.
+ */
+export function thereLines(t: TFunction, there: Took | null): string[] | null {
+  if (there === null) return null;
+  const lines = changeLines(t, there.hosts, there.keysAdded, there.vault);
+  return lines.length > 0 ? lines : [t('nearby.sync.nothingToChange')];
 }
 
 /** One line for what a sync changed here, e.g. "2 hosts added; Passwords: 1 changed". */

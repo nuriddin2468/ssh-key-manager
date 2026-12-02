@@ -59,7 +59,7 @@
     <string name="pair_failed_title">The phone wasn’t added</string>
     <string name="pair_scan_again">Scan a new code</string>
     <string name="pair_failure_code_closed">This code was used or closed. Show a new code on your computer and scan it. If you didn’t use this one, someone else may have: on your computer, don’t confirm a code this phone doesn’t show.</string>
-    <string name="pair_failure_not_reached">Your computer didn’t answer. Check that this phone is on the same Wi‑Fi, then try again.</string>
+    <string name="pair_failure_not_reached">Your computer didn’t answer. If both are on the same Wi‑Fi, this network may keep devices apart: turn on this phone’s hotspot, connect the computer to it, and show a new code. Or use another Wi‑Fi where they can see each other.</string>
     <string name="pair_failure_wrong_computer">Another device answered instead of the computer that showed the code. Nothing was added. Show a new code and try again.</string>
     <string name="pair_failure_busy">Another pairing is going on. Try again when it’s over.</string>
     <string name="pair_failure_declined">You said the codes differ, so nothing was added.</string>
@@ -87,9 +87,10 @@
         <item quantity="other">%d logins</item>
     </plurals>
     <plurals name="received_servers">
-        <item quantity="one">and %d server’s password</item>
-        <item quantity="other">and %d servers’ passwords</item>
+        <item quantity="one">%d server password</item>
+        <item quantity="other">%d server passwords</item>
     </plurals>
+    <string name="received_both">%1$s and %2$s</string>
 
     <!-- My devices and syncing with them (step E) -->
     <string name="devices_title">My devices</string>
@@ -111,6 +112,10 @@
     <string name="sync_logins">Passwords — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_environments">Environments — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_hosts">Servers — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_nothing_to_change">Nothing to change</string>
+    <string name="sync_there_unknown">Didn’t say what it changed.</string>
+    <string name="sync_other_items">Other items — added: %1$d, changed: %2$d, deleted: %3$d</string>
+    <string name="sync_side_other">The other device</string>
     <string name="sync_devices_added">Added to your devices: %1$s</string>
     <string name="sync_keys_differ">Server keys differ for %1$s. This phone keeps its own.</string>
     <string name="sync_vault_cloud">The vault wasn’t synced: on that computer it’s in %1$s, which keeps it in step.</string>
@@ -364,7 +369,7 @@
     <string name="pair_again_title">Add this phone again</string>
     <string name="pair_again_body">On a computer that’s one of your devices, show a code for a phone, then scan it here. This phone keeps its vault.</string>
     <string name="devices_key_problem">This phone’s device key can’t be read (%1$s). Try again in a moment; if it keeps failing, restart the phone.</string>
-    <string name="devices_no_wifi">This phone isn’t on Wi‑Fi. Connect it to the same Wi‑Fi as your computers.</string>
+    <string name="devices_no_wifi">This phone isn’t on Wi‑Fi. Connect it to the same Wi‑Fi as your computers, or turn on its hotspot and connect a computer to it.</string>
     <string name="devices_not_added_title">This phone isn’t one of your devices</string>
     <string name="devices_not_added_body">It was removed from them, or it has a new device key. Add it again from a computer that’s one of your devices.</string>
     <string name="devices_add_again">Add this phone again</string>
@@ -373,7 +378,7 @@
     <string name="devices_rename_label">Name</string>
     <string name="devices_rename_save">Save</string>
     <string name="review_value_unavailable">(can’t be shown)</string>
-    <string name="sync_failure_not_reached">Couldn’t reach that device. Check that both are on the same Wi‑Fi and its vault is unlocked, then try again.</string>
+    <string name="sync_failure_not_reached">Couldn’t reach that device. Check that its vault is unlocked. If both are on the same Wi‑Fi, this network may keep devices apart: turn on this phone’s hotspot and connect the other device to it, or use another Wi‑Fi.</string>
     <string name="sync_failure_busy">This phone is busy with another sync or pairing. Try again when it’s over.</string>
     <string name="sync_failure_declined">It was turned down on the other device.</string>
     <string name="sync_failure_peer_left">The other device hung up before the sync began: it may be busy with another device. Try again in a moment.</string>

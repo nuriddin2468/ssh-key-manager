@@ -113,7 +113,7 @@
     <string name="sync_environments">Environments — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_hosts">Servers — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_nothing_to_change">Nothing to change</string>
-    <string name="sync_there_unknown">Didn’t say what it changed: it runs an older version of SSH Key Manager.</string>
+    <string name="sync_there_unknown">Didn’t say what it changed.</string>
     <string name="sync_other_items">Other items — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_side_other">The other device</string>
     <string name="sync_devices_added">Added to your devices: %1$s</string>

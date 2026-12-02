@@ -251,10 +251,12 @@ device said.
   sender's own counts in an optional `took`: hosts added, changed and deleted, server keys
   added, and the vault's items by kind. It is sent only for what was written, as `vault` was
   added: `serde(default)`, left out when absent.
-- **Older peers.** A 0.11.0 peer passes the field over, as JSON does with a field it doesn't
-  know. From such a peer none comes: the summary's `there` is `None`, shown as "didn't say
-  what it changed (an older version)", never as nothing changed. Tests read an old-shaped
-  `Applied` both ways.
+- **Older peers, failed writes.** A 0.11.0 peer passes the field over, as JSON does with a
+  field it doesn't know. None comes from such a peer, nor from a side whose writes failed,
+  and a `took` that doesn't read (a negative count) counts as none rather than breaking the
+  sync. The summary's `there` is then `None`, shown as "didn't say what it changed", never
+  as nothing changed. Tests read an old-shaped `Applied` both ways, and run a sync where one
+  side's hosts or vault weren't written.
 - **Where it shows.** The desktop's sync dialog lists "This computer: …" and "‹device›: …".
   The phone's summary card (My devices) shows "This phone" and the other device the same
   way.
@@ -387,11 +389,14 @@ said only "your computer didn't answer".
   - Android knows no network for a hotspot (the phone serves it), so its addresses come from
     `java.net.NetworkInterface`. Since Android 11 an app sees only interfaces with an
     address, without hardware addresses; the IP addresses and flags are all this needs.
-  - A served network is an interface that is up, not loopback or a tunnel, and none of the
-    networks Android connects the phone through (Wi-Fi, mobile data, a VPN), with a private
-    or link-local IPv4 address on a network of more than two addresses: the rule the
-    Wi-Fi's addresses already go by (`servedNetworks`, unit-tested with made-up
-    interfaces). USB tethering counts the same way.
+  - A served network is an interface named as a hotspot's, tethering's or Wi-Fi Direct's
+    (`ap*`, `swlan*`, `softap*`, `wlan*`, `rndis*`, `ncm*`, `usb*`, `bt-pan`, `p2p*`; never
+    mobile data's `rmnet*`, `ccmni*`, `v4-*`, as a carrier's IMS network is hidden from apps
+    and has a private address), up, not loopback or a tunnel, and none of the networks
+    Android connects the phone through (Wi-Fi, mobile data, a VPN), with a private or
+    link-local IPv4 address on a network of more than two addresses: the rule the Wi-Fi's
+    addresses already go by (`servedNetworks`, unit-tested with made-up interfaces). USB
+    tethering counts the same way.
   - Everything else stays: private and link-local addresses only, the handshake's limits,
     the local-network permission.
 - **Saying so.** "Your computer didn't answer" (pairing) and "Couldn't reach that device"

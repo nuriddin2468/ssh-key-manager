@@ -304,9 +304,7 @@ describe('SyncDialog', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
     expect(within(dialog).getByText('This computer: nothing to change')).toBeInTheDocument();
     // Not known, which is never shown as nothing.
-    expect(
-      within(dialog).getByText('iMac didn’t say what it changed: it runs an older version.'),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText('iMac didn’t say what it changed.')).toBeInTheDocument();
     expect(within(dialog).queryByText('iMac: nothing to change')).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(

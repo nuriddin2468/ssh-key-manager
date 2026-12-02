@@ -117,7 +117,7 @@
     <string name="sync_environments">Окружения — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_hosts">Серверы — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_nothing_to_change">Менять нечего</string>
-    <string name="sync_there_unknown">Не сообщило, что изменилось у него: на нём более старая версия SSH Key Manager.</string>
+    <string name="sync_there_unknown">Не сообщило, что у него изменилось.</string>
     <string name="sync_other_items">Остальное — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_side_other">Другое устройство</string>
     <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>

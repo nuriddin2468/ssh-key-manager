@@ -148,7 +148,8 @@ export function hereLines(t: TFunction, summary: SyncSummary): string[] {
 
 /**
  * What a sync changed on the other side, as it said; `null` when it didn't
- * (a version before it): not known, which is never shown as nothing.
+ * (a version before it, or its writes failed): not known, which is never
+ * shown as nothing.
  */
 export function thereLines(t: TFunction, there: Took | null): string[] | null {
   if (there === null) return null;

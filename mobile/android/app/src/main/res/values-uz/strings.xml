@@ -111,7 +111,7 @@
     <string name="sync_environments">Muhitlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_hosts">Serverlar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_nothing_to_change">Oʻzgartiradigan narsa yoʻq</string>
-    <string name="sync_there_unknown">Unda nima oʻzgarganini aytmadi: unda SSH Key Managerning eskiroq versiyasi.</string>
+    <string name="sync_there_unknown">Unda nima oʻzgarganini aytmadi.</string>
     <string name="sync_other_items">Boshqalar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_side_other">Boshqa qurilma</string>
     <string name="sync_devices_added">Qurilmalaringizga qoʻshildi: %1$s</string>

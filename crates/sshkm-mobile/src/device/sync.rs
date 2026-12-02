@@ -289,7 +289,7 @@ pub struct SyncReport {
     pub folders: Counts,
     pub vault_not_synced: Option<VaultNotSynced>,
     /// What the other device changed on its side, as it said; `None` when
-    /// it didn't (a version before it), which is shown as not known.
+    /// it didn't (a version before it, or its writes failed): not known.
     pub there: Option<ThereReport>,
 }
 

@@ -326,7 +326,7 @@ pub struct SyncSummary {
     /// Why the vault's entries didn't sync, when they didn't.
     pub vault_off: Option<VaultOff>,
     /// What the other side changed on its side, as it said; `None` when it
-    /// didn't (a version before it), which is shown as not known.
+    /// didn't (a version before it, or its writes failed): not known.
     pub there: Option<Took>,
 }
 
@@ -1115,6 +1115,24 @@ mod tests {
     }
 
     #[test]
+    fn a_side_that_couldn_t_write_sends_no_took_and_the_other_doesn_t_know() {
+        let mut left = Script::own("alice", "s", LEFT);
+        left.write_fails = true;
+        let ((left_end, _), (right_end, _)) =
+            talk(left, Script::own("bob", "s", RIGHT), Purpose::Sync);
+        // Its hosts weren't written: its sync fails...
+        assert_eq!(
+            left_end,
+            PairingPhase::Failed {
+                reason: PairingFailure::NotSaved
+            }
+        );
+        // ...and its `Applied` said nothing of what it took: the other side
+        // doesn't know, which is never "nothing".
+        assert_eq!(synced(&right_end).there, None);
+    }
+
+    #[test]
     fn project_records_go_both_ways() {
         let record = |id: &str, name: &str| ProjectRecord {
             id: id.into(),
@@ -1439,6 +1457,19 @@ mod tests {
     }
 
     #[test]
+    fn a_side_whose_vault_wasn_t_written_sends_no_took_either() {
+        let (_dir, mut left, right, _) = vault_pair();
+        add_login(&right, "Blog");
+        left.vault_write_fails = true;
+        let ((left_end, _), (right_end, _)) = talk(left, right, Purpose::Sync);
+        assert!(
+            matches!(left_end, PairingPhase::Failed { .. }),
+            "{left_end:?}"
+        );
+        assert_eq!(synced(&right_end).there, None);
+    }
+
+    #[test]
     fn the_vault_syncs_by_entries_when_both_sides_do() {
         let (_dir, left, right, mail) = vault_pair();
         let shop = add_login(&left, "Shop");
@@ -1449,6 +1480,9 @@ mod tests {
         assert_eq!(left_sum.vault.logins.added, 1);
         assert_eq!(right_sum.vault.logins.added, 1);
         assert_eq!((left_sum.vault_off, right_sum.vault_off), (None, None));
+        // Each says what the other's vault took.
+        assert_eq!(left_sum.there.unwrap().vault.logins.added, 1);
+        assert_eq!(right_sum.there.unwrap().vault.logins.added, 1);
         assert_eq!(title(&right, &shop).as_deref(), Some("Shop"));
         assert_eq!(title(&left, &blog).as_deref(), Some("Blog"));
         // Both keep a snapshot of the same items.

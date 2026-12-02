@@ -47,6 +47,6 @@ vault: VaultCounts,
 vaultOff: VaultOff | null, 
 /**
  * What the other side changed on its side, as it said; `None` when it
- * didn't (a version before it), which is shown as not known.
+ * didn't (a version before it, or its writes failed): not known.
  */
 there: Took | null, };

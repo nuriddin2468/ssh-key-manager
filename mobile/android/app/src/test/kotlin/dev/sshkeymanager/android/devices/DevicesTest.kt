@@ -14,6 +14,7 @@ import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.core.ThereReport
+import dev.sshkeymanager.android.ui.toCount
 import dev.sshkeymanager.android.device.Networks
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -663,5 +664,12 @@ class DevicesTest {
         // An older version doesn't say: not known, never "nothing to change".
         assertEquals(null, Took.there(report.copy(there = null)))
         assertEquals(true, Took.here(report.copy(hosts = zero, logins = zero)).nothing)
+        // Whatever numbers the other device says, nothing wraps round to none.
+        val huge = report.there!!.copy(hosts = Counts(UInt.MAX_VALUE, 1u, 0u), shared = Counts(UInt.MAX_VALUE, 0u, 0u), folders = Counts(5u, 0u, 0u))
+        val big = Took.there(report.copy(there = huge))!!
+        assertEquals(false, big.nothing)
+        assertEquals(UInt.MAX_VALUE, big.others.added)
+        assertEquals(Int.MAX_VALUE, UInt.MAX_VALUE.toCount())
+        assertEquals(7, 7u.toCount())
     }
 }

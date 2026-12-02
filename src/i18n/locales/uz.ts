@@ -810,7 +810,7 @@ const uz = {
       thisComputer: 'Shu kompyuter',
       side: '{{name}}: {{changes}}',
       nothingToChange: 'oʻzgartiradigan narsa yoʻq',
-      thereUnknown: '{{peer}} unda nima oʻzgarganini aytmadi: unda eskiroq versiya.',
+      thereUnknown: '{{peer}} unda nima oʻzgarganini aytmadi.',
       deferred_one: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferred_other: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferredThere_one:

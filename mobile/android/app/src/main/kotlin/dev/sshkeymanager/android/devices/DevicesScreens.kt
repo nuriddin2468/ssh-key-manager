@@ -69,6 +69,8 @@ import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.VaultTopBar
+import dev.sshkeymanager.android.ui.plusSaturating
+import dev.sshkeymanager.android.ui.toCount
 import kotlinx.coroutines.launch
 
 /**
@@ -402,7 +404,7 @@ private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
             SideHeading(peer ?: stringResource(R.string.sync_side_other))
             val there = Took.there(report)
             when {
-                // An older version doesn't say: not known, never "nothing".
+                // Not said (an older version, or its writes failed): not known, never "nothing".
                 there == null ->
                     Text(stringResource(R.string.sync_there_unknown), style = MaterialTheme.typography.bodyMedium)
                 there.nothing ->
@@ -416,10 +418,10 @@ private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
                 )
             }
             if (report.conflicts > 0u) {
-                Text(pluralStringResource(R.plurals.sync_conflicts_wait, report.conflicts.toInt(), report.conflicts.toInt()))
+                Text(pluralStringResource(R.plurals.sync_conflicts_wait, report.conflicts.toCount(), report.conflicts.toCount()))
             }
             if (report.deferred > 0u) {
-                Text(pluralStringResource(R.plurals.sync_deferred, report.deferred.toInt(), report.deferred.toInt()))
+                Text(pluralStringResource(R.plurals.sync_deferred, report.deferred.toCount(), report.deferred.toCount()))
             }
             when (val off = report.vaultNotSynced) {
                 is VaultNotSynced.Cloud -> Text(stringResource(R.string.sync_vault_cloud, off.service))
@@ -441,17 +443,23 @@ internal class Took(
     val folders: Counts,
 ) {
     /** The vault's other items (shared environments, folders), in one line. */
-    val others = Counts(shared.added + folders.added, shared.changed + folders.changed, shared.removed + folders.removed)
+    val others =
+        Counts(
+            shared.added.plusSaturating(folders.added),
+            shared.changed.plusSaturating(folders.changed),
+            shared.removed.plusSaturating(folders.removed),
+        )
 
+    /** Nothing changed: each count is none (a sum could wrap round to none). */
     val nothing: Boolean
-        get() = listOf(hosts, logins, environments, others).all { it.added + it.changed + it.removed == 0u } && keysAdded == 0u
+        get() = listOf(hosts, logins, environments, shared, folders).all { it.none } && keysAdded == 0u
 
     companion object {
         /** What changed on this phone. */
         fun here(report: SyncReport) =
             Took(report.hosts, report.keysAdded, report.logins, report.environments, report.shared, report.folders)
 
-        /** What changed on the other device, as it said; `null` when it didn't (an older version): not known. */
+        /** What changed on the other device, as it said; `null` when it didn't (an older version, failed writes): not known. */
         fun there(report: SyncReport): Took? =
             report.there?.let { Took(it.hosts, it.keysAdded, it.logins, it.environments, it.shared, it.folders) }
     }
@@ -469,15 +477,15 @@ private fun TookLines(took: Took) {
     CountsLine(R.string.sync_hosts, took.hosts)
     CountsLine(R.string.sync_other_items, took.others)
     if (took.keysAdded > 0u) {
-        Text(pluralStringResource(R.plurals.sync_keys_added, took.keysAdded.toInt(), took.keysAdded.toInt()))
+        Text(pluralStringResource(R.plurals.sync_keys_added, took.keysAdded.toCount(), took.keysAdded.toCount()))
     }
 }
 
 @Composable
 private fun CountsLine(label: Int, counts: Counts) {
-    if (counts.added + counts.changed + counts.removed == 0u) return
+    if (counts.none) return
     Text(
-        stringResource(label, counts.added.toInt(), counts.changed.toInt(), counts.removed.toInt()),
+        stringResource(label, counts.added.toCount(), counts.changed.toCount(), counts.removed.toCount()),
         style = MaterialTheme.typography.bodyMedium,
     )
 }
@@ -703,3 +711,7 @@ fun syncFailureText(reason: Failure): Int =
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.sync_failure_not_own
     }
+
+/** None added, changed or removed. */
+private val Counts.none: Boolean
+    get() = added == 0u && changed == 0u && removed == 0u

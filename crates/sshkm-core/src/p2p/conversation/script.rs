@@ -127,6 +127,10 @@ pub struct Script {
     pub asked_variables: Mutex<Vec<RiskyVariables>>,
     /// Hangs up after applying a sync, before saying what it has.
     pub hangs_up: bool,
+    /// Writing a sync's hosts fails.
+    pub write_fails: bool,
+    /// Writing a sync's vault entries fails.
+    pub vault_write_fails: bool,
     /// The records of the user's devices this side sends.
     pub device_records: Vec<DeviceRecord>,
     /// The deletions made without asking were kept but can't be read.
@@ -186,6 +190,8 @@ impl Script {
             allows_variables: true,
             asked_variables: Mutex::default(),
             hangs_up: false,
+            write_fails: false,
+            vault_write_fails: false,
             device_records: Vec::new(),
             unasked_unreadable: false,
             sends_compressed: false,
@@ -468,6 +474,9 @@ impl SyncStore for Script {
     }
 
     fn sync_write(&self, _: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+        if self.write_fails {
+            return Err(PairingFailure::NotSaved);
+        }
         if let Some(config) = &write.config {
             *self.config.lock().unwrap() = config.clone();
         }
@@ -528,6 +537,9 @@ impl SyncStore for Script {
         plan: &VaultPlan,
         choices: &VaultChoices,
     ) -> Result<VaultApplied, PairingFailure> {
+        if self.vault_write_fails {
+            return Err(PairingFailure::NotSaved);
+        }
         let peer = self.peer_vault.lock().unwrap();
         let peer = peer.as_ref().ok_or(PairingFailure::Broken)?;
         let mut vault = self.real_vault();

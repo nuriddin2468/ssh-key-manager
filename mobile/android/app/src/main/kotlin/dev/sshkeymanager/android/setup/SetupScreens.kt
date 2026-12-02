@@ -39,6 +39,7 @@ import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.SecretField
 import dev.sshkeymanager.android.ui.components.StrengthMeter
 import dev.sshkeymanager.android.ui.components.strengthLabel
+import dev.sshkeymanager.android.ui.toCount
 
 /** The debug build's way to a vault without a computer, on the first screen. */
 @Composable
@@ -91,7 +92,7 @@ fun ReceivedScreen(received: ReceivedVault?, onKeep: () -> Unit, onDiscard: () -
                 ) {
                     Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            receivedSummary(LocalResources.current, received.logins.toInt(), received.servers.toInt()),
+                            receivedSummary(LocalResources.current, received.logins.toCount(), received.servers.toCount()),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }

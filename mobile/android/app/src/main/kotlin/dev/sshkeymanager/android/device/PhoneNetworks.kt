@@ -33,17 +33,30 @@ data class PhoneInterface(
 )
 
 /**
+ * The names a hotspot's, USB or Bluetooth tethering's, or Wi-Fi Direct's
+ * interface goes by. Mobile data's (`rmnet*`, `ccmni*`, and their 464XLAT
+ * `v4-*`) never do: some of those networks (a carrier's IMS, for calls) are
+ * hidden from apps, so not among `connected`, and have private addresses.
+ */
+private val SERVED_NAMES = listOf("ap", "swlan", "softap", "wlan", "rndis", "ncm", "usb", "bt-pan", "p2p")
+private val MOBILE_NAMES = listOf("rmnet", "ccmni", "v4-")
+
+/** Whether `name` is an interface the phone serves a network on. */
+internal fun servedName(name: String): Boolean =
+    SERVED_NAMES.any { name.startsWith(it) } && MOBILE_NAMES.none { name.startsWith(it) }
+
+/**
  * The networks this phone serves itself: its hotspot (or USB tethering),
  * which a computer joins where the Wi-Fi keeps devices apart. Android knows
  * no network for them (it is the phone that serves them), so they are the
- * interfaces that are up, not loopback or a tunnel, and none of the networks
- * Android connects the phone through (`connected`: Wi-Fi, mobile data, a
- * VPN), with a private or link-local IPv4 address on a network of more than
- * two addresses: the same rule as for the Wi-Fi.
+ * interfaces named as such that are up, not loopback or a tunnel, and none
+ * of the networks Android connects the phone through (`connected`: Wi-Fi,
+ * mobile data, a VPN), with a private or link-local IPv4 address on a
+ * network of more than two addresses: the same rule as for the Wi-Fi.
  */
 fun servedNetworks(interfaces: List<PhoneInterface>, connected: Set<String>): List<LocalNetwork> =
     interfaces
-        .filter { it.up && !it.loopback && !it.pointToPoint && it.name !in connected }
+        .filter { it.up && !it.loopback && !it.pointToPoint && it.name !in connected && servedName(it.name) }
         .flatMap { phoneInterface ->
             phoneInterface.addresses.mapNotNull { (address, prefix) ->
                 val local = address.isSiteLocalAddress || address.isLinkLocalAddress

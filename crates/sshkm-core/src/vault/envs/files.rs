@@ -1772,9 +1772,13 @@ impl Vault {
 
     /// The revision of `parsed`, what a file held when it was read, as
     /// [`Self::compare_env_file`] gives one: a round told it as `seen`
-    /// takes an edit made since as one, instead of writing over it.
+    /// takes an edit made since as one, instead of writing over it. Makes
+    /// the key revisions are taken with if the vault has none yet, as
+    /// binding a file does, so the round compares by the same key: call it
+    /// in a change that is saved.
     #[cfg(feature = "env-files")]
-    pub fn env_file_revision(&self, parsed: &ParsedEnv) -> String {
+    pub fn env_file_revision(&mut self, parsed: &ParsedEnv) -> String {
+        self.ensure_revision_key();
         let key = self.revision_key().unwrap_or_else(made_up_key);
         revision(&key, &parsed_pairs(parsed))
     }

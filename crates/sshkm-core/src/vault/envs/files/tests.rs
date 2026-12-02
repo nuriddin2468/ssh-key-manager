@@ -2653,3 +2653,44 @@ fn older_versions_never_see_virtual_files() {
     assert!(f.vault.unbind_env_file(&env, &virtual_file).unwrap());
     assert_eq!(f.vault.environment(&env).unwrap().virtual_files, []);
 }
+
+/// A `.env` taken under management as the app does it: read, then in one
+/// change its revision as read and the binding, then a round keeping the
+/// vault's side by that revision. Returns the round's state of the file.
+fn adopt_after(f: &mut Fixture, between: impl FnOnce(&Path)) -> FileState {
+    let file = f.file(".env");
+    let (_, parsed) = f
+        .vault
+        .unmanaged_env_file(&f.project, &file, &f.ctx)
+        .unwrap();
+    let seen = f.vault.env_file_revision(&parsed);
+    f.bind(".env");
+    between(&f.path(".env"));
+    let env = f.env.clone();
+    let synced = f.sync_preferring(Some(Preference {
+        env_id: &env,
+        file: &file,
+        keep: KeepSide::Vault,
+        seen: Some(&seen),
+    }));
+    synced.files[0].state.clone()
+}
+
+#[test]
+fn a_file_taken_under_management_is_written_in_a_vault_without_a_revision_key_yet() {
+    let mut f = Fixture::new();
+    assert!(f.vault.revision_key().is_none());
+    fs::write(f.path(".env"), "PORT=3000\n").unwrap();
+    // The vault has API_TOKEN too: the file gets it.
+    assert_eq!(adopt_after(&mut f, |_| {}), FileState::InSync);
+    assert_eq!(read(&f.path(".env")), "PORT=3000\nAPI_TOKEN=tok-1\n");
+}
+
+#[test]
+fn a_file_edited_between_reading_and_writing_is_a_conflict_not_written_over() {
+    let mut f = Fixture::new();
+    fs::write(f.path(".env"), "PORT=3000\n").unwrap();
+    let state = adopt_after(&mut f, |path| fs::write(path, "PORT=4000\n").unwrap());
+    assert_eq!(state, FileState::Conflict);
+    assert_eq!(read(&f.path(".env")), "PORT=4000\n");
+}

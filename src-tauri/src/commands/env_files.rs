@@ -513,11 +513,8 @@ pub async fn envs_files_adopt(
             )?;
         }
         let ctx = context(state);
-        // What the file held as read: the round after the save writes it
-        // only if it still does, so an edit made in between isn't lost.
-        let (seen, parsed) = state.vault.with(&app, |vault| {
-            let (_, parsed) = vault.unmanaged_env_file(&project, &file, &ctx)?;
-            Ok((vault.env_file_revision(&parsed), parsed))
+        let (_, parsed) = state.vault.with(&app, |vault| {
+            Ok(vault.unmanaged_env_file(&project, &file, &ctx)?)
         })?;
         let every: Vec<ImportChoice> = parsed
             .vars
@@ -530,9 +527,14 @@ pub async fn envs_files_adopt(
                     .map_or_else(|| looks_secret(&var.name, &var.value), |c| c.secret),
             })
             .collect();
-        let vars = envs::chosen_variables(parsed, &every);
-        let imported = state.vault.change(&app, &state.backup_dir, |vault| {
+        let (imported, seen) = state.vault.change(&app, &state.backup_dir, |vault| {
             vault.name_first_part(rename.as_ref())?;
+            // What the file held as read, by the key the round compares with
+            // (made here if the vault has none yet): the round after the
+            // save writes it only if it still holds that, so an edit made in
+            // between isn't lost.
+            let seen = vault.env_file_revision(&parsed);
+            let vars = envs::chosen_variables(parsed, &every);
             let id = match &target {
                 // In the project whose folder has the file.
                 ImportTarget::New {
@@ -555,11 +557,14 @@ pub async fn envs_files_adopt(
             let counts = vault.import_env_variables(&id, &vars)?;
             vault.bind_env_file(&id, &file, &ctx)?;
             super::projects::apply_folder_choice(vault, &id, folder.as_ref())?;
-            Ok(EnvImported {
-                id,
-                counts,
-                file_problem: None,
-            })
+            Ok((
+                EnvImported {
+                    id,
+                    counts,
+                    file_problem: None,
+                },
+                seen,
+            ))
         })?;
         // A folder whose AI tools' rules the user asked for gets its line.
         super::env_agents::follow_choice(&app, state, &file.folder);

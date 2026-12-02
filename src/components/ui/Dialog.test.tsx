@@ -120,6 +120,24 @@ function DirectCall({ run }: { run: () => Promise<unknown> }) {
   );
 }
 
+/** A dialog whose save is started by a button, not a submit: only `onMutate` clears. */
+function ButtonSave({ run, useSave }: { run: () => Promise<unknown>; useSave: SaveHook }) {
+  const save = useSave(run);
+  return (
+    <DialogContent section="envs">
+      <DialogHeader title="Save" />
+      <DialogBody>
+        <button type="button" onClick={() => save.mutate(undefined)}>
+          Save now
+        </button>
+      </DialogBody>
+      <DialogFooter>
+        <span />
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
 function showDirect(run: () => Promise<unknown>) {
   render(
     <TooltipProvider>
@@ -238,4 +256,31 @@ describe('a direct call in a dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
+});
+
+describe('a save started by a button', () => {
+  for (const [name, useSave] of [
+    ['useAppMutation', useAppMutation],
+    ['useVaultMutation', useVaultMutation],
+  ] as const) {
+    it(`takes back what it failed with when it works (${name})`, async () => {
+      const run = vi.fn().mockRejectedValueOnce({ code: 'io', message: 'disk full' });
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <TooltipProvider>
+            <Dialog open>
+              <ButtonSave run={run} useSave={useSave as SaveHook} />
+            </Dialog>
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      const dialog = screen.getByRole('dialog');
+      fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
+      expect(await within(dialog).findByText('disk full')).toBeInTheDocument();
+      run.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Save now' }));
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+    });
+  }
 });

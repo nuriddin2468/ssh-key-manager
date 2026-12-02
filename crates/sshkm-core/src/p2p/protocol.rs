@@ -1169,6 +1169,17 @@ mod tests {
     #[test]
     fn what_each_side_took_goes_along_with_older_peers_both_ways() {
         use crate::vault::sync::{Counts, VaultCounts};
+        /// `Applied` as 0.11.0 has it.
+        #[derive(Deserialize, Debug, PartialEq)]
+        #[serde(tag = "type", rename_all = "camelCase")]
+        enum Before {
+            Applied {
+                hashes: BTreeMap<String, String>,
+                deferred: u32,
+                #[serde(default)]
+                vault: BTreeMap<String, String>,
+            },
+        }
         // From a 0.11.0 peer: no `took`, so this side doesn't know what
         // changed there.
         let old = r#"{"type":"applied","hashes":{"a":"1"},"deferred":2}"#;
@@ -1209,16 +1220,6 @@ mod tests {
         };
         let json = serde_json::to_string(&new).unwrap();
         assert!(json.contains(r#""took":{"#), "{json}");
-        #[derive(Deserialize, Debug, PartialEq)]
-        #[serde(tag = "type", rename_all = "camelCase")]
-        enum Before {
-            Applied {
-                hashes: BTreeMap<String, String>,
-                deferred: u32,
-                #[serde(default)]
-                vault: BTreeMap<String, String>,
-            },
-        }
         assert_eq!(
             serde_json::from_str::<Before>(&json).unwrap(),
             Before::Applied {

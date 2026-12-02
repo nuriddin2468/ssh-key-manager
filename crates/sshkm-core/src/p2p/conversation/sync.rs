@@ -472,39 +472,30 @@ fn talk(
     } else {
         &local.config
     });
-    // What changed here, for the other side to show: only what was
-    // written, so nothing when writing failed.
-    let took =
-        (written.is_ok() && !matches!(vault_written, Some(Err(_)))).then(|| Took::of(&summary));
-    let Message::Applied {
-        hashes: their_hashes,
-        deferred: deferred_there,
-        vault: their_vault,
-        took: their_took,
-    } = swap(
+    // What changed here goes along for the other side to show: only what
+    // was written, so nothing when writing failed.
+    let wrote = written.is_ok() && !matches!(vault_written, Some(Err(_)));
+    let there = swap_applied(
         session,
-        &Message::Applied {
+        Applied {
             hashes: digests(&after),
             deferred: summary.deferred,
             vault: vault_now
                 .as_ref()
                 .map(|now| now.digests.clone())
                 .unwrap_or_default(),
-            took,
+            took: wrote.then(|| Took::of(&summary)),
         },
-    )?
-    else {
-        return Err(PairingFailure::Broken);
-    };
+    )?;
     written?;
     summary.devices_added = learned.into_iter().map(|device| device.name).collect();
     vault_written.transpose()?;
-    summary.deferred_there = deferred_there;
-    summary.there = their_took;
+    summary.deferred_there = there.deferred;
+    summary.there = there.took;
 
-    state.base = agree(&local.state.base, &local.hasher, &after, &their_hashes);
+    state.base = agree(&local.state.base, &local.hasher, &after, &there.hashes);
     if let (Some(plan), Some(now)) = (&vault, &vault_now) {
-        remember_vault(&mut state, &local.state.vault, plan, now, &their_vault);
+        remember_vault(&mut state, &local.state.vault, plan, now, &there.vault);
     }
     let offered = digests(&theirs.hosts);
     state
@@ -513,6 +504,42 @@ fn talk(
     state.synced = OffsetDateTime::now_utc().format(&Rfc3339).ok();
     side.sync_keep(peer, &state)?;
     Ok(PairingPhase::Synced { summary })
+}
+
+/// What a side has after a sync, as its [`Message::Applied`] says.
+struct Applied {
+    hashes: BTreeMap<String, String>,
+    deferred: u32,
+    vault: BTreeMap<String, String>,
+    took: Option<Took>,
+}
+
+/// Swaps what each side has after the sync: this side's, the other's back.
+fn swap_applied(
+    session: &mut Session<impl Connection>,
+    mine: Applied,
+) -> Result<Applied, PairingFailure> {
+    let sent = Message::Applied {
+        hashes: mine.hashes,
+        deferred: mine.deferred,
+        vault: mine.vault,
+        took: mine.took,
+    };
+    let Message::Applied {
+        hashes,
+        deferred,
+        vault,
+        took,
+    } = swap(session, &sent)?
+    else {
+        return Err(PairingFailure::Broken);
+    };
+    Ok(Applied {
+        hashes,
+        deferred,
+        vault,
+        took,
+    })
 }
 
 /// Sends this side's manifest and reads the other's, checked.

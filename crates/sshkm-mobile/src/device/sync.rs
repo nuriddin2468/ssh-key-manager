@@ -295,6 +295,10 @@ pub struct SyncReport {
 
 /// How a sync ended.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "UniFFI passes an enum by value, and no Box crosses it; one per sync"
+)]
 pub enum SyncEnd {
     Synced {
         peer: Option<String>,

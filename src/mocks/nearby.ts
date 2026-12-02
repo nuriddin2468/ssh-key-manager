@@ -22,6 +22,8 @@
 //   answers that calls itself by that computer's name.
 // - `?nearby=phone`: a phone scans the code "Add a phone" shows a few
 //   seconds after it shows, and is added with the vault.
+// - `?vault=missing&nearby=phone`: a phone scans the code "Get my vault
+//   from a phone" shows, and gives this computer its vault.
 // - `?nearby=phone-key`: the Pixel's key is new to this computer, which
 //   offers to put it on its servers; and a Galaxy marked lost on the iMac
 //   still has its key on `staging-api`. `?nearby=phone-key-changed`: the
@@ -72,6 +74,8 @@ let name = 'macbook-pro';
 let visibleUntil: string | null = null;
 let joining = false;
 let inviteUntil: string | null = null;
+/** The phone a first sync is to be with, while this computer looks for it. */
+let firstSync: string | null = null;
 let reachable = true;
 let devices: NearbyDevice[] = [];
 let pairing: Pairing | null = null;
@@ -268,6 +272,7 @@ function status(): NearbyStatus {
     hiddenAfterAttempts: false,
     phones: true,
     inviteUntil,
+    firstSync,
     reachable,
     present: reachable && !locked(),
     ownFound: reachable && !locked() ? [IMAC] : [],
@@ -308,7 +313,15 @@ function start(
   kind: ConversationKind = 'pair',
 ): number {
   const id = nextId++;
-  pairing = { id, peer: null, outgoing, kind, phone: false, phase: { type: 'connecting' } };
+  pairing = {
+    id,
+    peer: null,
+    outgoing,
+    kind,
+    phone: false,
+    phase: { type: 'connecting' },
+    received: null,
+  };
   changed();
   later(800, () =>
     update(
@@ -375,7 +388,11 @@ function afterCompare(id: number) {
     update(id, { phase: { type: 'authorize', vault } });
   } else {
     update(id, { phase: { type: 'approving' } });
-    later(2500, () => transfer(id, () => update(id, { phase: { type: 'setMaster' } })));
+    later(2500, () =>
+      transfer(id, () =>
+        update(id, { phase: { type: 'setMaster' }, received: { logins: 42, servers: 7 } }),
+      ),
+    );
   }
 }
 
@@ -643,6 +660,40 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
           kind: 'device',
           phone: true,
           phase: { type: 'connecting' },
+          received: null,
+        };
+        changed();
+        later(800, () =>
+          update(id, { peer: 'Galaxy A56', phase: { type: 'compare', code: CODE } }),
+        );
+      });
+    }
+    changed();
+    return { size: MOCK_INVITE_SIZE, path: MOCK_INVITE_PATH, expires: shown };
+  },
+  nearby_join_invite: ({ on }) => {
+    if (!on) {
+      inviteUntil = null;
+      changed();
+      return null;
+    }
+    if (vaultState() !== 'missing')
+      return fail('already_exists', 'this computer has a vault already');
+    inviteUntil = new Date(Date.now() + 10 * 60_000).toISOString();
+    const shown = inviteUntil;
+    if (SWITCH === 'phone') {
+      later(4000, () => {
+        if (inviteUntil !== shown || active()) return;
+        inviteUntil = null;
+        const id = nextId++;
+        pairing = {
+          id,
+          peer: null,
+          outgoing: false,
+          kind: 'device',
+          phone: true,
+          phase: { type: 'connecting' },
+          received: null,
         };
         changed();
         later(800, () =>
@@ -667,6 +718,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
         kind: 'device',
         phone: false,
         phase: { type: 'connecting' },
+        received: null,
       };
       changed();
       later(800, () =>
@@ -702,8 +754,19 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (created instanceof Promise) return created;
     joining = false;
     visibleUntil = null;
-    addMine(pairing.peer ?? '?');
-    update(id, { phase: { type: 'joined' } });
+    const peer = pairing.peer ?? '?';
+    const phone = pairing.phone;
+    addMine(peer, phone);
+    update(id, { phase: { type: 'joined' }, received: null });
+    // Given by a phone: the first sync with it brings the servers.
+    if (phone) {
+      firstSync = peer;
+      changed();
+      later(3000, () => {
+        firstSync = null;
+        changed();
+      });
+    }
     return undefined;
   },
   nearby_devices: () => {
@@ -772,6 +835,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
       kind: 'sync',
       phone: false,
       phase: { type: 'connecting' },
+      received: null,
     };
     changed();
     later(600, () => update(id, { peer: 'iMac at home', phase: { type: 'syncing' } }));
@@ -823,6 +887,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
         kind: 'pair',
         phone: false,
         phase: { type: 'connecting' },
+        received: null,
       };
       changed();
       later(700, () =>
@@ -845,6 +910,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
       kind: 'pair',
       phone: false,
       phase: { type: 'connecting' },
+      received: null,
     };
     changed();
     later(700, () => {

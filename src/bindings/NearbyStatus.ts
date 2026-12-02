@@ -36,6 +36,11 @@ phones: boolean,
  */
 inviteUntil: string | null, 
 /**
+ * Given the vault by this phone, by its name: this computer looks for
+ * it, for the first sync, which brings the hosts and server keys.
+ */
+firstSync: string | null, 
+/**
  * Reachable by the user's devices while the vault is unlocked: the
  * setting.
  */

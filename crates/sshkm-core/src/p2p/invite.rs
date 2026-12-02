@@ -1,9 +1,16 @@
-//! The QR code a computer shows to add a phone to the user's devices
-//! (`docs/phone-sync.md`): where the computer listens, its device key, and a
-//! one-time token both mix into the handshake ([`Invite::session_key`],
-//! [`super::session::connect_invited`]).
+//! The QR code a computer shows a phone (`docs/phone-sync.md`): where the
+//! computer listens, its device key, and a one-time token both mix into the
+//! handshake ([`Invite::session_key`]). Of two kinds ([`InviteKind`]):
 //!
-//! The code is a short text, `sshkm:add?v=1&k=…&t=…&p=…&a=…,…`:
+//! - **add** (`sshkm:add?…`): a computer with the vault adds the phone to the
+//!   user's devices ([`super::session::connect_invited`]);
+//! - **join** (`sshkm:join?…`): a computer without a vault gets it from the
+//!   phone ([`super::session::connect_joining`]).
+//!
+//! Each kind has its own prefix, its own key derived from the token and its
+//! own handshake: a code of one kind never stands in for the other.
+//!
+//! The code is a short text, `sshkm:add?v=1&k=…&t=…&p=…&a=…,…` (or `join`):
 //!
 //! - `v`: the format's version, `1`;
 //! - `k`: the computer's device key, 32 bytes, unpadded base64url;
@@ -36,8 +43,10 @@ use super::PeerKey;
 use super::net::on_local_network;
 use crate::{Error, Result};
 
-/// What every code starts with.
+/// What a code to add a phone starts with.
 pub const PREFIX: &str = "sshkm:add?";
+/// What a code to give a computer the vault starts with.
+pub const JOIN_PREFIX: &str = "sshkm:join?";
 /// The version of the format this app makes and reads.
 pub const VERSION: &str = "1";
 /// Most addresses a code names.
@@ -49,9 +58,36 @@ const MAX_TEXT: usize = 256;
 
 const PSK_SALT: &[u8] = b"sshkm invite";
 const PSK_INFO: &[u8] = b"v1";
+const JOIN_PSK_INFO: &[u8] = b"join v1";
+
+/// What a code is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InviteKind {
+    /// A computer with the vault adds the phone to the user's devices.
+    Add,
+    /// A computer without a vault gets it from the phone.
+    Join,
+}
+
+impl InviteKind {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Add => PREFIX,
+            Self::Join => JOIN_PREFIX,
+        }
+    }
+
+    fn psk_info(self) -> &'static [u8] {
+        match self {
+            Self::Add => PSK_INFO,
+            Self::Join => JOIN_PSK_INFO,
+        }
+    }
+}
 
 /// What a computer's QR code says.
 pub struct Invite {
+    kind: InviteKind,
     key: PeerKey,
     token: Zeroizing<[u8; TOKEN_LEN]>,
     port: u16,
@@ -59,11 +95,12 @@ pub struct Invite {
 }
 
 impl Invite {
-    /// A new code for the computer with device key `key`, listening on
-    /// `port` at `addresses` (the first [`MAX_ADDRESSES`] different ones on
-    /// the local network, as `subnets` says, are kept), with a new random
-    /// token.
+    /// A new code of `kind` for the computer with device key `key`,
+    /// listening on `port` at `addresses` (the first [`MAX_ADDRESSES`]
+    /// different ones on the local network, as `subnets` says, are kept),
+    /// with a new random token.
     pub fn new(
+        kind: InviteKind,
         key: PeerKey,
         port: u16,
         addresses: &[Ipv4Addr],
@@ -89,6 +126,7 @@ impl Invite {
         let mut token = Zeroizing::new([0; TOKEN_LEN]);
         OsRng.fill_bytes(token.as_mut());
         Ok(Self {
+            kind,
             key,
             token,
             port,
@@ -102,7 +140,8 @@ impl Invite {
         let addresses: Vec<String> = self.addresses.iter().map(Ipv4Addr::to_string).collect();
         let token = Zeroizing::new(Base64UrlUnpadded::encode_string(self.token.as_ref()));
         Zeroizing::new(format!(
-            "{PREFIX}v={VERSION}&k={}&t={}&p={}&a={}",
+            "{}v={VERSION}&k={}&t={}&p={}&a={}",
+            self.kind.prefix(),
             Base64UrlUnpadded::encode_string(self.key.as_bytes()),
             *token,
             self.port,
@@ -115,8 +154,9 @@ impl Invite {
         if text.len() > MAX_TEXT {
             return Err(refused("too long"));
         }
-        let query = text
-            .strip_prefix(PREFIX)
+        let (kind, query) = [InviteKind::Add, InviteKind::Join]
+            .into_iter()
+            .find_map(|kind| Some((kind, text.strip_prefix(kind.prefix())?)))
             .ok_or_else(|| refused("not one"))?;
         let pairs = query
             .split('&')
@@ -183,11 +223,17 @@ impl Invite {
             return Err(refused("too many addresses"));
         }
         Ok(Self {
+            kind,
             key,
             token,
             port,
             addresses: kept,
         })
+    }
+
+    /// What the code is for.
+    pub fn kind(&self) -> InviteKind {
+        self.kind
     }
 
     /// The computer's device key: the phone checks the session's peer is it.
@@ -224,18 +270,19 @@ impl Invite {
     }
 
     /// The key both sides mix into the handshake: only someone who read the
-    /// code completes it.
+    /// code completes it. Each kind has its own.
     pub fn session_key(&self) -> Zeroizing<[u8; 32]> {
         let hkdf = Hkdf::<Sha256>::new(Some(PSK_SALT), self.token.as_ref());
         let mut key = Zeroizing::new([0; 32]);
-        hkdf.expand(PSK_INFO, key.as_mut())
+        hkdf.expand(self.kind.psk_info(), key.as_mut())
             .unwrap_or_else(|_| unreachable!("32 bytes is a valid length"));
         key
     }
 
-    /// Whether `other` is this code: the same computer, token and place.
+    /// Whether `other` is this code: the same kind, computer, token and place.
     pub fn same(&self, other: &Self) -> bool {
-        self.key == other.key
+        self.kind == other.kind
+            && self.key == other.key
             && bool::from(self.token.as_slice().ct_eq(other.token.as_slice()))
             && self.port == other.port
             && self.addresses == other.addresses
@@ -245,6 +292,7 @@ impl Invite {
 impl fmt::Debug for Invite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Invite")
+            .field("kind", &self.kind)
             .field("key", &self.key)
             .field("port", &self.port)
             .field("addresses", &self.addresses)
@@ -281,6 +329,7 @@ mod tests {
 
     fn invite() -> Invite {
         Invite::new(
+            InviteKind::Add,
             Identity::generate().unwrap().public(),
             51234,
             &["192.168.1.24".parse().unwrap(), "10.0.0.5".parse().unwrap()],
@@ -329,14 +378,14 @@ mod tests {
         .iter()
         .map(|ip| ip.parse().unwrap())
         .collect();
-        let made = Invite::new(key, 1, &all, &[]).unwrap();
+        let made = Invite::new(InviteKind::Add, key, 1, &all, &[]).unwrap();
         assert_eq!(
             made.addresses(),
             ["192.168.1.2", "10.0.0.1", "10.0.0.2", "10.0.0.3"]
                 .map(|ip| ip.parse::<Ipv4Addr>().unwrap())
         );
-        assert!(Invite::new(key, 1, &["8.8.8.8".parse().unwrap()], &[]).is_err());
-        assert!(Invite::new(key, 0, &["10.0.0.1".parse().unwrap()], &[]).is_err());
+        assert!(Invite::new(InviteKind::Add, key, 1, &["8.8.8.8".parse().unwrap()], &[]).is_err());
+        assert!(Invite::new(InviteKind::Add, key, 0, &["10.0.0.1".parse().unwrap()], &[]).is_err());
     }
 
     #[test]
@@ -429,6 +478,39 @@ mod tests {
         ] {
             let error = Invite::parse(text).unwrap_err();
             assert_eq!(error.code(), crate::ErrorCode::InvalidInput, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_join_code_is_another_kind_with_a_key_of_its_own() {
+        let key = Identity::generate().unwrap().public();
+        let join = Invite::new(
+            InviteKind::Join,
+            key,
+            51234,
+            &["192.168.1.24".parse().unwrap()],
+            &subnets(),
+        )
+        .unwrap();
+        let text = join.text();
+        assert!(text.starts_with("sshkm:join?v=1&k="), "{}", *text);
+        let read = Invite::parse(&text).unwrap();
+        assert_eq!(read.kind(), InviteKind::Join);
+        assert!(read.same(&join));
+        assert_eq!(*read.session_key(), *join.session_key());
+
+        // The same token in an add code: another kind, another key.
+        let as_add = Invite::parse(&text.replacen("sshkm:join?", "sshkm:add?", 1)).unwrap();
+        assert_eq!(as_add.kind(), InviteKind::Add);
+        assert!(!as_add.same(&join));
+        assert_ne!(*as_add.session_key(), *join.session_key());
+
+        // Strict about the kind's prefix as about the rest.
+        for bad in ["sshkm:joins?", "sshkm:JOIN?", "sshkm:join"] {
+            assert!(
+                Invite::parse(&text.replacen("sshkm:join?", bad, 1)).is_err(),
+                "{bad}"
+            );
         }
     }
 }

@@ -309,6 +309,55 @@ check of what the QR says stay in the core.
   devices, which of them are here, "Sync" for each and "Sync all", the review and the
   summary; the phone is reachable while it is open.
 
+## A new computer from the phone (step I)
+
+A computer without a vault gets it from the phone, then its hosts and server keys with the
+first sync. The same QR pairing as above, with the roles the other way round.
+
+- **The code.** The new computer shows it ("Get my vault from a phone", next to "Get the
+  vault from my other computer", hidden in release builds like "Add a phone"). The phone
+  scans it from My devices → "Set up a new computer".
+  - The text: `sshkm:join?v=1&k&t&p&a`, read as strictly as an `add` code.
+  - Its own path, handshake prologue (`sshkm-join/1`) and key (HKDF info `join v1`): neither
+    code stands in for the other.
+  - A phone scanning the wrong kind in either flow says which kind it is.
+  - The code lives at most ten minutes. It is kept out of screen captures while it shows,
+    and goes when the dialog closes, when the app quits, once it is used, or once a vault
+    appears on the computer (opened, created, or put on disk by a cloud folder). A phone
+    getting through the handshake then isn't admitted, and the computer tells the phone it
+    has a vault rather than none, so no vault is sent.
+- **Roles.** The phone gives the vault and opens the connection, so it is the Noise
+  initiator (`connect_joining`) and speaks `Purpose::AddDevice`, as any side that connects
+  to give does. The core's `own::add` is unchanged.
+  - The phone checks the computer's key against the code's before it sends its own.
+  - The computer's port takes one conversation, from the local network only.
+- **The computer's checks.** The six digits are compared on both screens.
+  - The vault file and its secret go through `check_moved`, then `take_vault`, as from
+    another computer.
+  - Before the master password is set, the computer shows which device the vault came from
+    and what it holds (logins and servers), with "This isn't my vault", which deletes it
+    (it was only in memory). Someone who photographs the code and connects first could
+    otherwise hand over their own vault.
+- **The phone's yes.** Giving happens only from the flow its user started. The phone asks
+  "Give your vault to {computer}?" under the code compare, then confirms the way only the
+  app can: the fingerprint, through the vault's fingerprint-unlock Keystore key (a
+  `CryptoObject` the core checks), or the master password, which the core verifies.
+  - The phone must be one of the user's devices.
+  - The file and its secret stay in Rust.
+- **Then the hosts.** Once its master password is set, the computer looks for the phone
+  among the user's devices for up to five minutes and starts a sync with it: the host blocks
+  and `known_hosts` come with it, as with any sync. Never private keys; the phone has none.
+  - A sync that failed in a way that can pass (the phone not reached, the connection broken,
+    nobody answering in time) is started again while the five minutes last. One the user
+    cancelled or closed, or that was declined or refused (not one of the user's devices,
+    another vault, a locked vault, another version), isn't: no dialog comes back by itself,
+    and closing that sync's dialog stops the looking.
+  - The phone stays reachable that long, only while its vault is unlocked, and shows
+    "Waiting for {computer} to sync — Stop". Locking or leaving ends it.
+- **Compatibility.** Nothing new on the wire after the handshake: the same `Hello`,
+  `AddDevice` with `joins`, file, secret and `Received`. A computer needs this version to
+  show a join code.
+
 ## Tests
 
 - Rust (`sshkm-mobile`): the phone's side against the core's scripted computer side (made

@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
 import { toastError } from '@/api/useAppMutation';
+import type { ReceivedVault } from '@/bindings/ReceivedVault';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextField } from '@/components/ui/TextField';
 import { DeviceIcon, METHOD_NAME } from '@/features/passwords/device';
 import { MasterPasswordFields, masterReady } from '@/features/passwords/MasterPasswordFields';
@@ -124,11 +126,24 @@ export function TransferStep({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** The vault came: a master password for this computer, then it opens. */
-export function SetMasterStep({ id, peer }: { id: number; peer: string }) {
+/**
+ * The vault came: what it holds and from which device, so the user can tell
+ * it is theirs ("This isn't my vault" throws it away), then a master
+ * password for this computer, and it opens.
+ */
+export function SetMasterStep({
+  id,
+  peer,
+  received,
+}: {
+  id: number;
+  peer: string;
+  received: ReceivedVault | null;
+}) {
   const { t } = useTranslation();
   const [master, setMaster] = useState('');
   const [repeat, setRepeat] = useState('');
+  const [discarding, setDiscarding] = useState(false);
   const finish = useSecretCall(api.nearbyFinishJoin);
   const ready = masterReady(master, repeat);
 
@@ -146,6 +161,15 @@ export function SetMasterStep({ id, peer }: { id: number; peer: string }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
+      {received ? (
+        <p className="rounded-xl border border-line bg-shade/10 px-3.5 py-2.5 text-[13px] leading-5 font-medium">
+          {t('nearby.own.receivedFrom', {
+            peer,
+            logins: t('nearby.own.logins', { count: received.logins }),
+            servers: t('nearby.own.servers', { count: received.servers }),
+          })}
+        </p>
+      ) : null}
       <p className="text-[13px] leading-5 text-fg-2">{t('nearby.own.setMaster', { peer })}</p>
       <MasterPasswordFields
         value={master}
@@ -164,6 +188,31 @@ export function SetMasterStep({ id, peer }: { id: number; peer: string }) {
       >
         {t('nearby.own.finish')}
       </Button>
+      {received ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          className="w-full text-critical"
+          onClick={() => setDiscarding(true)}
+        >
+          {t('nearby.own.notMine')}
+        </Button>
+      ) : null}
+      <ConfirmDialog
+        open={discarding}
+        onOpenChange={setDiscarding}
+        title={t('nearby.own.notMineTitle')}
+        description={t('nearby.own.notMineBody')}
+        confirmLabel={t('nearby.own.notMineConfirm')}
+        destructive
+        onConfirm={() => {
+          setDiscarding(false);
+          // Closing the conversation drops the vault that waits for its
+          // master password: it was only ever in memory.
+          void api.nearbyClose(id).catch((error) => toastError(t, error));
+        }}
+      />
     </form>
   );
 }

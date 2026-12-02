@@ -1,4 +1,11 @@
-import { CloudOff, Download, FileKey, HardDrive, RectangleEllipsis } from 'lucide-react';
+import {
+  CloudOff,
+  Download,
+  FileKey,
+  HardDrive,
+  RectangleEllipsis,
+  Smartphone,
+} from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -6,7 +13,8 @@ import { invalidateAll } from '@/api/queries';
 import { useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import { Button } from '@/components/ui/Button';
-import { setStatus } from '@/features/nearby/queries';
+import { AddPhoneDialog } from '@/features/nearby/AddPhoneDialog';
+import { setStatus, useNearby } from '@/features/nearby/queries';
 import { OpenExistingVaultButton } from './files';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
@@ -34,6 +42,10 @@ export function CreateVault() {
       navigate({ page: 'nearby' });
     },
   });
+  // Or the vault on the user's phone, by a QR code it scans (builds that
+  // offer phones only).
+  const phones = useNearby().data?.phones ?? false;
+  const [fromPhone, setFromPhone] = useState(false);
 
   // The recovery key stays out of TanStack's caches, and must be in place
   // before the status refresh shows the unlocked vault.
@@ -108,7 +120,18 @@ export function CreateVault() {
         >
           {t('nearby.getVault')}
         </Button>
+        {phones ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+            onClick={() => setFromPhone(true)}
+          >
+            {t('nearby.phone.join.button')}
+          </Button>
+        ) : null}
       </div>
+      <AddPhoneDialog join open={fromPhone} onClose={() => setFromPhone(false)} />
     </VaultCard>
   );
 }

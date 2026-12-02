@@ -181,6 +181,7 @@ pub fn run() {
             commands::nearby::nearby_join,
             commands::nearby::nearby_add_device,
             commands::nearby::nearby_invite,
+            commands::nearby::nearby_join_invite,
             commands::nearby::nearby_authorize,
             commands::nearby::nearby_finish_join,
             commands::nearby::nearby_devices,

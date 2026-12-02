@@ -105,6 +105,17 @@ pub async fn nearby_invite(
     on_nearby(&nearby, move |nearby| nearby.invite(on)).await
 }
 
+/// On a computer without a vault: shows a new QR code for a phone to scan
+/// to give this computer the vault, or (`on` false) stops showing it. Only
+/// builds that offer it.
+#[tauri::command]
+pub async fn nearby_join_invite(
+    nearby: State<'_, SharedNearby>,
+    on: bool,
+) -> AppResult<Option<InviteCode>> {
+    on_nearby(&nearby, move |nearby| nearby.join_invite(on)).await
+}
+
 /// Makes a device found nearby (its id) or at an address one of the user's
 /// devices, giving it the vault if it has none. Returns the conversation's
 /// id; the rest comes as events.

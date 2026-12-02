@@ -9,6 +9,7 @@ import {
   Pencil,
   Plug,
   Radar,
+  Smartphone,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import { Tabs } from '@/components/ui/Tabs';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { formatDate } from '@/lib/format';
+import { AddPhoneDialog } from './AddPhoneDialog';
 import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
@@ -70,6 +72,7 @@ export function NearbyPage() {
   const [byAddress, setByAddress] = useState(false);
   const [toRemove, setToRemove] = useState<Contact | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
+  const [fromPhone, setFromPhone] = useState(false);
   const left = useCountdown(status.data?.visibleUntil ?? null);
 
   // Look for others while the page is open.
@@ -159,6 +162,15 @@ export function NearbyPage() {
                     onClick={() => join.mutate(true)}
                   >
                     {t('nearby.getVault')}
+                  </Button>
+                ) : null}
+                {vault === 'missing' && !joining && data?.phones ? (
+                  <Button
+                    size="sm"
+                    icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+                    onClick={() => setFromPhone(true)}
+                  >
+                    {t('nearby.phone.join.button')}
                   </Button>
                 ) : null}
                 {vault === 'locked' ? (
@@ -443,6 +455,7 @@ export function NearbyPage() {
           label={t('nearby.chat.removeChat')}
         />
       </ConfirmDialog>
+      <AddPhoneDialog join open={fromPhone} onClose={() => setFromPhone(false)} />
     </>
   );
 }

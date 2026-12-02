@@ -13,7 +13,7 @@ use sshkm_core::p2p::connection::{Connection, pipe};
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, conversation,
 };
-use sshkm_core::p2p::invite::Invite;
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::p2p::protocol::{Item, SecretText, VaultState};
 use sshkm_core::p2p::{Identity, PeerKey, accept_invited, connect_invited};
 use sshkm_core::vault::{DeviceKind, EntryInput, Vault, VaultPaths};
@@ -575,6 +575,7 @@ fn one_conversation_at_a_time() {
     assert!(phone.turn().is_none());
     let code = read_code(
         &Invite::new(
+            InviteKind::Add,
             Identity::generate().unwrap().public(),
             4000,
             &["192.168.1.24".parse().unwrap()],
@@ -596,9 +597,38 @@ fn one_conversation_at_a_time() {
 }
 
 #[test]
+fn a_new_computer_s_code_is_named_as_such_not_tried() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let join = Invite::new(
+        InviteKind::Join,
+        Identity::generate().unwrap().public(),
+        4000,
+        &["192.168.1.24".parse().unwrap()],
+        &[],
+    )
+    .unwrap();
+    let home = vec![LocalNetwork {
+        address: "192.168.1.40".into(),
+        prefix: 24,
+    }];
+    let code = read_code(&join.text(), home).unwrap();
+    let user = Arc::new(PhoneUser::new(Answer::Matches));
+    assert_eq!(
+        phone.pair(code, Arc::clone(&user) as Arc<dyn ConversationUi>),
+        PairingEnd::Failed {
+            reason: Failure::JoinCode
+        }
+    );
+    // Nothing was tried.
+    assert!(user.steps.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_code_is_read_strictly_and_its_own_network_s_address_first() {
     let key = Identity::generate().unwrap().public();
     let invite = Invite::new(
+        InviteKind::Add,
         key,
         51234,
         &["10.0.0.5".parse().unwrap(), "192.168.1.24".parse().unwrap()],

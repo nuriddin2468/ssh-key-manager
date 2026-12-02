@@ -1199,6 +1199,23 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   a code strictly (exactly its fields, canonical base64url, a port) and connects only to
   its addresses on the phone's own local network, nowhere else. The phone is recorded with
   `kind: "phone"`.
+- **Getting the vault from a phone** ([design](docs/phone-sync.md); debug builds only, as
+  above). On a computer without a vault, "Get my vault from a phone" shows a join code
+  (`sshkm:join`), with the same fields, rules and lifetime as an "Add a phone" code. The
+  window is kept out of captures while it shows, and the code goes when the dialog closes,
+  when the app quits, once used, or once a vault appears on the computer (a phone is
+  admitted only while there is none, and is told of one that appeared, so it sends nothing). The phone connects and starts the handshake itself,
+  as the side that gives the vault, with a prologue (`sshkm-join/1`) and a key (HKDF info
+  `join v1`) of its own, so neither kind of code completes the other's handshake. It
+  checks the computer's device key against the code's before it sends its own. The code
+  comparison follows, then the phone user's fingerprint or master password, as the app
+  checks them, then the vault file and its secret. On the computer they go through the
+  same bounds and checks as a vault from another computer, and stay in memory until a
+  master password is set. Meanwhile the computer shows which device the vault came from
+  and what it holds, with "This isn't my vault", which throws it away: someone who
+  photographed the code and connected first could otherwise hand over their own vault.
+  The hosts and server keys come with the first sync, which the computer starts with
+  that phone.
 - **Reachable by own devices.** While the vault is unlocked, there is another own
   device, and the user didn't switch it off, the app listens on a port of its own
   and announces it as `_sshkm-own._tcp` under an HMAC of its device key and the

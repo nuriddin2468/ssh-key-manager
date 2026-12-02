@@ -727,6 +727,14 @@ const uz = {
       wifi: 'Telefon shu kompyuter bilan bir xil Wi‑Fi tarmogʻida boʻlishi kerak.',
       share:
         'Bu kodni ekran namoyishi va yozuvlarda koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
+      join: {
+        button: 'Telefonimdan olish',
+        title: 'Omborni telefoningizdan oling',
+        description:
+          'Telefon shu kompyuterga omborni, soʻng serverlaringiz va ularning kalitlarini beradi.',
+        step1:
+          'Telefoningizda SSH Key Manager’ni oching, «Mening qurilmalarim»ga oʻting va «Yangi kompyuterni sozlash»ni bosing.',
+      },
     },
     own: {
       titleOut: '{{peer}}ni qurilmalarimga qoʻshish',
@@ -752,6 +760,20 @@ const uz = {
       joined:
         'Ombor shu kompyuterda va ochiq. Serverlarni shu yerga olib kelish uchun sinxronlang.',
       syncNow: 'Hozir sinxronlash',
+      descriptionFromPhone:
+        'Omborni faqat oʻz telefoningizdan va ikkala ekranda bir xil kod boʻlsagina qabul qiling.',
+      receivedFrom: '{{peer}}dan: {{logins}}, {{servers}}.',
+      logins_one: '{{count}} ta login',
+      logins_other: '{{count}} ta login',
+      servers_one: '{{count}} ta server',
+      servers_other: '{{count}} ta server',
+      notMine: 'Bu mening omborim emas',
+      notMineTitle: 'Kelgan ombor oʻchirilsinmi?',
+      notMineBody:
+        'U faqat xotirada edi: shu kompyuterda undan hech narsa qolmaydi. Soʻng oʻz omboringizni oʻz qurilmangizdan oling.',
+      notMineConfirm: 'Oʻchirish',
+      joinedPhone: 'Ombor shu kompyuterda va ochiq.',
+      firstSync: 'Serverlaringiz va ularning kalitlari {{peer}}dan olib kelinmoqda…',
     },
     sync: {
       title: '{{peer}} bilan sinxronlash',

@@ -18,7 +18,7 @@ use std::time::Duration;
 use sshkm_core::Error;
 use sshkm_core::p2p::conversation::{IO_TIMEOUT, PairingPhase, conversation};
 use sshkm_core::p2p::deadline::Deadline;
-use sshkm_core::p2p::invite::Invite;
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::p2p::net::same_network;
 use sshkm_core::p2p::{Session, accept_invited};
 
@@ -90,6 +90,12 @@ impl PhoneDevice {
         reason = "UniFFI passes objects as Arc"
     )]
     pub fn pair(&self, code: Arc<ScannedCode>, ui: Arc<dyn ConversationUi>) -> PairingEnd {
+        // A new computer's code is for giving it the vault, never this.
+        if code.invite.kind() != InviteKind::Add {
+            return PairingEnd::Failed {
+                reason: Failure::JoinCode,
+            };
+        }
         let Some(_turn) = self.turn() else {
             return PairingEnd::Failed {
                 reason: Failure::Busy,

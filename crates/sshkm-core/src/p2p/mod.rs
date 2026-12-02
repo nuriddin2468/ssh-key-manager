@@ -36,6 +36,6 @@ pub mod session;
 pub use identity::{Identity, PeerKey};
 pub use protocol::Message;
 pub use session::{
-    Session, accept, accept_invited, accept_own, accept_with, connect, connect_invited,
-    connect_own, connect_with,
+    Session, accept, accept_invited, accept_joining, accept_own, accept_with, connect,
+    connect_invited, connect_joining, connect_own, connect_with,
 };

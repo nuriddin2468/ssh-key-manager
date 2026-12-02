@@ -61,7 +61,7 @@ export function HostPasswordDialog({
   onDone,
 }: HostPasswordDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const username = user;
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -140,12 +140,13 @@ export function HostPasswordDialog({
 
   const generate = async () => {
     setGenerating(true);
+    failure.clear();
     try {
       setPassword(await api.vaultGenerate(GENERATE));
       setVisible(true);
       setGenerated(true);
     } catch (error) {
-      showError(error);
+      failure.show(error);
     } finally {
       setGenerating(false);
     }

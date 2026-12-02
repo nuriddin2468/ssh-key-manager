@@ -51,7 +51,7 @@ interface Picked {
  */
 export function ImportEnvDialog({ all, into, onDone }: ImportEnvDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const envLabelOf = useEnvLabel();
   const names = useProjectNames();
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -75,6 +75,7 @@ export function ImportEnvDialog({ all, into, onDone }: ImportEnvDialogProps) {
 
   const pick = useMutation({
     mutationFn: api.envsImportPick,
+    onMutate: failure.clear,
     onSuccess: (result) => {
       if (!result) return;
       setError(null);
@@ -108,7 +109,7 @@ export function ImportEnvDialog({ all, into, onDone }: ImportEnvDialogProps) {
       };
       const message = messages[appError.code];
       if (message) setError(message);
-      else if (appError.code !== 'cancelled') showError(appError);
+      else if (appError.code !== 'cancelled') failure.show(appError);
     },
   });
 

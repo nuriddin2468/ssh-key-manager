@@ -1770,6 +1770,15 @@ impl Vault {
         })
     }
 
+    /// The revision of `parsed`, what a file held when it was read, as
+    /// [`Self::compare_env_file`] gives one: a round told it as `seen`
+    /// takes an edit made since as one, instead of writing over it.
+    #[cfg(feature = "env-files")]
+    pub fn env_file_revision(&self, parsed: &ParsedEnv) -> String {
+        let key = self.revision_key().unwrap_or_else(made_up_key);
+        revision(&key, &parsed_pairs(parsed))
+    }
+
     /// Where `bound`'s file and the vault stand, and, when `how` acts, what
     /// is done about it: the file rewritten from the vault when only the
     /// vault changed or `prefer` says so, and written when it was never

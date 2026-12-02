@@ -5,12 +5,12 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { TFunction } from 'i18next';
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { invalidateAll, keys, queryClient, useVaultStatus } from '@/api/queries';
-import { failureOf, toastError } from '@/api/useAppMutation';
+import { type ErrorShower, failureOf, toastError } from '@/api/useAppMutation';
 import type { Environment } from '@/bindings/Environment';
 import type { LockReason } from '@/bindings/LockReason';
 import type { VaultStatus } from '@/bindings/VaultStatus';
@@ -104,17 +104,21 @@ export function toastVaultError(t: TFunction, error: unknown): void {
 /**
  * Says a failed vault command where the user is: a locked vault or a
  * conflict as `handleVaultError` does, anything else above the buttons of
- * the dialog the component is in, else in a toast.
+ * the dialog the component is in, else in a toast. Each try calls `clear`
+ * first, as with `useShowError`.
  */
-export function useShowVaultError(): (error: unknown) => void {
+export function useShowVaultError(): ErrorShower {
   const { t } = useTranslation();
   const dialog = useDialogErrors();
-  return useCallback(
-    (error: unknown) => {
-      if (handleVaultError(t, error)) return;
-      if (dialog?.show(failureOf(t, error))) return;
-      toastError(t, error);
-    },
+  return useMemo(
+    () => ({
+      show: (error: unknown) => {
+        if (handleVaultError(t, error)) return;
+        if (dialog?.show(failureOf(t, error))) return;
+        toastError(t, error);
+      },
+      clear: () => dialog?.clear(),
+    }),
     [t, dialog],
   );
 }

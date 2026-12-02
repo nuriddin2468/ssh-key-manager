@@ -139,6 +139,19 @@ describe('the Environments card', () => {
     expect(within(card).getByText('In shop-web · not managed yet')).toBeInTheDocument();
   });
 
+  it('leaves out a found file of a folder the project no longer has', async () => {
+    // The last search ran before the folder was removed.
+    api.envsFilesOverview.mockResolvedValue({
+      files: [],
+      unmanaged: [found('~/code/old', '.env'), found('~/code/shop', '.env.local')],
+      truncated: false,
+    });
+    show(shop);
+    const card = await environmentsCard();
+    expect(within(card).getByText('.env.local')).toBeInTheDocument();
+    expect(within(card).queryByText('.env')).toBeNull();
+  });
+
   it('looks for nothing while the vault is locked', async () => {
     show(shop, 'locked');
     expect(await screen.findByRole('heading', { name: 'Folders' })).toBeInTheDocument();

@@ -5,13 +5,25 @@ import { Toaster, toast } from 'sonner';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useAppMutation, useShowError } from '@/api/useAppMutation';
 import { stubPointer } from '@/features/envs/testing';
+import { useVaultMutation } from '@/features/passwords/vault';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, fromToast } from './Dialog';
 import { TextField } from './TextField';
 import { TooltipProvider } from './Tooltip';
 
-/** A dialog's form: Notes first, then Name, which must be filled in. */
-function SaveForm({ run }: { run: () => Promise<unknown> }) {
-  const save = useAppMutation(run);
+type SaveHook = typeof useAppMutation<undefined, unknown>;
+
+/**
+ * A dialog's form: Notes first, then Name, which must be filled in, saved
+ * with `useSave` (`useAppMutation` or `useVaultMutation`).
+ */
+function SaveForm({
+  run,
+  useSave = useAppMutation,
+}: {
+  run: () => Promise<unknown>;
+  useSave?: SaveHook;
+}) {
+  const save = useSave(run);
   const [notes, setNotes] = useState('');
   const [name, setName] = useState('');
   const [touched, setTouched] = useState(false);
@@ -41,14 +53,14 @@ function SaveForm({ run }: { run: () => Promise<unknown> }) {
   );
 }
 
-function show(run: () => Promise<unknown>) {
+function show(run: () => Promise<unknown>, useSave?: SaveHook) {
   const onOpenChange = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
       <TooltipProvider>
         <Toaster />
         <Dialog open onOpenChange={onOpenChange}>
-          <SaveForm run={run} />
+          <SaveForm run={run} useSave={useSave} />
         </Dialog>
       </TooltipProvider>
     </QueryClientProvider>,
@@ -69,12 +81,54 @@ afterEach(() => {
 
 /** Says a failure, outside any dialog's footer. */
 function Probe() {
-  const showError = useShowError();
+  const failure = useShowError();
   return (
-    <button type="button" onClick={() => showError({ code: 'io', message: 'gone' })}>
+    <button type="button" onClick={() => failure.show({ code: 'io', message: 'gone' })}>
       Fail
     </button>
   );
+}
+
+/**
+ * A dialog with a direct call (Generate, not a submit) that says its
+ * failure through `useShowError`, and a submit that does nothing else.
+ */
+function DirectCall({ run }: { run: () => Promise<unknown> }) {
+  const failure = useShowError();
+  const generate = async () => {
+    failure.clear();
+    try {
+      await run();
+    } catch (error) {
+      failure.show(error);
+    }
+  };
+  return (
+    <DialogContent section="envs">
+      <form onSubmit={(event) => event.preventDefault()} className="flex min-h-0 flex-col">
+        <DialogHeader title="Generate" />
+        <DialogBody>
+          <button type="button" onClick={() => void generate()}>
+            Generate
+          </button>
+        </DialogBody>
+        <DialogFooter>
+          <button type="submit">Save</button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+function showDirect(run: () => Promise<unknown>) {
+  render(
+    <TooltipProvider>
+      <Dialog open>
+        <DirectCall run={run} />
+      </Dialog>
+    </TooltipProvider>,
+  );
+  return screen.getByRole('dialog');
 }
 
 describe('a dialog and toasts', () => {
@@ -135,5 +189,53 @@ describe('a failed save in a dialog', () => {
     expect(error).toHaveBeenCalledWith('The file could not be read or written.', {
       description: 'gone',
     });
+  });
+
+  it('goes with useVaultMutation too on the next try', async () => {
+    const run = vi.fn().mockRejectedValueOnce({ code: 'io', message: 'disk full' });
+    show(run, useVaultMutation);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'dev' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText('disk full')).toBeInTheDocument();
+
+    run.mockResolvedValueOnce(undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+  });
+
+  it('leaves a locked vault to its own handling, not to the dialog', async () => {
+    const error = vi.spyOn(toast, 'error');
+    const run = vi.fn().mockRejectedValue({ code: 'vault_locked', message: 'locked' });
+    show(run, useVaultMutation);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'dev' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith('The vault is locked. Unlock it and try again.'),
+    );
+    expect(within(screen.getByRole('dialog')).queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a direct call in a dialog', () => {
+  it('takes back what it failed with when it is tried again and works', async () => {
+    const run = vi.fn().mockRejectedValueOnce({ code: 'io', message: 'no generator' });
+    const dialog = showDirect(run);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(await within(dialog).findByText('no generator')).toBeInTheDocument();
+
+    run.mockResolvedValueOnce(undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+  });
+
+  it('loses what it failed with on a submit, a new try', async () => {
+    const dialog = showDirect(() => Promise.reject({ code: 'io', message: 'no generator' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    expect(await within(dialog).findByText('no generator')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 });

@@ -210,14 +210,17 @@ export function Cards({
   const places = usePlaces(project?.id).data;
   const folders = useFoldersCard(project, members.folders, gone.folders, locked, library, places);
   // The `.env` files in the project's folders that no environment writes:
-  // looked for only with the vault open, as the Files view does.
+  // looked for only with the vault open, as the Files view does, and only
+  // in the folders it has now (the last search may predate a removal).
   const overview = useFilesOverview(
     project?.id ?? null,
     Boolean(project) && !locked && members.folders.length > 0,
   ).data;
   const found =
     project && !locked
-      ? (overview?.unmanaged ?? []).filter((item) => item.project === project.id)
+      ? (overview?.unmanaged ?? []).filter(
+          (item) => item.project === project.id && project.folders.includes(item.file.folder),
+        )
       : [];
   const environments = useEnvironmentsCard(
     origin,

@@ -1,6 +1,6 @@
 {
   "kind": "fixed",
-  "en": "Take under management… no longer reports a failure when the environment was saved and only writing its .env file failed: it now says the environment is saved and the file wasn’t written.",
-  "ru": "«Взять под управление…» больше не сообщает об ошибке, когда окружение сохранено и не удалось только записать файл .env: теперь приложение пишет, что окружение сохранено, а файл не записан.",
-  "uz": "«Boshqaruvga olish…» endi muhit saqlanib, faqat .env faylini yozish muvaffaqiyatsiz boʻlganda xato haqida xabar bermaydi: endi ilova muhit saqlanganini va fayl yozilmaganini aytadi."
+  "en": "Take under management… now tells a failed save from a file it couldn’t write: when the environment is saved but its .env file isn’t written (read-only, a full disk, edited in the meantime), it says so, instead of reporting a failure or that the file is written.",
+  "ru": "«Взять под управление…» теперь отличает несохранённое окружение от незаписанного файла: если окружение сохранено, а файл .env не записан (только для чтения, нет места на диске, изменён тем временем), приложение так и пишет, а не сообщает об ошибке или о том, что файл записан.",
+  "uz": "«Boshqaruvga olish…» endi saqlanmagan muhitni yozilmagan fayldan ajratadi: muhit saqlanib, .env fayli yozilmasa (faqat oʻqish uchun, diskda joy yoʻq, oraliqda oʻzgargan), ilova xato yoki fayl yozildi deyish oʻrniga shuni aytadi."
 }

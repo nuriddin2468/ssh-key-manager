@@ -27,7 +27,7 @@ interface VariableDialogProps {
  */
 export function VariableDialog({ env, variable, onDone }: VariableDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowVaultError();
+  const failure = useShowVaultError();
   const envLabelOf = useEnvLabel();
   const valueId = useId();
   const [name, setName] = useState(variable?.name ?? '');
@@ -74,6 +74,7 @@ export function VariableDialog({ env, variable, onDone }: VariableDialogProps) {
 
   const loadCurrent = () => {
     if (!variable || reveal.pending) return;
+    failure.clear();
     reveal
       .call(env.id, variable.name)
       .then((current) => {
@@ -81,7 +82,7 @@ export function VariableDialog({ env, variable, onDone }: VariableDialogProps) {
         // The button is gone with the loaded value: go on in the field.
         requestAnimationFrame(() => valueField.current?.focus());
       })
-      .catch((error: unknown) => showError(error));
+      .catch((error: unknown) => failure.show(error));
   };
 
   const submit = (event: FormEvent) => {

@@ -184,7 +184,7 @@ const DEVICE_UNLOCK = { macos: 'Touch ID', windows: 'Windows Hello', linux: null
  */
 export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
-  const showError = useShowVaultError();
+  const failure = useShowVaultError();
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
@@ -205,6 +205,7 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!master || create.pending) return;
+    failure.clear();
     try {
       setRecoveryKey(await create.call(master));
       // A key from before, not yet confirmed as saved, opens nothing now.
@@ -213,7 +214,7 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
       void invalidateAll();
     } catch (error) {
       if (AppError.from(error).code === 'wrong_passphrase') setWrong(true);
-      else showError(error);
+      else failure.show(error);
     }
   };
 

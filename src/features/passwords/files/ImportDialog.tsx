@@ -85,7 +85,7 @@ type Step =
  */
 export function ImportDialog({ onDone }: ImportDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const doneId = useId();
   const status = useVaultStatus();
   const locked = status.data !== undefined && status.data.state !== 'unlocked';
@@ -112,6 +112,7 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
 
   const preview = useMutation({
     mutationFn: (_source: ImportSource) => api.vaultImportPreview(),
+    onMutate: failure.clear,
     onSuccess: (picked, source) => {
       if (!picked) return;
       const { path } = picked;
@@ -135,7 +136,7 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
       };
       const message = messages[appError.code];
       if (message) setError(message);
-      else if (appError.code !== 'cancelled') showError(appError);
+      else if (appError.code !== 'cancelled') failure.show(appError);
     },
   });
 

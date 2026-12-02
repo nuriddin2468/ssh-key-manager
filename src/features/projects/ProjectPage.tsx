@@ -119,13 +119,17 @@ export function ProjectPage({ id }: { id?: string }) {
       navigate({ page: 'projects' });
     },
   });
-  const addFolder = useVaultMutation(() => api.projectsAddFolder(id ?? ''), {
-    success: (saved) => (saved ? t('projects.folderAdded') : undefined),
-    onSuccess: (saved) => {
-      void refreshSuggestions();
-      if (saved) void announceFound(t, saved, project?.folders ?? [], setAdopting);
+  // `before`: the project's folders when Add was chosen, to tell the new one.
+  const addFolder = useVaultMutation(
+    (_before: readonly string[]) => api.projectsAddFolder(id ?? ''),
+    {
+      success: (saved) => (saved ? t('projects.folderAdded') : undefined),
+      onSuccess: (saved, before) => {
+        void refreshSuggestions();
+        if (saved) void announceFound(t, saved, before, setAdopting);
+      },
     },
-  });
+  );
   const join = useJoinMade();
   // Marks what was made (`memberKey`, or `envs:<id>`) and puts it in the project.
   const remember = (made: string) => setMade((current) => new Set(current).add(made));
@@ -184,7 +188,7 @@ export function ProjectPage({ id }: { id?: string }) {
       dialogs.unlockVault({ description: t('projects.unlockToChange') });
       return;
     }
-    if (kind === 'folder') addFolder.mutate(undefined);
+    if (kind === 'folder') addFolder.mutate(project?.folders ?? []);
     else setAdding(kind);
   };
 
@@ -385,11 +389,13 @@ async function announceFound(
   before: readonly string[],
   adopt: (found: UnmanagedEnvFile) => void,
 ) {
+  // The folders changed, so the project's files are looked for again either way.
+  const refreshed = refreshFileReports();
   const added = saved.folders.filter((folder) => !before.includes(folder));
   if (added.length === 0) return;
   let found: UnmanagedEnvFile[];
   try {
-    await refreshFileReports();
+    await refreshed;
     const overview = await queryClient.fetchQuery({
       queryKey: filesKeys.overview(saved.id),
       queryFn: () => api.envsFilesOverview(saved.id),

@@ -51,7 +51,7 @@ const RESULT = {
 /** Compares the key a server offers now with the saved one (`ssh-keyscan`). */
 export function CheckHostKeyDialog({ initialHost, onRemove, onDone }: CheckHostKeyDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const [host, setHost] = useState(initialHost);
   const [port, setPort] = useState('');
   const [result, setResult] = useState<HostKeyCheck | null>(null);
@@ -63,6 +63,7 @@ export function CheckHostKeyDialog({ initialHost, onRemove, onDone }: CheckHostK
   // The check read the file at some revision; the lines are removed from the
   // file as it is now only if they still hold the same entries.
   const removeSaved = async (saved: KnownHostEntry[]) => {
+    failure.clear();
     try {
       const file = await queryClient.fetchQuery({
         queryKey: keys.knownHosts,
@@ -78,7 +79,7 @@ export function CheckHostKeyDialog({ initialHost, onRemove, onDone }: CheckHostK
         setResult(null);
       }
     } catch (error) {
-      showError(error);
+      failure.show(error);
     }
   };
 

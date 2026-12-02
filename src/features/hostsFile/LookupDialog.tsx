@@ -23,13 +23,14 @@ interface LookupDialogProps {
 /** Shows where a name leads: the hosts file lines for it, then the system's answer. */
 export function LookupDialog({ entries, initialName, onShowLine, onDone }: LookupDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const [name, setName] = useState(initialName);
   const [asked, setAsked] = useState<string | null>(null);
   // A lookup reads nothing the app caches, so it is not an app mutation.
   const lookup = useMutation({
     mutationFn: api.lookupHost,
-    onError: (error) => showError(error),
+    onMutate: failure.clear,
+    onError: failure.show,
   });
 
   const value = name.trim();

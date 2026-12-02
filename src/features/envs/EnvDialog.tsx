@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { errorMessage } from '@/api/useAppMutation';
 import type { EnvDetail } from '@/bindings/EnvDetail';
+import type { EnvFile } from '@/bindings/EnvFile';
 import type { EnvSummary } from '@/bindings/EnvSummary';
-import type { ErrorInfo } from '@/bindings/ErrorInfo';
+import type { FileProblem } from '@/bindings/FileProblem';
 import { Button } from '@/components/ui/Button';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
@@ -86,26 +87,30 @@ export function EnvDialog({ env, all, defaultProject, onDone, onSaved }: EnvDial
   });
 
   const input = { project: projectId, part: part.trim(), name, notes };
-  // A found file the environment took, saved with it but not written after.
-  const fileProblem = useRef<ErrorInfo | undefined>(undefined);
+  // A found file the environment took, saved with it but not in step after:
+  // the file and why, kept from the call, whatever the form shows by then.
+  const fileProblem = useRef<{ file: EnvFile; problem: FileProblem } | undefined>(undefined);
   const save = useVaultMutation(
     async () => {
       fileProblem.current = undefined;
       if (env) return api.envsUpdate(env.id, input, firstPart.rename, folder.change);
-      if (!folder.adopt || projectId === null) {
+      const found = folder.adopt?.file;
+      if (!found || projectId === null) {
         return api.envsCreate(input, firstPart.rename, folder.change);
       }
       // A `.env` file found in the folder: its variables come in, and the
       // app keeps it in sync from now on.
       const adopted = await api.envsFilesAdopt(
         projectId,
-        folder.adopt.file,
+        found,
         { type: 'new', project: projectId, part: part.trim(), name: name.trim(), notes },
         [],
         firstPart.rename,
         folder.change,
       );
-      fileProblem.current = adopted.fileProblem;
+      fileProblem.current = adopted.fileProblem
+        ? { file: found, problem: adopted.fileProblem }
+        : undefined;
       void refreshFileReports();
       return api.envsGet(adopted.id);
     },
@@ -117,8 +122,9 @@ export function EnvDialog({ env, all, defaultProject, onDone, onSaved }: EnvDial
             ? t('envs.saved', { name: saved.name })
             : t('envs.created', { name: saved.name }),
       onSuccess: (saved) => {
-        if (fileProblem.current && folder.adopt) {
-          toastFileProblem(t, folder.adopt.file, saved.name, fileProblem.current);
+        if (fileProblem.current) {
+          const { file, problem } = fileProblem.current;
+          toastFileProblem(t, file, saved.name, problem);
         }
         onSaved?.(saved);
         onDone(saved.id);

@@ -71,7 +71,7 @@ describe('a file taken under management that isn’t written', () => {
       id: 'e3',
       added: 1,
       replaced: 0,
-      fileProblem: { code: 'io', message: 'disk full' },
+      fileProblem: { type: 'error', error: { code: 'io', message: 'disk full' } },
     });
     const part = await screen.findByRole('textbox', { name: 'Part' });
     await vi.waitFor(() => expect(part).toHaveValue('marketing-site'));

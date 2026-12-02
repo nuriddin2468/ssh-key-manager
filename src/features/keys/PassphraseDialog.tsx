@@ -43,7 +43,7 @@ interface Change {
  */
 export function PassphraseDialog({ keyView, suggest = false, onDone }: PassphraseDialogProps) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const hasOld = keyView.encrypted === true;
   const vault = useVaultKey(keyView.fingerprint);
   const entry = vault.vault === 'unlocked' ? vault.entry : undefined;
@@ -64,16 +64,17 @@ export function PassphraseDialog({ keyView, suggest = false, onDone }: Passphras
   useEffect(() => {
     if (!suggest) return;
     let live = true;
+    failure.clear();
     generatePassphrase().then(
       (value) => {
         if (live) fill(value);
       },
-      (error: unknown) => showError(error),
+      (error: unknown) => failure.show(error),
     );
     return () => {
       live = false;
     };
-  }, [suggest, fill, showError]);
+  }, [suggest, fill, failure]);
 
   const change = useAppMutation(
     async (vars: Change) => {

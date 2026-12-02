@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
-import { useCallback } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { type DialogFailure, useDialogErrors } from '@/components/ui/Dialog';
@@ -28,18 +28,29 @@ export function toastError(t: TFunction, error: unknown): void {
   toast.error(text, { description: detail });
 }
 
+/** Saying a failed call's failure, and taking it back on the next try. */
+export interface ErrorShower {
+  show: (error: unknown) => void;
+  /** At the start of each try: a failure from before goes. */
+  clear: () => void;
+}
+
 /**
  * Says a failed command where the user is: above the buttons of the dialog
- * the component is in, else in a toast.
+ * the component is in, else in a toast. Each try calls `clear` first, so a
+ * failure doesn't stay up over one that worked.
  */
-export function useShowError(): (error: unknown) => void {
+export function useShowError(): ErrorShower {
   const { t } = useTranslation();
   const dialog = useDialogErrors();
-  return useCallback(
-    (error: unknown) => {
-      if (dialog?.show(failureOf(t, error))) return;
-      toastError(t, error);
-    },
+  return useMemo(
+    () => ({
+      show: (error: unknown) => {
+        if (dialog?.show(failureOf(t, error))) return;
+        toastError(t, error);
+      },
+      clear: () => dialog?.clear(),
+    }),
     [t, dialog],
   );
 }

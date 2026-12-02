@@ -598,7 +598,7 @@ function ConflictValues({
   fields: string[];
 }) {
   const { t } = useTranslation();
-  const showError = useShowError();
+  const failure = useShowError();
   const [shown, setShown] = useState<Record<string, { mine: string; theirs: string }>>({});
   // The button goes once the values come: the focus goes to its row.
   const rows = useRef<Record<string, HTMLTableCellElement | null>>({});
@@ -607,6 +607,7 @@ function ConflictValues({
     if (focus) rows.current[focus]?.focus();
   }, [focus]);
   const show = async (field: string) => {
+    failure.clear();
     try {
       // One after the other: past the free secrets, each is asked for in
       // a dialog of its own.
@@ -615,7 +616,7 @@ function ConflictValues({
       setShown((current) => ({ ...current, [field]: { mine, theirs } }));
       setFocus(field);
     } catch (error) {
-      showError(error);
+      failure.show(error);
     }
   };
   return (

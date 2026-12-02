@@ -84,11 +84,24 @@ pub struct EnvImported {
     #[serde(flatten)]
     #[cfg_attr(test, ts(flatten))]
     pub counts: ImportCounts,
-    /// A file taken under management: why it wasn't written after the
-    /// environment was saved, which stands either way.
+    /// A file taken under management: why it isn't in step with the
+    /// environment after the save, which stands either way.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
-    pub file_problem: Option<sshkm_core::ErrorInfo>,
+    pub file_problem: Option<FileProblem>,
+}
+
+/// Why a file just taken under management isn't in step with its
+/// environment: where the round left it, or what stopped the round.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub enum FileProblem {
+    /// The round wrote it, or tried to, and left it so: not written, in
+    /// conflict, its folder gone…
+    State { state: envs::files::FileState },
+    /// The round failed before it knew (the vault locked, say).
+    Error { error: sshkm_core::ErrorInfo },
 }
 
 /// An export: written, or waiting because of a Git working tree.

@@ -186,8 +186,12 @@ export function DialogContent({
           ref={inner?.content}
           onEscapeKeyDown={onEscape}
           onInteractOutside={outside}
-          // A submit the form refused shows its field, wherever it is.
-          onSubmit={() => errors?.revealInvalid()}
+          // A submit is a new try: what the last one failed with goes; one
+          // the form refused shows its field, wherever it is.
+          onSubmit={() => {
+            errors?.clear();
+            errors?.revealInvalid();
+          }}
           // Start in the first field rather than on the close button. Radix
           // radios and checkboxes add hidden inputs (tabindex -1) to forms;
           // skip those.

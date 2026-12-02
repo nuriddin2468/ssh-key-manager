@@ -166,7 +166,7 @@ describe('a locked vault', () => {
   it('counts no environments or logins until it is unlocked', async () => {
     show({ state: 'locked', projects: [shop], hosts: [host] });
     expect(await button('Open Shop')).toBeInTheDocument();
-    expect(await screen.findByText('1 host')).toBeInTheDocument();
+    expect(await screen.findByText('1 server')).toBeInTheDocument();
     expect(screen.queryByText(/environment group/)).toBeNull();
   });
 });

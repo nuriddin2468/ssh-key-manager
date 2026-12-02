@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "Hosts is now called Servers, and Known hosts is Server keys. A server’s details use one name for each field everywhere: Name, Address, Key, Jump server. The keys that can sign in to a server are its Sign-in keys.",
+  "ru": "Раздел «Хосты» теперь называется «Серверы», а «Известные хосты» — «Ключи серверов». В карточке сервера у каждого поля одно название везде: «Имя», «Адрес», «Ключ», «Промежуточный сервер». Ключи, которыми можно войти на сервер, — его «Ключи для входа».",
+  "uz": "«Xostlar» endi «Serverlar», «Maʼlum xostlar» esa «Server kalitlari» deb ataladi. Server maʼlumotlarida har bir maydon hamma joyda bir xil nomlanadi: «Nomi», «Manzil», «Kalit», «Oraliq server». Serverga kira oladigan kalitlar — uning «Kirish kalitlari»."
+}

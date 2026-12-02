@@ -347,6 +347,11 @@ first sync. The same QR pairing as above, with the roles the other way round.
 - **Then the hosts.** Once its master password is set, the computer looks for the phone
   among the user's devices for up to five minutes and starts a sync with it: the host blocks
   and `known_hosts` come with it, as with any sync. Never private keys; the phone has none.
+  - A sync that failed in a way that can pass (the phone not reached, the connection broken,
+    nobody answering in time) is started again while the five minutes last. One the user
+    cancelled or closed, or that was declined or refused (not one of the user's devices,
+    another vault, a locked vault, another version), isn't: no dialog comes back by itself,
+    and closing that sync's dialog stops the looking.
   - The phone stays reachable that long, only while its vault is unlocked, and shows
     "Waiting for {computer} to sync — Stop". Locking or leaving ends it.
 - **Compatibility.** Nothing new on the wire after the handshake: the same `Hello`,

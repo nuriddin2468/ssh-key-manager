@@ -114,13 +114,13 @@
     <string name="sync_failed">Синхронизация не прошла</string>
     <string name="sync_logins">Пароли — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_environments">Окружения — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
-    <string name="sync_hosts">Хосты — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
+    <string name="sync_hosts">Серверы — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>
     <string name="sync_keys_differ">Ключи серверов различаются для %1$s. На телефоне остаются его собственные.</string>
     <string name="sync_vault_cloud">Хранилище не синхронизировано: на том компьютере оно в %1$s, который и так держит его в актуальном виде.</string>
     <string name="sync_vault_version">Хранилище не синхронизировано: тому компьютеру нужна новая версия SSH Key Manager.</string>
-    <string name="sync_risky_hosts_title">Разрешить эти хосты с %1$s?</string>
-    <string name="sync_risky_hosts_body">Они запускают программу или выходят за пределы хоста при подключении. Телефон их никогда не запускает, но другие ваши устройства могут получить их с него.</string>
+    <string name="sync_risky_hosts_title">Разрешить эти серверы с %1$s?</string>
+    <string name="sync_risky_hosts_body">Они запускают программу или выходят за пределы сервера при подключении. Телефон их никогда не запускает, но другие ваши устройства могут получить их с него.</string>
     <string name="sync_risky_variables_title">Разрешить эти переменные с %1$s?</string>
     <string name="sync_risky_variables_body">В оболочке или файле .env они заставляют программы загружать код.</string>
     <string name="sync_allow">Разрешить</string>
@@ -412,7 +412,7 @@
     <string name="servers_na_program">Недоступен на телефоне: настройки %1$s запускают программу (%2$s).</string>
     <string name="servers_na_undecided">Недоступен на телефоне: к %1$s относится строка, которую может проверить только сам ssh.</string>
     <string name="servers_na_odd_line">Недоступен на телефоне: в настройках серверов есть строка, которую ssh может прочитать иначе, чем приложение.</string>
-    <string name="servers_bad_settings">Настройки %1$s нельзя использовать: промежуточный хост ведёт по кругу или слишком далеко, либо значение неверно.</string>
+    <string name="servers_bad_settings">Настройки %1$s нельзя использовать: промежуточный сервер ведёт по кругу или слишком далеко, либо значение неверно.</string>
 
     <!-- A server key the phone doesn't know -->
     <string name="unknown_host_title">Доверять этому серверу?</string>
@@ -536,14 +536,14 @@
     <string name="server_details">Подробнее о %1$s</string>
     <string name="server_connect">Подключиться</string>
     <string name="server_connection">Подключение</string>
-    <string name="server_host">Имя хоста</string>
+    <string name="server_host">Адрес</string>
     <string name="server_port">Порт</string>
     <string name="server_user">Пользователь</string>
     <string name="server_user_typed">Введено на этом телефоне</string>
     <string name="server_user_vault">Из его записи в хранилище</string>
     <string name="server_user_asked">Спрашивается при подключении</string>
-    <string name="server_jump">Промежуточный хост</string>
-    <string name="server_jump_n">Промежуточный хост %1$d</string>
+    <string name="server_jump">Промежуточный сервер</string>
+    <string name="server_jump_n">Промежуточный сервер %1$d</string>
     <string name="server_hop_user_typed">Пользователь введён на этом телефоне для %1$s</string>
     <string name="server_hop_user_vault">Пользователь из записи %1$s в хранилище</string>
     <string name="server_hop_user_asked">Пользователь спрашивается при подключении</string>

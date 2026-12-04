@@ -26,9 +26,14 @@
 #     a different certificate always fails. Then writes, next to the APK,
 #     <apk>.sha256 and ssh-key-manager-android-<version>-certificate-sha256.txt.
 #
+#   android_release.sh verify <apk> [--pinned required|optional]
+#     The signature part of `check` alone, with apksigner and nothing else, and
+#     the same two files: for the runner that had the key, where no other tool
+#     reads the APK. Run `check` afterwards, on a runner that never had it.
+#
 # Runs the Android SDK's build tools from BUILD_TOOLS (default
-# $ANDROID_HOME/build-tools/36.0.0): apksigner, aapt2 and zipalign. Nothing else
-# is run, nothing from the build, and no secret is printed.
+# $ANDROID_HOME/build-tools/36.0.0): apksigner, and for `check` aapt2 and
+# zipalign. Nothing else is run, nothing from the build, and no secret is printed.
 
 set -euo pipefail
 
@@ -93,8 +98,9 @@ signer() {
   printf '%s' "$digests"
 }
 
+# check <apk> <required|optional> <all|signature>
 check() {
-  local apk="$1" require="$2" name version major minor patch code badging package digest want
+  local apk="$1" require="$2" what="$3" name version major minor patch code badging package digest want
   plain_file "$apk" '^ssh-key-manager-android-([0-9]+)\.([0-9]+)\.([0-9]+)\.apk$'
   name=$(basename "$apk")
   version="${name#ssh-key-manager-android-}"
@@ -102,18 +108,20 @@ check() {
   IFS=. read -r major minor patch <<< "$version"
   code=$((10#$major * 1000000 + 10#$minor * 1000 + 10#$patch))
 
-  # What the APK says it is.
-  badging=$("$(tool aapt2)" dump badging "$apk") || fail "aapt2 can't read $name"
-  package=$(grep '^package:' <<< "$badging" || true)
-  [[ "$package" == "package: name='$APP_ID' versionCode='$code' versionName='$version'"* ]] ||
-    fail "$name isn't $APP_ID $version ($code): $package"
-  grep -qxF "native-code: '$ABIS'" <<< "$badging" ||
-    fail "$name has native code for $(grep '^native-code:' <<< "$badging"), not '$ABIS' alone"
-  ! grep -q '^application-debuggable' <<< "$badging" || fail "$name is debuggable"
+  if [[ "$what" == all ]]; then
+    # What the APK says it is.
+    badging=$("$(tool aapt2)" dump badging "$apk") || fail "aapt2 can't read $name"
+    package=$(grep '^package:' <<< "$badging" || true)
+    [[ "$package" == "package: name='$APP_ID' versionCode='$code' versionName='$version'"* ]] ||
+      fail "$name isn't $APP_ID $version ($code): $package"
+    grep -qxF "native-code: '$ABIS'" <<< "$badging" ||
+      fail "$name has native code for $(grep '^native-code:' <<< "$badging"), not '$ABIS' alone"
+    ! grep -q '^application-debuggable' <<< "$badging" || fail "$name is debuggable"
 
-  # Native libraries stored uncompressed on 16 KB pages, as Android 15 and
-  # newer phones with 16 KB pages load them.
-  "$(tool zipalign)" -c -P 16 4 "$apk" > /dev/null || fail "$name isn't aligned"
+    # Native libraries stored uncompressed on 16 KB pages, as Android 15 and
+    # newer phones with 16 KB pages load them.
+    "$(tool zipalign)" -c -P 16 4 "$apk" > /dev/null || fail "$name isn't aligned"
+  fi
 
   # Signed by one certificate, with v2 (which Android 7 to 8.1 read) and v3
   # (Android 9 and newer, so every phone the app runs on). apksigner reports
@@ -237,15 +245,17 @@ case "${1:-}" in
     keystore=$(option keystore "${@:5}") || exit 1
     sign "$2" "$3" "$4" "$keystore"
     ;;
-  check)
-    [[ $# -ge 2 ]] || fail "usage: $0 check <apk> [--pinned required|optional]"
+  check | verify)
+    [[ $# -ge 2 ]] || fail "usage: $0 $1 <apk> [--pinned required|optional]"
     mode=$(option pinned "${@:3}") || exit 1
+    what=all
+    [[ "$1" == check ]] || what=signature
     case "${mode:-optional}" in
-      required | optional) check "$2" "${mode:-optional}" ;;
+      required | optional) check "$2" "${mode:-optional}" "$what" ;;
       *) fail "--pinned takes required or optional" ;;
     esac
     ;;
   *)
-    fail "usage: $0 version|sign|check …"
+    fail "usage: $0 version|sign|check|verify …"
     ;;
 esac

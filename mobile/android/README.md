@@ -385,10 +385,12 @@ F-Droid and Google Play may follow; there is no update check inside the app yet.
 - **How it's signed**: `.github/workflows/release.yml` builds it unsigned in a job without
   secrets, then `android-sign`, the one job with the key (the `android-signing` environment,
   reachable from main and `v*` tags), signs it with `apksigner`, schemes v2 and v3
-  (`.github/scripts/android_release.sh`): one step has the key and runs `apksigner` alone,
-  and the tools that read the APK to check it run after it, without the key. A job without
-  secrets (`android-check`) checks it again before it is released, and the release stops
-  unless the certificate is the one in [`signing-certificate.txt`](signing-certificate.txt).
+  (`.github/scripts/android_release.sh`): one step has the key, and no tool but `apksigner`
+  reads the APK in that job, which signs it and verifies the signature. A job without
+  secrets (`android-check`), on a runner that never had the key, runs the other checks once
+  every build job is done, and the release stops unless the certificate is the one in
+  [`signing-certificate.txt`](signing-certificate.txt). `publish` releases exactly the files
+  it checked.
   Android installs an update only when it's signed with the same key as the app on the
   phone.
 - **The key**: made once by the maintainer with `scripts/android-release-key.sh`, which

@@ -54,13 +54,16 @@ name: Release
 # (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, which
 # scripts/android-release-key.sh makes and sets), on a fresh runner that builds
 # nothing: one step gets the key, and it only runs the Android SDK's apksigner
-# (.github/scripts/android_release.sh). The tools that read the APK to check it
-# run in later steps, without the key, and again in `android-check`, a job with
-# no secrets at all: the app and version it says it is, and the certificate it is
+# (.github/scripts/android_release.sh). A later step there verifies the signature,
+# with apksigner too: a step isn't a boundary on a hosted runner, so no other tool
+# reads the APK on the runner that had the key. The rest of the checks run in
+# `android-check`, a job with no secrets at all, once every job that runs build
+# code is done: the app and version the APK says it is, and the certificate it is
 # signed with, which must be the one pinned in mobile/android/signing-certificate.txt.
 # Android installs an update only from the same key, so an APK signed by another
-# key is never released. `publish` adds it to the release, with its SHA-256 and
-# the certificate's fingerprint, and an Android section under the notes.
+# key is never released. `publish` adds exactly the files `android-check` checked
+# to the release, with the APK's SHA-256 and the certificate's fingerprint, and an
+# Android section under the notes.
 #
 # The update bundles' signing (`sign`) doesn't wait for Android; publishing does.
 # If an Android job fails, the draft release has every desktop file: re-run the
@@ -263,7 +266,7 @@ jobs:
         with:
           name: android-unsigned
           path: ${{ runner.temp }}/unsigned
-      # apksigner, aapt2 and zipalign, from Google's SDK repository.
+      # apksigner, from Google's SDK repository.
       - name: Install the Android build tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.0.0" > /dev/null'
       # The only step with the key. It runs apksigner and nothing else that
@@ -277,13 +280,14 @@ jobs:
         run: |
           version=$(.github/scripts/android_release.sh version)
           .github/scripts/android_release.sh sign "$RUNNER_TEMP/unsigned" "$version" "$RUNNER_TEMP/android"
-      # Without the key. A version tag needs the certificate pinned in
-      # mobile/android/signing-certificate.txt; a dry run shows the one it
-      # signed with.
-      - name: Check the signed APK
+      # Without the key, and with apksigner alone: aapt2 and zipalign read the
+      # APK in `android-check`, never on this runner. A version tag needs the
+      # certificate pinned in mobile/android/signing-certificate.txt; a dry run
+      # shows the one it signed with.
+      - name: Verify the signature
         run: |
           version=$(.github/scripts/android_release.sh version)
-          .github/scripts/android_release.sh check \
+          .github/scripts/android_release.sh verify \
             "$RUNNER_TEMP/android/ssh-key-manager-android-$version.apk" --pinned "$PINNED"
       # A dry run signs a build of main with the release key: it isn't kept.
       - name: Keep only the checksum and certificate of a dry run
@@ -299,10 +303,15 @@ jobs:
   android-check:
     name: Check the Android APK
     if: github.event_name == 'push'
-    needs: android-sign
+    # After every job that runs build code (`android` before `android-sign`):
+    # one still running could replace the `android` artifact after it was
+    # checked. `publish` takes only the files whose digests this job outputs.
+    needs: [build, extension, android-sign]
     runs-on: ubuntu-latest
-    # No secrets: the APK's checks again, on a runner that never had the key,
+    # No secrets: every check of the APK, on a runner that never had the key,
     # before `publish` releases it.
+    outputs:
+      digests: ${{ steps.check.outputs.digests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -316,6 +325,7 @@ jobs:
       # The checksum and certificate files are written anew, and must be the
       # ones `publish` releases.
       - name: Check the signed APK
+        id: check
         run: |
           version=$(.github/scripts/android_release.sh version)
           apk="ssh-key-manager-android-$version.apk"
@@ -327,6 +337,12 @@ jobs:
             cmp "$RUNNER_TEMP/android/$file" "$RUNNER_TEMP/again/$file" ||
               { echo "::error::$file differs from the one android-sign wrote."; exit 1; }
           done
+          cd "$RUNNER_TEMP/android"
+          {
+            echo 'digests<<END_OF_DIGESTS'
+            sha256sum "$apk" "$apk.sha256" "$certificate"
+            echo 'END_OF_DIGESTS'
+          } >> "$GITHUB_OUTPUT"
 
   sign:
     needs: build
@@ -565,6 +581,15 @@ jobs:
         with:
           name: android
           path: ${{ runner.temp }}/android
+      # The very files `android-check` checked, by their SHA-256.
+      - name: Take what android-check checked
+        env:
+          DIGESTS: ${{ needs.android-check.outputs.digests }}
+        run: |
+          cd "$RUNNER_TEMP/android"
+          [[ "$(grep -c . <<< "$DIGESTS")" -eq 3 ]] ||
+            { echo "::error::android-check didn't give the digests of three files."; exit 1; }
+          sha256sum --check --strict <<< "$DIGESTS"
       # Exactly the three files of this version, by their plain names.
       - name: Write the notes with Android
         shell: python3 -I {0}

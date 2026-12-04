@@ -247,12 +247,14 @@ Done in the release pull request:
   the `android-signing` environment), as the desktop's updater key is kept away from build
   code: a Cargo build script or Gradle plugin never shares a machine with the key.
   `.github/scripts/android_release.sh` runs `apksigner` (schemes v2 and v3; v1 is for
-  Android 6 and older, v4 for streaming installs) in the one step with the key, and nothing
-  else that reads the APK. Later steps, without the key, check the result: application ID,
-  version, ABI, not debuggable, 16 KB alignment, one signer for both schemes, and the
-  signer's certificate must be the one pinned in `mobile/android/signing-certificate.txt`,
-  since Android takes an update only from the same key. `android-check`, a job with no
-  secrets, checks it again before `publish` adds it to the release. The desktop's update
+  Android 6 and older, v4 for streaming installs) in the one step with the key. A step isn't
+  a boundary on a hosted runner, so no other tool reads the APK in that job: a later step
+  only verifies the signature, with `apksigner` too. `android-check`, a job with no secrets
+  that runs once every build job is done, checks the rest: application ID, version, ABI,
+  not debuggable, 16 KB alignment, one signer for both schemes, and the signer's
+  certificate must be the one pinned in `mobile/android/signing-certificate.txt`, since
+  Android takes an update only from the same key. `publish` adds exactly the files it
+  checked, by their SHA-256, to the release. The desktop's update
   signing (`sign`) doesn't wait for Android; only publishing does. Gradle never signs: a
   build of one's own is signed after it, with `android_release.sh sign --keystore`
   (`mobile/android/README.md`, "Releases").

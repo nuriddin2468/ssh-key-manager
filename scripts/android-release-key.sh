@@ -270,12 +270,22 @@ absolute() {
   printf '%s' "$path"
 }
 
-# The fingerprint pinned in $PIN_FILE on main (or, if GitHub doesn't answer, in
-# this checkout), AA:BB:… as keytool shows it; nothing if none is pinned.
+# The fingerprint pinned in $PIN_FILE on main (or, while main doesn't have the
+# file yet, in this checkout), AA:BB:… as keytool shows it; nothing if none is
+# pinned. Stops when GitHub can't be asked: an answer from this checkout alone
+# could let a second key through.
 pinned_fingerprint() {
-  local text line hex
-  text=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$PIN_FILE?ref=main" 2> /dev/null) ||
+  local text line hex errors
+  errors=$(mktemp)
+  if text=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$PIN_FILE?ref=main" 2> "$errors"); then
+    :
+  elif grep -qF '(HTTP 404)' "$errors"; then
     text=$(cat "$ROOT/$PIN_FILE" 2> /dev/null) || true
+  else
+    rm -f "$errors"
+    die "couldn't read the pin from GitHub ($PIN_FILE on main); check the connection and \`gh auth status\`, then run the wizard again"
+  fi
+  rm -f "$errors"
   line=$(grep -v '^[[:space:]]*#' <<< "$text" | tr -d ' \t\r' | grep -E . | head -n1 || true)
   [[ -n "$line" ]] || return 0
   hex=$(tr -d ':' <<< "$line" | tr 'a-f' 'A-F')
@@ -444,7 +454,8 @@ if gh api "repos/$REPO/environments/$ENVIRONMENT" > /dev/null 2>&1; then
   note "$ENVIRONMENT is there already; the wizard only adds what it lacks."
   # An environment made by hand, or by a run before the wizard, may let every
   # branch use it. Then it is limited to the branches and tags below, keeping
-  # its reviewers and wait timer (GitHub replaces what isn't sent).
+  # its reviewers, wait timer and admin bypass (GitHub resets what isn't
+  # sent).
   CUSTOM=$(gh api "repos/$REPO/environments/$ENVIRONMENT" \
     --jq '.deployment_branch_policy.custom_branch_policies // false') ||
     die "couldn't read $ENVIRONMENT"
@@ -456,6 +467,7 @@ if gh api "repos/$REPO/environments/$ENVIRONMENT" > /dev/null 2>&1; then
         wait_timer: ([.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | first // 0),
         prevent_self_review: ([.protection_rules[]? | select(.type == "required_reviewers") | .prevent_self_review] | first // false),
         reviewers: [.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? | {type, id: .reviewer.id}],
+        can_admins_bypass: (if .can_admins_bypass == null then true else .can_admins_bypass end),
         deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}
       }' | gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" --input - > /dev/null ||
       die "couldn't limit $ENVIRONMENT; limit it in Settings → Environments → $ENVIRONMENT → Deployment branches and tags (Selected: main, and the tag rule v*), then run the wizard again"

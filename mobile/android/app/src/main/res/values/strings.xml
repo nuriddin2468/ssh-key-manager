@@ -597,4 +597,46 @@
     <string name="scan_add_code">This code adds a phone to a computer. To set up a new computer, scan the code it shows under “Get it from my phone”.</string>
     <string name="scan_join_code">This code is a new computer’s. To give it your vault, open My devices and tap “Set up a new computer”.</string>
     <string name="pair_failure_join_code">This code is a new computer’s: it gets the vault from a phone that has one. To add this phone, show the code under “Add a phone” on a computer that has your vault.</string>
+    <!-- The app's own updates (update/). -->
+    <string name="settings_updates">Updates</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_check_body">Once a day, the app asks GitHub which version is the latest. Nothing from your vault is sent.</string>
+    <string name="settings_update_check_now">Check now</string>
+    <string name="update_idle">Not checked yet</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You have the latest version</string>
+    <string name="update_available">Version %1$s is available</string>
+    <string name="update_banner_body">Read what changes before you update. Your vault and settings stay as they are.</string>
+    <string name="update_later">Later</string>
+    <string name="update_whats_new">What’s new</string>
+    <string name="update_update">Update</string>
+    <string name="update_downloading">Downloading version %1$s…</string>
+    <string name="update_installing">Installing version %1$s…</string>
+    <string name="update_installing_body">Android asks you to confirm, then closes the app to update it.</string>
+    <string name="update_failed_check">Couldn’t check for updates</string>
+    <string name="update_failed_download">Couldn’t download the update</string>
+    <string name="update_failed_install">Couldn’t install the update</string>
+    <string name="update_failed_connection">Check the internet connection, then try again.</string>
+    <string name="update_refused">The update didn’t pass the check</string>
+    <string name="update_refused_certificate">It isn’t signed with the same key as this app, so it may not come from SSH Key Manager. Nothing was installed.</string>
+    <string name="update_refused_checksum">The file doesn’t match the one the release lists. It may have been damaged on the way. Nothing was installed. Try again.</string>
+    <string name="update_refused_version">It isn’t newer than the version you have. Nothing was installed.</string>
+    <string name="update_refused_other">The file isn’t an update of this app. Nothing was installed.</string>
+    <string name="update_permission_title">Let the app install its updates?</string>
+    <string name="update_permission_body">Android asks this once. On the next screen, allow SSH Key Manager to install apps, then come back and tap Update again.</string>
+    <string name="update_permission_open">Open settings</string>
+    <string name="update_sessions_title">Close open sessions?</string>
+    <plurals name="update_sessions_body">
+        <item quantity="one">Installing the update closes the app and %d open SSH session.</item>
+        <item quantity="other">Installing the update closes the app and %d open SSH sessions.</item>
+    </plurals>
+    <string name="update_sessions_confirm">Close and update</string>
+    <string name="update_whats_new_title">What’s new in %1$s</string>
+    <string name="update_no_notes">This version came without release notes.</string>
+    <string name="update_release_heading">%1$s · %2$s</string>
+    <string name="update_kind_notice">Important</string>
+    <string name="update_kind_security">Security</string>
+    <string name="update_kind_new">New</string>
+    <string name="update_kind_improved">Improved</string>
+    <string name="update_kind_fixed">Fixed</string>
 </resources>

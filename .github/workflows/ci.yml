@@ -132,8 +132,9 @@ jobs:
         run: ./gradlew lint test assembleDebug
       # Debug builds can load a made-up vault and made-up hosts and run an
       # SSH server for their own tests (the Rust features `test-vault`,
-      # `test-hosts` and `test-server`, and their Kotlin bindings); a release
-      # build must have none of them. One ABI is enough to tell.
+      # `test-hosts` and `test-server`, and their Kotlin bindings), and check
+      # for updates on a test server; a release build must have none of
+      # them. One ABI is enough to tell.
       - name: Build the release APK, without the test vault, hosts and server
         working-directory: mobile/android
         run: |
@@ -153,6 +154,16 @@ jobs:
               exit 1
             fi
           done
+          # Nor the debug build's test source for the app's own updates
+          # (DebugTools.updateSource), found by the file it reads.
+          for build in debug release; do
+            unzip -q "app/build/outputs/apk/$build/"*.apk 'classes*.dex' -d "$RUNNER_TEMP/dex-$build"
+          done
+          grep -aq debug-update-source "$RUNNER_TEMP"/dex-debug/classes*.dex
+          if grep -aq debug-update-source "$RUNNER_TEMP"/dex-release/classes*.dex; then
+            echo "::error::The release build reads a debug update source."
+            exit 1
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-debug-apk

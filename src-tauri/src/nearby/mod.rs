@@ -34,6 +34,7 @@
 //! has a deadline; until then it holds up no other.
 
 pub mod chat;
+mod get_app;
 mod invite;
 pub mod items;
 mod phone_keys;
@@ -84,6 +85,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
+pub use self::get_app::{GetApp, get_app};
 pub use self::invite::InviteCode;
 use self::items::{ReceivedGroup, SendRequest};
 pub use self::presence::OWN_SERVICE_TYPE;

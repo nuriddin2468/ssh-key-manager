@@ -51,7 +51,12 @@ import {
 } from '@/features/nearby/queries';
 import { envSummary } from './envs';
 import { hostsFileInfo } from './hostsFile';
-import { MOCK_INVITE_PATH, MOCK_INVITE_SIZE } from './inviteCode';
+import {
+  MOCK_INVITE_PATH,
+  MOCK_INVITE_SIZE,
+  MOCK_RELEASES_PATH,
+  MOCK_RELEASES_SIZE,
+} from './inviteCode';
 import {
   LOST_PHONE_FINGERPRINT,
   LOST_PHONE_KEY,
@@ -685,6 +690,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     changed();
     return { size: MOCK_INVITE_SIZE, path: MOCK_INVITE_PATH, expires: shown };
   },
+  nearby_get_app: () => ({
+    url: 'https://github.com/nuriddin2468/ssh-key-manager/releases/latest',
+    size: MOCK_RELEASES_SIZE,
+    path: MOCK_RELEASES_PATH,
+    // Made up: no release key is pinned yet.
+    fingerprint:
+      'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90',
+  }),
   nearby_join_invite: ({ on }) => {
     if (!on) {
       inviteUntil = null;

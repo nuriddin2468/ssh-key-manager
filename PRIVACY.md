@@ -215,6 +215,21 @@ computer's name and the date you connected. You can disconnect a browser in
 **Settings → Browser autofill**. [SECURITY.md](SECURITY.md) describes in detail how the
 app and the extension protect your data.
 
+## The Android app
+
+SSH Key Manager for Android keeps your vault on the phone, encrypted, and has no
+account, analytics, crash reporting or ads. It goes online only:
+
+- to ask GitHub which version is the latest, at most once a day while the app is
+  open, as the computer app does, and to download that version when you tap
+  **Update**. You can turn the daily check off in **Settings → Updates**. It is a
+  plain download of a file from this repository's releases: GitHub sees the
+  phone's IP address, and nothing from your vault is sent. A downloaded update is
+  kept in the app's own storage and deleted once it is installed or refused;
+- when you open an SSH session to one of your servers;
+- on your Wi‑Fi, to pair and sync with your own computers, as **Nearby** does on a
+  computer.
+
 ## Removing your data
 
 - **Disconnect** in the extension's popup or in the app's Settings removes the
@@ -234,4 +249,4 @@ Questions about privacy: [open an issue](https://github.com/nuriddin2468/ssh-key
 Security problems: report them privately through
 [GitHub security advisories](https://github.com/nuriddin2468/ssh-key-manager/security/advisories/new).
 
-Last updated: 6 November 2026.
+Last updated: 4 December 2026.

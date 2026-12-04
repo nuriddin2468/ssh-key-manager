@@ -43,6 +43,11 @@ import dev.sshkeymanager.android.vault.Prefs
 import dev.sshkeymanager.android.vault.RustVaultBridge
 import dev.sshkeymanager.android.vault.VaultBridge
 import dev.sshkeymanager.android.vault.VaultSession
+import dev.sshkeymanager.android.update.AndroidUpdateSystem
+import dev.sshkeymanager.android.update.CoreManifestReader
+import dev.sshkeymanager.android.update.HttpUpdateNet
+import dev.sshkeymanager.android.update.UpdateSource
+import dev.sshkeymanager.android.update.Updater
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -173,6 +178,25 @@ class AppGraph(private val app: Application) {
 
     /** The new computer this phone gave its vault to, until it synced with it. */
     val firstSync = FirstSyncWait()
+
+    /**
+     * The app's own update check: GitHub's latest release, or a debug
+     * build's test server (DebugTools). The APK downloads into the cache,
+     * in a folder of its own that is deleted after.
+     */
+    val updates =
+        Updater(
+            source = DebugTools.updateSource(app) ?: UpdateSource.RELEASE,
+            reader = CoreManifestReader,
+            net = HttpUpdateNet,
+            system = AndroidUpdateSystem(app),
+            prefs = prefs,
+            folder = File(app.cacheDir, "update"),
+            language = { app.resources.configuration.locales[0].language },
+            clock = System::currentTimeMillis,
+            scope = scope,
+            io = Dispatchers.IO,
+        )
 
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =

@@ -595,4 +595,46 @@
     <string name="scan_add_code">Bu kod telefonni kompyuterga qoʻshadi. Yangi kompyuterni sozlash uchun u «Telefonimdan olish»da koʻrsatadigan kodni skanerlang.</string>
     <string name="scan_join_code">Bu yangi kompyuterning kodi. Unga omborni berish uchun «Mening qurilmalarim»ni oching va «Yangi kompyuterni sozlash»ni bosing.</string>
     <string name="pair_failure_join_code">Bu yangi kompyuterning kodi: u omborni ombori bor telefondan oladi. Bu telefonni qoʻshish uchun omboringiz bor kompyuterda «Telefon qoʻshish» kodini koʻrsating.</string>
+    <!-- The app's own updates (update/). -->
+    <string name="settings_updates">Yangilanishlar</string>
+    <string name="settings_update_check">Yangilanishlarni tekshirish</string>
+    <string name="settings_update_check_body">Ilova kuniga bir marta GitHub’dan qaysi versiya eng soʻnggisi ekanini soʻraydi. Ombordan hech narsa yuborilmaydi.</string>
+    <string name="settings_update_check_now">Tekshirish</string>
+    <string name="update_idle">Hali tekshirilmagan</string>
+    <string name="update_checking">Yangilanishlar tekshirilmoqda…</string>
+    <string name="update_up_to_date">Eng soʻnggi versiya oʻrnatilgan</string>
+    <string name="update_available">%1$s versiyasi chiqdi</string>
+    <string name="update_banner_body">Yangilashdan oldin nima oʻzgarishini koʻrib chiqing. Ombor va sozlamalar oʻz holicha qoladi.</string>
+    <string name="update_later">Keyinroq</string>
+    <string name="update_whats_new">Nima yangi</string>
+    <string name="update_update">Yangilash</string>
+    <string name="update_downloading">%1$s versiyasi yuklab olinmoqda…</string>
+    <string name="update_installing">%1$s versiyasi oʻrnatilmoqda…</string>
+    <string name="update_installing_body">Android tasdiqlashni soʻraydi, soʻng yangilash uchun ilovani yopadi.</string>
+    <string name="update_failed_check">Yangilanishlarni tekshirib boʻlmadi</string>
+    <string name="update_failed_download">Yangilanishni yuklab olib boʻlmadi</string>
+    <string name="update_failed_install">Yangilanishni oʻrnatib boʻlmadi</string>
+    <string name="update_failed_connection">Internet aloqasini tekshirib, qayta urinib koʻring.</string>
+    <string name="update_refused">Yangilanish tekshiruvdan oʻtmadi</string>
+    <string name="update_refused_certificate">U bu ilova bilan bir xil kalit bilan imzolanmagan, shuning uchun SSH Key Manager’dan boʻlmasligi mumkin. Hech narsa oʻrnatilmadi.</string>
+    <string name="update_refused_checksum">Fayl relizda koʻrsatilgan fayl bilan mos kelmaydi. Yuklab olishda buzilgan boʻlishi mumkin. Hech narsa oʻrnatilmadi. Qayta urinib koʻring.</string>
+    <string name="update_refused_version">Bu versiya sizdagidan yangiroq emas. Hech narsa oʻrnatilmadi.</string>
+    <string name="update_refused_other">Bu fayl ushbu ilovaning yangilanishi emas. Hech narsa oʻrnatilmadi.</string>
+    <string name="update_permission_title">Ilovaga yangilanishlarni oʻrnatishga ruxsat berilsinmi?</string>
+    <string name="update_permission_body">Android buni bir marta soʻraydi. Keyingi ekranda SSH Key Manager’ga ilovalar oʻrnatishga ruxsat bering, soʻng qaytib, “Yangilash”ni yana bosing.</string>
+    <string name="update_permission_open">Sozlamalarni ochish</string>
+    <string name="update_sessions_title">Ochiq seanslar yopilsinmi?</string>
+    <plurals name="update_sessions_body">
+        <item quantity="one">Yangilanishni oʻrnatish ilovani va %d ta ochiq SSH seansini yopadi.</item>
+        <item quantity="other">Yangilanishni oʻrnatish ilovani va %d ta ochiq SSH seansini yopadi.</item>
+    </plurals>
+    <string name="update_sessions_confirm">Yopish va yangilash</string>
+    <string name="update_whats_new_title">%1$s versiyasida nima yangi</string>
+    <string name="update_no_notes">Bu versiya oʻzgarishlar tavsifisiz chiqqan.</string>
+    <string name="update_release_heading">%1$s · %2$s</string>
+    <string name="update_kind_notice">Muhim</string>
+    <string name="update_kind_security">Xavfsizlik</string>
+    <string name="update_kind_new">Yangi</string>
+    <string name="update_kind_improved">Yaxshilandi</string>
+    <string name="update_kind_fixed">Tuzatildi</string>
 </resources>

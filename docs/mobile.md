@@ -282,8 +282,19 @@ Done in the release pull request:
   lost…" open in release builds (the `PHONES` gate is gone; the dev profile's isolation
   stays debug-only).
 
-Not in K: an update check inside the Android app (it is updated by installing the next
-APK), F-Droid, Google Play.
+Not in K: F-Droid, Google Play.
+
+Added before 0.12.0 (the user asked for it, 2026-12-04): **an update check inside the
+app**, as the desktop has. `publish` attaches `latest-android.json` to the release, a file
+of its own rather than a platform in Tauri's `latest.json`: `sign` writes that file before
+the Android jobs finish, and the desktop updater's format stays as Tauri reads it. It
+isn't signed (the APK is, and Android checks that); the app trusts nothing in it: the core
+parses it within limits, the APK's address must be the release download of that version,
+and the APK must have the listed SHA-256 and be signed by the installed app's certificate
+before it goes to Android's installer (`mobile/android/README.md`, "The update check").
+On the desktop, "Add a phone" and "Get it from my phone" have **No app on the phone yet?**:
+a QR code of the latest release's page (a constant, never read from the network) and the
+release certificate's fingerprint, built in from `mobile/android/signing-certificate.txt`.
 
 ## How each step is built
 

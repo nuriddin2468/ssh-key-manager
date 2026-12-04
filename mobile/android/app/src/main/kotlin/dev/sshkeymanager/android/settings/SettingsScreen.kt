@@ -50,7 +50,14 @@ fun lockAfterLabel(value: LockAfter): Int =
     }
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, prompter: Prompter, onBack: () -> Unit, onAutofill: () -> Unit) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    prompter: Prompter,
+    onBack: () -> Unit,
+    onAutofill: () -> Unit,
+    /** Settings → Updates (update/UpdateUi.kt). */
+    updates: @Composable () -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     NoticeEffect(viewModel.notice, snackbar)
@@ -133,6 +140,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, prompter: Prompter, onBack: () 
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             SecondaryButton(stringResource(R.string.settings_lock_now), onClick = viewModel::lockNow)
+
+            Section(stringResource(R.string.settings_updates))
+            updates()
 
             Section(stringResource(R.string.settings_about))
             Text(

@@ -13,8 +13,11 @@ const api = vi.hoisted(() => ({
   nearbyStatus: vi.fn(),
   nearbyInvite: vi.fn(),
   nearbyJoinInvite: vi.fn(),
+  nearbyGetApp: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
+const clipboard = vi.hoisted(() => ({ copyText: vi.fn(() => Promise.resolve()) }));
+vi.mock('@/lib/clipboard', () => clipboard);
 
 function status(inviteUntil: string | null, pairing: Pairing | null = null): NearbyStatus {
   return {
@@ -216,5 +219,126 @@ describe('AddPhoneDialog', () => {
     await userEvent.click(buttons[buttons.length - 1] as HTMLElement);
     expect(api.nearbyJoinInvite).toHaveBeenLastCalledWith(false);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  describe('without the app on the phone', () => {
+    const page = 'https://github.com/nuriddin2468/ssh-key-manager/releases/latest';
+    const fingerprint = `${'AB:'.repeat(31)}AB`;
+
+    function listening() {
+      const until = inFiveMinutes();
+      queryClient.setQueryData(['nearby', 'status'], status(null));
+      api.nearbyInvite.mockImplementation(async (on: boolean) => {
+        setStatus(status(on ? until : null));
+        return on ? code(until) : null;
+      });
+    }
+
+    it('shows a code for the release page, its address and the signing certificate', async () => {
+      listening();
+      api.nearbyGetApp.mockResolvedValue({ url: page, size: 21, path: 'M0 0h7v1H0z', fingerprint });
+      show();
+      const dialog = await screen.findByRole('dialog', { name: 'Add a phone' });
+      await within(dialog).findByRole('img', { name: 'QR code for your phone' });
+
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'No app on the phone yet?' }),
+      );
+      const getApp = await screen.findByRole('dialog', { name: 'Get the app on your phone' });
+      expect(
+        await within(getApp).findByRole('img', { name: 'QR code of the download page' }),
+      ).toBeTruthy();
+      expect(within(getApp).getByText(page)).toBeTruthy();
+      expect(within(getApp).getByText(fingerprint)).toBeTruthy();
+      // The way back is where focus starts.
+      expect(document.activeElement).toBe(
+        within(getApp).getByRole('button', { name: 'Back to the code' }),
+      );
+
+      await userEvent.click(within(getApp).getByRole('button', { name: 'Copy link' }));
+      expect(clipboard.copyText).toHaveBeenLastCalledWith(page);
+      await userEvent.click(within(getApp).getByRole('button', { name: 'Copy fingerprint' }));
+      expect(clipboard.copyText).toHaveBeenLastCalledWith(fingerprint);
+
+      // The pairing code goes on meanwhile: back, it is still the same one.
+      expect(api.nearbyInvite).toHaveBeenCalledTimes(1);
+      await userEvent.click(within(getApp).getByRole('button', { name: 'Back to the code' }));
+      const back = await screen.findByRole('dialog', { name: 'Add a phone' });
+      expect(within(back).getByRole('img', { name: 'QR code for your phone' })).toBeTruthy();
+      expect(api.nearbyInvite).toHaveBeenCalledTimes(1);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          within(back).getByRole('button', { name: 'No app on the phone yet?' }),
+        ),
+      );
+    });
+
+    it('leaves out the certificate while none is pinned', async () => {
+      listening();
+      api.nearbyGetApp.mockResolvedValue({
+        url: page,
+        size: 21,
+        path: 'M0 0h7v1H0z',
+        fingerprint: null,
+      });
+      show();
+      const dialog = await screen.findByRole('dialog', { name: 'Add a phone' });
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'No app on the phone yet?' }),
+      );
+      const getApp = await screen.findByRole('dialog', { name: 'Get the app on your phone' });
+      await within(getApp).findByText(page);
+      expect(within(getApp).queryByText('Signing certificate (SHA-256)')).toBeNull();
+      expect(within(getApp).queryByRole('button', { name: 'Copy fingerprint' })).toBeNull();
+    });
+
+    it('shows a new code on the way back if this one ran out meanwhile', async () => {
+      listening();
+      api.nearbyGetApp.mockResolvedValue({
+        url: page,
+        size: 21,
+        path: 'M0 0h7v1H0z',
+        fingerprint: null,
+      });
+      show();
+      const dialog = await screen.findByRole('dialog', { name: 'Add a phone' });
+      await within(dialog).findByRole('img', { name: 'QR code for your phone' });
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'No app on the phone yet?' }),
+      );
+      const getApp = await screen.findByRole('dialog', { name: 'Get the app on your phone' });
+      act(() => setStatus(status(null)));
+      await userEvent.click(within(getApp).getByRole('button', { name: 'Back to the code' }));
+      await waitFor(() => expect(api.nearbyInvite).toHaveBeenCalledTimes(2));
+      const back = await screen.findByRole('dialog', { name: 'Add a phone' });
+      expect(await within(back).findByRole('img', { name: 'QR code for your phone' })).toBeTruthy();
+    });
+
+    it('is offered when getting the vault from a phone too', async () => {
+      const until = inFiveMinutes();
+      queryClient.setQueryData(['nearby', 'status'], status(null));
+      api.nearbyJoinInvite.mockImplementation(async (on: boolean) => {
+        setStatus(status(on ? until : null));
+        return on ? code(until) : null;
+      });
+      api.nearbyGetApp.mockResolvedValue({
+        url: page,
+        size: 21,
+        path: 'M0 0h7v1H0z',
+        fingerprint: null,
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <AddPhoneDialog open onClose={vi.fn()} join />
+          </TooltipProvider>
+        </QueryClientProvider>,
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Get your vault from your phone' });
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'No app on the phone yet?' }),
+      );
+      expect(await screen.findByRole('dialog', { name: 'Get the app on your phone' })).toBeTruthy();
+    });
   });
 });

@@ -722,6 +722,26 @@ const en = {
       wifi: 'Your phone needs to be on the same Wi‑Fi as this computer.',
       share:
         'Keep this code out of screen shares and recordings: anyone on this network who sees it can try to connect.',
+      app: {
+        link: 'No app on the phone yet?',
+        title: 'Get the app on your phone',
+        description:
+          'SSH Key Manager for Android is free and needs no account. It runs on Android 10 or later, on a 64-bit phone.',
+        qr: 'QR code of the download page',
+        failed: 'Couldn’t show the code. Close this and try again.',
+        copyLink: 'Copy link',
+        linkCopied: 'Link copied',
+        step1: 'On your phone, scan this code with the camera and open the page.',
+        step2:
+          'Download the APK file and open it. The first time, Android asks to allow installs from your browser: allow it, then tap Install.',
+        step3: 'Open the app, then come back to the code here.',
+        fingerprint: 'Signing certificate (SHA-256)',
+        fingerprintHint:
+          'To check the APK before you install it, compare its signing certificate with this one.',
+        copyFingerprint: 'Copy fingerprint',
+        fingerprintCopied: 'Fingerprint copied',
+        back: 'Back to the code',
+      },
       join: {
         button: 'Get it from my phone',
         title: 'Get your vault from your phone',

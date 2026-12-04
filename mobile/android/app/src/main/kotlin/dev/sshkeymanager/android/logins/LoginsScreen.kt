@@ -1,6 +1,5 @@
 package dev.sshkeymanager.android.logins
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,7 +38,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +60,8 @@ import dev.sshkeymanager.android.biometric.Prompter
 import dev.sshkeymanager.android.core.EntryKind
 import dev.sshkeymanager.android.core.Login
 import dev.sshkeymanager.android.ui.NoticeEffect
+import dev.sshkeymanager.android.ui.components.ActionCard
+import dev.sshkeymanager.android.ui.components.CardAction
 import dev.sshkeymanager.android.ui.components.ContentMaxWidth
 import dev.sshkeymanager.android.ui.components.EmptyState
 import dev.sshkeymanager.android.ui.components.ErrorText
@@ -96,6 +93,8 @@ fun LoginsScreen(
     onServers: () -> Unit,
     onEnvironments: () -> Unit,
     onDevices: () -> Unit,
+    /** The update banner (update/UpdateUi.kt), above the fingerprint offer. */
+    banner: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val offer by viewModel.fingerprintOffer.collectAsStateWithLifecycle()
@@ -143,6 +142,7 @@ fun LoginsScreen(
                 item(key = "filters") {
                     Filters(state = state, onFilter = viewModel::filter)
                 }
+                item(key = "update") { banner() }
                 offer?.let { kind ->
                     item(key = "offer") {
                         OfferCard(
@@ -285,36 +285,12 @@ private fun Filters(state: LoginsState, onFilter: (Filter) -> Unit) {
 
 @Composable
 private fun OfferCard(kind: FingerprintOffer, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenGutter, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ActionCard(
+        title = stringResource(R.string.offer_title),
+        body = stringResource(if (kind == FingerprintOffer.AGAIN) R.string.offer_body_again else R.string.offer_body),
     ) {
-        Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
-            Text(
-                text = stringResource(R.string.offer_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() }.padding(end = 8.dp),
-            )
-            Text(
-                text =
-                    stringResource(
-                        if (kind == FingerprintOffer.AGAIN) R.string.offer_body_again else R.string.offer_body,
-                    ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-            )
-            Row(Modifier.align(Alignment.End).padding(top = 4.dp)) {
-                TextButton(onClick = onNotNow, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.offer_not_now))
-                }
-                TextButton(onClick = onTurnOn, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.offer_turn_on))
-                }
-            }
-        }
+        CardAction(stringResource(R.string.offer_not_now), onNotNow)
+        CardAction(stringResource(R.string.offer_turn_on), onTurnOn)
     }
 }
 

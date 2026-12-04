@@ -83,6 +83,10 @@ import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.unlock.UnlockScreen
 import dev.sshkeymanager.android.unlock.UnlockViewModel
 import dev.sshkeymanager.android.vault.VaultState
+import dev.sshkeymanager.android.update.UpdateBanner
+import dev.sshkeymanager.android.update.UpdateDialogs
+import dev.sshkeymanager.android.update.UpdateSettings
+import dev.sshkeymanager.android.update.rememberUpdateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -126,6 +130,9 @@ fun VaultApp(graph: AppGraph) {
 private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompter, keyPrompter: KeyPrompter) {
     val session = graph.session
     val entry = navigator.top
+    // Whether an update would close SSH sessions is asked before it starts.
+    val updates = rememberUpdateFlow(graph.updates) { graph.terminals.live.value.size }
+    UpdateDialogs(updates)
     BackHandler(enabled = navigator.entries.size > 1) { navigator.pop() }
     val back: () -> Unit = { navigator.pop() }
     CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
@@ -142,6 +149,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onServers = { navigator.push(Route.Servers) },
                         onEnvironments = { navigator.push(Route.Environments) },
                         onDevices = { navigator.push(Route.Devices) },
+                        banner = { UpdateBanner(updates) },
                     )
                 is Route.Detail ->
                     DetailScreen(
@@ -210,6 +218,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         prompter = prompter,
                         onBack = back,
                         onAutofill = { navigator.push(Route.Autofill) },
+                        updates = { UpdateSettings(updates) },
                     )
                 Route.Autofill -> {
                     val context = LocalContext.current

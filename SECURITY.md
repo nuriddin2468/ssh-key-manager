@@ -587,8 +587,19 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       backup away from it. Losing it would stop updates: the app would have to be removed
       and installed again under a new key. Once a fingerprint is pinned, the wizard won't
       make another key or give GitHub a keystore with a different one.
-    - There is no update check inside the Android app yet: it is updated by installing the
-      next APK.
+    - The app's update check (`mobile/android/.../update/`) reads `latest-android.json`
+      from the latest release, which `publish` writes from the checked APK. The file isn't
+      signed, so nothing in it is trusted: the core parses it strictly and within limits
+      (`crates/sshkm-mobile/src/update.rs`), the APK's address must be this repository's
+      release download for that exact version, and downloads stay on HTTPS, on github.com
+      and GitHub's release file hosts, through at most five redirects. The APK goes into
+      the app's private cache and is refused unless its size and SHA-256 are the ones
+      listed, Android reads it as this app, its version is the one offered and newer than
+      the installed one, and its only signer is the installed app's certificate, which the
+      file must name too. Only then is it handed to Android's installer, which asks the
+      user and itself refuses an APK signed by another key. The file is deleted whatever
+      happens. Debug builds can point the check at a test server; release builds can't,
+      and CI checks that the code for it isn't in them.
   - CI checks the Rust dependencies with `cargo deny`: known advisories, crates from
     anywhere but crates.io, and licenses the app can't be shipped with (`deny.toml`).
 - **Standard files only.** The app edits the OpenSSH files in place.

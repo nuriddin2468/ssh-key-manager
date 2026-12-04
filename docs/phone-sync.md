@@ -5,7 +5,7 @@ QR code a computer shows, gets the vault the way a new computer does, and then s
 user's computers over Wi‑Fi with the protocol computers speak since 0.11.0.
 
 Status: approved on 2026-11-20, with the code compare kept after the QR, "Add a phone"
-hidden on computers until the Android app is published (step K), `kind: "phone"` in device
+hidden on computers until the Android app was published (step K, which opened it), `kind: "phone"` in device
 records now, and five additions written in below: what the phone shows against a QR of an
 attacker's (the computer's name at the code, a received vault described with a way out), a
 plain message when the QR's port is closed, the computer's window kept out of screen
@@ -305,11 +305,9 @@ check of what the QR says stay in the core.
   (made in Rust with the `qrcode` crate, drawn as SVG by the page) and when it expires; the
   connection that completes the handshake becomes the pairing dialog's conversation, which
   goes on as today. Registered in `build.rs` and `lib.rs`, mocked in `src/mocks/`.
-- **Hidden until step K**: the computer offers "Add a phone" only in builds with debug
-  assertions (`tauri dev`, the tests), so this Mac's dev build pairs with the phone while a
-  release build neither shows the button nor starts the listener (`nearby_invite` refuses).
-  The core and the protocol land as usual. The changelog note waits for step K; its text is
-  kept in the pull request.
+- **Hidden until step K**: the computer offered "Add a phone" only in builds with debug
+  assertions (`tauri dev`, the tests) until the Android app was published; step K opened it
+  in release builds, with its changelog note.
 - Device records: the computer that adds a phone writes `kind: "phone"`; My devices shows a
   phone's icon for it.
 - UI: "Add a phone" in My devices; the dialog shows the code, the steps on the phone, the time
@@ -333,7 +331,7 @@ A computer without a vault gets it from the phone, then its hosts and server key
 first sync. The same QR pairing as above, with the roles the other way round.
 
 - **The code.** The new computer shows it ("Get my vault from a phone", next to "Get the
-  vault from my other computer", hidden in release builds like "Add a phone"). The phone
+  vault from my other computer"; hidden in release builds until step K, like "Add a phone"). The phone
   scans it from My devices → "Set up a new computer".
   - The text: `sshkm:join?v=1&k&t&p&a`, read as strictly as an `add` code.
   - Its own path, handshake prologue (`sshkm-join/1`) and key (HKDF info `join v1`): neither

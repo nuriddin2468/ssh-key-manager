@@ -226,8 +226,7 @@ Done in the phone key pull request (design agreed on 2026-12-02):
   reach. A plain removal keeps the name, kind and key too, so a phone removed first can
   still be marked lost. What each computer dealt with stays on it (`nearby.json`, by device
   and the time of the loss).
-- Hidden in release builds until step K, as "Add a phone" is: the commands refuse unless
-  the build has phones.
+- Hidden in release builds until step K, as "Add a phone" was; step K opened them.
 
 **Left for the P2P roadmap (own-device step 6), not in J:** renewing the own-device key by
 itself, with an in-band handover to the user's live own devices (a `Hello.features` flag;
@@ -237,8 +236,48 @@ computer's own key in its record first (step 5, "access follows you").
 
 ### K. Release
 
-Where the app is published (Google Play, the APK in GitHub Releases, F-Droid), its signing
-key and release notes are decided with the user before this step.
+Decided with the user on 2026-12-04: the APK goes to **GitHub Releases** for now, with the
+desktop installers of the same version (F-Droid and Google Play later), signed with **a
+release key of its own**, kept as GitHub secrets, with a backup the user keeps.
+
+Done in the release pull request:
+
+- **Signing.** The release workflow builds the APK unsigned in a job without secrets
+  (`android`), and signs it in a job that builds nothing (`android-sign`, the only one in
+  the `android-signing` environment), as the desktop's updater key is kept away from build
+  code: a Cargo build script or Gradle plugin never shares a machine with the key.
+  `.github/scripts/android_release.sh` runs `apksigner` (schemes v2 and v3; v1 is for
+  Android 6 and older, v4 for streaming installs) and checks the result: application ID,
+  version, ABI, not debuggable, 16 KB alignment, one signer for both schemes. The release
+  job checks it again and stops unless the signer's certificate is the one pinned in
+  `mobile/android/signing-certificate.txt`, since Android takes an update only from the same
+  key. Gradle signs a release build too when the environment has the key
+  (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), for
+  installing a build of one's own over the published app; without them a release build
+  stays unsigned.
+- **The key**: RSA 4096 in a PKCS12 keystore, valid 10,000 days (27 years; Android asks for
+  25 or more). RSA rather than EC P-256: Google Play's app signing takes only RSA keys
+  (2048 bits or more) when a developer brings their own, and makes RSA 4096 keys itself, so
+  this key can serve Play and F-Droid later and people can move between them without
+  reinstalling; an APK's signature size and speed don't matter. The user makes it with `scripts/android-release-key.sh` (keytool, their own
+  password, a checked backup, the environment and its secrets with `gh`, then the dry run).
+- **ABIs: `arm64-v8a` only.** Every phone the app was built and tested on is 64-bit ARM,
+  and no emulator image for Android 10 or newer runs 32-bit ARM, so an `armeabi-v7a`
+  library would ship untested. Android 10+ phones with a 32-bit system are mostly low-end
+  Android Go models, and newer ARM cores no longer run 32-bit code at all. It's one more
+  Rust target and `-PrustAbis` entry if people ask. No `x86_64` (the emulator) in releases.
+- **Release notes**: the GitHub release has an Android section under the version's notes:
+  installing from the APK, allowing installs from that source, and the APK's SHA-256 and
+  the certificate's fingerprint, also attached as files. Changes users see on the phone get
+  notes in `changelog/unreleased/` from now on, as computers' do.
+- **The dry run**: Actions → Release → Run workflow on main builds and signs the APK and
+  keeps it as the run's `android` artifact, releasing nothing.
+- Desktop: "Add a phone", "Get it from my phone", the phone's key on servers and "Phone
+  lost…" open in release builds (the `PHONES` gate is gone; the dev profile's isolation
+  stays debug-only).
+
+Not in K: an update check inside the Android app (it is updated by installing the next
+APK), F-Droid, Google Play.
 
 ## How each step is built
 
@@ -248,8 +287,7 @@ key and release notes are decided with the user before this step.
   warnings`, `cargo test`. Android checks: `./gradlew lint test assembleDebug` in
   `mobile/android`, and the Rust library built for Android.
 - A change computers' users see adds a note in `changelog/unreleased/` (see
-  `changelog/README.md`). Changes only the phone shows add none until step K decides how
-  the phone's release notes work.
+  `changelog/README.md`). So does a change only the phone shows, since step K.
 - Checked on the emulator and on a real phone over USB; sync steps with a computer on the
   same Wi‑Fi.
 - Secrets reach the UI one at a time, when the user asks, and are never logged.

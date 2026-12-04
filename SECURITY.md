@@ -558,6 +558,28 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
   - Apple code signing and notarization, when set up, run in the macOS build job, with
     secrets of an environment that only that job uses and only version tags can reach.
     Windows installers aren't code-signed yet.
+  - **The Android app** (`ssh-key-manager-android-<version>.apk`, attached to the same
+    GitHub release) is signed with the project's release key, an RSA 4096 key kept as
+    secrets of the `android-signing` environment, which only the job that signs the APK
+    uses, and only main (for dry runs) and version tags can reach. Android installs an
+    update only when it is signed with the same key, so this key is what keeps someone
+    else's APK from replacing the app and reading the vault on a phone.
+    - The APK is built unsigned in a job without secrets. The signing job runs on a fresh
+      runner that builds nothing: one step gets the key, writes it to a folder only its
+      user reads, runs the Android SDK's `apksigner` (APK Signature Schemes v2 and v3)
+      and deletes it (`.github/scripts/android_release.sh`).
+    - The release job checks the APK again before it is released: the application ID,
+      version and ABI it claims, not debuggable, aligned, one signer for both schemes,
+      and that signer's certificate the one whose SHA-256 is pinned in
+      `mobile/android/signing-certificate.txt`. A release signed by any other key stops
+      there. The release notes give that fingerprint and the APK's SHA-256, also attached
+      as files.
+    - The key is made by the maintainer on their own computer
+      (`scripts/android-release-key.sh`), with a password only they know, and kept with a
+      backup away from it. Losing it would stop updates: the app would have to be removed
+      and installed again under a new key.
+    - There is no update check inside the Android app yet: it is updated by installing the
+      next APK.
   - CI checks the Rust dependencies with `cargo deny`: known advisories, crates from
     anywhere but crates.io, and licenses the app can't be shipped with (`deny.toml`).
 - **Standard files only.** The app edits the OpenSSH files in place.
@@ -1174,8 +1196,7 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   memory only, and writes the file once its user has set a master password of its
   own. Someone else on the network who answers in place of that computer shows a
   code the user never sees on their own screen, and the real computer shows none.
-- **Adding a phone** ([design](docs/phone-sync.md); builds with debug assertions only,
-  until the Android app is published). While the "Add a phone" dialog is open, the app
+- **Adding a phone** ([design](docs/phone-sync.md)). While the "Add a phone" dialog is open, the app
   listens on a port of its own and shows a QR code with that port, up to four of its
   IPv4 addresses on real local networks (no VPN tunnel's, no CGNAT), its device key and a
   one-time 128-bit token, which never shows as text. The phone connects; the computer starts a
@@ -1199,8 +1220,7 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   a code strictly (exactly its fields, canonical base64url, a port) and connects only to
   its addresses on the phone's own local network, nowhere else. The phone is recorded with
   `kind: "phone"`.
-- **Getting the vault from a phone** ([design](docs/phone-sync.md); debug builds only, as
-  above). On a computer without a vault, "Get my vault from a phone" shows a join code
+- **Getting the vault from a phone** ([design](docs/phone-sync.md)). On a computer without a vault, "Get my vault from a phone" shows a join code
   (`sshkm:join`), with the same fields, rules and lifetime as an "Add a phone" code. The
   window is kept out of captures while it shows, and the code goes when the dialog closes,
   when the app quits, once used, or once a vault appears on the computer (a phone is

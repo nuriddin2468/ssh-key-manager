@@ -1,4 +1,7 @@
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Base64
 import javax.inject.Inject
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -32,6 +35,29 @@ val appVersionCode: Int =
         major * 1_000_000 + minor * 1_000 + patch
     }
 
+/**
+ * The release key, when the environment has it (see "Release signing" below):
+ * the keystore's password, the key's alias, and the key's password if it has
+ * one of its own. Null otherwise: release builds are unsigned, as before.
+ */
+data class ReleaseKey(val storePassword: String, val alias: String, val keyPassword: String)
+
+val releaseKey: ReleaseKey? = run {
+    fun env(name: String) = providers.environmentVariable(name).orNull?.takeIf(String::isNotEmpty)
+    val keystore = env("ANDROID_KEYSTORE_BASE64")
+    val storePassword = env("ANDROID_KEYSTORE_PASSWORD")
+    val alias = env("ANDROID_KEY_ALIAS")
+    when {
+        keystore == null && storePassword == null && alias == null -> null
+        keystore == null || storePassword == null || alias == null ->
+            error("release signing needs ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS together")
+        else -> ReleaseKey(storePassword, alias, env("ANDROID_KEY_PASSWORD") ?: storePassword)
+    }
+}
+
+/** Where the release keystore is while a release build is packaged, and only then. */
+val releaseKeystore: Provider<RegularFile> = layout.buildDirectory.file("release-key/release.p12")
+
 android {
     namespace = "dev.sshkeymanager.android"
     // Android 17's second minor release, which Compose's libraries need.
@@ -53,11 +79,30 @@ android {
         ndk { abiFilters += rustAbis }
     }
 
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = releaseKeystore.get().asFile
+                storeType = "PKCS12"
+                storePassword = releaseKey.storePassword
+                keyAlias = releaseKey.alias
+                keyPassword = releaseKey.keyPassword
+                // Android 10 and newer read v2 and v3; v1 (JAR signing) is
+                // for Android 6 and older, and v4 for streaming installs.
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 
@@ -124,6 +169,66 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(libs.compose.ui.test.junit4)
+}
+
+// --- Release signing -----------------------------------------------------------
+//
+// A release build is signed only when the environment has the release key:
+// ANDROID_KEYSTORE_BASE64 (the PKCS12 keystore, base64), ANDROID_KEYSTORE_PASSWORD
+// and ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for a key with a password of its
+// own. That is for installing a release build of your own over the published app,
+// which Android allows only with the same key. The release workflow doesn't sign
+// here: it signs the unsigned APK in a job that never builds
+// (.github/scripts/android_release.sh), so code that runs while building (Gradle
+// plugins, Cargo build scripts) never shares a machine with the key.
+//
+// The keystore is written into the build folder, readable by its owner only, just
+// before the APK is packaged, and deleted right after, whether packaging worked
+// or not. The passwords are configuration, which Gradle keeps encrypted in its
+// configuration cache (.gradle/configuration-cache).
+
+/** Writes the release keystore from ANDROID_KEYSTORE_BASE64, or deletes it. */
+abstract class ReleaseKeystore : DefaultTask() {
+    @get:Internal abstract val keystore: RegularFileProperty
+    @get:Internal abstract val write: Property<Boolean>
+
+    @TaskAction
+    fun run() {
+        val file = keystore.get().asFile.toPath()
+        Files.deleteIfExists(file)
+        if (!write.get()) return
+        // Read here, not as an input: Gradle keeps inputs on disk.
+        val encoded = System.getenv("ANDROID_KEYSTORE_BASE64") ?: error("ANDROID_KEYSTORE_BASE64 isn't set")
+        val bytes = Base64.getMimeDecoder().decode(encoded)
+        Files.createDirectories(file.parent)
+        try {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        } catch (_: UnsupportedOperationException) {
+            Files.createFile(file) // Windows: the build folder's own permissions.
+        }
+        Files.write(file, bytes)
+    }
+}
+
+if (releaseKey != null) {
+    val writeReleaseKeystore =
+        tasks.register<ReleaseKeystore>("writeReleaseKeystore") {
+            description = "Writes the release keystore from the environment, for signing."
+            keystore = releaseKeystore
+            write = true
+        }
+    val deleteReleaseKeystore =
+        tasks.register<ReleaseKeystore>("deleteReleaseKeystore") {
+            description = "Deletes the release keystore writeReleaseKeystore wrote."
+            keystore = releaseKeystore
+            write = false
+        }
+    // The tasks that read the keystore. A finalizer runs once, after all of
+    // them that run. By name, so that no other task is created to tell.
+    tasks.named { it in setOf("validateSigningRelease", "packageRelease", "signReleaseBundle") }.configureEach {
+        dependsOn(writeReleaseKeystore)
+        finalizedBy(deleteReleaseKeystore)
+    }
 }
 
 // --- The other apps the autofill tests fill into ------------------------------

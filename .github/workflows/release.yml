@@ -46,16 +46,36 @@ name: Release
 # them). A store without its secrets is skipped. The extension is built in a
 # job without secrets, as the app is, and the store job only uploads what it
 # built.
+#
+# The Android app's APK is built in a job without secrets too (`android`), for
+# 64-bit ARM phones (arm64-v8a) alone, and unsigned. The `android-sign` job signs
+# it with the release key, the secrets of the `android-signing` environment
+# (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, which
+# scripts/android-release-key.sh makes and sets), on a fresh runner that builds
+# nothing: one step gets the key, and it runs the Android SDK's apksigner through
+# .github/scripts/android_release.sh. The `sign` job checks the signed APK again,
+# against the certificate pinned in mobile/android/signing-certificate.txt, and
+# releases it with the installers, with its SHA-256 and the certificate's
+# fingerprint, and an Android section under the notes. Android installs an
+# update only from the same key, so an APK signed by another key stops the
+# release.
+#
+# Run by hand from main (Actions → Release → Run workflow), the workflow is a dry
+# run: it builds and signs the APK, keeps it as the run's `android` artifact, and
+# releases nothing. Only main and version tags can reach `android-signing`.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
+    # A dry run (workflow_dispatch) builds the Android APK alone.
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -155,8 +175,103 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+      # Phones only: no x86_64 (the emulator) in a release.
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      # No Rust or Gradle cache (see the top of this file).
+      - name: Install cargo-ndk and the NDK
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;30.0.16248370" > /dev/null
+      # Checks the wrapper's checksum.
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-disabled: true
+      # Without the release key in its environment, Gradle leaves the APK
+      # unsigned. A tag must name the app's version.
+      - name: Build the APK, unsigned
+        run: |
+          version=$(.github/scripts/android_release.sh version)
+          cd mobile/android
+          ./gradlew -PrustAbis=arm64-v8a assembleRelease
+          # The debug-only test vault, hosts and server stay out (CI checks
+          # this against a debug build on every change).
+          bindings=app/build/rust/release/kotlin/dev/sshkeymanager/android/core/sshkm_mobile.kt
+          library=app/build/rust/release/jniLibs/arm64-v8a/libsshkm_mobile.so
+          [ -f "$bindings" ] && [ -f "$library" ]
+          for name in receiveTestVault:receive_test_vault seedTestHosts:seed_test_hosts \
+            seedTestServer:seed_test_server TestSshServer:testsshserver; do
+            if grep -q "${name%%:*}" "$bindings" || grep -aq "${name##*:}" "$library"; then
+              echo "::error::The release build has the debug-only ${name##*:}."
+              exit 1
+            fi
+          done
+          mkdir "$RUNNER_TEMP/android"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk \
+            "$RUNNER_TEMP/android/ssh-key-manager-android-$version-unsigned.apk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android-unsigned
+          path: ${{ runner.temp }}/android
+          if-no-files-found: error
+          retention-days: 7
+
+  android-sign:
+    name: Sign the Android APK
+    needs: android
+    runs-on: ubuntu-latest
+    # The only job that can read the Android release key, and only its signing
+    # step gets it. Limit the environment to main (dry runs) and `v*` tags.
+    environment: android-signing
+    steps:
+      # For the signing script and the pinned certificate; nothing in it is
+      # built or installed.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android-unsigned
+          path: ${{ runner.temp }}/unsigned
+      # apksigner, aapt2 and zipalign, from Google's SDK repository.
+      - name: Install the Android build tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.0.0" > /dev/null'
+      # The only step with the key. A version tag needs the certificate pinned
+      # in mobile/android/signing-certificate.txt; a dry run shows the one it
+      # signed with.
+      - name: Sign the APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PINNED: ${{ github.event_name == 'push' && 'required' || 'optional' }}
+        run: |
+          version=$(.github/scripts/android_release.sh version)
+          .github/scripts/android_release.sh sign "$RUNNER_TEMP/unsigned" "$version" \
+            "$RUNNER_TEMP/android" --pinned "$PINNED"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: android
+          path: ${{ runner.temp }}/android
+          if-no-files-found: error
+          retention-days: 7
+
   sign:
-    needs: build
+    needs: [build, android-sign]
     runs-on: ubuntu-latest
     # The only job in the release environment, so the only one that can read
     # the signing key, and only its signing step gets it. Required reviewers
@@ -165,6 +280,19 @@ jobs:
     permissions:
       contents: write
     env:
+      # After the version's notes on the GitHub release: installing the APK.
+      ANDROID: |-
+        ### SSH Key Manager for Android
+
+        For phones with Android 10 or newer (64-bit). On the phone, download **{apk}** and open it. The first time, Android asks to allow installs from your browser or file manager: allow it, go back and tap **Install**.
+
+        To update, install the next version's APK the same way: your vault and settings stay. Android installs an update only if it is signed with the same key as the app on your phone.
+
+        To check the APK before you install it: its SHA-256 checksum is in `{apk}.sha256`, and it is signed by the certificate with this SHA-256 fingerprint, the one [pinned in the repository]({pinned}):
+
+        `{fingerprint}`
+
+        Compare with `apksigner verify --print-certs {apk}` (in the Android SDK's build tools) or, once the app is installed, with an app that shows other apps' signing certificates, such as AppVerifier.
       # Under the version's notes on the GitHub release.
       FOOTER: |-
         Which file to download: see [Download](https://github.com/nuriddin2468/ssh-key-manager#download) in the README.
@@ -199,6 +327,10 @@ jobs:
         with:
           name: release-Windows
           path: ${{ runner.temp }}/builds/Windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: android
+          path: ${{ runner.temp }}/builds/Android
       # The files come from the build jobs, so only regular files with plain
       # names, one of each kind its platform makes, go on to commands, URLs and
       # the manifest.
@@ -212,6 +344,7 @@ jobs:
               "macOS": (".app.tar.gz", ".dmg"),
               "Linux": (".AppImage", ".deb", ".rpm"),
               "Windows": (".msi", "-setup.exe"),
+              "Android": (".apk", ".apk.sha256", "-certificate-sha256.txt"),
           }
           updates = (".app.tar.gz", ".AppImage", ".deb", ".rpm", ".msi", "-setup.exe")
           folder = os.path.join(temp, "release")
@@ -239,6 +372,15 @@ jobs:
               for name in sorted(os.listdir(folder)):
                   if name.endswith(updates):
                       out.write(f"{name}\n")
+      # The APK again, as the update bundles below: signed by the certificate
+      # Android expects, and of this version. Its checksum and fingerprint files
+      # are written anew here.
+      - name: Check the Android APK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.0.0" > /dev/null
+          version=$(.github/scripts/android_release.sh version)
+          .github/scripts/android_release.sh check \
+            "$RUNNER_TEMP/release/ssh-key-manager-android-$version.apk" --pinned required
       # The only step with the key. It runs Node and the CLI, and nothing else
       # (not pnpm).
       - name: Sign the update bundles
@@ -307,10 +449,22 @@ jobs:
           if not section:
               sys.exit(f"CHANGELOG.md has no section for {version}")
           notes = section.group(1).strip()
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "notes.md"), "w", encoding="utf-8") as out:
-              out.write(f"{notes}\n\n{os.environ['FOOTER']}\n")
           base = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}"
           folder = os.path.join(os.environ["RUNNER_TEMP"], "release")
+          # The Android section, with the fingerprint the APK was checked against.
+          apk = f"ssh-key-manager-android-{version}.apk"
+          with open(os.path.join(folder, f"ssh-key-manager-android-{version}-certificate-sha256.txt"), encoding="ascii") as file:
+              fingerprint = file.read().splitlines()[2]
+          if not re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", fingerprint):
+              sys.exit(f"unexpected fingerprint: {fingerprint!r}")
+          android = (
+              os.environ["ANDROID"]
+              .replace("{apk}", apk)
+              .replace("{fingerprint}", fingerprint)
+              .replace("{pinned}", f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/{tag}/mobile/android/signing-certificate.txt")
+          )
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "notes.md"), "w", encoding="utf-8") as out:
+              out.write(f"{notes}\n\n{android}\n\n{os.environ['FOOTER']}\n")
           files = os.listdir(folder)
           targets = {
               "*_universal.app.tar.gz": [
@@ -368,6 +522,7 @@ jobs:
         run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
   extension:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

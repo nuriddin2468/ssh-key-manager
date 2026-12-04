@@ -1,0 +1,9 @@
+# The SHA-256 fingerprint of the certificate that signs SSH Key Manager for
+# Android: the release key's. Android installs an update only when it is signed
+# with the same key as the app on the phone, so every release is checked against
+# this line before it is published (.github/scripts/android_release.sh), and you
+# can check a download against it (README → Download → Android).
+#
+# Not set yet: scripts/android-release-key.sh makes the key and shows the
+# fingerprint, which goes on the line below before the first release with the
+# APK. Colons and capitals don't matter.

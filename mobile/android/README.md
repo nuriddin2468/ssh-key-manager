@@ -373,6 +373,45 @@ and the terminal test on its own: a touch would answer the prompt before the
 test chooses the PIN. Name the device with `ANDROID_SERIAL` (or `adb -s`):
 without it Gradle installs on, and uninstalls from, every connected device.
 
+## Releases
+
+The APK is released on GitHub with the desktop installers of the same version, as
+`ssh-key-manager-android-<version>.apk`, with its SHA-256 (`.apk.sha256`) and its signing
+certificate's SHA-256 fingerprint (`-certificate-sha256.txt`). The version is the
+workspace's (`[workspace.package]` in `Cargo.toml`), and `versionCode` follows from it.
+F-Droid and Google Play may follow; there is no update check inside the app yet.
+
+- **What's in it**: the release build, for `arm64-v8a` only (see `docs/mobile.md`, step K).
+- **How it's signed**: `.github/workflows/release.yml` builds it unsigned in a job without
+  secrets, then `android-sign`, the one job with the key (the `android-signing` environment,
+  reachable from main and `v*` tags), signs it with `apksigner`, schemes v2 and v3
+  (`.github/scripts/android_release.sh`). The release job checks it again: it stops unless
+  the certificate is the one in [`signing-certificate.txt`](signing-certificate.txt).
+  Android installs an update only when it's signed with the same key as the app on the
+  phone.
+- **The key**: made once by the maintainer with `scripts/android-release-key.sh`, which
+  makes the keystore (RSA 4096, PKCS12), checks a backup, sets the environment's secrets
+  (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`) and starts a
+  dry run. Its fingerprint then goes into `signing-certificate.txt`, before the first
+  release with the APK.
+- **A dry run**: Actions → Release → Run workflow, on main. It builds and signs the APK with
+  the secrets, keeps it as the run's `android` artifact for 7 days, and releases nothing.
+- **A signed build of your own**, to install over the released app without losing its data:
+  with the key in the environment, `assembleRelease` signs the APK as the release does, and
+  without it the APK stays unsigned (`app-release-unsigned.apk`). The keystore is written
+  into `app/build/release-key/` only while the APK is packaged.
+
+  ```sh
+  read -rs ANDROID_KEYSTORE_PASSWORD && export ANDROID_KEYSTORE_PASSWORD
+  export ANDROID_KEYSTORE_BASE64="$(base64 < ~/.android-signing/ssh-key-manager-release.p12 | tr -d '\n')"
+  export ANDROID_KEY_ALIAS=sshkm-release
+  ./gradlew -PrustAbis=arm64-v8a assembleRelease   # app/build/outputs/apk/release/app-release.apk
+  ```
+
+- **Checking an APK** (what the release does, with the Android SDK's build tools; the file
+  must be named as released): `.github/scripts/android_release.sh check
+  ssh-key-manager-android-<version>.apk`.
+
 ## Layout
 
 ```

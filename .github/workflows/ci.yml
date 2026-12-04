@@ -1,11 +1,13 @@
 name: CI
 
+# On `main` only, not on pull requests: a pull request is merged on its review and
+# the checks run before it is pushed (CONTRIBUTING.md → Checks). To run CI on a
+# branch anyway: `gh workflow run CI --ref <branch>`.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "docs/**"]
-  pull_request:
-    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -42,16 +44,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # The pull request's base, to tell whether it adds a note.
+          # Full history, as `changelog.mjs` reads the notes against it.
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      # Fails on a broken note; only warns about a pull request without one.
+      # Fails on a broken note. Whether a change adds one is checked before the push
+      # (`node scripts/changelog.mjs check --since origin/main`).
       - name: Check the release notes
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/changelog.mjs check ${BASE:+--since "$BASE"}
+        run: node scripts/changelog.mjs check
 
   rust:
     name: Rust (${{ matrix.os }})

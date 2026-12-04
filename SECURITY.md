@@ -543,7 +543,9 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
     saves its caches after running development tools, so a release builds from the
     lockfiles alone.
   - The updater signing key is a secret of the `release` environment, which only the
-    signing job uses, on version tags, after a maintainer approves it. That job runs on
+    signing job uses, and only on `v*` tags: pushing the tag is the maintainer's go-ahead,
+    with no separate approval step (the Android key's `android-signing` environment is
+    limited the same way, to `v*` tags and `main`). That job runs on
     a fresh runner that never builds or installs the app's code. It downloads each
     platform's bundles into a folder of their own and stops if a build made a file of
     another kind, or a file of the same name as another build's. One step gets the key:

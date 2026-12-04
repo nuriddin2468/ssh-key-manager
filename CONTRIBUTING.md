@@ -61,14 +61,20 @@ pnpm screenshots
 
 ## Checks
 
-CI runs these on macOS, Windows and Linux; run them before you push:
+CI runs these on macOS, Windows and Linux, but only on `main`: a pull request gets no CI, so
+run them before you push:
 
 ```bash
 pnpm lint && pnpm typecheck && pnpm test
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
+node scripts/changelog.mjs check --since origin/main
 ```
+
+A change to the Android app also runs `./gradlew lint test assembleDebug assembleRelease` in
+`mobile/android`. To run CI on a branch before merging (say, a change that may behave
+differently on Windows): `gh workflow run CI --ref <branch>`.
 
 ## Project layout
 
@@ -110,11 +116,11 @@ request links to it.
 
 There are three workflows:
 
-| Workflow      | Runs on                     | What it does                                                                                             |
-| ------------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push and pull request | runs the checks above on all three systems                                                               |
-| `build.yml`   | every push to `main`        | builds installers and keeps them as artifacts for 30 days                                                |
-| `release.yml` | a `v*` tag                  | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
+| Workflow      | Runs on                          | What it does                                                                                             |
+| ------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ci.yml`      | every push to `main`, or by hand | runs the checks above on all three systems                                                               |
+| `build.yml`   | every push to `main`             | builds installers and keeps them as artifacts for 30 days                                                |
+| `release.yml` | a `v*` tag                       | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
 
 To publish a release:
 

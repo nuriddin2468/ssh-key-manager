@@ -208,6 +208,7 @@ ENVIRONMENT="android-signing"
 ALIAS="sshkm-release"
 VALIDITY_DAYS=10000 # 27 years; Android asks for 25 or more
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+PIN_FILE="mobile/android/signing-certificate.txt"
 
 # Hidden input leaves the terminal as it was, however the wizard stops.
 trap 'stty echo 2> /dev/null || true' EXIT
@@ -269,6 +270,19 @@ absolute() {
   printf '%s' "$path"
 }
 
+# The fingerprint pinned in $PIN_FILE on main (or, if GitHub doesn't answer, in
+# this checkout), AA:BB:… as keytool shows it; nothing if none is pinned.
+pinned_fingerprint() {
+  local text line hex
+  text=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$PIN_FILE?ref=main" 2> /dev/null) ||
+    text=$(cat "$ROOT/$PIN_FILE" 2> /dev/null) || true
+  line=$(grep -v '^[[:space:]]*#' <<< "$text" | tr -d ' \t\r' | grep -E . | head -n1 || true)
+  [[ -n "$line" ]] || return 0
+  hex=$(tr -d ':' <<< "$line" | tr 'a-f' 'A-F')
+  [[ "$hex" =~ ^[0-9A-F]{64}$ ]] || die "$PIN_FILE holds no SHA-256 fingerprint: $line"
+  sed 's/../&:/g; s/:$//' <<< "$hex"
+}
+
 sha256_of() {
   if command -v sha256sum > /dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
@@ -293,6 +307,12 @@ fi
 [[ "$(gh api "repos/$REPO" --jq .permissions.admin 2> /dev/null)" == true ]] ||
   die "your GitHub account needs admin rights on $REPO to set environment secrets"
 note "repository: $REPO"
+PINNED=$(pinned_fingerprint) || exit 1
+if [[ -n "$PINNED" ]]; then
+  note "release key pinned in $PIN_FILE: $PINNED"
+else
+  note "no release key pinned in $PIN_FILE yet"
+fi
 printf '\n'
 say "You will need about 10 minutes, then about 20 for the dry run, and:"
 step "your password manager, to make and keep the keystore's password;"
@@ -324,6 +344,15 @@ if [[ -e "$KEYSTORE" ]]; then
   done
   [[ -n "$PASSWORD" ]] || die "the keystore didn't open; check the password in your password manager"
 else
+  if [[ -n "$PINNED" ]]; then
+    warn "The release key exists already: its fingerprint is pinned in $PIN_FILE:"
+    say "  $BOLD$PINNED$RESET"
+    say "Phones that have the app install updates only from that key. A new key would"
+    say "leave every one of them without updates, so the wizard won't make one."
+    say "Copy the keystore from your backup (the password manager, or the USB drive) to"
+    say "$KEYSTORE, or give its path, and run the wizard again."
+    die "no key made, nothing changed on GitHub"
+  fi
   step "In your password manager, generate a password of 24 or more characters"
   say "  and save it as \"SSH Key Manager Android release key\". Then paste it here."
   note "  It protects the keystore; the wizard never shows it or writes it to a file."
@@ -357,6 +386,18 @@ FINGERPRINT=$(fingerprint)
 printf '\n'
 say "Its certificate's SHA-256 fingerprint:"
 say "$BOLD$FINGERPRINT$RESET"
+if [[ -n "$PINNED" && "$FINGERPRINT" != "$PINNED" ]]; then
+  printf '\n'
+  warn "This is NOT the release key. The one pinned in $PIN_FILE is:"
+  say "  $BOLD$PINNED$RESET"
+  say "Phones that have the app install updates only from the pinned key, and the"
+  say "release workflow refuses any other, so the wizard won't give this one to GitHub."
+  say "Find the keystore with the pinned fingerprint in your backup, and run the wizard"
+  say "again with it."
+  die "nothing changed on GitHub"
+elif [[ -n "$PINNED" ]]; then
+  printf '  %s✓ the release key pinned in the repository%s\n' "$GREEN" "$RESET"
+fi
 pause "Press Enter to continue"
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
@@ -401,6 +442,25 @@ say "that signs the APK uses it, and only main (dry runs) and v* tags can reach 
 printf '\n'
 if gh api "repos/$REPO/environments/$ENVIRONMENT" > /dev/null 2>&1; then
   note "$ENVIRONMENT is there already; the wizard only adds what it lacks."
+  # An environment made by hand, or by a run before the wizard, may let every
+  # branch use it. Then it is limited to the branches and tags below, keeping
+  # its reviewers and wait timer (GitHub replaces what isn't sent).
+  CUSTOM=$(gh api "repos/$REPO/environments/$ENVIRONMENT" \
+    --jq '.deployment_branch_policy.custom_branch_policies // false') ||
+    die "couldn't read $ENVIRONMENT"
+  if [[ "$CUSTOM" != true ]]; then
+    say "Any branch can use it now."
+    confirm "Limit $ENVIRONMENT to main and v* tags, keeping its reviewers?" ||
+      die "not limited; limit it in Settings → Environments → $ENVIRONMENT → Deployment branches and tags (Selected: main, and the tag rule v*), then run the wizard again"
+    gh api "repos/$REPO/environments/$ENVIRONMENT" --jq '{
+        wait_timer: ([.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | first // 0),
+        prevent_self_review: ([.protection_rules[]? | select(.type == "required_reviewers") | .prevent_self_review] | first // false),
+        reviewers: [.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? | {type, id: .reviewer.id}],
+        deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}
+      }' | gh api -X PUT "repos/$REPO/environments/$ENVIRONMENT" --input - > /dev/null ||
+      die "couldn't limit $ENVIRONMENT; limit it in Settings → Environments → $ENVIRONMENT → Deployment branches and tags (Selected: main, and the tag rule v*), then run the wizard again"
+    printf '  %s✓ limited%s %s to the branches and tags below\n' "$GREEN" "$RESET" "$ENVIRONMENT"
+  fi
 else
   confirm "Create $ENVIRONMENT in $REPO?" || die "nothing changed on GitHub"
   REVIEWERS="[]"
@@ -449,8 +509,8 @@ pause "Press Enter to continue"
 # ── 6 ─────────────────────────────────────────────────────────────────────
 stage "The dry run"
 say "The release workflow, started by hand on main, builds the APK and signs it with"
-say "the secrets, and releases nothing. The signed APK is kept for 7 days as the run's"
-say "\"android\" artifact. It takes about 20 minutes."
+say "the secrets, and releases nothing. It keeps the certificate's fingerprint (not the"
+say "APK) as the run's \"android\" artifact. It takes about 20 minutes."
 printf '\n'
 DRY_RUN=""
 if confirm "Start it now?"; then
@@ -496,7 +556,13 @@ case "$DRY_RUN" in
   *) note "Start the dry run later: Actions → Release → Run workflow, on main." ;;
 esac
 printf '\n'
-say "Last step before the release tag: the key's fingerprint goes into the repository,"
-say "in mobile/android/signing-certificate.txt, and every release is checked against it."
-say "Send this line to whoever prepares the release, or commit it yourself:"
-printf '\n  %s%s%s\n\n' "$BOLD" "$FINGERPRINT" "$RESET"
+if [[ "$FINGERPRINT" == "$PINNED" ]]; then
+  say "The key's fingerprint is pinned in $PIN_FILE already:"
+  say "nothing to change there before the release tag."
+  printf '\n'
+else
+  say "Last step before the release tag: the key's fingerprint goes into the repository,"
+  say "in $PIN_FILE, and every release is checked against it."
+  say "Send this line to whoever prepares the release, or commit it yourself:"
+  printf '\n  %s%s%s\n\n' "$BOLD" "$FINGERPRINT" "$RESET"
+fi

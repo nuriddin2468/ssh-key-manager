@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 #
-# Signs the Android app's release APK and checks it, for .github/workflows/release.yml.
+# Signs the Android app's release APK, and checks it, for .github/workflows/release.yml
+# and for signing a build of your own (mobile/android/README.md, "Releases").
 #
 #   android_release.sh version
 #     Prints the app's version, from [workspace.package] in Cargo.toml as Gradle
 #     reads it. On a tag (GITHUB_REF_TYPE=tag), fails unless the tag is v<version>.
 #
-#   android_release.sh sign <folder> <version> <out-folder> [--pinned required|optional]
-#     Signs the one unsigned APK in <folder> with the release key and checks the
-#     result (as `check`). The key comes from the environment:
-#     ANDROID_KEYSTORE_BASE64 (the PKCS12 keystore, base64), ANDROID_KEYSTORE_PASSWORD,
-#     ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for a key with a password of its own.
-#     The keystore is written to a folder only its owner reads, and deleted as soon
-#     as the APK is signed, whatever happens.
+#   android_release.sh sign <folder> <version> <out-folder> [--keystore <file>]
+#     Signs the one unsigned APK in <folder> with the release key, and only that:
+#     check it afterwards, in a step (or a shell) without the key. The key comes
+#     from the environment: ANDROID_KEYSTORE_BASE64 (the PKCS12 keystore, base64),
+#     ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD for a
+#     key with a password of its own. The keystore is written to a folder only its
+#     owner reads, and deleted as soon as the APK is signed, whatever happens.
+#     With --keystore, the keystore is that file instead, and apksigner asks for
+#     its password unless ANDROID_KEYSTORE_PASSWORD is set; ANDROID_KEY_ALIAS can
+#     be left out for a keystore with one key.
 #
 #   android_release.sh check <apk> [--pinned required|optional]
 #     Checks a signed ssh-key-manager-android-<version>.apk: the app, version and
@@ -161,48 +165,65 @@ check() {
 }
 
 sign() {
-  local folder="$1" version="$2" out="$3" require="$4" unsigned keystore_dir key_pass_var
+  local folder="$1" version="$2" out="$3" keystore="$4" unsigned keystore_dir
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected version: $version"
   local found=("$folder"/*)
   [[ ${#found[@]} -eq 1 ]] || fail "expected one unsigned APK in $folder, found ${#found[@]} files"
   unsigned="${found[0]}"
   plain_file "$unsigned" "^ssh-key-manager-android-${version//./\\.}-unsigned\\.apk\$"
 
-  for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
-    [[ -n "${!var:-}" ]] || fail "$var isn't set: the release key's secrets are missing"
-  done
-  key_pass_var=ANDROID_KEYSTORE_PASSWORD
-  [[ -n "${ANDROID_KEY_PASSWORD:-}" ]] && key_pass_var=ANDROID_KEY_PASSWORD
+  # How apksigner gets the key: passwords by the variable's name, never on its
+  # command line; without one (a keystore file of your own), it asks.
+  local key=()
+  if [[ -n "$keystore" ]]; then
+    [[ -f "$keystore" ]] || fail "no keystore at $keystore"
+  else
+    for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+      [[ -n "${!var:-}" ]] || fail "$var isn't set: the release key's secrets are missing"
+    done
+  fi
+  [[ -z "${ANDROID_KEY_ALIAS:-}" ]] || key+=(--ks-key-alias "$ANDROID_KEY_ALIAS")
+  [[ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ]] || key+=(--ks-pass env:ANDROID_KEYSTORE_PASSWORD)
+  if [[ -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+    key+=(--key-pass env:ANDROID_KEY_PASSWORD)
+  elif [[ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]]; then
+    key+=(--key-pass env:ANDROID_KEYSTORE_PASSWORD)
+  fi
 
   mkdir -p "$out"
   local apk="$out/ssh-key-manager-android-$version.apk"
   [[ ! -e "$apk" ]] || fail "$apk is there already"
 
-  keystore_dir=$(umask 077 && mktemp -d)
-  # shellcheck disable=SC2064 # the folder is known now
-  trap "rm -rf '$keystore_dir'" EXIT
-  printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$keystore_dir/release.p12" ||
-    fail "ANDROID_KEYSTORE_BASE64 isn't base64"
+  if [[ -z "$keystore" ]]; then
+    keystore_dir=$(umask 077 && mktemp -d)
+    # shellcheck disable=SC2064 # the folder is known now
+    trap "rm -rf '$keystore_dir'" EXIT
+    keystore="$keystore_dir/release.p12"
+    printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$keystore" ||
+      fail "ANDROID_KEYSTORE_BASE64 isn't base64"
+  fi
 
-  # Passwords reach apksigner by the variable's name, never on its command line.
   "$(tool apksigner)" sign \
-    --ks "$keystore_dir/release.p12" --ks-type PKCS12 --ks-key-alias "$ANDROID_KEY_ALIAS" \
-    --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass "env:$key_pass_var" \
+    --ks "$keystore" --ks-type PKCS12 ${key[@]+"${key[@]}"} \
     --min-sdk-version "$MIN_SDK" \
     --v1-signing-enabled false --v2-signing-enabled true \
     --v3-signing-enabled true --v4-signing-enabled false \
     --alignment-preserved true \
     --out "$apk" "$unsigned" || fail "apksigner couldn't sign with the release key"
-  rm -rf "$keystore_dir"
-  trap - EXIT
-
-  check "$apk" "$require"
+  if [[ -n "${keystore_dir:-}" ]]; then
+    rm -rf "$keystore_dir"
+    trap - EXIT
+  fi
+  printf 'Signed %s; check it now, without the key in the environment.\n' "$(basename "$apk")"
 }
 
-pinned_mode() {
+# The value of an optional `--<name> <value>` pair; `$1` is its name.
+option() {
+  local name="$1"
+  shift
   case "${1:-}" in
-    "") printf optional ;;
-    --pinned) [[ "${2:-}" == required || "${2:-}" == optional ]] || fail "--pinned takes required or optional"; printf '%s' "$2" ;;
+    "") ;;
+    "--$name") [[ $# -eq 2 && -n "$2" ]] || fail "--$name takes one value"; printf '%s' "$2" ;;
     *) fail "unexpected argument: $1" ;;
   esac
 }
@@ -212,12 +233,17 @@ case "${1:-}" in
     version
     ;;
   sign)
-    [[ $# -ge 4 ]] || fail "usage: $0 sign <folder> <version> <out-folder> [--pinned required|optional]"
-    sign "$2" "$3" "$4" "$(pinned_mode "${5:-}" "${6:-}")"
+    [[ $# -ge 4 ]] || fail "usage: $0 sign <folder> <version> <out-folder> [--keystore <file>]"
+    keystore=$(option keystore "${@:5}") || exit 1
+    sign "$2" "$3" "$4" "$keystore"
     ;;
   check)
     [[ $# -ge 2 ]] || fail "usage: $0 check <apk> [--pinned required|optional]"
-    check "$2" "$(pinned_mode "${3:-}" "${4:-}")"
+    mode=$(option pinned "${@:3}") || exit 1
+    case "${mode:-optional}" in
+      required | optional) check "$2" "${mode:-optional}" ;;
+      *) fail "--pinned takes required or optional" ;;
+    esac
     ;;
   *)
     fail "usage: $0 version|sign|check …"

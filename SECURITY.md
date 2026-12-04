@@ -567,17 +567,23 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
     - The APK is built unsigned in a job without secrets. The signing job runs on a fresh
       runner that builds nothing: one step gets the key, writes it to a folder only its
       user reads, runs the Android SDK's `apksigner` (APK Signature Schemes v2 and v3)
-      and deletes it (`.github/scripts/android_release.sh`).
-    - The release job checks the APK again before it is released: the application ID,
-      version and ABI it claims, not debuggable, aligned, one signer for both schemes,
-      and that signer's certificate the one whose SHA-256 is pinned in
-      `mobile/android/signing-certificate.txt`. A release signed by any other key stops
-      there. The release notes give that fingerprint and the APK's SHA-256, also attached
-      as files.
+      and deletes it (`.github/scripts/android_release.sh`). Nothing else that reads the
+      APK runs in that step, and nothing that reads it runs in a job with the updater key.
+      Gradle never signs, so no Gradle plugin or Cargo build script sees the key.
+    - Steps after it, without the key, and then `android-check`, a job with no secrets,
+      check the APK before it is released: the application ID, version and ABI it claims,
+      not debuggable, aligned, one signer for both schemes, and that signer's certificate
+      the one whose SHA-256 is pinned in `mobile/android/signing-certificate.txt`. A
+      release signed by any other key stops there. The release notes give that
+      fingerprint and the APK's SHA-256, also attached as files.
+    - A dry run (the workflow run by hand on main) keeps only the checksum and certificate
+      of the APK it signed, not the APK: a release-signed build of unreleased code isn't
+      left for download.
     - The key is made by the maintainer on their own computer
       (`scripts/android-release-key.sh`), with a password only they know, and kept with a
       backup away from it. Losing it would stop updates: the app would have to be removed
-      and installed again under a new key.
+      and installed again under a new key. Once a fingerprint is pinned, the wizard won't
+      make another key or give GitHub a keystore with a different one.
     - There is no update check inside the Android app yet: it is updated by installing the
       next APK.
   - CI checks the Rust dependencies with `cargo deny`: known advisories, crates from

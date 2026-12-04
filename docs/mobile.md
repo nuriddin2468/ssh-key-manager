@@ -247,20 +247,23 @@ Done in the release pull request:
   the `android-signing` environment), as the desktop's updater key is kept away from build
   code: a Cargo build script or Gradle plugin never shares a machine with the key.
   `.github/scripts/android_release.sh` runs `apksigner` (schemes v2 and v3; v1 is for
-  Android 6 and older, v4 for streaming installs) and checks the result: application ID,
-  version, ABI, not debuggable, 16 KB alignment, one signer for both schemes. The release
-  job checks it again and stops unless the signer's certificate is the one pinned in
-  `mobile/android/signing-certificate.txt`, since Android takes an update only from the same
-  key. Gradle signs a release build too when the environment has the key
-  (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), for
-  installing a build of one's own over the published app; without them a release build
-  stays unsigned.
+  Android 6 and older, v4 for streaming installs) in the one step with the key, and nothing
+  else that reads the APK. Later steps, without the key, check the result: application ID,
+  version, ABI, not debuggable, 16 KB alignment, one signer for both schemes, and the
+  signer's certificate must be the one pinned in `mobile/android/signing-certificate.txt`,
+  since Android takes an update only from the same key. `android-check`, a job with no
+  secrets, checks it again before `publish` adds it to the release. The desktop's update
+  signing (`sign`) doesn't wait for Android; only publishing does. Gradle never signs: a
+  build of one's own is signed after it, with `android_release.sh sign --keystore`
+  (`mobile/android/README.md`, "Releases").
 - **The key**: RSA 4096 in a PKCS12 keystore, valid 10,000 days (27 years; Android asks for
   25 or more). RSA rather than EC P-256: Google Play's app signing takes only RSA keys
   (2048 bits or more) when a developer brings their own, and makes RSA 4096 keys itself, so
   this key can serve Play and F-Droid later and people can move between them without
   reinstalling; an APK's signature size and speed don't matter. The user makes it with `scripts/android-release-key.sh` (keytool, their own
   password, a checked backup, the environment and its secrets with `gh`, then the dry run).
+  Once a fingerprint is pinned, the wizard won't make a new key or set secrets from a
+  keystore with another one.
 - **ABIs: `arm64-v8a` only.** Every phone the app was built and tested on is 64-bit ARM,
   and no emulator image for Android 10 or newer runs 32-bit ARM, so an `armeabi-v7a`
   library would ship untested. Android 10+ phones with a 32-bit system are mostly low-end
@@ -270,8 +273,9 @@ Done in the release pull request:
   installing from the APK, allowing installs from that source, and the APK's SHA-256 and
   the certificate's fingerprint, also attached as files. Changes users see on the phone get
   notes in `changelog/unreleased/` from now on, as computers' do.
-- **The dry run**: Actions → Release → Run workflow on main builds and signs the APK and
-  keeps it as the run's `android` artifact, releasing nothing.
+- **The dry run**: Actions → Release → Run workflow on main builds, signs and checks the APK,
+  keeps only its checksum and certificate as the run's `android` artifact (a signed build of
+  main isn't kept), and releases nothing.
 - Desktop: "Add a phone", "Get it from my phone", the phone's key on servers and "Phone
   lost…" open in release builds (the `PHONES` gate is gone; the dev profile's isolation
   stays debug-only).

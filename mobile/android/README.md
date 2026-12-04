@@ -385,27 +385,35 @@ F-Droid and Google Play may follow; there is no update check inside the app yet.
 - **How it's signed**: `.github/workflows/release.yml` builds it unsigned in a job without
   secrets, then `android-sign`, the one job with the key (the `android-signing` environment,
   reachable from main and `v*` tags), signs it with `apksigner`, schemes v2 and v3
-  (`.github/scripts/android_release.sh`). The release job checks it again: it stops unless
-  the certificate is the one in [`signing-certificate.txt`](signing-certificate.txt).
+  (`.github/scripts/android_release.sh`): one step has the key and runs `apksigner` alone,
+  and the tools that read the APK to check it run after it, without the key. A job without
+  secrets (`android-check`) checks it again before it is released, and the release stops
+  unless the certificate is the one in [`signing-certificate.txt`](signing-certificate.txt).
   Android installs an update only when it's signed with the same key as the app on the
   phone.
 - **The key**: made once by the maintainer with `scripts/android-release-key.sh`, which
   makes the keystore (RSA 4096, PKCS12), checks a backup, sets the environment's secrets
   (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`) and starts a
   dry run. Its fingerprint then goes into `signing-certificate.txt`, before the first
-  release with the APK.
+  release with the APK. Once a fingerprint is pinned there, the wizard refuses to make
+  another key or to give GitHub a keystore with a different one.
 - **A dry run**: Actions → Release → Run workflow, on main. It builds and signs the APK with
-  the secrets, keeps it as the run's `android` artifact for 7 days, and releases nothing.
-- **A signed build of your own**, to install over the released app without losing its data:
-  with the key in the environment, `assembleRelease` signs the APK as the release does, and
-  without it the APK stays unsigned (`app-release-unsigned.apk`). The keystore is written
-  into `app/build/release-key/` only while the APK is packaged.
+  the secrets, checks it, keeps only its checksum and certificate as the run's `android`
+  artifact (a signed build of main isn't kept), and releases nothing.
+- **A signed build of your own**, to install over the released app without losing its data.
+  Gradle never signs: build the APK unsigned, then sign it with no build running, so no
+  Gradle plugin or Cargo build script ever sees the key. `apksigner` asks for the
+  keystore's password.
 
   ```sh
-  read -rs ANDROID_KEYSTORE_PASSWORD && export ANDROID_KEYSTORE_PASSWORD
-  export ANDROID_KEYSTORE_BASE64="$(base64 < ~/.android-signing/ssh-key-manager-release.p12 | tr -d '\n')"
-  export ANDROID_KEY_ALIAS=sshkm-release
-  ./gradlew -PrustAbis=arm64-v8a assembleRelease   # app/build/outputs/apk/release/app-release.apk
+  version=$(../../.github/scripts/android_release.sh version)
+  ./gradlew -PrustAbis=arm64-v8a assembleRelease
+  rm -rf build/unsigned build/signed && mkdir build/unsigned
+  cp app/build/outputs/apk/release/app-release-unsigned.apk \
+    "build/unsigned/ssh-key-manager-android-$version-unsigned.apk"
+  ../../.github/scripts/android_release.sh sign build/unsigned "$version" build/signed \
+    --keystore ~/.android-signing/ssh-key-manager-release.p12
+  ../../.github/scripts/android_release.sh check "build/signed/ssh-key-manager-android-$version.apk"
   ```
 
 - **Checking an APK** (what the release does, with the Android SDK's build tools; the file

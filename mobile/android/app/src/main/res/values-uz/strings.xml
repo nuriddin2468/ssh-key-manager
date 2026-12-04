@@ -610,7 +610,8 @@
     <string name="update_update">Yangilash</string>
     <string name="update_downloading">%1$s versiyasi yuklab olinmoqda…</string>
     <string name="update_installing">%1$s versiyasi oʻrnatilmoqda…</string>
-    <string name="update_installing_body">Android tasdiqlashni soʻraydi, soʻng yangilash uchun ilovani yopadi.</string>
+    <string name="update_installing_body">Android tasdiqlashni soʻraydi, soʻng yangilash uchun ilovani yopadi. Soʻrov endi koʻrinmasa, yangilashni bekor qiling va qayta urinib koʻring.</string>
+    <string name="update_cancel">Yangilashni bekor qilish</string>
     <string name="update_failed_check">Yangilanishlarni tekshirib boʻlmadi</string>
     <string name="update_failed_download">Yangilanishni yuklab olib boʻlmadi</string>
     <string name="update_failed_install">Yangilanishni oʻrnatib boʻlmadi</string>

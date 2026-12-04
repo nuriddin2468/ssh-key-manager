@@ -68,7 +68,8 @@ name: Release
 # The update bundles' signing (`sign`) doesn't wait for Android; publishing does.
 # If an Android job fails, the draft release has every desktop file: re-run the
 # failed jobs, or, for a desktop fix that can't wait, publish the draft by hand
-# and add the APK later.
+# and add the APK later. Until then the phones' update check finds nothing at
+# releases/latest: add the APK first and latest-android.json last.
 #
 # Run by hand from main (Actions → Release → Run workflow), the workflow is a dry
 # run: it builds and signs the APK, keeps only its checksum and certificate as the
@@ -674,10 +675,34 @@ jobs:
               a, b, c = (int(part) for part in text.split("."))
               return a * 1_000_000 + b * 1_000 + c
 
+          # Within what phones of every version show whole
+          # (crates/sshkm-mobile/src/update.rs): they never refuse an update
+          # for its notes, but they leave out or shorten what is past these.
+          kinds = {"notice", "security", "new", "improved", "fixed"}
+
+          def checked(release):
+              where = f"changelog/releases.json, {release.get('version')!r}"
+              if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(release.get("date"))):
+                  sys.exit(f"{where}: a date that isn't YYYY-MM-DD")
+              changes = release.get("changes")
+              if not isinstance(changes, list) or len(changes) > 100:
+                  sys.exit(f"{where}: changes aren't a list of at most 100")
+              for change in changes:
+                  if change.get("kind") not in kinds:
+                      sys.exit(f"{where}: a change of kind {change.get('kind')!r}, which the app doesn't label")
+                  if not isinstance(change.get("en"), str) or not change["en"].strip():
+                      sys.exit(f"{where}: a change without English")
+                  for language in ("en", "ru", "uz"):
+                      text = change.get(language, "")
+                      if not isinstance(text, str) or len(text) > 1000:
+                          sys.exit(f"{where}: its {language} note isn't text of at most 1000 characters")
+              return release
+
           notes = []
           for release in releases[:10]:
               if code(release["version"]) < code("0.12.0"):
                   break
+              checked(release)
               entry = {
                   "version": release["version"],
                   "date": release["date"],

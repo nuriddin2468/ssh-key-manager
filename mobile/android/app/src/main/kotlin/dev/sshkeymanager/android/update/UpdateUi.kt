@@ -165,7 +165,9 @@ fun UpdateBanner(flow: UpdateFlow) {
                 body = stringResource(R.string.update_installing_body),
                 live = true,
                 extra = { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp, end = 8.dp)) },
-            )
+            ) {
+                CardAction(stringResource(R.string.update_cancel), flow.updater::cancelInstall)
+            }
         is UpdateState.Failed ->
             current.update?.let { update ->
                 ActionCard(
@@ -227,16 +229,18 @@ fun WhatsNewDialog(update: AppUpdate, onUpdate: () -> Unit, onClose: () -> Unit)
                         }
                         items(release.changes) { change ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    stringResource(kindLabel(change.kind)),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color =
-                                        if (change.kind == ChangeKind.SECURITY || change.kind == ChangeKind.NOTICE) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                )
+                                kindLabel(change.kind)?.let { label ->
+                                    Text(
+                                        stringResource(label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color =
+                                            if (change.kind == ChangeKind.SECURITY || change.kind == ChangeKind.NOTICE) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                    )
+                                }
                                 Text(change.text, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -249,14 +253,16 @@ fun WhatsNewDialog(update: AppUpdate, onUpdate: () -> Unit, onClose: () -> Unit)
     )
 }
 
+/** The label above a note; none for a kind added after this version. */
 @StringRes
-private fun kindLabel(kind: ChangeKind): Int =
+private fun kindLabel(kind: ChangeKind): Int? =
     when (kind) {
         ChangeKind.NOTICE -> R.string.update_kind_notice
         ChangeKind.SECURITY -> R.string.update_kind_security
         ChangeKind.NEW -> R.string.update_kind_new
         ChangeKind.IMPROVED -> R.string.update_kind_improved
         ChangeKind.FIXED -> R.string.update_kind_fixed
+        ChangeKind.OTHER -> null
     }
 
 /** Settings → Updates: the switch, where the check is, and "Check now". */
@@ -307,16 +313,20 @@ fun UpdateSettings(flow: UpdateFlow) {
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     val available = (state as? UpdateState.Available)?.update
-    if (available != null) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(stringResource(R.string.update_whats_new), onClick = { flow.whatsNew = available })
-            SecondaryButton(stringResource(R.string.update_update), onClick = { flow.start(available) })
-        }
-    } else {
-        SecondaryButton(
-            stringResource(R.string.settings_update_check_now),
-            onClick = updater::check,
-            enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading && state !is UpdateState.Installing,
-        )
+    when {
+        available != null ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton(stringResource(R.string.update_whats_new), onClick = { flow.whatsNew = available })
+                SecondaryButton(stringResource(R.string.update_update), onClick = { flow.start(available) })
+            }
+        // The way out when Android's question was left (UpdateBanner has it too).
+        state is UpdateState.Installing ->
+            SecondaryButton(stringResource(R.string.update_cancel), onClick = updater::cancelInstall)
+        else ->
+            SecondaryButton(
+                stringResource(R.string.settings_update_check_now),
+                onClick = updater::check,
+                enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading,
+            )
     }
 }

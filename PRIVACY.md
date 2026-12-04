@@ -224,7 +224,9 @@ account, analytics, crash reporting or ads. It goes online only:
   open, as the computer app does, and to download that version when you tap
   **Update**. You can turn the daily check off in **Settings → Updates**. It is a
   plain download of a file from this repository's releases: GitHub sees the
-  phone's IP address, and nothing from your vault is sent. A downloaded update is
+  phone's IP address and that the request comes from `SSHKeyManager-Android/`
+  and the app's version (not the phone's model or Android version, which
+  Android would send otherwise), and nothing from your vault is sent. A downloaded update is
   kept in the app's own storage and deleted once it is installed or refused;
 - when you open an SSH session to one of your servers;
 - on your Wi‑Fi, to pair and sync with your own computers, as **Nearby** does on a

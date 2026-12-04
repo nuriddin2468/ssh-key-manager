@@ -10,15 +10,22 @@ import java.net.URL
  * Where the update check reads the newest version, and the only places it
  * downloads from. A release build uses [RELEASE] alone: the manifest GitHub
  * serves for the latest release, and APKs under that repository's release
- * downloads, through GitHub's own redirects to its release file hosts, over
- * HTTPS. Debug builds may point at a test server instead (DebugTools).
+ * downloads, through GitHub's own redirects to its file hosts, over HTTPS.
+ * The APK's integrity doesn't rest on the host it comes from (Updater checks
+ * its SHA-256 and signer), so a redirect may go to any of GitHub's content
+ * hosts, as GitHub has moved release files between them before; every
+ * download starts on github.com. Debug builds may point at a test server
+ * instead (DebugTools).
  */
 data class UpdateSource(
     /** `latest-android.json`. */
     val manifestUrl: String,
     /** What every APK's URL starts with (the manifest is checked against it). */
     val apkPrefix: String,
-    /** Hosts a download may be redirected to, besides the one it started on. */
+    /**
+     * Hosts a download may be redirected to, besides the one it started on;
+     * `*.example.com` stands for every host under example.com.
+     */
     val redirectHosts: Set<String>,
     /** Plain HTTP, for a debug build's test server only. */
     val plainHttp: Boolean = false,
@@ -31,8 +38,8 @@ data class UpdateSource(
                 manifestUrl = "$REPOSITORY/releases/latest/download/latest-android.json",
                 apkPrefix = "$REPOSITORY/releases/download/",
                 // GitHub answers a release download with a redirect to one of
-                // these, which serve the file.
-                redirectHosts = setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"),
+                // its content hosts, which serves the file.
+                redirectHosts = setOf("github.com", "*.githubusercontent.com"),
             )
 
         /** The most `latest-android.json` may weigh (as the core's MANIFEST_MAX_BYTES). */
@@ -40,18 +47,26 @@ data class UpdateSource(
     }
 }
 
+/**
+ * What the update check calls itself to the servers it asks: the app and its
+ * version, and nothing about the phone (Android's own would name its model).
+ */
+fun userAgent(version: String?): String = "SSHKeyManager-Android/" + (version?.filter { it.isDigit() || it == '.' }?.ifEmpty { null } ?: "0")
+
 /** A download was refused or failed; never anything secret in it. */
 class DownloadException(message: String) : IOException(message)
 
 /**
  * Reads [url] from [source], following at most [MAX_REDIRECTS] redirects,
  * each to an allowed host, and gives the body to [read] with its declared
- * length (-1 if none). Fails past [maxBytes].
+ * length (-1 if none). Fails past [maxBytes]. Every request says it comes
+ * from [userAgent].
  */
 fun <T> download(
     url: String,
     source: UpdateSource,
     maxBytes: Long,
+    userAgent: String,
     read: (body: InputStream, length: Long) -> T,
 ): T {
     var current = url
@@ -65,6 +80,7 @@ fun <T> download(
             connection.readTimeout = TIMEOUT_MILLIS
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/octet-stream, application/json")
+            connection.setRequestProperty("User-Agent", userAgent)
             when (val code = connection.responseCode) {
                 in 300..399 -> {
                     val location = connection.getHeaderField("Location") ?: throw DownloadException("a redirect without a location")
@@ -95,7 +111,10 @@ fun allowed(url: String, source: UpdateSource, startHost: String?): Boolean {
     val host = uri.host?.lowercase() ?: return false
     if (scheme != "https" && !(source.plainHttp && scheme == "http")) return false
     if (uri.rawUserInfo != null) return false
-    return host == startHost?.lowercase() || host in source.redirectHosts
+    return host == startHost?.lowercase() ||
+        source.redirectHosts.any { allowedHost ->
+            if (allowedHost.startsWith("*.")) host.endsWith(allowedHost.substring(1)) else host == allowedHost
+        }
 }
 
 private fun hostOf(url: String) = runCatching { URI(url).host }.getOrNull() ?: "?"

@@ -67,6 +67,11 @@ class AndroidUpdateSystem(private val app: Application) : UpdateSystem {
         }
     }
 
+    override fun abandon() {
+        val installer = app.packageManager.packageInstaller
+        installer.mySessions.forEach { session -> runCatching { installer.abandonSession(session.sessionId) } }
+    }
+
     companion object {
         /** The screen that lets this app install apps, opened from the explanation. */
         fun installSettings(context: Context): Intent =

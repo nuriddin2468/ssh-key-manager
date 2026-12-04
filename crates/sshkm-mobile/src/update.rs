@@ -31,8 +31,12 @@
 //! ```
 //!
 //! `releases` are the last releases' notes, newest first, as the desktop
-//! app's `latest.json` carries them. Fields not named here are ignored, so a
-//! later release can add some without older phones refusing the file.
+//! app's `latest.json` carries them. They are only shown, so they are read
+//! leniently: a note of a kind this version doesn't know is shown without
+//! its label, a note or release out of shape or past the limits below is
+//! shortened or left out, and nothing in them refuses the update. Whatever a
+//! later release puts there, phones of this version still update. Fields not
+//! named here are ignored too.
 
 use serde::Deserialize;
 use sshkm_core::ErrorCode;
@@ -43,11 +47,12 @@ use crate::CoreError;
 pub const MANIFEST_MAX_BYTES: u64 = 256 * 1024;
 /// The largest APK a manifest may name.
 const APK_MAX_BYTES: u64 = 256 * 1024 * 1024;
-/// At most this many releases' notes, and changes in each.
+/// At most this many releases' notes are shown, and changes of each; the
+/// rest are left out.
 const RELEASES_MAX: usize = 20;
 const CHANGES_MAX: usize = 100;
-/// A note's length in one language, in characters (the changelog's notes
-/// are at most 400).
+/// A note's length in one language, in characters, past which it is
+/// shortened (the changelog's notes are at most 400).
 const TEXT_MAX: usize = 1000;
 
 /// The newest version, when it is newer than the installed one.
@@ -96,6 +101,9 @@ pub enum ChangeKind {
     New,
     Improved,
     Fixed,
+    /// A kind added after this version: the note is shown without a label.
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Deserialize)]
@@ -105,8 +113,9 @@ struct Manifest {
     version_code: u32,
     apk: Apk,
     certificate_sha256: String,
+    /// Read by [`notes`], leniently.
     #[serde(default)]
-    releases: Vec<Release>,
+    releases: serde_json::Value,
 }
 
 #[derive(Deserialize)]
@@ -116,30 +125,13 @@ struct Apk {
     sha256: String,
 }
 
-#[derive(Deserialize)]
-struct Release {
-    version: String,
-    date: String,
-    #[serde(default)]
-    changes: Vec<Change>,
-}
-
-#[derive(Deserialize)]
-struct Change {
-    kind: ChangeKind,
-    en: String,
-    #[serde(default)]
-    ru: String,
-    #[serde(default)]
-    uz: String,
-}
-
 /// Reads a manifest the app downloaded. `apk_prefix` is where APKs must be,
 /// ending in `/`: the release's `…/releases/download/` on GitHub; the APK
 /// must be `<prefix>v<version>/ssh-key-manager-android-<version>.apk`.
 /// Returns nothing when the manifest's version isn't newer than
-/// `installed_version_code`, and fails on anything out of shape or bounds.
-/// `language` is the phone's (`en`, `ru`, `uz`; others read English).
+/// `installed_version_code`, and fails when what it says about the APK is
+/// out of shape or bounds (never because of the notes). `language` is the
+/// phone's (`en`, `ru`, `uz`; others read English).
 #[uniffi::export]
 #[allow(
     clippy::needless_pass_by_value,
@@ -185,67 +177,10 @@ pub fn read_app_update(
             "a SHA-256 that isn't 64 lowercase hex digits".to_owned(),
         ));
     }
-    if parsed.releases.len() > RELEASES_MAX {
-        return Err(refused(format!(
-            "{} releases' notes",
-            parsed.releases.len()
-        )));
-    }
-    let mut releases = Vec::new();
-    for release in parsed.releases {
-        let code = version_code(&release.version).ok_or_else(|| {
-            refused(format!(
-                "notes of a release that isn't a version: {:?}",
-                release.version
-            ))
-        })?;
-        if !is_date(&release.date) {
-            return Err(refused(format!(
-                "a release date that isn't YYYY-MM-DD: {:?}",
-                release.date
-            )));
-        }
-        if release.changes.len() > CHANGES_MAX {
-            return Err(refused(format!(
-                "{} changes in {}",
-                release.changes.len(),
-                release.version
-            )));
-        }
-        let mut changes = Vec::with_capacity(release.changes.len());
-        for change in release.changes {
-            for text in [&change.en, &change.ru, &change.uz] {
-                if text.chars().count() > TEXT_MAX {
-                    return Err(refused(format!(
-                        "a note of {} over {TEXT_MAX} characters",
-                        release.version
-                    )));
-                }
-            }
-            let text = match language.as_str() {
-                "ru" if !change.ru.is_empty() => change.ru,
-                "uz" if !change.uz.is_empty() => change.uz,
-                _ => change.en,
-            };
-            changes.push(UpdateChange {
-                kind: change.kind,
-                text,
-            });
-        }
-        // Only what the phone doesn't have yet, and nothing newer than the
-        // version offered.
-        if code > installed_version_code && code <= offered {
-            releases.push(UpdateNotes {
-                version: release.version,
-                date: release.date,
-                changes,
-            });
-        }
-    }
-
     if offered <= installed_version_code {
         return Ok(None);
     }
+    let releases = notes(&parsed.releases, installed_version_code, offered, &language);
     Ok(Some(AppUpdate {
         version: parsed.version,
         version_code: offered,
@@ -255,6 +190,79 @@ pub fn read_app_update(
         certificate_sha256: parsed.certificate_sha256,
         releases,
     }))
+}
+
+/// The notes of the releases the phone doesn't have yet, up to the one
+/// offered, newest first: at most [`RELEASES_MAX`], each with at most
+/// [`CHANGES_MAX`] notes of at most [`TEXT_MAX`] characters. A release
+/// without a version or date as the changelog writes them, or a note
+/// without text, is left out; so is anything else in the wrong shape.
+fn notes(
+    releases: &serde_json::Value,
+    installed: u32,
+    offered: u32,
+    language: &str,
+) -> Vec<UpdateNotes> {
+    let Some(releases) = releases.as_array() else {
+        return Vec::new();
+    };
+    releases
+        .iter()
+        .filter_map(|release| {
+            let version = release.get("version")?.as_str()?;
+            let code = version_code(version)?;
+            let date = release.get("date")?.as_str().filter(|date| is_date(date))?;
+            (code > installed && code <= offered).then(|| UpdateNotes {
+                version: version.to_owned(),
+                date: date.to_owned(),
+                changes: release
+                    .get("changes")
+                    .and_then(serde_json::Value::as_array)
+                    .map(|changes| {
+                        changes
+                            .iter()
+                            .filter_map(|change| note(change, language))
+                            .take(CHANGES_MAX)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            })
+        })
+        .take(RELEASES_MAX)
+        .collect()
+}
+
+/// One note in `language`, or in English where it has none in it.
+fn note(change: &serde_json::Value, language: &str) -> Option<UpdateChange> {
+    let text = |key: &str| {
+        change
+            .get(key)?
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+    };
+    let text = match language {
+        "ru" | "uz" => text(language),
+        _ => None,
+    }
+    .or_else(|| text("en"))?;
+    let kind = change
+        .get("kind")
+        .and_then(|kind| ChangeKind::deserialize(kind).ok())
+        .unwrap_or(ChangeKind::Other);
+    Some(UpdateChange {
+        kind,
+        text: shortened(text),
+    })
+}
+
+/// `text`, or its first [`TEXT_MAX`] characters, the last one "…".
+fn shortened(text: &str) -> String {
+    if text.chars().count() <= TEXT_MAX {
+        return text.to_owned();
+    }
+    let mut short: String = text.chars().take(TEXT_MAX - 1).collect();
+    short.push('…');
+    short
 }
 
 /// Android's version code of `major.minor.patch`, as the app's build
@@ -480,37 +488,135 @@ mod tests {
         }
     }
 
+    /// The update, read by a phone of 0.11.0 in `language`, whatever the notes say.
+    fn offered(value: &serde_json::Value, language: &str) -> AppUpdate {
+        read(value, 11000, language)
+            .expect("notes never refuse the update")
+            .expect("0.12.0 is newer")
+    }
+
     #[test]
-    fn refuses_notes_out_of_bounds() {
+    fn notes_past_the_limits_are_shortened_or_left_out() {
+        // A note too long: its first TEXT_MAX characters, the last one "…".
         let mut value = manifest();
         value["releases"][0]["changes"][0]["en"] = serde_json::json!("x".repeat(TEXT_MAX + 1));
-        assert!(refused_with(&value).contains("characters"));
-        // Counted in characters: 1000 Cyrillic letters (2000 bytes) are fine.
+        let text = &offered(&value, "en").releases[0].changes[0].text;
+        assert_eq!(text.chars().count(), TEXT_MAX);
+        assert!(text.ends_with("x…"));
+        // Counted in characters: 1000 Cyrillic letters (2000 bytes) are kept whole.
         let mut value = manifest();
         value["releases"][0]["changes"][0]["ru"] = serde_json::json!("ж".repeat(TEXT_MAX));
-        assert!(read(&value, 11000, "ru").is_ok());
+        assert_eq!(
+            offered(&value, "ru").releases[0].changes[0].text,
+            "ж".repeat(TEXT_MAX)
+        );
 
+        // Too many changes: the first CHANGES_MAX.
         let mut value = manifest();
-        value["releases"] =
-            serde_json::json!(vec![manifest()["releases"][1].clone(); RELEASES_MAX + 1]);
-        assert!(refused_with(&value).contains("releases"));
+        value["releases"][0]["changes"] = serde_json::json!(
+            (0..CHANGES_MAX + 5)
+                .map(|n| serde_json::json!({ "kind": "new", "en": format!("{n}") }))
+                .collect::<Vec<_>>()
+        );
+        let changes = &offered(&value, "en").releases[0].changes;
+        assert_eq!(changes.len(), CHANGES_MAX);
+        assert_eq!(
+            changes[CHANGES_MAX - 1].text,
+            format!("{}", CHANGES_MAX - 1)
+        );
 
+        // Too many releases: the newest RELEASES_MAX.
         let mut value = manifest();
-        value["releases"][0]["changes"] = serde_json::json!(vec![
-            serde_json::json!({ "kind": "new", "en": "x" });
-            CHANGES_MAX + 1
+        value["releases"] = serde_json::json!(
+            (0..RELEASES_MAX + 5)
+                .map(|n| serde_json::json!({
+                    "version": format!("0.11.{}", 100 - n),
+                    "date": "2026-12-01",
+                    "changes": [{ "kind": "fixed", "en": "x" }],
+                }))
+                .collect::<Vec<_>>()
+        );
+        let releases = offered(&value, "en").releases;
+        assert_eq!(releases.len(), RELEASES_MAX);
+        assert_eq!(releases[0].version, "0.11.100");
+    }
+
+    #[test]
+    fn a_kind_added_later_is_a_note_without_a_label() {
+        for kind in [
+            serde_json::json!("deprecated"),
+            serde_json::json!(""),
+            serde_json::json!(7),
+            serde_json::Value::Null,
+        ] {
+            let mut value = manifest();
+            value["releases"][0]["changes"][0]["kind"] = kind.clone();
+            let change = &offered(&value, "ru").releases[0].changes[0];
+            assert_eq!(change.kind, ChangeKind::Other, "{kind}");
+            assert_eq!(change.text, "Обновления");
+        }
+        let mut value = manifest();
+        value["releases"][0]["changes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("kind");
+        assert_eq!(
+            offered(&value, "en").releases[0].changes[0].kind,
+            ChangeKind::Other
+        );
+    }
+
+    #[test]
+    fn notes_out_of_shape_are_left_out_never_the_update() {
+        // Releases without a version or a date as the changelog writes them.
+        for (key, bad) in [
+            ("version", serde_json::json!("next")),
+            ("version", serde_json::json!(12)),
+            ("date", serde_json::json!("10.12.2026")),
+            ("date", serde_json::Value::Null),
+        ] {
+            let mut value = manifest();
+            value["releases"][0][key] = bad.clone();
+            assert!(offered(&value, "en").releases.is_empty(), "{key}: {bad}");
+        }
+        // Notes without text, or with text that isn't text.
+        let mut value = manifest();
+        value["releases"][0]["changes"] = serde_json::json!([
+            { "kind": "new", "en": "" },
+            { "kind": "new", "en": "  " },
+            { "kind": "new", "en": 5 },
+            { "kind": "new" },
+            "a note that isn't an object",
+            { "kind": "fixed", "en": "Kept" },
         ]);
-        assert!(refused_with(&value).contains("changes"));
-
+        let changes = offered(&value, "en").releases[0].changes.clone();
+        assert_eq!(
+            changes,
+            [UpdateChange {
+                kind: ChangeKind::Fixed,
+                text: "Kept".to_owned()
+            }]
+        );
+        // A release whose changes aren't a list: the release, without notes.
         let mut value = manifest();
-        value["releases"][0]["changes"][0]["kind"] = serde_json::json!("other");
-        refused_with(&value);
+        value["releases"][0]["changes"] = serde_json::json!({ "en": "x" });
+        let update = offered(&value, "en");
+        assert_eq!(update.releases[0].version, "0.12.0");
+        assert_eq!(update.releases[0].changes, Vec::<UpdateChange>::new());
+        // Releases that aren't a list, or nothing at all.
+        for releases in [
+            serde_json::json!({ "0.12.0": [] }),
+            serde_json::json!("notes"),
+            serde_json::Value::Null,
+            serde_json::json!([1, "two", null, []]),
+        ] {
+            let mut value = manifest();
+            value["releases"] = releases.clone();
+            assert!(offered(&value, "en").releases.is_empty(), "{releases}");
+        }
         let mut value = manifest();
-        value["releases"][0]["date"] = serde_json::json!("10.12.2026");
-        assert!(refused_with(&value).contains("date"));
-        let mut value = manifest();
-        value["releases"][0]["version"] = serde_json::json!("next");
-        assert!(refused_with(&value).contains("isn't a version"));
+        value.as_object_mut().unwrap().remove("releases");
+        assert_eq!(offered(&value, "en").releases, Vec::<UpdateNotes>::new());
     }
 
     #[test]

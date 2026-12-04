@@ -634,7 +634,8 @@
     <string name="update_update">Обновить</string>
     <string name="update_downloading">Загружаем версию %1$s…</string>
     <string name="update_installing">Устанавливаем версию %1$s…</string>
-    <string name="update_installing_body">Android попросит подтвердить, затем закроет приложение, чтобы обновить его.</string>
+    <string name="update_installing_body">Android попросит подтвердить, затем закроет приложение, чтобы обновить его. Если вопроса больше не видно, отмените обновление и попробуйте снова.</string>
+    <string name="update_cancel">Отменить обновление</string>
     <string name="update_failed_check">Не удалось проверить обновления</string>
     <string name="update_failed_download">Не удалось загрузить обновление</string>
     <string name="update_failed_install">Не удалось установить обновление</string>

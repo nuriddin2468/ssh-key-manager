@@ -80,6 +80,12 @@ class FakeSystem(
         existedWhenInstalled = file.exists()
         installs += file
     }
+
+    var abandoned = 0
+
+    override fun abandon() {
+        abandoned++
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -227,6 +233,36 @@ class UpdaterTest {
         assertEquals(UpdateState.Failed(offered(), Problem.INSTALL), updater.state.value)
         updater.dismissFailure()
         assertEquals(UpdateState.Available(offered()), updater.state.value)
+    }
+
+    @Test
+    fun cancellingAnInstallWhoseQuestionWasLeft() {
+        // Handed to Android, whose question the user left (Home, recents):
+        // no answer comes.
+        updater.update(offered())
+        updater.cancelInstall()
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertEquals(1, system.abandoned)
+        // The answer abandoning brings changes nothing.
+        updater.onInstallStatus(InstallStatus.Cancelled)
+        updater.onInstallStatus(InstallStatus.Failed)
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        // Update works again, and so does "Check now".
+        updater.update(offered())
+        assertEquals(UpdateState.Installing(offered()), updater.state.value)
+        assertEquals(2, system.installs.size)
+        updater.cancelInstall()
+        updater.check()
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertEquals(now, prefs.lastCheck)
+    }
+
+    @Test
+    fun cancelInstallOnlyWhileInstalling() {
+        updater.check()
+        updater.cancelInstall()
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertEquals(0, system.abandoned)
     }
 
     @Test

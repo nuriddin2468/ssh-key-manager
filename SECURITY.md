@@ -589,10 +589,13 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       make another key or give GitHub a keystore with a different one.
     - The app's update check (`mobile/android/.../update/`) reads `latest-android.json`
       from the latest release, which `publish` writes from the checked APK. The file isn't
-      signed, so nothing in it is trusted: the core parses it strictly and within limits
-      (`crates/sshkm-mobile/src/update.rs`), the APK's address must be this repository's
-      release download for that exact version, and downloads stay on HTTPS, on github.com
-      and GitHub's release file hosts, through at most five redirects. The APK goes into
+      signed, so nothing in it is trusted: the core parses what it says about the APK
+      strictly and within limits (`crates/sshkm-mobile/src/update.rs`), the APK's address
+      must be this repository's release download for that exact version, and downloads
+      start on github.com, over HTTPS, and follow at most five redirects, only to GitHub's
+      content hosts (`*.githubusercontent.com`). The release notes in it are only shown:
+      they are read leniently, so no note can stop phones from updating, and `publish`
+      checks they are within what the app shows whole. The APK goes into
       the app's private cache and is refused unless its size and SHA-256 are the ones
       listed, Android reads it as this app, its version is the one offered and newer than
       the installed one, and its only signer is the installed app's certificate, which the

@@ -10,6 +10,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val AGENT = "SSHKeyManager-Android/0.12.0"
+
 class AllowedTest {
     private val release = UpdateSource.RELEASE
 
@@ -17,16 +19,29 @@ class AllowedTest {
     fun releaseDownloadsOverHttpsOnGitHubOnly() {
         val apk = "https://github.com/nuriddin2468/ssh-key-manager/releases/download/v0.12.0/a.apk"
         assertTrue(allowed(apk, release, "github.com"))
-        // GitHub's redirects to its release file hosts.
+        // GitHub's redirects to its content hosts, whichever serves release
+        // files now or later.
         assertTrue(allowed("https://release-assets.githubusercontent.com/x?sig=1", release, "github.com"))
         assertTrue(allowed("https://objects.githubusercontent.com/x", release, "github.com"))
+        assertTrue(allowed("https://files.githubusercontent.com/x", release, "github.com"))
+        assertFalse(allowed("https://githubusercontent.com/x", release, "github.com"))
+        assertFalse(allowed("https://evilgithubusercontent.com/x", release, "github.com"))
+        assertFalse(allowed("https://githubusercontent.com.example.com/x", release, "github.com"))
         assertFalse(allowed("https://example.com/a.apk", release, "github.com"))
         assertFalse(allowed("https://github.com.example.com/a.apk", release, "github.com"))
-        assertFalse(allowed("https://raw.githubusercontent.com/a.apk", release, "github.com"))
         assertFalse(allowed(apk.replace("https:", "http:"), release, "github.com"))
         assertFalse(allowed("https://user:pass@github.com/a.apk", release, "github.com"))
         assertFalse(allowed("file:///sdcard/a.apk", release, "github.com"))
         assertFalse(allowed("not a url", release, "github.com"))
+    }
+
+    @Test
+    fun theUserAgentNamesTheAppAndVersionOnly() {
+        assertEquals("SSHKeyManager-Android/0.12.0", userAgent("0.12.0"))
+        assertEquals("SSHKeyManager-Android/0", userAgent(null))
+        assertEquals("SSHKeyManager-Android/0", userAgent(""))
+        // Nothing else gets into the header, whatever the version name holds.
+        assertEquals("SSHKeyManager-Android/0.12.0", userAgent("0.12.0-debug\r\nX-Model: Pixel"))
     }
 
     @Test
@@ -39,7 +54,7 @@ class AllowedTest {
     @Test
     fun apkOnlyUnderTheReleasePrefix() {
         assertThrows(DownloadException::class.java) {
-            HttpUpdateNet.apk("https://github.com/someone/else/releases/download/v1/a.apk", release, 10, kotlin.io.path.createTempFile().toFile()) {}
+            HttpUpdateNet(AGENT).apk("https://github.com/someone/else/releases/download/v1/a.apk", release, 10, kotlin.io.path.createTempFile().toFile()) {}
         }
     }
 }
@@ -50,6 +65,7 @@ class DownloadTest {
     private val base get() = "http://127.0.0.1:${server.address.port}"
     private val source get() = UpdateSource("$base/latest-android.json", "$base/", emptySet(), plainHttp = true)
     private val body = ByteArray(2000) { it.toByte() }
+    private val agents = mutableListOf<String>()
 
     init {
         server.createContext("/file") { exchange ->
@@ -76,6 +92,17 @@ class DownloadTest {
             exchange.sendResponseHeaders(302, -1)
             exchange.close()
         }
+        server.createContext("/agent") { exchange ->
+            agents += exchange.requestHeaders.getFirst("User-Agent").orEmpty()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.createContext("/to-agent") { exchange ->
+            agents += exchange.requestHeaders.getFirst("User-Agent").orEmpty()
+            exchange.responseHeaders.add("Location", "/agent")
+            exchange.sendResponseHeaders(302, -1)
+            exchange.close()
+        }
         server.createContext("/missing") { exchange ->
             exchange.sendResponseHeaders(404, -1)
             exchange.close()
@@ -85,7 +112,13 @@ class DownloadTest {
 
     @After fun stop() = server.stop(0)
 
-    private fun read(path: String, max: Long = 10_000) = download("$base$path", source, max) { stream, _ -> stream.readBytes() }
+    private fun read(path: String, max: Long = 10_000) = download("$base$path", source, max, AGENT) { stream, _ -> stream.readBytes() }
+
+    @Test
+    fun everyRequestSaysOnlyTheAppAndVersion() {
+        assertArrayEquals(body, read("/to-agent"))
+        assertEquals(listOf(AGENT, AGENT), agents)
+    }
 
     @Test
     fun readsAndFollowsRedirectsOnTheSameHost() {

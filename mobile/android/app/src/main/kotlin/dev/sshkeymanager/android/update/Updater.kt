@@ -74,6 +74,9 @@ interface UpdateSystem {
 
     /** Hands [file] to Android's package installer; the answer comes to [Updater.onInstallStatus]. */
     fun install(file: File, update: AppUpdate)
+
+    /** Gives up this app's install sessions that Android hasn't finished. */
+    fun abandon()
 }
 
 /** The network's half, replaceable in tests. */
@@ -207,6 +210,18 @@ class Updater(
             }
     }
 
+    /**
+     * "Cancel update" while Android has the APK: when the user left
+     * Android's question (Home, recents) no answer comes, so this gives up
+     * its session and offers the update again.
+     */
+    fun cancelInstall() {
+        val state = current.value as? UpdateState.Installing ?: return
+        // First, so the answer abandoning brings is ignored.
+        current.value = UpdateState.Available(state.update)
+        scope.launch { withContext(io) { runCatching { system.abandon() } } }
+    }
+
     /** The screen showed Android's question. */
     fun confirmShown() {
         val state = current.value
@@ -235,15 +250,15 @@ sealed interface InstallStatus {
     data object Failed : InstallStatus
 }
 
-/** [UpdateNet] over HTTPS, with [download]. */
-object HttpUpdateNet : UpdateNet {
+/** [UpdateNet] over HTTPS, with [download], as [userAgent]. */
+class HttpUpdateNet(private val userAgent: String) : UpdateNet {
     override fun manifest(source: UpdateSource): ByteArray =
-        download(source.manifestUrl, source, UpdateSource.MANIFEST_MAX_BYTES) { body, _ -> body.readBytes() }
+        download(source.manifestUrl, source, UpdateSource.MANIFEST_MAX_BYTES, userAgent) { body, _ -> body.readBytes() }
 
     override fun apk(url: String, source: UpdateSource, size: Long, file: File, progress: (Float) -> Unit): String {
         // The core checked it already; a second look costs nothing.
         if (!url.startsWith(source.apkPrefix)) throw DownloadException("not under the release downloads")
-        return download(url, source, size) { body, _ ->
+        return download(url, source, size, userAgent) { body, _ ->
             val digest = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var shown = -1

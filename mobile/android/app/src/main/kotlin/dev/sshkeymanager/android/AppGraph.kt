@@ -48,6 +48,7 @@ import dev.sshkeymanager.android.update.CoreManifestReader
 import dev.sshkeymanager.android.update.HttpUpdateNet
 import dev.sshkeymanager.android.update.UpdateSource
 import dev.sshkeymanager.android.update.Updater
+import dev.sshkeymanager.android.update.userAgent
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -188,7 +189,7 @@ class AppGraph(private val app: Application) {
         Updater(
             source = DebugTools.updateSource(app) ?: UpdateSource.RELEASE,
             reader = CoreManifestReader,
-            net = HttpUpdateNet,
+            net = HttpUpdateNet(userAgent(runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull())),
             system = AndroidUpdateSystem(app),
             prefs = prefs,
             folder = File(app.cacheDir, "update"),

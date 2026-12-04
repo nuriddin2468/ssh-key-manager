@@ -8,9 +8,6 @@
 //! synced: the key it last saw for each phone, whether that one must be
 //! compared with the phone first (it replaced another), and the lost phones
 //! it dealt with.
-//!
-//! All of it is there only where phones are ([`PHONES`]), until the Android
-//! app is published.
 
 use std::sync::Arc;
 
@@ -21,7 +18,7 @@ use sshkm_core::p2p::conversation::store;
 use sshkm_core::vault::{self, DeviceKind, DeviceSshKey};
 use tauri::Emitter;
 
-use super::{DEVICES_EVENT, Nearby, PHONES, Settings};
+use super::{DEVICES_EVENT, Nearby, Settings};
 use crate::error::{AppError, AppResult};
 
 /// The most phone keys and lost phones remembered; the oldest go first.
@@ -178,18 +175,6 @@ fn keep_latest<T>(list: &mut Vec<T>) {
     list.drain(..extra);
 }
 
-/// Fails unless phones are there in this build.
-fn phones() -> AppResult<()> {
-    if PHONES {
-        Ok(())
-    } else {
-        Err(AppError::new(
-            ErrorCode::Unsupported,
-            "phones come with the Android app",
-        ))
-    }
-}
-
 /// Fails if `peer` is this computer.
 fn not_me(peer: &PeerKey, me: &PeerKey) -> AppResult<()> {
     if peer == me {
@@ -209,7 +194,6 @@ impl Nearby {
     /// phone `device`: it doesn't offer it by itself again, and a key other
     /// than the first one it saw waits to be compared with the phone.
     pub fn key_offered(self: &Arc<Self>, device: &str, fingerprint: &str) -> AppResult<()> {
-        phones()?;
         PeerKey::from_base64(device)?;
         self.change_settings(|settings| saw(&mut settings.phone_keys, device, fingerprint, false))?;
         self.devices_changed();
@@ -227,7 +211,6 @@ impl Nearby {
         fingerprint: &str,
         compared: bool,
     ) -> AppResult<String> {
-        phones()?;
         let state = self.state()?;
         let devices = state
             .vault
@@ -249,7 +232,6 @@ impl Nearby {
     /// Taking the key off servers is the page's next step, with the key this
     /// returns.
     pub fn mark_lost(self: &Arc<Self>, key: &str) -> AppResult<LostPhone> {
-        phones()?;
         let peer = PeerKey::from_base64(key)?;
         not_me(&peer, &self.identity()?.public())?;
         let state = self.state()?;
@@ -268,7 +250,6 @@ impl Nearby {
     /// The phones marked lost whose SSH key this computer hasn't taken off
     /// its servers yet, nor set aside: the latest first.
     pub fn lost_phones(&self) -> AppResult<Vec<LostPhone>> {
-        phones()?;
         let state = self.state()?;
         let handled = self.lock().settings.handled_lost.clone();
         let lost = state
@@ -281,7 +262,6 @@ impl Nearby {
     /// `lost`: it took the phone's key off the servers it reaches, or the
     /// user set that aside here.
     pub fn lost_handled(self: &Arc<Self>, key: &str, lost: &str) -> AppResult<()> {
-        phones()?;
         PeerKey::from_base64(key)?;
         self.change_settings(|settings| remember(&mut settings.handled_lost, loss(key, lost)))?;
         self.devices_changed();

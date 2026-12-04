@@ -54,6 +54,10 @@ android {
     }
 
     buildTypes {
+        // Unsigned: the APK is signed after the build, by a job or a command
+        // that builds nothing (.github/scripts/android_release.sh, and
+        // "Releases" in mobile/android/README.md), so no code that runs while
+        // building (Gradle plugins, Cargo build scripts) ever sees the key.
         release {
             isMinifyEnabled = true
             isShrinkResources = true

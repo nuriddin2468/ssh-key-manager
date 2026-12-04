@@ -6,7 +6,7 @@
 
 <p align="center">
   Your SSH keys, servers and passwords in one clear window.<br>
-  For macOS, Windows and Linux · in English, Русский and Oʻzbekcha
+  For macOS, Windows, Linux and Android · in English, Русский and Oʻzbekcha
 </p>
 
 <p align="center">
@@ -37,11 +37,12 @@ SSH Key Manager is a desktop app for the SSH setup you already have.
 
 ## Download
 
-| System                | File                          | Notes                                                     |
-| --------------------- | ----------------------------- | --------------------------------------------------------- |
-| **macOS** 12 or later | `.dmg`                        | One universal build for Apple Silicon and Intel           |
-| **Windows** 10 or 11  | `.msi` or `.exe`              | Uses the OpenSSH client built into Windows                |
-| **Linux**             | `.deb`, `.rpm` or `.AppImage` | Needs `openssh-client` (installed with the `.deb`/`.rpm`) |
+| System                  | File                          | Notes                                                     |
+| ----------------------- | ----------------------------- | --------------------------------------------------------- |
+| **macOS** 12 or later   | `.dmg`                        | One universal build for Apple Silicon and Intel           |
+| **Windows** 10 or 11    | `.msi` or `.exe`              | Uses the OpenSSH client built into Windows                |
+| **Linux**               | `.deb`, `.rpm` or `.AppImage` | Needs `openssh-client` (installed with the `.deb`/`.rpm`) |
+| **Android** 10 or later | `.apk`                        | 64-bit phones; see [Android](#android)                    |
 
 **[Get the latest release →](https://github.com/nuriddin2468/ssh-key-manager/releases/latest)**
 
@@ -52,7 +53,7 @@ Want the newest version before a release? Every change to the `main` branch is b
 1. Open the [latest builds](https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml) and pick the top green run.
 2. Download your system's file from **Artifacts**. You need to be signed in to GitHub, and the files are kept for 30 days.
 
-Once installed, the app keeps itself up to date: it offers new versions as they are released, and checks every update's signature before installing it. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+Once installed, the desktop app keeps itself up to date: it offers new versions as they are released, and checks every update's signature before installing it. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 See also the [Code signing policy](#code-signing-policy).
 
@@ -63,6 +64,21 @@ Builds are not code-signed yet (it's on the [roadmap](#roadmap)), so your system
 - **macOS.** Open the `.dmg` and drag the app to **Applications**. The first time, right-click it and choose **Open**, then **Open** again. If macOS still refuses, go to **System Settings → Privacy & Security** and click **Open Anyway**.
 - **Windows.** If SmartScreen says "Windows protected your PC", click **More info → Run anyway**.
 - **Linux.** Install the `.deb` or `.rpm` with your package manager. For the AppImage, run `chmod +x SSH*.AppImage` and start it.
+
+### Android
+
+SSH Key Manager for Android keeps your vault on your phone, fills logins in other apps, opens SSH sessions to your servers with a key of its own, and syncs with your computers over Wi‑Fi. It needs Android 10 or later on a 64-bit phone. Like the desktop app, it has no account and no analytics: it talks only to your computers on the local network and to the servers you open.
+
+1. On the phone, open the [latest release](https://github.com/nuriddin2468/ssh-key-manager/releases/latest) and download `ssh-key-manager-android-<version>.apk`.
+2. Open the downloaded file. The first time, Android asks to allow installs from your browser or file manager: allow it, go back and tap **Install**.
+3. In the app, tap **Scan the code**. On your computer, open **Nearby → My devices → Add a phone** and scan the code it shows.
+
+To check the download before you install it:
+
+- The APK's SHA-256 is in the `.apk.sha256` file next to it. With both files in one folder, run `shasum -a 256 -c ssh-key-manager-android-<version>.apk.sha256` (macOS) or `sha256sum -c …` (Linux).
+- The APK must be signed by the certificate whose SHA-256 fingerprint is in [mobile/android/signing-certificate.txt](mobile/android/signing-certificate.txt); every release is checked against it, and the release notes repeat it. Compare with `apksigner verify --print-certs ssh-key-manager-android-<version>.apk` (in the Android SDK's build tools) or, once installed, with an app that shows other apps' signing certificates, such as AppVerifier.
+
+The Android app doesn't check for new versions yet: install the next version's APK the same way, and your vault and settings stay, since Android takes an update only when it's signed with the same key. To hear about new versions, watch the repository on GitHub (**Watch → Custom → Releases**).
 
 ## What it does
 

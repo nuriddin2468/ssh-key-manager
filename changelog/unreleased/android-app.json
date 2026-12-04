@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "SSH Key Manager for Android is here, for phones with Android 10 or newer: download the APK from the release on GitHub. It keeps your vault, fills logins in other apps, and opens SSH sessions to your servers with a key of its own.",
+  "ru": "Вышел SSH Key Manager для Android, для телефонов с Android 10 и новее: скачайте APK со страницы выпуска на GitHub. В нём ваше хранилище, он подставляет логины в другие приложения и открывает SSH-сессии на ваши серверы своим ключом.",
+  "uz": "Android uchun SSH Key Manager chiqdi, Android 10 va undan yangi telefonlar uchun: APK faylini GitHubdagi reliz sahifasidan yuklab oling. Unda omboringiz bor, u boshqa ilovalarda loginlarni toʻldiradi va serverlaringizga oʻz kaliti bilan SSH seanslarini ochadi."
+}

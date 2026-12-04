@@ -23,7 +23,6 @@ function status(pairing: Pairing | null): NearbyStatus {
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
-    phones: false,
     inviteUntil: null,
     firstSync: null,
     reachable: true,

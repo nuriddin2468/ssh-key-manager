@@ -4,6 +4,8 @@
 # this line before it is published (.github/scripts/android_release.sh), and you
 # can check a download against it (README → Download → Android).
 #
-# Not set yet: scripts/android-release-key.sh makes the key and shows the
-# fingerprint, which goes on the line below before the first release with the
-# APK. Colons and capitals don't matter.
+# Set on 2026-12-04 from the release key scripts/android-release-key.sh made,
+# as the release workflow's dry run computed it from the APK it signed. Never
+# change it: a release signed with another key can't update the app on phones.
+# Colons and capitals don't matter.
+9A:8E:60:8F:AC:5D:13:3C:10:9C:E8:DB:00:CA:68:CF:85:04:7C:0E:6B:41:D9:45:3F:D7:B6:BD:09:5E:DD:F6

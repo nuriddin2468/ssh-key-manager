@@ -1,6 +1,0 @@
-{
-  "kind": "notice",
-  "en": "To add a phone, or to get your vault from one, a computer needs this version. Computers that still have 0.11.0 sync with the phone too, but show it as a computer and can’t put its key on servers or mark it lost.",
-  "ru": "Чтобы добавить телефон или получить с него хранилище, на компьютере нужна эта версия. Компьютеры с версией 0.11.0 тоже синхронизируются с телефоном, но показывают его как компьютер и не могут добавить его ключ на серверы или отметить его потерянным.",
-  "uz": "Telefon qoʻshish yoki undan omborni olish uchun kompyuterda shu versiya kerak. 0.11.0 versiyali kompyuterlar ham telefon bilan sinxronlanadi, lekin uni kompyuter sifatida koʻrsatadi, uning kalitini serverlarga qoʻsha olmaydi va uni yoʻqolgan deb belgilay olmaydi."
-}

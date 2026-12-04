@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "My devices offers to put a phone’s SSH key on the servers this computer reaches, so the phone signs in to them with a key of its own. “Phone lost…” takes the key off those servers and says what else to do.",
-  "ru": "«Мои устройства» предлагают добавить SSH-ключ телефона на серверы, к которым есть доступ у этого компьютера, и телефон входит на них своим ключом. «Телефон потерян…» убирает ключ с этих серверов и подсказывает, что ещё сделать.",
-  "uz": "«Mening qurilmalarim» telefonning SSH kalitini bu kompyuter kira oladigan serverlarga qoʻshishni taklif qiladi, shunda telefon ularga oʻz kaliti bilan kiradi. «Telefon yoʻqoldi…» kalitni shu serverlardan olib tashlaydi va yana nima qilish kerakligini aytadi."
-}

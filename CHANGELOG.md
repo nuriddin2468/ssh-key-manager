@@ -4,6 +4,32 @@ What changed in each version of SSH Key Manager. The app shows these notes in yo
 
 <!-- Made from changelog/releases.json by scripts/changelog.mjs: edit that file, then run `node scripts/changelog.mjs write`. -->
 
+## 0.12.0 (2026-12-04)
+
+### Before you update
+
+- To add a phone, or to get your vault from one, a computer needs this version. Computers that still have 0.11.0 sync with the phone too, but show it as a computer and can’t put its key on servers or mark it lost.
+
+### New
+
+- SSH Key Manager for Android is here, for phones with Android 10 or newer: download the APK from the release on GitHub. It keeps your vault, fills logins in other apps, and opens SSH sessions to your servers with a key of its own. It checks GitHub for updates once a day (Settings → Updates) and installs them once you confirm.
+- Add a phone: in Nearby, “Add a phone” under My devices shows a QR code that SSH Key Manager for Android scans to get your vault and sync with your computers over Wi‑Fi. A phone without the app gets it from “No app on the phone yet?”: a QR code for the download page, and the fingerprint of the certificate the APK is signed with.
+- My devices offers to put a phone’s SSH key on the servers this computer reaches, so the phone signs in to them with a key of its own. “Phone lost…” takes the key off those servers and says what else to do.
+- A computer without a vault can get it from your phone: choose “Get it from my phone”, scan the code with SSH Key Manager on the phone, and your servers and their keys follow with the first sync.
+
+### Improved
+
+- A dialog taller than the window fades out at the edge where there is more to scroll, and a form that can’t be saved yet brings the field to fix into view.
+- A project’s page now shows the .env files found in its folders on the Environments card, even before the project has any environments, with Take under management… next to each. Adding a folder says which .env files it has.
+- Hosts is now called Servers, and Known hosts is Server keys. A server’s details use one name for each field everywhere: Name, Address, Key, Jump server. The keys that can sign in to a server are its Sign-in keys.
+- After a sync, the summary says what changed on both devices: on this computer and on the other one. When the other computer doesn’t say (an older version, or its changes weren’t saved), the summary says so instead of “nothing changed”.
+
+### Fixed
+
+- Take under management… now tells a failed save from a file it couldn’t write: when the environment is saved but its .env file isn’t written (read-only, a full disk, edited in the meantime), it says so, instead of reporting a failure or that the file is written.
+- Clicking a message no longer closes the dialog you’re in and loses what you typed. When saving in a dialog fails, the reason now shows inside the dialog, above its buttons, and the dialog stays open. A message’s buttons wait until the dialog is closed.
+- What's new before an update lists every change of a large release, not only the first 50.
+
 ## 0.11.0 (2026-11-13)
 
 ### Before you update

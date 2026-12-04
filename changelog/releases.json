@@ -1,5 +1,83 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-04",
+    "changes": [
+      {
+        "kind": "notice",
+        "en": "To add a phone, or to get your vault from one, a computer needs this version. Computers that still have 0.11.0 sync with the phone too, but show it as a computer and can’t put its key on servers or mark it lost.",
+        "ru": "Чтобы добавить телефон или получить с него хранилище, на компьютере нужна эта версия. Компьютеры с версией 0.11.0 тоже синхронизируются с телефоном, но показывают его как компьютер и не могут добавить его ключ на серверы или отметить его потерянным.",
+        "uz": "Telefon qoʻshish yoki undan omborni olish uchun kompyuterda shu versiya kerak. 0.11.0 versiyali kompyuterlar ham telefon bilan sinxronlanadi, lekin uni kompyuter sifatida koʻrsatadi, uning kalitini serverlarga qoʻsha olmaydi va uni yoʻqolgan deb belgilay olmaydi."
+      },
+      {
+        "kind": "new",
+        "en": "SSH Key Manager for Android is here, for phones with Android 10 or newer: download the APK from the release on GitHub. It keeps your vault, fills logins in other apps, and opens SSH sessions to your servers with a key of its own. It checks GitHub for updates once a day (Settings → Updates) and installs them once you confirm.",
+        "ru": "Вышел SSH Key Manager для Android, для телефонов с Android 10 и новее: скачайте APK со страницы выпуска на GitHub. В нём ваше хранилище, он подставляет логины в другие приложения и открывает SSH-сессии на серверы своим ключом. Раз в день он проверяет обновления на GitHub («Настройки → Обновления») и ставит их, когда вы подтвердите.",
+        "uz": "Android uchun SSH Key Manager chiqdi, Android 10 va undan yangi telefonlar uchun: APK faylini GitHubdagi reliz sahifasidan yuklab oling. Unda omboringiz bor, u boshqa ilovalarda loginlarni toʻldiradi va serverlarga oʻz kaliti bilan SSH seanslarini ochadi. Kuniga bir marta GitHub’da yangilanishni tekshiradi («Sozlamalar → Yangilanishlar») va tasdiqlasangiz oʻrnatadi."
+      },
+      {
+        "kind": "new",
+        "en": "Add a phone: in Nearby, “Add a phone” under My devices shows a QR code that SSH Key Manager for Android scans to get your vault and sync with your computers over Wi‑Fi. A phone without the app gets it from “No app on the phone yet?”: a QR code for the download page, and the fingerprint of the certificate the APK is signed with.",
+        "ru": "Добавление телефона: в «Рядом» кнопка «Добавить телефон» в разделе «Мои устройства» показывает QR-код. SSH Key Manager для Android сканирует его, получает хранилище и синхронизируется с вашими компьютерами по Wi‑Fi. Если на телефоне ещё нет приложения, «На телефоне ещё нет приложения?» показывает QR-код страницы загрузки и отпечаток сертификата, которым подписан APK.",
+        "uz": "Telefon qoʻshish: «Yaqin atrofda»dagi «Mening qurilmalarim» boʻlimida «Telefon qoʻshish» QR kodni koʻrsatadi. Android uchun SSH Key Manager uni skanerlab, omborni oladi va kompyuterlaringiz bilan Wi‑Fi orqali sinxronlanadi. Telefonda ilova boʻlmasa, «Telefonda hali ilova yoʻqmi?» yuklab olish sahifasining QR kodini va APK imzolangan sertifikat barmoq izini koʻrsatadi."
+      },
+      {
+        "kind": "new",
+        "en": "My devices offers to put a phone’s SSH key on the servers this computer reaches, so the phone signs in to them with a key of its own. “Phone lost…” takes the key off those servers and says what else to do.",
+        "ru": "«Мои устройства» предлагают добавить SSH-ключ телефона на серверы, к которым есть доступ у этого компьютера, и телефон входит на них своим ключом. «Телефон потерян…» убирает ключ с этих серверов и подсказывает, что ещё сделать.",
+        "uz": "«Mening qurilmalarim» telefonning SSH kalitini bu kompyuter kira oladigan serverlarga qoʻshishni taklif qiladi, shunda telefon ularga oʻz kaliti bilan kiradi. «Telefon yoʻqoldi…» kalitni shu serverlardan olib tashlaydi va yana nima qilish kerakligini aytadi."
+      },
+      {
+        "kind": "new",
+        "en": "A computer without a vault can get it from your phone: choose “Get it from my phone”, scan the code with SSH Key Manager on the phone, and your servers and their keys follow with the first sync.",
+        "ru": "Компьютер без хранилища может получить его с телефона: выберите «Получить с моего телефона» и отсканируйте код в SSH Key Manager на телефоне. Серверы и их ключи придут с первой синхронизацией.",
+        "uz": "Ombori yoʻq kompyuter uni telefoningizdan olishi mumkin: «Telefonimdan olish»ni tanlang va kodni telefondagi SSH Key Manager bilan skanerlang. Serverlaringiz va ularning kalitlari birinchi sinxronlash bilan keladi."
+      },
+      {
+        "kind": "improved",
+        "en": "A dialog taller than the window fades out at the edge where there is more to scroll, and a form that can’t be saved yet brings the field to fix into view.",
+        "ru": "Окно, которое не помещается по высоте, плавно затемняется у края, за которым есть ещё содержимое, а форма, которую пока нельзя сохранить, прокручивается к полю, которое нужно исправить.",
+        "uz": "Balandligi sigʻmaydigan oyna davomi bor chetida xiralashadi, hali saqlab boʻlmaydigan forma esa tuzatish kerak boʻlgan maydonga aylantiriladi."
+      },
+      {
+        "kind": "improved",
+        "en": "A project’s page now shows the .env files found in its folders on the Environments card, even before the project has any environments, with Take under management… next to each. Adding a folder says which .env files it has.",
+        "ru": "Страница проекта теперь показывает в карточке «Окружения» файлы .env из папок проекта, даже пока в нём нет ни одного окружения, с кнопкой «Взять под управление…» у каждого. После добавления папки приложение сообщает, какие файлы .env в ней есть.",
+        "uz": "Loyiha sahifasi endi «Muhitlar» kartasida loyiha papkalaridagi .env fayllarni, loyihada hali muhit boʻlmasa ham, har birining yonida «Boshqaruvga olish…» tugmasi bilan koʻrsatadi. Papka qoʻshilganda undagi .env fayllar aytiladi."
+      },
+      {
+        "kind": "improved",
+        "en": "Hosts is now called Servers, and Known hosts is Server keys. A server’s details use one name for each field everywhere: Name, Address, Key, Jump server. The keys that can sign in to a server are its Sign-in keys.",
+        "ru": "Раздел «Хосты» теперь называется «Серверы», а «Известные хосты» — «Ключи серверов». В карточке сервера у каждого поля одно название везде: «Имя», «Адрес», «Ключ», «Промежуточный сервер». Ключи, которыми можно войти на сервер, — его «Ключи для входа».",
+        "uz": "«Xostlar» endi «Serverlar», «Maʼlum xostlar» esa «Server kalitlari» deb ataladi. Server maʼlumotlarida har bir maydon hamma joyda bir xil nomlanadi: «Nomi», «Manzil», «Kalit», «Oraliq server». Serverga kira oladigan kalitlar — uning «Kirish kalitlari»."
+      },
+      {
+        "kind": "improved",
+        "en": "After a sync, the summary says what changed on both devices: on this computer and on the other one. When the other computer doesn’t say (an older version, or its changes weren’t saved), the summary says so instead of “nothing changed”.",
+        "ru": "После синхронизации сводка показывает, что изменилось на обоих устройствах: на этом компьютере и на другом. Если другой компьютер не сообщил об изменениях (у него более старая версия или изменения не сохранились), сводка так и пишет, а не «ничего не изменилось».",
+        "uz": "Sinxronlashdan keyin xulosa ikkala qurilmada nima oʻzgarganini koʻrsatadi: shu kompyuterda va boshqasida. Boshqa kompyuter oʻzgarishlarini aytmasa (unda eskiroq versiya boʻlsa yoki oʻzgarishlar saqlanmagan boʻlsa), xulosa «hech narsa oʻzgarmadi» oʻrniga shuni yozadi."
+      },
+      {
+        "kind": "fixed",
+        "en": "Take under management… now tells a failed save from a file it couldn’t write: when the environment is saved but its .env file isn’t written (read-only, a full disk, edited in the meantime), it says so, instead of reporting a failure or that the file is written.",
+        "ru": "«Взять под управление…» теперь отличает несохранённое окружение от незаписанного файла: если окружение сохранено, а файл .env не записан (только для чтения, нет места на диске, изменён тем временем), приложение так и пишет, а не сообщает об ошибке или о том, что файл записан.",
+        "uz": "«Boshqaruvga olish…» endi saqlanmagan muhitni yozilmagan fayldan ajratadi: muhit saqlanib, .env fayli yozilmasa (faqat oʻqish uchun, diskda joy yoʻq, oraliqda oʻzgargan), ilova xato yoki fayl yozildi deyish oʻrniga shuni aytadi."
+      },
+      {
+        "kind": "fixed",
+        "en": "Clicking a message no longer closes the dialog you’re in and loses what you typed. When saving in a dialog fails, the reason now shows inside the dialog, above its buttons, and the dialog stays open. A message’s buttons wait until the dialog is closed.",
+        "ru": "Клик по уведомлению больше не закрывает открытое окно вместе с введёнными данными. Если сохранение в окне не удалось, причина теперь показывается в самом окне, над кнопками, и окно остаётся открытым. Кнопки в уведомлениях срабатывают только после закрытия окна.",
+        "uz": "Bildirishnomani bosish endi ochiq oynani kiritilgan maʼlumotlar bilan birga yopmaydi. Oynada saqlash muvaffaqiyatsiz boʻlsa, sababi endi oynaning oʻzida, tugmalar ustida koʻrsatiladi va oyna ochiq qoladi. Bildirishnomadagi tugmalar oyna yopilgandan keyin ishlaydi."
+      },
+      {
+        "kind": "fixed",
+        "en": "What's new before an update lists every change of a large release, not only the first 50.",
+        "ru": "«Что нового» перед обновлением показывает все изменения большого выпуска, а не только первые 50.",
+        "uz": "Yangilashdan oldin «Nima yangi» katta versiyaning faqat birinchi 50 ta emas, barcha oʻzgarishlarini koʻrsatadi."
+      }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-11-13",
     "changes": [

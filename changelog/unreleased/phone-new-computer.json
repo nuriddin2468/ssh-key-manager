@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "A computer without a vault can get it from your phone: choose “Get it from my phone”, scan the code with SSH Key Manager on the phone, and your servers and their keys follow with the first sync.",
-  "ru": "Компьютер без хранилища может получить его с телефона: выберите «Получить с моего телефона» и отсканируйте код в SSH Key Manager на телефоне. Серверы и их ключи придут с первой синхронизацией.",
-  "uz": "Ombori yoʻq kompyuter uni telefoningizdan olishi mumkin: «Telefonimdan olish»ni tanlang va kodni telefondagi SSH Key Manager bilan skanerlang. Serverlaringiz va ularning kalitlari birinchi sinxronlash bilan keladi."
-}

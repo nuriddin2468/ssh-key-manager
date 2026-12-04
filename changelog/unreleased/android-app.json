@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "SSH Key Manager for Android is here, for phones with Android 10 or newer: download the APK from the release on GitHub. It keeps your vault, fills logins in other apps, and opens SSH sessions to your servers with a key of its own. It checks GitHub for updates once a day (Settings → Updates) and installs them once you confirm.",
-  "ru": "Вышел SSH Key Manager для Android, для телефонов с Android 10 и новее: скачайте APK со страницы выпуска на GitHub. В нём ваше хранилище, он подставляет логины в другие приложения и открывает SSH-сессии на серверы своим ключом. Раз в день он проверяет обновления на GitHub («Настройки → Обновления») и ставит их, когда вы подтвердите.",
-  "uz": "Android uchun SSH Key Manager chiqdi, Android 10 va undan yangi telefonlar uchun: APK faylini GitHubdagi reliz sahifasidan yuklab oling. Unda omboringiz bor, u boshqa ilovalarda loginlarni toʻldiradi va serverlarga oʻz kaliti bilan SSH seanslarini ochadi. Kuniga bir marta GitHub’da yangilanishni tekshiradi («Sozlamalar → Yangilanishlar») va tasdiqlasangiz oʻrnatadi."
-}

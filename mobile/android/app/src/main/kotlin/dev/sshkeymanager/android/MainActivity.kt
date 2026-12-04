@@ -24,6 +24,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The update check, at most once a day while it is on (update/Updater.kt). */
+    override fun onStart() {
+        super.onStart()
+        graph.updates.onForeground()
+    }
+
     /** Any touch or key in the app counts as using it, for locking after a while without use. */
     override fun onUserInteraction() {
         super.onUserInteraction()

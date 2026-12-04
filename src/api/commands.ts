@@ -53,6 +53,7 @@ import type { FolderPlace } from '@/bindings/FolderPlace';
 import type { GeneratedSecret } from '@/bindings/GeneratedSecret';
 import type { GenerateKeyRequest } from '@/bindings/GenerateKeyRequest';
 import type { GenerateOptions } from '@/bindings/GenerateOptions';
+import type { GetApp } from '@/bindings/GetApp';
 import type { GitInfo } from '@/bindings/GitInfo';
 import type { HistoryScan } from '@/bindings/HistoryScan';
 import type { HistoryStatus } from '@/bindings/HistoryStatus';
@@ -400,6 +401,7 @@ export const api = {
   /** Shows a new QR code for a phone to scan to become one of the user's devices, or stops showing it. */
   nearbyInvite: (on: boolean) => call<InviteCode | null>('nearby_invite', { on }),
   nearbyJoinInvite: (on: boolean) => call<InviteCode | null>('nearby_join_invite', { on }),
+  nearbyGetApp: () => call<GetApp>('nearby_get_app'),
   /** Makes a device found nearby one of the user's devices, giving it the vault if it has none. */
   nearbyAddDevice: (target: string) => call<number>('nearby_add_device', { target }),
   /** The yes to adding a device: with the master password, or Touch ID / Windows Hello without one. */

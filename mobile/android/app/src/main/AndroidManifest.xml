@@ -20,6 +20,10 @@
   everything from cloud backup and device-to-device transfer (Android 12+).
   Every window is FLAG_SECURE (SshkmApplication).
 
+  The app's own updates (update/): REQUEST_INSTALL_PACKAGES, so it can hand a
+  newer APK of itself to Android's installer, which asks the user; the user
+  allows it once, in "Install unknown apps". INTERNET reaches GitHub for it.
+
   Autofill (step F): the service only the system may bind
   (BIND_AUTOFILL_SERVICE), and the activity its suggestions open, which no
   other app may start. <queries> names the browsers on the core's allowlist
@@ -38,6 +42,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Scanning needs a camera, but a phone without one still opens the vault. -->
     <uses-feature
@@ -157,6 +162,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the SSH terminal sessions the user opened to their own servers connected while the app is in the background, until the user disconnects them (from the app or the notification)." />
         </service>
+
+        <!-- The installer's answers about the app's own update (update/),
+             through a PendingIntent only this app makes. -->
+        <receiver
+            android:name=".update.InstallReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

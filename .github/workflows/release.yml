@@ -68,7 +68,8 @@ name: Release
 # The update bundles' signing (`sign`) doesn't wait for Android; publishing does.
 # If an Android job fails, the draft release has every desktop file: re-run the
 # failed jobs, or, for a desktop fix that can't wait, publish the draft by hand
-# and add the APK later.
+# and add the APK later. Until then the phones' update check finds nothing at
+# releases/latest: add the APK first and latest-android.json last.
 #
 # Run by hand from main (Actions → Release → Run workflow), the workflow is a dry
 # run: it builds and signs the APK, keeps only its checksum and certificate as the
@@ -237,6 +238,12 @@ jobs:
               exit 1
             fi
           done
+          # Nor the debug build's test source for updates (DebugTools).
+          unzip -q app/build/outputs/apk/release/app-release-unsigned.apk 'classes*.dex' -d "$RUNNER_TEMP/dex"
+          if grep -aq debug-update-source "$RUNNER_TEMP"/dex/classes*.dex; then
+            echo "::error::The release build reads a debug update source."
+            exit 1
+          fi
           mkdir "$RUNNER_TEMP/android"
           cp app/build/outputs/apk/release/app-release-unsigned.apk \
             "$RUNNER_TEMP/android/ssh-key-manager-android-$version-unsigned.apk"
@@ -551,8 +558,8 @@ jobs:
           retention-days: 7
 
   # Adds the Android APK, which `android-check` checked, to the draft release,
-  # with its section of the notes, and publishes the release. Nothing here reads
-  # the APK.
+  # with its section of the notes and latest-android.json for the app's update
+  # check, and publishes the release. Nothing here parses the APK.
   publish:
     needs: [sign, android-check]
     runs-on: ubuntu-latest
@@ -565,7 +572,7 @@ jobs:
 
         For phones with Android 10 or newer (64-bit). On the phone, download **{apk}** and open it. The first time, Android asks to allow installs from your browser or file manager: allow it, go back and tap **Install**.
 
-        To update, install the next version's APK the same way: your vault and settings stay. Android installs an update only if it is signed with the same key as the app on your phone.
+        From then on the app checks for new versions itself (Settings → Updates) and updates from its banner, or install the next version's APK the same way: your vault and settings stay. Android installs an update only if it is signed with the same key as the app on your phone.
 
         To check the APK before you install it: its SHA-256 checksum is in `{apk}.sha256`, and it is signed by the certificate with this SHA-256 fingerprint, the one [pinned in the repository]({pinned}):
 
@@ -573,6 +580,10 @@ jobs:
 
         Compare with `apksigner verify --print-certs {apk}` (in the Android SDK's build tools) or, once the app is installed, with an app that shows other apps' signing certificates, such as AppVerifier.
     steps:
+      # For changelog/releases.json; nothing in it is built or run.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-notes
@@ -628,6 +639,100 @@ jobs:
               notes = file.read().strip()
           with open(os.path.join(temp, "notes-android.md"), "w", encoding="utf-8") as out:
               out.write(f"{notes}\n\n{android}\n\n{os.environ['FOOTER']}\n")
+      # What the Android app's update check reads (crates/sshkm-mobile/src/update.rs),
+      # attached to the release next to the APK. Tauri's latest.json stays as
+      # it is: the desktop's updater reads it, and `sign` writes it before
+      # Android is done.
+      - name: Write latest-android.json
+        shell: python3 -I {0}
+        run: |
+          import hashlib, json, os, re, sys
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tag[1:]
+          folder = os.path.join(os.environ["RUNNER_TEMP"], "android")
+          apk = f"ssh-key-manager-android-{version}.apk"
+          path = os.path.join(folder, apk)
+          digest = hashlib.sha256()
+          with open(path, "rb") as file:
+              for block in iter(lambda: file.read(1 << 20), b""):
+                  digest.update(block)
+          sha256 = digest.hexdigest()
+          with open(f"{path}.sha256", encoding="ascii") as file:
+              if file.read() != f"{sha256}  {apk}\n":
+                  sys.exit(f"{apk}.sha256 doesn't match the APK")
+          with open(os.path.join(folder, f"ssh-key-manager-android-{version}-certificate-sha256.txt"), encoding="ascii") as file:
+              certificate = file.read().splitlines()[1]
+          if not re.fullmatch(r"[0-9a-f]{64}", certificate):
+              sys.exit(f"unexpected certificate digest: {certificate!r}")
+          with open("changelog/releases.json", encoding="utf-8") as file:
+              releases = json.load(file)
+          if releases[0]["version"] != version:
+              sys.exit(f"changelog/releases.json has no notes for {version}")
+          # The app's first release was 0.12.0: no phone has anything older.
+          # The newest ten, within 192 KiB (the app reads at most 256 KiB).
+          def code(text):
+              a, b, c = (int(part) for part in text.split("."))
+              return a * 1_000_000 + b * 1_000 + c
+
+          # Within what phones of every version show whole
+          # (crates/sshkm-mobile/src/update.rs): they never refuse an update
+          # for its notes, but they leave out or shorten what is past these.
+          kinds = {"notice", "security", "new", "improved", "fixed"}
+
+          def checked(release):
+              where = f"changelog/releases.json, {release.get('version')!r}"
+              if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", str(release.get("date"))):
+                  sys.exit(f"{where}: a date that isn't YYYY-MM-DD")
+              changes = release.get("changes")
+              if not isinstance(changes, list) or len(changes) > 100:
+                  sys.exit(f"{where}: changes aren't a list of at most 100")
+              for change in changes:
+                  if change.get("kind") not in kinds:
+                      sys.exit(f"{where}: a change of kind {change.get('kind')!r}, which the app doesn't label")
+                  if not isinstance(change.get("en"), str) or not change["en"].strip():
+                      sys.exit(f"{where}: a change without English")
+                  for language in ("en", "ru", "uz"):
+                      text = change.get(language, "")
+                      if not isinstance(text, str) or len(text) > 1000:
+                          sys.exit(f"{where}: its {language} note isn't text of at most 1000 characters")
+              return release
+
+          notes = []
+          for release in releases[:10]:
+              if code(release["version"]) < code("0.12.0"):
+                  break
+              checked(release)
+              entry = {
+                  "version": release["version"],
+                  "date": release["date"],
+                  "changes": [
+                      {key: change[key] for key in ("kind", "en", "ru", "uz") if key in change}
+                      for change in release["changes"]
+                  ],
+              }
+              if notes and len(json.dumps(notes + [entry], ensure_ascii=False).encode()) > 192 * 1024:
+                  break
+              notes.append(entry)
+          repository = os.environ["GITHUB_REPOSITORY"]
+          manifest = {
+              "version": version,
+              "versionCode": code(version),
+              "apk": {
+                  "url": f"https://github.com/{repository}/releases/download/{tag}/{apk}",
+                  "size": os.path.getsize(path),
+                  "sha256": sha256,
+              },
+              "certificateSha256": certificate,
+              # As latest.json's changelog: the phone shows every version newer than its own.
+              "releases": notes,
+          }
+          text = json.dumps(manifest, ensure_ascii=False, indent=1)
+          if len(text.encode()) > 256 * 1024:
+              sys.exit("latest-android.json is over 256 KiB, more than the app reads")
+          with open(os.path.join(folder, "latest-android.json"), "w", encoding="utf-8") as out:
+              out.write(text + "\n")
+          print(text[:2000])
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

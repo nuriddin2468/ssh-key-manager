@@ -435,7 +435,7 @@ fn is_cgnat(ip: Ipv4Addr) -> bool {
 
 /// The QR code of `text`: its size, and its dark modules as an SVG path,
 /// one rectangle per run in a row.
-fn draw(text: &str) -> AppResult<(u32, String)> {
+pub(super) fn draw(text: &str) -> AppResult<(u32, String)> {
     let code = QrCode::with_error_correction_level(text.as_bytes(), EcLevel::M)
         .map_err(|error| AppError::new(ErrorCode::Io, format!("the QR code: {error}")))?;
     let width = code.width();

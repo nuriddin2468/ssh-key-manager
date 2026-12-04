@@ -735,6 +735,26 @@ const uz = {
       wifi: 'Telefon shu kompyuter bilan bir xil Wi‑Fi tarmogʻida boʻlishi kerak.',
       share:
         'Bu kodni ekran namoyishi va yozuvlarda koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
+      app: {
+        link: 'Telefonda hali ilova yoʻqmi?',
+        title: 'Ilovani telefonga oʻrnating',
+        description:
+          'Android uchun SSH Key Manager bepul va hisob talab qilmaydi. U Android 10 yoki yangirogʻi oʻrnatilgan 64-bitli telefonda ishlaydi.',
+        qr: 'Yuklab olish sahifasining QR kodi',
+        failed: 'Kodni koʻrsatib boʻlmadi. Oynani yopib, qayta urinib koʻring.',
+        copyLink: 'Havolani nusxalash',
+        linkCopied: 'Havola nusxalandi',
+        step1: 'Telefonda bu kodni kamera bilan skanerlang va sahifani oching.',
+        step2:
+          'APK faylni yuklab oling va oching. Birinchi marta Android brauzerdan oʻrnatishga ruxsat soʻraydi: ruxsat bering, soʻng «Oʻrnatish»ni bosing.',
+        step3: 'Ilovani oching, soʻng shu yerdagi kodga qayting.',
+        fingerprint: 'Imzo sertifikati (SHA-256)',
+        fingerprintHint:
+          'APK’ni oʻrnatishdan oldin tekshirish uchun uning imzo sertifikatini shu bilan solishtiring.',
+        copyFingerprint: 'Barmoq izini nusxalash',
+        fingerprintCopied: 'Barmoq izi nusxalandi',
+        back: 'Kodga qaytish',
+      },
       join: {
         button: 'Telefonimdan olish',
         title: 'Omborni telefoningizdan oling',

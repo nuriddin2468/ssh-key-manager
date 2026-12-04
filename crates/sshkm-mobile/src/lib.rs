@@ -8,7 +8,7 @@
 //! generator, the vault on the phone ([`PhoneVault`]), autofill in other apps
 //! ([`PhoneVault::autofill_matches`]), the hosts it carries ([`HostStore`]),
 //! SSH ([`ssh`]), and the phone as one of the user's devices
-//! ([`PhoneDevice`]).
+//! ([`PhoneDevice`]), and its own update check ([`read_app_update`]).
 //!
 //! Secrets cross the bridge one at a time, when the user asks for them, and
 //! are never logged.
@@ -27,6 +27,7 @@ mod scaffolding;
 pub mod ssh;
 #[cfg(any(test, feature = "test-server"))]
 mod test_server;
+mod update;
 mod vault;
 
 pub use device::{
@@ -42,6 +43,9 @@ pub use hosts::{CarriedHosts, HostStore, HostsWrite};
 pub use scaffolding::core_version;
 // The tag UniFFI's generated code names as `crate::UniFfiTag`.
 pub use scaffolding::UniFfiTag;
+pub use update::{
+    AppUpdate, ChangeKind, MANIFEST_MAX_BYTES, UpdateChange, UpdateNotes, read_app_update,
+};
 pub use vault::{
     AllowedApp, AppTrust, DeviceUnlockKey, EnvPart, EnvProject, EnvSection, EnvVariableInfo,
     Environment, EnvironmentDetail, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,

@@ -379,7 +379,7 @@ The APK is released on GitHub with the desktop installers of the same version, a
 `ssh-key-manager-android-<version>.apk`, with its SHA-256 (`.apk.sha256`) and its signing
 certificate's SHA-256 fingerprint (`-certificate-sha256.txt`). The version is the
 workspace's (`[workspace.package]` in `Cargo.toml`), and `versionCode` follows from it.
-F-Droid and Google Play may follow; there is no update check inside the app yet.
+F-Droid and Google Play may follow.
 
 - **What's in it**: the release build, for `arm64-v8a` only (see `docs/mobile.md`, step K).
 - **How it's signed**: `.github/workflows/release.yml` builds it unsigned in a job without
@@ -421,6 +421,59 @@ F-Droid and Google Play may follow; there is no update check inside the app yet.
 - **Checking an APK** (what the release does, with the Android SDK's build tools; the file
   must be named as released): `.github/scripts/android_release.sh check
   ssh-key-manager-android-<version>.apk`.
+
+### The update check
+
+The app checks for a new version at most once a day while it's on screen (Settings →
+Updates, on unless turned off), or on **Check now** (`update/Updater.kt`). It reads
+`latest-android.json`, which the release's `publish` job attaches: the version, its
+`versionCode`, the APK's address, size and SHA-256, the signing certificate's SHA-256, and
+the notes of the versions from 0.12.0 on. The core parses it (`readAppUpdate` in
+`crates/sshkm-mobile/src/update.rs`) and refuses anything unexpected about the APK; its
+address must be the release download of that exact version. The notes are only shown, so
+they are read leniently: a kind added later shows without its label, and notes past the
+limits are shortened or left out, so no release can stop older phones from updating.
+`publish` fails a release whose notes would go past them. Requests say
+`User-Agent: SSHKeyManager-Android/<version>` and nothing about the phone, and start on
+github.com; redirects may go to `*.githubusercontent.com`, where GitHub serves release
+files. A newer version shows a banner on the
+logins list. **Update** asks first if SSH sessions are open, then, the first time, sends
+the user to "Install unknown apps" for this app (`REQUEST_INSTALL_PACKAGES`). The APK is
+downloaded into `cacheDir/update/`, checked (`update/ApkCheck.kt`: size, SHA-256, package,
+version, the one signer the installed app has and the file names) and handed to a
+`PackageInstaller` session; Android asks the user, and its answer comes to
+`InstallReceiver`. The folder is deleted whatever happens. If the user leaves Android's
+question (Home, recents), no answer comes: **Cancel update** on the banner, or in
+Settings, gives up the install session and offers the update again. On a phone with Google
+Play Protect, Android may first offer to scan the app, as for any APK from outside Google
+Play; either answer goes on to install it.
+
+The phones read `releases/latest/download/latest-android.json`, so the latest release must
+carry the APK and its manifest:
+
+- A release published by hand without them (a desktop fix that couldn't wait for an
+  Android job, `.github/workflows/release.yml`) leaves phones' checks failing until both
+  are added. Upload the APK first and `latest-android.json` last, so a phone never reads a
+  manifest whose APK isn't there yet.
+- Builds for Google Play or F-Droid will need a variant without the update check and
+  without `REQUEST_INSTALL_PACKAGES`: those stores update the app themselves and don't
+  allow it to install APKs.
+
+To try it in a debug build, serve a test `latest-android.json` and APK on the computer, for
+example with `python3 -m http.server 8000`, let the phone or emulator reach it as
+`localhost` with `adb reverse tcp:8000 tcp:8000` (`10.0.2.2` would need Android 17's
+local network permission), and point the app at it. Debug builds allow plain HTTP to
+`localhost` only (`src/debug/res/xml/debug_network_security.xml`). Release builds have
+neither; CI checks that the switch's code isn't in them:
+
+```sh
+adb shell run-as dev.sshkeymanager.android sh -c \
+  "'mkdir -p files && printf \"http://localhost:8000/latest-android.json\nhttp://localhost:8000/\n\" > files/debug-update-source'"
+```
+
+The first line is the manifest's address and the second what every APK's address starts
+with; the APK must then be at `<second line>v<version>/ssh-key-manager-android-<version>.apk`.
+The app reads the file when it starts; delete it and restart the app to go back to GitHub.
 
 ## Layout
 

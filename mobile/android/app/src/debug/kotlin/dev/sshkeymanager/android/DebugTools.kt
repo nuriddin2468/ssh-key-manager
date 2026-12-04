@@ -1,7 +1,9 @@
 package dev.sshkeymanager.android
 
+import android.content.Context
 import dev.sshkeymanager.android.core.TestServerOptions
 import dev.sshkeymanager.android.core.TestSshServer
+import dev.sshkeymanager.android.update.UpdateSource
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,6 +22,9 @@ import kotlinx.coroutines.withContext
  * any key the phone proves it holds, or the password `test-password`;
  * `test-password` ([PASSWORD_PORT]) takes no key, asks for the password
  * `test-password` and then the one-time code [TEST_CODE].
+ *
+ * The update check can read a test server's manifest instead of GitHub's
+ * ([updateSource]).
  */
 object DebugTools {
     const val TEST_PORT: UShort = 2222u
@@ -28,6 +33,22 @@ object DebugTools {
     const val TEST_CODE = "123456"
 
     private var servers: List<TestSshServer>? = null
+
+    /**
+     * Where the update check reads, if the file `debug-update-source` in the
+     * app's files says so: the manifest's URL on its first line and the
+     * prefix of its APKs' on the second, over HTTP or HTTPS, with no
+     * redirects. Written with `adb shell run-as dev.sshkeymanager.android`,
+     * for a server reached through `adb reverse` (mobile/android/README.md);
+     * a release build reads only GitHub.
+     */
+    fun updateSource(context: Context): UpdateSource? {
+        val lines = runCatching { File(context.filesDir, "debug-update-source").readLines() }.getOrNull() ?: return null
+        val manifest = lines.getOrNull(0)?.trim().orEmpty()
+        val prefix = lines.getOrNull(1)?.trim().orEmpty()
+        if (manifest.isEmpty() || !prefix.endsWith("/")) return null
+        return UpdateSource(manifestUrl = manifest, apkPrefix = prefix, redirectHosts = emptySet(), plainHttp = true)
+    }
 
     fun testVault(graph: AppGraph, cache: File): (suspend () -> Unit)? =
         {

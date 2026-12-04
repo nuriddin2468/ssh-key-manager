@@ -13,7 +13,7 @@ use tauri::{AppHandle, State};
 use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
-use crate::nearby::{InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
+use crate::nearby::{GetApp, InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
 
 async fn on_nearby<T, F>(nearby: &SharedNearby, work: F) -> AppResult<T>
 where
@@ -103,6 +103,13 @@ pub async fn nearby_invite(
     on: bool,
 ) -> AppResult<Option<InviteCode>> {
     on_nearby(&nearby, move |nearby| nearby.invite(on)).await
+}
+
+/// "No app on the phone yet?": the QR code of the page the phone downloads
+/// the app from, and the certificate that signs it. Nothing from the network.
+#[tauri::command]
+pub fn nearby_get_app() -> AppResult<GetApp> {
+    crate::nearby::get_app()
 }
 
 /// On a computer without a vault: shows a new QR code for a phone to scan

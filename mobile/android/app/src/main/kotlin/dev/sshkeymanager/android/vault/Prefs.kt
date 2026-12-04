@@ -8,6 +8,7 @@ import dev.sshkeymanager.android.biometric.DeviceLink
 import dev.sshkeymanager.android.biometric.DeviceLinks
 import dev.sshkeymanager.android.biometric.OffReason
 import dev.sshkeymanager.android.devices.DeviceNames
+import dev.sshkeymanager.android.update.UpdatePrefs
 
 /** The vault's preferences. */
 interface LockSettings {
@@ -17,11 +18,11 @@ interface LockSettings {
 /**
  * What the app remembers outside the vault, in its private storage (never
  * backed up): the lock setting, when the master password was last typed,
- * and fingerprint unlock's slot with its key as Keystore wrapped it, which
- * nothing but Keystore after a fingerprint can unwrap. Nothing here is a
- * secret on its own.
+ * fingerprint unlock's slot with its key as Keystore wrapped it, which
+ * nothing but Keystore after a fingerprint can unwrap, and the update
+ * check's setting and last check. Nothing here is a secret on its own.
  */
-class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceNames {
+class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceNames, UpdatePrefs {
     private val prefs: SharedPreferences = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
 
     override var deviceName: String?
@@ -79,7 +80,22 @@ class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceN
         get() = prefs.getBoolean(OFFER, true)
         set(value) = prefs.edit { putBoolean(OFFER, value) }
 
+    override var autoCheck: Boolean
+        get() = prefs.getBoolean(UPDATE_AUTO, true)
+        set(value) = prefs.edit { putBoolean(UPDATE_AUTO, value) }
+
+    override var lastCheck: Long
+        get() = prefs.getLong(UPDATE_LAST, 0)
+        set(value) = prefs.edit { putLong(UPDATE_LAST, value) }
+
+    override var laterVersion: String?
+        get() = prefs.getString(UPDATE_LATER, null)
+        set(value) = prefs.edit { if (value == null) remove(UPDATE_LATER) else putString(UPDATE_LATER, value) }
+
     private companion object {
+        const val UPDATE_AUTO = "update_auto_check"
+        const val UPDATE_LAST = "update_last_check"
+        const val UPDATE_LATER = "update_later_version"
         const val LOCK_AFTER = "lock_after"
         const val PASSWORD_BOOT = "password_boot_count"
         const val PASSWORD_AT = "password_at"

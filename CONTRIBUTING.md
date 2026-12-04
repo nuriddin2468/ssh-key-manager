@@ -139,8 +139,9 @@ To publish a release:
    git tag v0.2.0 && git push origin v0.2.0
    ```
 
-3. Wait for the workflow. The three platforms build first. Then the `sign` job, after
-   approval in the `release` environment, signs the update bundles and creates the draft
+3. Wait for the workflow. The three platforms build first. Then the `sign` job, in the
+   `release` environment (no approval step: the tag is the go-ahead, and the environment
+   takes only `v*` tags), signs the update bundles and creates the draft
    release with the version's notes, and the release is published. Installed apps then
    offer the update within a few hours: they read `latest.json` from the latest release,
    which also carries the notes of the last 20 releases in every language. If a build fails, nothing

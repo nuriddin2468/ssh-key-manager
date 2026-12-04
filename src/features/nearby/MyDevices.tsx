@@ -72,8 +72,6 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const others = list.filter((device) => !device.this);
   const found = new Set(status?.ownFound ?? []);
   const busy = isActive(status?.pairing) || sync.isPending;
-  // Phones are hidden until the Android app is published (step K).
-  const phones = status?.phones ?? false;
   const anyFound = others.some((device) => found.has(device.key));
 
   return (
@@ -85,17 +83,15 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           </h2>
           <span className="text-[12.5px] text-subtle">{t('nearby.devices.hint')}</span>
         </div>
-        {status?.phones ? (
-          <Button
-            size="sm"
-            variant="soft"
-            disabled={busy}
-            icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
-            onClick={() => setAddingPhone(true)}
-          >
-            {t('nearby.phone.add')}
-          </Button>
-        ) : null}
+        <Button
+          size="sm"
+          variant="soft"
+          disabled={busy}
+          icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+          onClick={() => setAddingPhone(true)}
+        >
+          {t('nearby.phone.add')}
+        </Button>
         {others.length > 0 ? (
           <Button
             size="sm"
@@ -110,15 +106,13 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         ) : null}
       </div>
 
-      {phones ? (
-        <PhoneNotices
-          phones={others.filter(
-            (device) => device.keyState === 'new' || device.keyState === 'changed',
-          )}
-          onOffer={setKeyFor}
-          onNotNow={offered}
-        />
-      ) : null}
+      <PhoneNotices
+        phones={others.filter(
+          (device) => device.keyState === 'new' || device.keyState === 'changed',
+        )}
+        onOffer={setKeyFor}
+        onNotNow={offered}
+      />
 
       {devices.isPending ? (
         <div className="grid place-items-center py-4 text-subtle">
@@ -175,8 +169,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             </span>
                           </>
                         ) : null}
-                        {phones &&
-                        (device.keyState === 'changed' || device.keyState === 'unchecked') ? (
+                        {device.keyState === 'changed' || device.keyState === 'unchecked' ? (
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="text-warning">{t('nearby.devices.keyChanged')}</span>
@@ -218,7 +211,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                         />
                       </MenuTrigger>
                       <MenuContent align="end">
-                        {phones && device.phone && device.sshKey ? (
+                        {device.phone && device.sshKey ? (
                           <MenuItem
                             icon={<KeyRound className="size-4" strokeWidth={2} />}
                             onSelect={() => setKeyFor(device)}
@@ -226,7 +219,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             {t('nearby.phoneKey.menu')}
                           </MenuItem>
                         ) : null}
-                        {phones && device.phone ? (
+                        {device.phone ? (
                           <>
                             <MenuItem
                               destructive

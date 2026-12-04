@@ -23,7 +23,6 @@ function status(inviteUntil: string | null, pairing: Pairing | null = null): Nea
     address: null,
     joining: false,
     hiddenAfterAttempts: false,
-    phones: true,
     inviteUntil,
     firstSync: null,
     reachable: true,

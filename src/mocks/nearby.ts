@@ -270,7 +270,6 @@ function status(): NearbyStatus {
     address: visibleUntil ? '192.168.1.24:48213' : null,
     joining,
     hiddenAfterAttempts: false,
-    phones: true,
     inviteUntil,
     firstSync,
     reachable,

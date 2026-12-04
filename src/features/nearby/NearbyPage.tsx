@@ -164,7 +164,7 @@ export function NearbyPage() {
                     {t('nearby.getVault')}
                   </Button>
                 ) : null}
-                {vault === 'missing' && !joining && data?.phones ? (
+                {vault === 'missing' && !joining ? (
                   <Button
                     size="sm"
                     icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}

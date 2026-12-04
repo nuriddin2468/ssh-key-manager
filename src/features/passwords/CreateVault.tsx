@@ -14,7 +14,7 @@ import { useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import { Button } from '@/components/ui/Button';
 import { AddPhoneDialog } from '@/features/nearby/AddPhoneDialog';
-import { setStatus, useNearby } from '@/features/nearby/queries';
+import { setStatus } from '@/features/nearby/queries';
 import { OpenExistingVaultButton } from './files';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
@@ -42,9 +42,7 @@ export function CreateVault() {
       navigate({ page: 'nearby' });
     },
   });
-  // Or the vault on the user's phone, by a QR code it scans (builds that
-  // offer phones only).
-  const phones = useNearby().data?.phones ?? false;
+  // Or the vault on the user's phone, by a QR code it scans.
   const [fromPhone, setFromPhone] = useState(false);
 
   // The recovery key stays out of TanStack's caches, and must be in place
@@ -120,16 +118,14 @@ export function CreateVault() {
         >
           {t('nearby.getVault')}
         </Button>
-        {phones ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
-            onClick={() => setFromPhone(true)}
-          >
-            {t('nearby.phone.join.button')}
-          </Button>
-        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Smartphone aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+          onClick={() => setFromPhone(true)}
+        >
+          {t('nearby.phone.join.button')}
+        </Button>
       </div>
       <AddPhoneDialog join open={fromPhone} onClose={() => setFromPhone(false)} />
     </VaultCard>

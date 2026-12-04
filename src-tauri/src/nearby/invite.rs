@@ -16,9 +16,6 @@
 //! screen sharing where the system allows it (macOS, Windows), and put back
 //! once the code is gone, whatever ended it: each change is applied on the
 //! main thread, one after another, as the state is then ([`Nearby::protect`]).
-//!
-//! Only builds with debug assertions offer it ([`PHONES`]) until the
-//! Android app is published.
 
 use std::fmt::Write as _;
 use std::io::ErrorKind;
@@ -43,10 +40,6 @@ use super::{
     handshake_within, local_ip,
 };
 use crate::error::{AppError, AppResult};
-
-/// Whether this build offers adding a phone: builds with debug assertions
-/// (`tauri dev`, the tests) until the Android app is published.
-pub const PHONES: bool = cfg!(debug_assertions);
 
 /// How long a code lives at most.
 const INVITE_FOR: Duration = VISIBLE_FOR;
@@ -98,12 +91,6 @@ impl Nearby {
             return Ok(None);
         }
         let generation = self.begin_invite();
-        if !PHONES {
-            return Err(AppError::new(
-                ErrorCode::Unsupported,
-                "phones come with the Android app",
-            ));
-        }
         match kind {
             InviteKind::Add => self.require_vault()?,
             InviteKind::Join => self.require_no_vault()?,

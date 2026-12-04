@@ -84,7 +84,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
-pub use self::invite::{InviteCode, PHONES};
+pub use self::invite::InviteCode;
 use self::items::{ReceivedGroup, SendRequest};
 pub use self::presence::OWN_SERVICE_TYPE;
 use self::presence::{OwnFound, Presence};
@@ -147,8 +147,6 @@ pub struct NearbyStatus {
     /// It stopped being visible early: other devices broke off pairing
     /// with it too many times before a code showed.
     pub hidden_after_attempts: bool,
-    /// This build offers adding a phone ([`PHONES`]).
-    pub phones: bool,
     /// While a QR code for a phone shows: until when (RFC 3339).
     pub invite_until: Option<String>,
     /// Given the vault by this phone, by its name: this computer looks for
@@ -529,7 +527,6 @@ impl Nearby {
                 .and_then(|visible| Some(SocketAddr::new(local_ip()?, visible.port).to_string())),
             joining: inner.visible.as_ref().is_some_and(|visible| visible.join),
             hidden_after_attempts: inner.hidden_after_attempts,
-            phones: PHONES,
             invite_until: inner
                 .invite
                 .as_ref()

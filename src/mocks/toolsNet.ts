@@ -141,7 +141,7 @@ function generate(preset: SecretPreset): GeneratedSecret | Promise<never> {
         return fail('invalid_input', 'words must be 3 to 12');
       }
       const words = Array.from({ length: preset.words }, () => WORDS[randomIndex(WORDS.length)]);
-      return { value: words.join('-'), bits: Math.floor(preset.words * Math.log2(7776)) };
+      return { value: words.join('-'), bits: Math.floor(preset.words * Math.log2(7772)) };
     }
     case 'pin': {
       if (preset.digits < 4 || preset.digits > 12) {

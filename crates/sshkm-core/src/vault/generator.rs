@@ -1,5 +1,7 @@
 //! Random passwords and passphrases, and how strong a password looks.
 
+use std::sync::OnceLock;
+
 use rand_core::{OsRng, RngCore};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -38,7 +40,8 @@ pub enum GenerateOptions {
         /// Leave out `I l 1 O 0 o`.
         avoid_ambiguous: bool,
     },
-    /// Random words from the EFF long word list (12.9 bits per word).
+    /// Random words from the EFF long word list, without its four
+    /// hyphenated words (12.9 bits per word, see [`passphrase_words`]).
     Passphrase {
         /// 3 to 12 words.
         words: u16,
@@ -127,7 +130,7 @@ fn random_passphrase(
     capitalize: bool,
     number: bool,
 ) -> SecretString {
-    let list = diceware_wordlists::Wordlist::EffLong.get_list();
+    let list = passphrase_words();
     let with_number = if number { Some(uniform(words)) } else { None };
     let mut out = String::new();
     for i in 0..words {
@@ -149,6 +152,22 @@ fn random_passphrase(
         }
     }
     SecretString::from(out)
+}
+
+/// The words passphrases are made of: the EFF long word list (7,776 words)
+/// without the four that have a hyphen (`drop-down`, `felt-tip`, `t-shirt`,
+/// `yo-yo`). Words are joined with a hyphen by default, and one of those
+/// would read as two words. 7,772 words are still 12.9 bits each.
+fn passphrase_words() -> &'static [&'static str] {
+    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    WORDS.get_or_init(|| {
+        diceware_wordlists::Wordlist::EffLong
+            .get_list()
+            .iter()
+            .copied()
+            .filter(|word| !word.contains('-'))
+            .collect()
+    })
 }
 
 /// A uniformly distributed index below `n` (rejection sampling, no modulo bias).
@@ -263,18 +282,15 @@ mod tests {
 
     #[test]
     fn passphrases_join_words_from_the_list() {
-        let list = diceware_wordlists::Wordlist::EffLong.get_list();
-        assert_eq!(list.len(), 7776);
-        // A few words have a hyphen (`t-shirt`), so split on what none has.
-        assert!(list.iter().all(|w| !w.contains('_')));
+        let list = passphrase_words();
         let p = generate(&GenerateOptions::Passphrase {
             words: 5,
-            separator: "_".into(),
+            separator: "-".into(),
             capitalize: true,
             number: true,
         })
         .unwrap();
-        let words: Vec<&str> = p.expose_secret().split('_').collect();
+        let words: Vec<&str> = p.expose_secret().split('-').collect();
         assert_eq!(words.len(), 5);
         assert!(
             words
@@ -293,6 +309,27 @@ mod tests {
                 .to_lowercase()
         };
         assert!(words.iter().all(|w| list.contains(&base(w).as_str())));
+    }
+
+    #[test]
+    fn passphrase_words_have_no_hyphen() {
+        let eff = diceware_wordlists::Wordlist::EffLong.get_list();
+        let list = passphrase_words();
+        assert_eq!(eff.len(), 7776);
+        assert_eq!(list.len(), 7772);
+        assert!(list.iter().all(|w| !w.contains('-')));
+        assert!(list.iter().all(|w| eff.contains(w)));
+        // Every passphrase splits back into its words on the default separator.
+        for _ in 0..200 {
+            let p = generate(&GenerateOptions::Passphrase {
+                words: 12,
+                separator: "-".into(),
+                capitalize: false,
+                number: false,
+            })
+            .unwrap();
+            assert_eq!(p.expose_secret().split('-').count(), 12);
+        }
     }
 
     #[test]

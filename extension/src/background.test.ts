@@ -34,6 +34,7 @@ const world = vi.hoisted(() => {
 });
 
 const client = vi.hoisted(() => ({
+  hello: vi.fn(),
   request: vi.fn(),
   sameSite: vi.fn(),
   showApp: vi.fn(),
@@ -97,13 +98,62 @@ describe('which page is asking', () => {
 });
 
 describe('unlocking', () => {
-  it('asks the app to unlock without its main window', async () => {
+  const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
+
+  beforeEach(() => {
     client.unlockVault.mockReset();
     client.showApp.mockReset();
-    const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
-    expect(await send({ kind: 'unlock' }, bank)).toBeNull();
+    client.hello.mockReset();
+    vi.useFakeTimers();
+  });
+
+  it('asks the app to unlock without its main window, and answers once the vault is open', async () => {
+    client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
+    client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
+    let reply: unknown = 'waiting';
+    void send({ kind: 'unlock' }, bank).then((answer) => {
+      reply = answer;
+    });
+    await vi.advanceTimersByTimeAsync(0);
     expect(client.unlockVault).toHaveBeenCalledTimes(1);
     expect(client.showApp).not.toHaveBeenCalled();
+    // The user is still typing the master password in the app.
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reply).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reply).toEqual({ unlocked: true });
+    expect(client.hello).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after two minutes, asking the app at a modest pace', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const reply = send({ kind: 'unlock' }, bank);
+    await vi.advanceTimersByTimeAsync(2 * 60_000 + 2000);
+    expect(await reply).toEqual({ unlocked: false });
+    expect(client.hello.mock.calls.length).toBeLessThanOrEqual(80);
+    // Done asking.
+    const asked = client.hello.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.hello).toHaveBeenCalledTimes(asked);
+  });
+
+  it('stops when the app is gone', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'noHost' });
+    const reply = send({ kind: 'unlock' }, bank);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await reply).toEqual({ unlocked: false });
+    expect(client.hello).toHaveBeenCalledTimes(1);
+  });
+
+  it('watches once for every page that waits', async () => {
+    client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
+    client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
+    const first = send({ kind: 'unlock' }, bank);
+    const second = send({ kind: 'unlock' }, { ...bank, tab: { id: 2 } });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await first).toEqual({ unlocked: true });
+    expect(await second).toEqual({ unlocked: true });
+    expect(client.hello).toHaveBeenCalledTimes(2);
   });
 });
 

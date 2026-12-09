@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LoginMenu, type MenuHandlers } from './content/surfaces';
+import { UNLOCK_WAIT } from './shared/messages';
 import { click, fireTrusted, press, type } from './test/user';
 import './content';
 
@@ -7,13 +9,18 @@ import './content';
 // `requestSubmit()`, as trusted, and those a test dispatches as not; the
 // user's own come from test/user.ts.
 const world = vi.hoisted(() => {
-  const state = { sent: [] as { kind: string; [key: string]: unknown }[] };
+  const state = {
+    sent: [] as { kind: string; [key: string]: unknown }[],
+    /** What the background answers instead, for a test. */
+    answer: null as ((message: { kind: string }) => unknown) | null,
+  };
   const login = { id: 'e1', title: 'Bank', username: 'alice', exact: true };
   (globalThis as { chrome?: unknown }).chrome = {
     runtime: {
       id: 'ext',
       sendMessage: async (message: { kind: string }) => {
         state.sent.push(message);
+        if (state.answer) return state.answer(message);
         return message.kind === 'logins' ? { state: 'ready', logins: [login] } : null;
       },
       onMessage: { addListener: () => undefined },
@@ -69,6 +76,7 @@ afterEach(() => {
   (document.activeElement as HTMLElement | null)?.blur();
   document.body.innerHTML = '';
   world.sent.length = 0;
+  world.answer = null;
 });
 
 // A field that loses focus hides the menu 150 ms later. Let the last such
@@ -246,5 +254,174 @@ describe('typed logins', () => {
     press(pass, 'Enter');
     await settle();
     expect(captures()).toEqual([]);
+  });
+});
+
+const LOGIN = { id: 'e1', title: 'Bank', username: 'alice', exact: true };
+
+/** A page of `html`; its field `selector`, where the user sees it. */
+function page(html: string, selector = 'input'): HTMLInputElement {
+  document.body.innerHTML = html;
+  for (const input of document.querySelectorAll('input')) {
+    const rect = { left: 10, top: 100, width: 200, height: 30, right: 210, bottom: 130 };
+    input.getBoundingClientRect = () => ({ ...rect, x: 10, y: 100, toJSON: () => rect });
+  }
+  return document.querySelector(selector) as HTMLInputElement;
+}
+
+/** A locked vault, as the background tells; `open` answers the user's Unlock. */
+function lockedVault(): { open: (unlocked?: boolean) => void } {
+  let unlocked = false;
+  let answer: (reply: { unlocked: boolean }) => void = () => undefined;
+  world.answer = (message) => {
+    if (message.kind === 'logins') {
+      return unlocked ? { state: 'ready', logins: [LOGIN] } : { state: 'locked' };
+    }
+    if (message.kind === 'unlock') return new Promise((resolve) => (answer = resolve));
+    return null;
+  };
+  return {
+    open: (yes = true) => {
+      unlocked = yes;
+      answer({ unlocked: yes });
+    },
+  };
+}
+
+/** What the content script shows in its menu, and the user's choice of Unlock there. */
+function watchMenu() {
+  const locked = vi.spyOn(LoginMenu.prototype, 'showLocked');
+  const logins = vi.spyOn(LoginMenu.prototype, 'showLogins');
+  return {
+    locked,
+    logins,
+    // Down Arrow in the field moves focus to Unlock, and the menu takes only
+    // the user's own key press or click on it for this choice
+    // (surfaces.test.ts).
+    chooseUnlock: (field: HTMLInputElement) => {
+      press(field, 'ArrowDown');
+      expect(document.activeElement).not.toBe(field);
+      const menu = locked.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+      menu.handlers.onUnlock();
+    },
+  };
+}
+
+const SIGN_IN = `<form>
+  <input type="text" name="login">
+  <input id="pass" type="password">
+  <button id="go">Sign in</button>
+</form>`;
+
+const EMAIL_STEP = `<form action="/signin">
+  <input type="email" autocomplete="username">
+  <button>Next</button>
+</form>`;
+
+describe('a locked vault', () => {
+  it('offers Unlock on the email step of a two-step sign-in', async () => {
+    lockedVault();
+    const menu = watchMenu();
+    const email = page(EMAIL_STEP);
+    click(email);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(email);
+  });
+
+  it('offers nothing on a newsletter or sign-up email field', async () => {
+    lockedVault();
+    const menu = watchMenu();
+    for (const html of [
+      '<form class="newsletter"><input type="email" name="email"><button>Subscribe</button></form>',
+      '<form action="/signup"><input type="email" name="email"><button>Continue</button></form>',
+    ]) {
+      click(page(html));
+      await settle();
+    }
+    expect(kinds()).toEqual(['logins', 'logins']);
+    expect(menu.locked).not.toHaveBeenCalled();
+  });
+});
+
+describe('after the user chose Unlock', () => {
+  /** The menu on `selector` of `html` said the vault is locked, and the user chose Unlock. */
+  async function unlockFrom(html = SIGN_IN, selector = '#pass') {
+    const vault = lockedVault();
+    const menu = watchMenu();
+    const field = page(html, selector);
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field);
+    menu.chooseUnlock(field);
+    await settle();
+    expect(kinds()).toEqual(['logins', 'unlock']);
+    return { vault, menu, field };
+  }
+
+  it('shows the logins on the field once the vault opened, and fills nothing', async () => {
+    const { vault, menu, field } = await unlockFrom();
+    expect(menu.logins).not.toHaveBeenCalled();
+    vault.open();
+    await settle();
+    expect(kinds()).toEqual(['logins', 'unlock', 'logins']);
+    expect(menu.logins.mock.calls.map(([input]) => input)).toEqual([field]);
+  });
+
+  it('shows them on the email step of a two-step sign-in too', async () => {
+    const { vault, menu, field } = await unlockFrom(EMAIL_STEP, 'input');
+    vault.open();
+    await settle();
+    expect(menu.logins.mock.calls.map(([input]) => input)).toEqual([field]);
+  });
+
+  it('waits for the user to come back to the window, which a page can’t fake', async () => {
+    const { vault, menu, field } = await unlockFrom();
+    // The app's unlock window is in front.
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    vault.open();
+    await settle();
+    expect(menu.logins).not.toHaveBeenCalled();
+    // Back in the window, focus comes back to the field.
+    focused.mockReturnValue(true);
+    field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    await settle();
+    expect(menu.logins).not.toHaveBeenCalled();
+    fireTrusted(field, new FocusEvent('focusin', { bubbles: true }));
+    await settle();
+    expect(menu.logins.mock.calls.map(([input]) => input)).toEqual([field]);
+  });
+
+  it('shows nothing once focus left the field', async () => {
+    const { vault, menu, field } = await unlockFrom();
+    press(field, 'Tab');
+    (document.querySelector('#go') as HTMLButtonElement).focus();
+    vault.open();
+    await settle();
+    expect(kinds()).toEqual(['logins', 'unlock']);
+    expect(menu.logins).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing once the user typed', async () => {
+    const { vault, menu, field } = await unlockFrom(EMAIL_STEP, 'input');
+    type(field, 'a');
+    vault.open();
+    await settle();
+    expect(menu.logins).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing after two minutes', async () => {
+    const { vault, menu } = await unlockFrom();
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + UNLOCK_WAIT + 1);
+    vault.open();
+    await settle();
+    expect(menu.logins).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing while the vault stays locked', async () => {
+    const { vault, menu } = await unlockFrom();
+    vault.open(false);
+    await settle();
+    expect(kinds()).toEqual(['logins', 'unlock']);
+    expect(menu.logins).not.toHaveBeenCalled();
   });
 });

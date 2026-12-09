@@ -10,7 +10,10 @@ export type ToBackground =
   | { kind: 'logins' }
   /** The username and password of a login the user picked. */
   | { kind: 'fill'; entryId: string }
-  /** Bring the app forward to unlock the vault. */
+  /**
+   * Ask the app to unlock the vault; the answer (`UnlockReply`) comes once it
+   * is unlocked, or it wasn't in time.
+   */
   | { kind: 'unlock' }
   /**
    * A login form was sent with these values. `change`: a password-change
@@ -46,6 +49,12 @@ export type LoginsReply =
   | { state: 'locked' }
   /** Not paired, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
+
+/** How long after the user asked to unlock the vault a page waits for it to open. */
+export const UNLOCK_WAIT = 2 * 60_000;
+
+/** Whether the vault opened after the user asked to unlock it, within `UNLOCK_WAIT`. */
+export type UnlockReply = { unlocked: boolean };
 
 export type FillReply =
   | { ok: true; username: string; password: string }

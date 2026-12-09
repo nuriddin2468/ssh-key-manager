@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { changeFields, fill, loginFieldsFor, signInFormAgain, typedIn } from './fields';
+import {
+  changeFields,
+  fill,
+  isSignInStep,
+  loginFieldsFor,
+  signInFormAgain,
+  typedIn,
+} from './fields';
 
 function page(html: string): void {
   document.body.innerHTML = html;
@@ -288,5 +295,75 @@ describe('a sign-in form that came back', () => {
     page(`<form><input type="password" autocomplete="new-password"></form><p>Welcome</p>`);
     placed();
     expect(signInFormAgain(document, 'alice')).toBeNull();
+  });
+});
+
+describe('the first step of a two-step sign-in', () => {
+  const at = (path: string) => window.history.replaceState(null, '', path);
+
+  afterEach(() => {
+    at('/');
+  });
+
+  it('is a username field marked for passkeys or as the username', () => {
+    // Google: the email alone, the password on the next page.
+    page(`<form action="/v3/signin/challenge">
+      <input id="google" type="email" name="identifier" autocomplete="username webauthn">
+    </form>
+    <div><input id="ms" type="email" name="loginfmt" autocomplete="username"></div>`);
+    expect(isSignInStep(input('#google'))).toBe(true);
+    expect(isSignInStep(input('#ms'))).toBe(true);
+  });
+
+  it('is an email field on a form or page that says it signs in', () => {
+    page(`<form id="loginForm"><input id="a" type="email" name="email"></form>
+      <form action="https://shop.example/users/sign_in"><input id="b" type="email"></form>
+      <form action="/ap/signin"><input id="c" type="text" name="email"></form>`);
+    expect(isSignInStep(input('#a'))).toBe(true);
+    expect(isSignInStep(input('#b'))).toBe(true);
+    expect(isSignInStep(input('#c'))).toBe(true);
+    page(`<div><input id="d" type="email" name="email"></div>`);
+    expect(isSignInStep(input('#d'))).toBe(false);
+    at('/login');
+    expect(isSignInStep(input('#d'))).toBe(true);
+  });
+
+  it('is the one field of a form sent with Next, Continue or Sign in', () => {
+    for (const label of ['Next', 'Continue →', 'Sign in', 'Далее', 'Keyingi']) {
+      page(`<form><input id="email" type="email" name="email"><button>${label}</button></form>`);
+      expect(isSignInStep(input('#email')), label).toBe(true);
+    }
+  });
+
+  it('is not an email field for something else', () => {
+    const others = [
+      // A newsletter.
+      `<form action="/newsletter"><input id="email" type="email" autocomplete="email"><button>Next</button></form>`,
+      `<form class="subscribe-form"><input id="email" type="email" name="email"><button>Subscribe</button></form>`,
+      // A sign-up, even one that marks the field as the username.
+      `<form id="signUpForm"><input id="email" type="email" autocomplete="username"><button>Continue</button></form>`,
+      `<form><input id="email" type="email" autocomplete="username">
+        <input type="password" autocomplete="new-password"></form>`,
+      // A search, a checkout, a contact form, or a form with more to fill in.
+      `<form action="/search"><input id="email" type="text" name="user"><button>Next</button></form>`,
+      `<form action="/checkout/contact"><input id="email" type="email" name="email"><button>Continue</button></form>`,
+      `<form><input id="email" type="email" name="email"><input name="name"><button>Next</button></form>`,
+      // Only a class that has "log" and "in" in it.
+      `<form class="modal-dialog inline"><input id="email" type="email" name="email"><button>Send</button></form>`,
+      // A plain email field anywhere.
+      `<div><input id="email" type="email" name="email"></div>`,
+    ];
+    for (const html of others) {
+      page(html);
+      expect(isSignInStep(input('#email')), html).toBe(false);
+    }
+  });
+
+  it('is not a field of a form with a password: that one offers the login anyway', () => {
+    page(`<form action="/login">
+      <input id="user" autocomplete="username"><input id="pass" type="password">
+    </form>`);
+    expect(isSignInStep(input('#user'))).toBe(false);
+    expect(loginFieldsFor(input('#user'))?.password).toBe(input('#pass'));
   });
 });

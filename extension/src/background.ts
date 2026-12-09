@@ -19,10 +19,16 @@
 // tab shows the same site's sign-in form again within moments, the page asks
 // whether to say the saved password may be out of date: once per login per
 // tab.
+//
+// When the user chooses Unlock in a page's menu, the app asks for the master
+// password in a window of its own and answers at once. The background then
+// asks the app every moment or so, for two minutes at most, whether the vault
+// is open, and tells the page when it is, so the menu can show the logins.
 
 import {
   type CheckResult,
   changeLogin,
+  hello,
   type LoginOffer,
   type Result,
   request,
@@ -30,16 +36,18 @@ import {
   unlockVault,
 } from './shared/client';
 import { ext } from './shared/ext';
-import type {
-  FillReply,
-  FromPage,
-  LoginsReply,
-  PendingSaveReply,
-  RemoveReply,
-  SaveReply,
-  SignInCheckReply,
-  ToBackground,
-  ToContent,
+import {
+  type FillReply,
+  type FromPage,
+  type LoginsReply,
+  type PendingSaveReply,
+  type RemoveReply,
+  type SaveReply,
+  type SignInCheckReply,
+  type ToBackground,
+  type ToContent,
+  UNLOCK_WAIT,
+  type UnlockReply,
 } from './shared/messages';
 import { applyWanted } from './shared/suggestions';
 
@@ -53,6 +61,8 @@ const SIGN_IN_FAILED_WITHIN = 20_000;
 const MAX_FIELD = 4096;
 /** Longest username taken from the banner or a two-step login's first step. */
 const MAX_USERNAME = 256;
+/** How often the background asks the app whether the vault opened, after the user asked to unlock it. */
+const UNLOCK_POLL = 1500;
 
 interface Pending {
   id: string;
@@ -163,6 +173,32 @@ async function loginsFor(origin: string): Promise<LoginsReply> {
   if (reply.state === 'ready') logins.set(origin, { at: Date.now(), reply });
   else logins.delete(origin);
   return reply;
+}
+
+/** The watch for the vault to open, one for every page that waits. */
+let unlocking: Promise<boolean> | null = null;
+
+/**
+ * Resolves with whether the vault opened within `UNLOCK_WAIT`: asks the
+ * app (`hello`, which needs no pairing) every `UNLOCK_POLL` until it says
+ * unlocked. False at once if the app can't be asked or has no vault.
+ */
+function whenUnlocked(): Promise<boolean> {
+  unlocking ??= (async () => {
+    const until = Date.now() + UNLOCK_WAIT;
+    try {
+      while (Date.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, UNLOCK_POLL));
+        const state = await hello();
+        if (!state.ok || state.value === 'missing') return false;
+        if (state.value === 'unlocked') return true;
+      }
+      return false;
+    } finally {
+      unlocking = null;
+    }
+  })();
+  return unlocking;
 }
 
 async function loadPending(): Promise<Record<string, Pending>> {
@@ -443,10 +479,12 @@ async function handle(
         : { ok: false, problem: result.problem };
       return reply;
     }
-    case 'unlock':
+    case 'unlock': {
       logins.delete(origin);
       await unlockVault();
-      return null;
+      const reply: UnlockReply = { unlocked: await whenUnlocked() };
+      return reply;
+    }
     case 'capture':
       if (isString(message.username) && isString(message.password) && captures.take(tabId)) {
         const change = message.change === true;

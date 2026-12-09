@@ -391,6 +391,30 @@ describe('the first step of a two-step sign-in', () => {
     }
   });
 
+  it('is not a newsletter outside a form on a sign-in page, by its button', () => {
+    for (const label of ['Subscribe', 'Подписаться']) {
+      at('/auth/login');
+      page(`<footer><div class="widget">
+        <div><input id="email" type="email" name="email"></div><button>${label}</button>
+      </div></footer>`);
+      expect(isSignInStep(input('#email')), label).toBe(false);
+    }
+  });
+
+  it('is still a sign-in step outside a form with its Next button, or a link under it', () => {
+    at('/auth/login');
+    page(`<div><div><input id="email" type="email" name="email"></div><button>Next</button>
+      <a href="/signup">Create account</a></div>`);
+    expect(isSignInStep(input('#email'))).toBe(true);
+  });
+
+  it('takes no button from a box with other fields in it', () => {
+    at('/login');
+    page(`<header><input name="q" type="text"><button>Search</button>
+      <div><input id="email" type="email" name="email"></div></header>`);
+    expect(isSignInStep(input('#email'))).toBe(true);
+  });
+
   it('is not a field of a form with a password: that one offers the login anyway', () => {
     page(`<form action="/login">
       <input id="user" autocomplete="username"><input id="pass" type="password">

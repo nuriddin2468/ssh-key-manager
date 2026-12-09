@@ -110,13 +110,16 @@ describe('which page is asking', () => {
 interface PagePort {
   told: unknown[];
   open: boolean;
+  /** What the page says on the port, as its "still waiting". */
+  say(message: unknown): void;
   /** The page goes (closed, navigated) or stops waiting. */
   leave(): void;
 }
 
 /** Connects from a content script, as the menu's Unlock does. */
 function connect(sender: WebExt.MessageSender, name = 'unlock'): PagePort {
-  const page: PagePort = { told: [], open: true, leave: () => undefined };
+  const page: PagePort = { told: [], open: true, say: () => undefined, leave: () => undefined };
+  const heard: ((message: unknown) => void)[] = [];
   const gone: (() => void)[] = [];
   const port: WebExt.Port = {
     name,
@@ -128,8 +131,11 @@ function connect(sender: WebExt.MessageSender, name = 'unlock'): PagePort {
     disconnect: () => {
       page.open = false;
     },
-    onMessage: { addListener: () => undefined },
+    onMessage: { addListener: (listener) => heard.push(listener) },
     onDisconnect: { addListener: (listener) => gone.push(listener) },
+  };
+  page.say = (message) => {
+    for (const listener of heard) listener(message);
   };
   page.leave = () => {
     page.open = false;
@@ -178,6 +184,17 @@ describe('unlocking', () => {
     const asked = client.hello.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(client.hello).toHaveBeenCalledTimes(asked);
+  });
+
+  it('gives up after two minutes even while the page says it still waits', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const page = connect(bank);
+    for (let at = 0; at < 2 * 60_000; at += 10_000) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      page.say({ waiting: true });
+    }
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(page.told).toEqual([{ unlocked: false }]);
   });
 
   it('gives each page two minutes from when it asked', async () => {

@@ -196,7 +196,7 @@ function start(): void {
     if (!current) return;
     // The app asks the user before a login first fills a page: say where.
     const slow = setTimeout(
-      () => menu.showNotice(current.input, t('fillConfirm')),
+      () => menu.showNotice(current.input, t('fillConfirm'), 'waiting'),
       CONFIRM_NOTICE_AFTER,
     );
     const reply = await send<FillReply>({ kind: 'fill', entryId });
@@ -224,7 +224,7 @@ function start(): void {
 
   /** Says why nothing was filled, for a few seconds. */
   function showNotice(input: HTMLInputElement, text: string): void {
-    menu.showNotice(input, text);
+    menu.showNotice(input, text, 'problem');
     const notice = ++notices;
     setTimeout(() => {
       if (notice === notices && menu.showsNotice) menu.hide();

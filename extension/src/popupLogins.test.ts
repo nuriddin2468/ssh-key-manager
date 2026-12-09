@@ -68,6 +68,17 @@ describe("the site's logins", () => {
     buttonNamed(section, 'Edit “Bank” (alice)');
   });
 
+  it('show the username first, the title under it, or the title over “No username”', async () => {
+    const section = await shown();
+    const lines = [...section.querySelectorAll('li.login')].map((row) =>
+      [...row.querySelectorAll('.login-text > span')].map((line) => line.textContent),
+    );
+    expect(lines).toEqual([
+      ['alice', 'Bank'],
+      ['Bank (old)', 'No username'],
+    ]);
+  });
+
   it('send only what the user changed', async () => {
     const section = await shown();
     buttonNamed(section, 'Edit “Bank” (alice)').click();

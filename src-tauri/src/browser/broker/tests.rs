@@ -103,6 +103,12 @@ impl Env for Fake {
         }
     }
 
+    fn vault_id(&self) -> Option<String> {
+        lock(&self.vault)
+            .as_ref()
+            .map(|vault| vault.vault_id().to_owned())
+    }
+
     fn read<T>(&self, _active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {
         let guard = lock(&self.vault);
         let vault = guard
@@ -435,9 +441,10 @@ fn hello_and_show_need_no_pairing() {
     let broker = Broker::default();
     let env = Fake::new();
     let reply = send(&broker, &env, &json!({ "type": "hello" }));
+    let tag = vault_tag(lock(&env.vault).as_ref().unwrap().vault_id());
     assert_eq!(
         reply,
-        json!({ "type": "hello", "app": "SSH Key Manager", "version": "1.2.3", "protocol": 2, "vault": "unlocked" })
+        json!({ "type": "hello", "app": "SSH Key Manager", "version": "1.2.3", "protocol": 2, "vault": "unlocked", "vaultTag": tag })
     );
     assert_eq!(
         send(&broker, &env, &json!({ "type": "show" })),
@@ -452,6 +459,26 @@ fn hello_and_show_need_no_pairing() {
         broker.handle(&env, b"not json"),
         br#"{"type":"error","code":"invalid"}"#
     );
+}
+
+#[test]
+fn hello_names_the_vault_by_a_tag_another_vault_has_not() {
+    let broker = Broker::default();
+    let env = Fake::new();
+    let tag = || send(&broker, &env, &json!({ "type": "hello" }))["vaultTag"].clone();
+    let first = tag();
+    assert_eq!(first.as_str().map(str::len), Some(32));
+    assert_eq!(tag(), first);
+    // Never the id itself.
+    let id = lock(&env.vault).as_ref().unwrap().vault_id().to_owned();
+    assert_ne!(first, json!(id));
+    // Another vault: another tag.
+    let other = Fake::new();
+    *lock(&env.vault) = lock(&other.vault).take();
+    assert_ne!(tag(), first);
+    // Nothing to name: none.
+    *lock(&env.vault) = None;
+    assert_eq!(tag(), Value::Null);
 }
 
 #[test]

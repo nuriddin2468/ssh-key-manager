@@ -357,6 +357,14 @@ impl VaultRuntime {
         lock(&self.unlocked).is_some()
     }
 
+    /// The unlocked vault's random id, from memory: no file is read, and it
+    /// doesn't count as activity.
+    pub fn unlocked_id(&self) -> Option<String> {
+        lock(&self.unlocked)
+            .as_ref()
+            .map(|vault| vault.vault_id().to_owned())
+    }
+
     pub fn set_unlocked(&self, vault: Vault) {
         // Logins read from a browser for the vault open before are not for this one.
         crate::commands::browser_import::forget();

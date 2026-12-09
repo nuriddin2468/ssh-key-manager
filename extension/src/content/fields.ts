@@ -28,6 +28,11 @@ export interface Typed {
   password: string;
   /** Sent from a password-change form: `password` is the new one. */
   change?: boolean;
+  /**
+   * A password to set, not one to sign in with: a password change, or a
+   * sign-up's (marked `new-password`, or typed twice in two fields).
+   */
+  fresh?: boolean;
 }
 
 /** Smaller than this either way, what shows of a field isn't meant for people. */
@@ -319,14 +324,21 @@ export function typedIn(
   // usual way below, without it.
   if (change && byUser(change.next)) {
     if (change.confirm && change.confirm.value !== change.next.value) return null;
-    return { username: markedUsername(scope), password: change.next.value, change: true };
+    return {
+      username: markedUsername(scope),
+      password: change.next.value,
+      change: true,
+      fresh: true,
+    };
   }
   const passwords = filled.filter(byUser);
   if (passwords.length === 0) return null;
   const password = passwords.filter(isNewPassword).at(-1) ?? passwords[0];
   if (!password) return null;
   const shown = usernameFor(scope, passwords[0] ?? password)?.value.trim() ?? '';
-  return { username: shown || hiddenUsername(scope), password: password.value };
+  const typed = { username: shown || hiddenUsername(scope), password: password.value };
+  const twice = passwords.length === 2 && passwords[0]?.value === passwords[1]?.value;
+  return isNewPassword(password) || twice ? { ...typed, fresh: true } : typed;
 }
 
 /**
@@ -369,14 +381,38 @@ function formWords(form: HTMLFormElement | null): string {
   return [path, ...['id', 'name', 'class'].map((name) => form.getAttribute(name) ?? '')].join(' ');
 }
 
-/** What the button that sends `form` says. */
-function submitText(form: HTMLFormElement): string {
-  const button = form.querySelector<HTMLButtonElement | HTMLInputElement>(
-    'button[type=submit], button:not([type]), input[type=submit]',
-  );
+/** What `button` says, without a trailing arrow. */
+function labelOf(button: Element | null): string {
   if (!button) return '';
   const text = button instanceof HTMLInputElement ? button.value : button.textContent;
   return (text ?? '').replace(/[\s→›>…]+$/u, '').trim();
+}
+
+/** What the button that sends `form` says. */
+function submitText(form: HTMLFormElement): string {
+  return labelOf(form.querySelector('button[type=submit], button:not([type]), input[type=submit]'));
+}
+
+/** How many boxes up from a field outside a form its button may be. */
+const WIDGET_DEPTH = 3;
+
+/**
+ * What the button for `input` says: its form's, or, outside a form, the
+ * first button in the nearest box around it, a few levels up, that holds
+ * no other field (a newsletter's "Subscribe" in a page's footer).
+ */
+function buttonText(input: HTMLInputElement): string {
+  if (input.form) return submitText(input.form);
+  let box = input.parentElement;
+  for (let depth = 0; box && depth < WIDGET_DEPTH; depth += 1) {
+    if (inputs(box).filter(isTextLike).length > 1) return '';
+    const button = box.querySelector(
+      'button, input[type=submit], input[type=button], [role=button]',
+    );
+    if (button) return labelOf(button);
+    box = box.parentElement;
+  }
+  return '';
 }
 
 /**
@@ -399,7 +435,7 @@ export function isSignInStep(input: HTMLInputElement): boolean {
     return false;
   }
   const form = input.form;
-  const formSays = `${wordsOf(formWords(form))} ${form ? wordsOf(submitText(form)) : ''}`;
+  const formSays = `${wordsOf(formWords(form))} ${wordsOf(buttonText(input))}`;
   if (NEW_ACCOUNT.test(formSays)) return false;
   const hints = autocomplete(input);
   if (hints.includes('username') || hints.includes('webauthn')) return true;

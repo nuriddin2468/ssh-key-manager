@@ -60,7 +60,7 @@ use sshkm_core::browser::channel::{
 use sshkm_core::browser::protocol::{
     Action, CheckReply, Envelope, LoginsReply, MAX_MESSAGE, Message, OldPair, Opened, PairFinish,
     PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply, SealedRequest,
-    StatusReply, VaultLock,
+    StatusReply, VaultLock, vault_tag,
 };
 use sshkm_core::vault::{KeysUsed, PairedBrowser, Vault};
 use sshkm_core::{ErrorCode, ExposeSecret};
@@ -150,6 +150,8 @@ pub enum Changed {
 /// What the broker needs from the app.
 pub trait Env {
     fn vault_lock(&self) -> VaultLock;
+    /// The random id of the vault there, locked or not; none without one.
+    fn vault_id(&self) -> Option<String>;
     /// Runs `work` on the unlocked vault. `active` counts as activity for
     /// the auto-lock.
     fn read<T>(&self, active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T>;
@@ -192,6 +194,9 @@ pub trait Env {
 impl<E: Env> Env for Arc<E> {
     fn vault_lock(&self) -> VaultLock {
         (**self).vault_lock()
+    }
+    fn vault_id(&self) -> Option<String> {
+        (**self).vault_id()
     }
     fn read<T>(&self, active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {
         (**self).read(active, work)
@@ -330,6 +335,7 @@ impl Broker {
                 version: env.version(),
                 protocol: PROTOCOL,
                 vault: env.vault_lock(),
+                vault_tag: env.vault_id().as_deref().map(vault_tag),
             }),
             Message::Show => {
                 if !self.take_window() {

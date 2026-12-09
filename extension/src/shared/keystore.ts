@@ -11,11 +11,19 @@ export interface Pairing extends ChannelKeys {
   pairedAt: number;
   /** When the keys last changed, in milliseconds since 1970; `pairedAt` if never. */
   keysAt?: number;
+  /**
+   * The tag of the vault it was connected to (`vault_tag` in protocol.rs):
+   * tells another vault being open from this browser being removed there.
+   * None from an app before that, until a request shows which vault it is.
+   */
+  vaultTag?: string;
 }
 
 const DB = 'sshkm-autofill';
 const STORE = 'pairing';
 const KEY = 'current';
+/** Kept once the app disconnected this browser: the pairing is gone, but it was connected. */
+const DISCONNECTED = 'disconnected';
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -49,8 +57,19 @@ export async function loadPairing(): Promise<Pairing | null> {
 
 export async function savePairing(pairing: Pairing): Promise<void> {
   await run('readwrite', (store) => store.put(pairing, KEY));
+  await run('readwrite', (store) => store.delete(DISCONNECTED));
 }
 
-export async function forgetPairing(): Promise<void> {
+/**
+ * Forgets the pairing. `byApp`: the app disconnected this browser, which
+ * `disconnectedByApp` then says; otherwise the user did, here.
+ */
+export async function forgetPairing(byApp = false): Promise<void> {
   await run('readwrite', (store) => store.delete(KEY));
+  if (byApp) await run('readwrite', (store) => store.put(true, DISCONNECTED));
+  else await run('readwrite', (store) => store.delete(DISCONNECTED));
+}
+
+export async function disconnectedByApp(): Promise<boolean> {
+  return (await run<unknown>('readonly', (store) => store.get(DISCONNECTED))) === true;
 }

@@ -75,10 +75,20 @@ const NEWSLETTER = `<!doctype html><title>News</title>
   <input id="email" name="email" type="email" placeholder="Email">
   <button>Subscribe</button>
 </form>`;
+// A sign-up: a new password, marked so.
+const SIGN_UP = `<!doctype html><title>Create account</title>
+<form action="/welcome" method="post" style="display:grid;gap:8px;width:280px;margin:40px">
+  <input id="email" name="email" type="email" autocomplete="username" placeholder="Email">
+  <input id="new" name="password" type="password" autocomplete="new-password" placeholder="Password">
+  <button>Create account</button>
+</form>`;
 const PAGES = {
   '/welcome': '<!doctype html><h1>Welcome</h1>',
+  '/signup': SIGN_UP,
   '/email': EMAIL_STEP,
   '/newsletter': NEWSLETTER,
+  // A sign-in that fails: the form comes back, empty.
+  '/again': LOGIN.replace('action="/welcome"', 'action="/again"'),
 };
 const server = createServer((request, response) => {
   response.setHeader('content-type', 'text/html; charset=utf-8');
@@ -99,6 +109,7 @@ const events = [];
 const waiters = [];
 createInterface({ input: bridge.stdout }).on('line', (line) => {
   const event = JSON.parse(line);
+  event.at = Date.now();
   events.push(event);
   for (const waiter of [...waiters]) waiter(event);
 });
@@ -173,6 +184,16 @@ const browser = firefox
       defaultViewport: viewport,
     });
 if (firefox) await browser.installExtension(join(root, 'extension/dist/firefox'));
+
+/**
+ * Waits until the app brings up its windows for the browser again: it
+ * brings up at most `MAX_UNLOCKS` (5) a minute.
+ */
+async function windowsLeft() {
+  const recent = events.filter((e) => e.event === 'unlock' || e.event === 'show').slice(-5);
+  if (recent.length < 5) return;
+  await sleep(Math.max(0, recent[0].at + 61_000 - Date.now()));
+}
 
 async function shot(page, name) {
   if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
@@ -252,6 +273,22 @@ async function signIn(page, username, password) {
   await page.click('#password', { clickCount: 3 });
   await page.keyboard.type(password);
   await Promise.all([page.waitForNavigation(), page.click('#submit')]);
+}
+
+/** The extension page at `path` that the extension opened in a tab of its own, or null. */
+async function opened(path, timeout = 10_000) {
+  let seen = [];
+  for (const deadline = Date.now() + timeout; Date.now() < deadline; await sleep(200)) {
+    // Firefox's extension pages say about:blank to Puppeteer: ask each page.
+    const pages = await browser.pages();
+    seen = await Promise.all(
+      pages.map((page) => page.evaluate(() => location.href).catch(() => page.url())),
+    );
+    const found = pages[seen.indexOf(`${EXTENSION_URL}/${path}`)];
+    if (found) return found;
+  }
+  console.log(`  ${path} not among: ${seen.join(', ')}`);
+  return null;
 }
 
 /** Clicks the banner's main button: the last button, at its bottom right. */
@@ -419,6 +456,145 @@ try {
     await page.$eval('#email', (input) => document.activeElement === input && input.value === ''),
   );
 
+  /** Whether the vault's entries changed within `ms`. */
+  const nothingChanged = async (ms) => {
+    const from = events.length;
+    await sleep(ms);
+    return !events.slice(from).some((e) => e.event === 'changed' && e.what === 'entries');
+  };
+
+  // Save on a locked vault: the app's unlock window opens, and once the
+  // vault is open the login saves by itself.
+  await bridgeSays('lock', 'locked');
+  await signIn(page, 'carol', 'newpass3');
+  check('a login typed on a locked vault gets the banner', await surface(page));
+  await clickBannerSave(page);
+  await next('unlock');
+  check('Save on a locked vault asks the app to unlock it', await nothingChanged(1000));
+  await shot(page, 'banner-waiting');
+  await bridgeSays('unlock', 'unlocked');
+  await next('changed', 15_000, 'entries');
+  ({ entries } = await bridgeSays('entries', 'entries'));
+  check(
+    'once unlocked, it saves by itself',
+    entries.find((e) => e.username === 'carol')?.password === 'newpass3',
+  );
+  await shot(page, 'banner-saved-after-unlock');
+
+  // One that would change a saved login's password asks first.
+  await bridgeSays('lock', 'locked');
+  await signIn(page, 'alice', 'changed3');
+  await surface(page);
+  await clickBannerSave(page);
+  await next('unlock');
+  await bridgeSays('unlock', 'unlocked');
+  check('a saved login is not changed by itself once unlocked', await nothingChanged(2500));
+  await shot(page, 'banner-asks-update');
+  await clickBannerSave(page);
+  await next('changed', 15_000, 'entries');
+  ({ entries } = await bridgeSays('entries', 'entries'));
+  check(
+    'Update, chosen then, changes it',
+    entries.find((e) => e.username === 'alice')?.password === 'changed3',
+  );
+
+  // One saved already as typed: nothing to change, and it says so.
+  await bridgeSays('lock', 'locked');
+  await signIn(page, 'alice', 'changed3');
+  await surface(page);
+  await clickBannerSave(page);
+  await next('unlock');
+  await bridgeSays('unlock', 'unlocked');
+  check('a login saved already changes nothing', await nothingChanged(2500));
+  await shot(page, 'banner-already-saved');
+
+  // "Couldn't sign in?" after a filled sign-in that came back. Remove on a
+  // locked vault asks the app to unlock it, and is ready again once it's
+  // open: it removes nothing by itself.
+  await page.goto(`${site}/again`);
+  await page.click('#password');
+  await surface(page);
+  await page.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#password').value !== '', {
+    timeout: 15_000,
+  });
+  const tried = await page.$eval('#username', (input) => input.value);
+  await Promise.all([page.waitForNavigation(), page.click('#submit')]);
+  check('a filled sign-in that comes back asks "couldn’t sign in?"', await surface(page));
+  await shot(page, 'signin-failed');
+  await bridgeSays('lock', 'locked');
+  // With the keyboard, from the page's last control: the banner's close
+  // button, then Remove. Then from Keep login, which has focus, to Move.
+  await page.focus('#submit');
+  await sleep(SETTLE);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await sleep(SETTLE);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await next('unlock');
+  check('Remove on a locked vault asks the app to unlock it', await nothingChanged(1000));
+  await shot(page, 'signin-waiting');
+  await bridgeSays('unlock', 'unlocked');
+  check('once unlocked, it removes nothing by itself', await nothingChanged(2500));
+  await shot(page, 'signin-ready');
+  // (The bridge lists the recycle bin's entries too: the change is the sign.)
+  await page.keyboard.press('Enter');
+  check(
+    'Move to recycle bin, chosen then, removes it',
+    await next('changed', 15_000, 'entries').then(
+      () => true,
+      () => false,
+    ),
+    tried,
+  );
+
+  // The popup's Unlock opens the app's small unlock window, as the menu's does.
+  await windowsLeft();
+  await bridgeSays('lock', 'locked');
+  const lockedPopup = await extensionPage('popup.html');
+  await lockedPopup.waitForSelector('.btn.primary', { timeout: 15_000 });
+  await shot(lockedPopup, 'popup-locked-unlock');
+  await lockedPopup.click('.btn.primary');
+  await next('unlock');
+  check(
+    "the popup's Unlock opens the app's unlock window",
+    !events.some((e) => e.event === 'show' && !e.seen),
+  );
+  await lockedPopup.close().catch(() => undefined);
+  await bridgeSays('unlock', 'unlocked');
+
+  // The app forgot this browser (removed in its settings): the menu says so
+  // and offers to connect again, which opens the connect page.
+  await bridgeSays('forget', 'forgot');
+  await page.bringToFront();
+  await page.goto(`${site}/login`);
+  await sleep(11_000); // past the background's 10-second cache of logins
+  await page.click('#password');
+  check('a browser the app disconnected gets "Connect again"', await surface(page));
+  await shot(page, 'menu-disconnected');
+  await page.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await page.keyboard.press('Enter');
+  const reconnect = await opened('connect.html');
+  check('Connect again opens the connect page', reconnect !== null);
+  check(
+    'the popup says this browser was disconnected',
+    (await popupText()).includes('This browser was disconnected'),
+  );
+  // Connected again there.
+  if (reconnect) {
+    await reconnect.waitForSelector('button.primary', { timeout: 15_000 });
+    await reconnect.click('button.primary');
+    await next('pairing');
+    await reconnect.waitForSelector('h1.success', { timeout: 15_000 });
+    await reconnect.close();
+  }
+  check('it connects again from there', (await popupText()).includes('Connected'));
+
   // Disconnecting from the popup removes the pairing in the app too.
   const popup = await extensionPage('popup.html');
   await popup.waitForSelector('button.danger', { timeout: 15_000 });
@@ -430,12 +606,70 @@ try {
   await popup.close();
   const after = await bridgeSays('entries', 'entries');
   check('disconnecting removes the pairing in the app', after.browsers === 0);
+
+  // The connect page on a locked vault: Unlock opens the app's unlock
+  // window, and the page goes on by itself once the vault is open.
+  await windowsLeft();
+  await bridgeSays('lock', 'locked');
+  const lockedConnect = await extensionPage('connect.html');
+  await lockedConnect.waitForSelector('.problem', { timeout: 15_000 });
+  await shot(lockedConnect, 'connect-locked');
+  await lockedConnect.click('.actions .btn.primary');
+  await next('unlock');
+  await bridgeSays('unlock', 'unlocked');
+  check(
+    'the connect page goes on by itself once unlocked',
+    await lockedConnect
+      .waitForFunction(
+        () =>
+          !document.querySelector('.problem') && document.querySelector('.actions .btn.primary'),
+        { timeout: 10_000 },
+      )
+      .then(
+        () => true,
+        () => false,
+      ),
+  );
+  await shot(lockedConnect, 'connect-after-unlock');
+  // Connected again, for what follows.
+  await lockedConnect.click('.actions .btn.primary');
+  await next('pairing');
+  await lockedConnect.waitForSelector('h1.success', { timeout: 15_000 });
+  await lockedConnect.close();
+
+  // The app quits. A login field offers to open it; a sign-in typed by hand
+  // meanwhile is let go, and a new password (a sign-up) is kept, its banner
+  // offering to open the app and save. Neither is chosen here: that would
+  // start the app installed on this machine.
+  const gone = new Promise((resolve) => bridge.once('exit', resolve));
+  bridge.stdin.end('quit\n');
+  await gone;
+  await page.bringToFront();
+  await page.goto(`${site}/login`);
+  await sleep(11_000); // past the background's 10-second cache of logins
+  await page.click('#password');
+  check('with the app not running, a login field offers to open it', await surface(page));
+  await shot(page, 'menu-not-running');
+  await signIn(page, 'dave', 'typed1');
+  check('a sign-in typed while the app isn’t running gets no banner', !(await surface(page, 2500)));
+  await page.goto(`${site}/signup`);
+  // Focused by the page: no menu over the fields while typing.
+  await page.focus('#email');
+  await page.keyboard.type('erin@example.com');
+  await page.focus('#new');
+  await page.keyboard.type('chosen-4');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  check(
+    'a password set while the app isn’t running gets the banner, to open it and save',
+    await surface(page),
+  );
+  await shot(page, 'banner-not-running');
 } catch (error) {
   failures += 1;
   console.error(error);
 } finally {
   await browser.close();
-  bridge.stdin.end('quit\n');
+  if (!bridge.stdin.writableEnded) bridge.stdin.end('quit\n');
   server.close();
   // macOS makes Firefox's ~/Downloads in its home undeletable (an ACL).
   if (process.platform === 'darwin') spawnSync('chmod', ['-RN', profile]);

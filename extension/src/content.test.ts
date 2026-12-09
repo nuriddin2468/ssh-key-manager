@@ -1,5 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { LoginMenu, type MenuHandlers } from './content/surfaces';
+import {
+  type BannerHandlers,
+  LoginMenu,
+  type MenuHandlers,
+  type MenuState,
+  SaveBanner,
+  SignInBanner,
+  type SignInHandlers,
+} from './content/surfaces';
+import { t } from './shared/i18n';
 import { UNLOCK_WAIT } from './shared/messages';
 import { click, fireTrusted, press, type } from './test/user';
 import './content';
@@ -13,6 +22,8 @@ const world = vi.hoisted(() => {
     sent: [] as { kind: string; [key: string]: unknown }[],
     /** What the background answers instead, for a test. */
     answer: null as ((message: { kind: string }) => unknown) | null,
+    /** The content script's listener for what the background tells it. */
+    told: null as ((message: unknown, sender: { id: string }) => unknown) | null,
     /** The ports the content script opened: `tell` answers as the background does, and lets go. */
     ports: [] as {
       name: string;
@@ -32,7 +43,11 @@ const world = vi.hoisted(() => {
         if (state.answer) return state.answer(message);
         return message.kind === 'logins' ? { state: 'ready', logins: [login] } : null;
       },
-      onMessage: { addListener: () => undefined },
+      onMessage: {
+        addListener: (listener: (message: unknown, sender: { id: string }) => unknown) => {
+          state.told = listener;
+        },
+      },
       connect: ({ name }: { name: string }) => {
         const heard: ((message: unknown) => void)[] = [];
         const gone: (() => void)[] = [];
@@ -234,7 +249,7 @@ describe('typed logins', () => {
     press(field('again'), 'Enter');
     await settle();
     expect(captures()).toEqual([
-      { kind: 'capture', username: '', password: 'after', change: true },
+      { kind: 'capture', username: '', password: 'after', change: true, fresh: true },
     ]);
   });
 
@@ -338,7 +353,7 @@ function waits(): boolean {
 
 /** What the content script shows in its menu, and the user's choice of Unlock there. */
 function watchMenu() {
-  const locked = vi.spyOn(LoginMenu.prototype, 'showLocked');
+  const locked = vi.spyOn(LoginMenu.prototype, 'showState');
   const logins = vi.spyOn(LoginMenu.prototype, 'showLogins');
   return {
     locked,
@@ -346,11 +361,11 @@ function watchMenu() {
     // Down Arrow in the field moves focus to Unlock, and the menu takes only
     // the user's own key press or click on it for this choice
     // (surfaces.test.ts).
-    chooseUnlock: (field: HTMLInputElement) => {
+    chooseUnlock: (field: HTMLInputElement, state: MenuState = 'locked') => {
       press(field, 'ArrowDown');
       expect(document.activeElement).not.toBe(field);
       const menu = locked.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
-      menu.handlers.onUnlock();
+      menu.handlers.onAction(state);
     },
   };
 }
@@ -373,7 +388,7 @@ describe('a locked vault', () => {
     const email = page(EMAIL_STEP);
     click(email);
     await settle();
-    expect(menu.locked).toHaveBeenCalledWith(email);
+    expect(menu.locked).toHaveBeenCalledWith(email, 'locked');
   });
 
   it('offers nothing on a newsletter or sign-up email field', async () => {
@@ -391,6 +406,119 @@ describe('a locked vault', () => {
   });
 });
 
+describe('an app that isn’t running, or a browser it disconnected', () => {
+  /** The background says `state` for the page's logins, then the logins once `ready()`. */
+  function app(state: string) {
+    let ready = false;
+    world.answer = (message) => {
+      if (message.kind === 'logins') return ready ? { state: 'ready', logins: [LOGIN] } : { state };
+      if (message.kind === 'fill')
+        return { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'unknownClient' };
+      return null;
+    };
+    return {
+      ready: () => {
+        ready = true;
+        for (const port of world.ports) port.tell({ unlocked: true });
+      },
+    };
+  }
+
+  it('offers Open on a login field, and its logins once the app is up and unlocked', async () => {
+    const started = app('notRunning');
+    const menu = watchMenu();
+    const field = page(SIGN_IN, '#pass');
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'notRunning');
+    menu.chooseUnlock(field, 'notRunning');
+    await settle();
+    // The background starts the app and waits for its vault, as for Unlock.
+    expect(waits()).toBe(true);
+    expect(document.activeElement).toBe(field);
+    started.ready();
+    await settle();
+    expect(menu.logins.mock.calls.map(([input]) => input)).toEqual([field]);
+  });
+
+  it('offers Connect again for a browser the app disconnected, and opens that page', async () => {
+    app('disconnected');
+    const menu = watchMenu();
+    const field = page(EMAIL_STEP);
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'disconnected');
+    menu.chooseUnlock(field, 'disconnected');
+    await settle();
+    expect(kinds()).toEqual(['logins', 'connect']);
+    expect(waits()).toBe(false);
+  });
+
+  it('offers the app, not to connect again, while another vault is open', async () => {
+    app('otherVault');
+    const menu = watchMenu();
+    const field = page(EMAIL_STEP);
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'otherVault');
+    menu.chooseUnlock(field, 'otherVault');
+    await settle();
+    expect(kinds()).toEqual(['logins', 'showApp']);
+    expect(waits()).toBe(false);
+  });
+
+  it('leaves the menu when a pick finds the app no longer knows this browser', async () => {
+    // Removed, or another vault opened meanwhile: the next look at the field tells.
+    const menu = watchMenu();
+    const field = page(SIGN_IN, '#pass');
+    world.answer = (message) =>
+      message.kind === 'logins'
+        ? { state: 'ready', logins: [LOGIN] }
+        : { ok: false, problem: 'unknownClient' };
+    click(field);
+    await settle();
+    const shownMenu = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+    shownMenu.handlers.onPick(LOGIN);
+    await settle();
+    expect(menu.locked).not.toHaveBeenCalled();
+  });
+
+  it('offers neither on fields that get no menu', async () => {
+    const menu = watchMenu();
+    for (const state of ['notRunning', 'disconnected']) {
+      app(state);
+      click(
+        page(
+          '<form class="newsletter"><input type="email" name="email"><button>Subscribe</button></form>',
+        ),
+      );
+      await settle();
+    }
+    expect(menu.locked).not.toHaveBeenCalled();
+  });
+
+  it('says so when the app went, or disconnected this browser, as a login is picked', async () => {
+    for (const [state, shown] of [
+      ['notRunning', 'notRunning'],
+      ['disconnected', 'disconnected'],
+    ]) {
+      const menu = watchMenu();
+      const field = page(SIGN_IN, '#pass');
+      world.answer = (message) =>
+        message.kind === 'logins'
+          ? { state: 'ready', logins: [LOGIN] }
+          : { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'revoked' };
+      click(field);
+      await settle();
+      const shownMenu = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+      shownMenu.handlers.onPick(LOGIN);
+      await settle();
+      expect(menu.locked).toHaveBeenLastCalledWith(field, shown);
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe('after the user chose Unlock', () => {
   /** The menu on `selector` of `html` said the vault is locked, and the user chose Unlock. */
   async function unlockFrom(html = SIGN_IN, selector = '#pass') {
@@ -399,7 +527,7 @@ describe('after the user chose Unlock', () => {
     const field = page(html, selector);
     click(field);
     await settle();
-    expect(menu.locked).toHaveBeenCalledWith(field);
+    expect(menu.locked).toHaveBeenCalledWith(field, 'locked');
     menu.chooseUnlock(field);
     await settle();
     expect(document.activeElement).toBe(field);
@@ -556,5 +684,332 @@ describe('after the user chose Unlock', () => {
     await settle();
     expect(kinds()).toEqual(['logins']);
     expect(menu.logins).not.toHaveBeenCalled();
+  });
+});
+
+const OFFER = { id: 'p1', site: 'bank.example', username: 'alice', mode: 'save' as const };
+
+/**
+ * The background has a login waiting to be saved, and answers Save with
+ * `saves`, one after another. Resolves with the banner's handlers, once it
+ * shows.
+ */
+async function saveBanner(saves: unknown[]): Promise<BannerHandlers> {
+  world.answer = (message) => {
+    if (message.kind === 'pendingSave') return OFFER;
+    if (message.kind === 'save') return saves.shift() ?? null;
+    return null;
+  };
+  const shown = vi.spyOn(SaveBanner.prototype, 'show');
+  world.told?.({ kind: 'offerSave' }, { id: 'ext' });
+  await settle();
+  expect(shown).toHaveBeenCalledWith(OFFER);
+  const banner = shown.mock.contexts.at(-1) as unknown as SaveBanner;
+  shownBanners.push(banner);
+  return (banner as unknown as { handlers: BannerHandlers }).handlers;
+}
+
+/** The banners a test showed: they stay on the page (outside `body`) until closed. */
+const shownBanners: { hide: () => void }[] = [];
+
+function saves(): number {
+  return world.sent.filter((message) => message.kind === 'save').length;
+}
+
+describe('the save banner on a locked vault', () => {
+  const LOCKED = { ok: false, problem: 'locked', left: 120_000 };
+
+  afterEach(() => {
+    for (const banner of shownBanners.splice(0)) banner.hide();
+  });
+
+  it('waits for the vault, then saves by itself once it opened', async () => {
+    const banner = await saveBanner([LOCKED, { ok: true, mode: 'save' }]);
+    const resumed = vi.spyOn(SaveBanner.prototype, 'resume');
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    expect(await banner.onSave(OFFER, 'alice')).toEqual({
+      ok: false,
+      message: t('unlockWaiting'),
+      waiting: true,
+    });
+    expect(waits()).toBe(true);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(resumed).toHaveBeenCalledTimes(1);
+    // The background lets go once it answered: that's no "still locked".
+    expect(stopped).not.toHaveBeenCalled();
+    expect(saves()).toBe(2);
+    expect(waits()).toBe(false);
+  });
+
+  it('stops waiting once another login waits to be saved', async () => {
+    const banner = await saveBanner([LOCKED]);
+    await banner.onSave(OFFER, 'alice');
+    expect(waits()).toBe(true);
+    await saveBanner([]);
+    expect(waits()).toBe(false);
+  });
+
+  it('says why, and saves nothing, once the vault stays locked', async () => {
+    const banner = await saveBanner([LOCKED]);
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    await banner.onSave(OFFER, 'alice');
+    for (const port of world.ports) port.tell({ unlocked: false });
+    await settle();
+    expect(stopped).toHaveBeenCalledWith(t('changeLocked'), false);
+    expect(saves()).toBe(1);
+  });
+
+  it('waits no longer than the login does', async () => {
+    const banner = await saveBanner([{ ...LOCKED, left: 30 }]);
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    await banner.onSave(OFFER, 'alice');
+    expect(waits()).toBe(true);
+    // Its 30 ms, on real time: however busy the machine, it ends.
+    await vi.waitFor(() => {
+      expect(waits()).toBe(false);
+      expect(stopped).toHaveBeenCalledWith(t('saveExpired'), true);
+    });
+    // Nor does it wait once the login is gone.
+    const late = await saveBanner([{ ...LOCKED, left: 0 }]);
+    world.ports.length = 0;
+    expect(await late.onSave(OFFER, 'alice')).toEqual({
+      ok: false,
+      message: t('saveExpired'),
+      gone: true,
+    });
+    expect(world.ports).toEqual([]);
+  });
+
+  it('stops waiting once the user closes it, or chooses Save again', async () => {
+    const banner = await saveBanner([LOCKED, LOCKED, LOCKED]);
+    await banner.onSave(OFFER, 'alice');
+    await banner.onSave(OFFER, 'alice');
+    expect(world.ports.map((port) => port.open)).toEqual([false, true]);
+    banner.onDismiss(OFFER);
+    expect(waits()).toBe(false);
+    expect(kinds()).toContain('dismissSave');
+  });
+
+  it('stops waiting once saved: unlocked meanwhile, and Save chosen again', async () => {
+    const resumed = vi.spyOn(SaveBanner.prototype, 'resume');
+    const banner = await saveBanner([LOCKED, { ok: true, mode: 'save' }]);
+    await banner.onSave(OFFER, 'alice');
+    expect(await banner.onSave(OFFER, 'alice')).toEqual({ ok: true, message: t('saved') });
+    expect(waits()).toBe(false);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(resumed).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting once it asks: the vault opening chooses nothing for the user', async () => {
+    const ask = { ...OFFER, mode: 'update', title: 'Bank' };
+    const resumed = vi.spyOn(SaveBanner.prototype, 'resume');
+    const banner = await saveBanner([LOCKED, { ok: false, ask }]);
+    await banner.onSave(OFFER, 'alice');
+    // The user unlocked it in the app's own window, and chose Save again.
+    await banner.onSave(OFFER, 'alice');
+    expect(waits()).toBe(false);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(resumed).not.toHaveBeenCalled();
+  });
+
+  it('asks about the login it would change, as the background says', async () => {
+    const ask = { ...OFFER, mode: 'update', title: 'Bank' };
+    const banner = await saveBanner([{ ok: false, ask }]);
+    expect(await banner.onSave(OFFER, 'alice')).toEqual({ ok: false, message: '', ask });
+    expect(world.ports).toEqual([]);
+  });
+
+  it('says what came of it', async () => {
+    const banner = await saveBanner([
+      { ok: true, mode: 'save' },
+      { ok: true, mode: 'update' },
+      { ok: true, mode: 'kept' },
+      { ok: false, problem: 'outdatedApp' },
+      { ok: false, problem: 'expired' },
+      { ok: false, problem: 'failed' },
+    ]);
+    const said = [];
+    const gone = [];
+    for (let i = 0; i < 6; i += 1) {
+      const result = await banner.onSave(OFFER, 'alice');
+      said.push(result.message);
+      gone.push(result.gone === true);
+    }
+    // Only a login no longer kept takes Save away.
+    expect(gone).toEqual([false, false, false, false, true, false]);
+    expect(said).toEqual([
+      t('saved'),
+      t('updated'),
+      t('alreadySaved'),
+      t('saveOutdatedApp'),
+      t('saveExpired'),
+      t('saveFailed'),
+    ]);
+  });
+
+  it('starts an app that isn’t running, and saves once its vault is open', async () => {
+    const resumed = vi.spyOn(SaveBanner.prototype, 'resume');
+    const banner = await saveBanner([{ ok: false, problem: 'notRunning', left: 60_000 }]);
+    expect(await banner.onSave({ ...OFFER, appOff: true }, 'alice')).toEqual({
+      ok: false,
+      message: t('unlockWaiting'),
+      waiting: true,
+    });
+    expect(waits()).toBe(true);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(resumed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what to do when the app didn’t start or stayed locked', async () => {
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    const banner = await saveBanner([{ ok: false, problem: 'notRunning', left: 60_000 }]);
+    await banner.onSave({ ...OFFER, appOff: true }, 'alice');
+    for (const port of world.ports) port.drop();
+    await settle();
+    expect(stopped).toHaveBeenCalledWith(t('saveAppNotReady'), false);
+    // And once the login is gone, that it's gone.
+    const late = await saveBanner([{ ok: false, problem: 'notRunning', left: 0 }]);
+    expect(await late.onSave(OFFER, 'alice')).toEqual({
+      ok: false,
+      message: t('saveExpired'),
+      gone: true,
+    });
+  });
+});
+
+describe('"couldn’t sign in?" on a locked vault', () => {
+  afterEach(() => {
+    for (const banner of shownBanners.splice(0)) banner.hide();
+  });
+
+  /**
+   * The user signed in with a login filled from the menu, and the page
+   * showed its sign-in form again, empty. Resolves with that banner's
+   * handlers, once it shows.
+   */
+  async function failedSignIn(removes: unknown[]): Promise<SignInHandlers> {
+    const pass = page(SIGN_IN, '#pass');
+    const user = document.querySelector('input[name=login]') as HTMLInputElement;
+    world.answer = (message) => {
+      switch (message.kind) {
+        case 'logins':
+          return { state: 'ready', logins: [LOGIN] };
+        case 'fill':
+          return { ok: true, username: 'alice', password: 'old-password' };
+        case 'signInCheck':
+          return { entryId: 'e1', title: 'Bank', username: 'alice' };
+        case 'removeLogin':
+          return removes.shift() ?? null;
+        default:
+          return null;
+      }
+    };
+    const menu = watchMenu();
+    const shown = vi.spyOn(SignInBanner.prototype, 'show');
+    click(pass);
+    await settle();
+    const logins = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+    logins.handlers.onPick(LOGIN);
+    await settle();
+    expect(pass.value).toBe('old-password');
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      press(pass, 'Enter');
+      user.value = '';
+      pass.value = '';
+      await vi.advanceTimersByTimeAsync(1600);
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(shown).toHaveBeenCalled();
+    const banner = shown.mock.contexts.at(-1) as unknown as SignInBanner;
+    shownBanners.push(banner);
+    return (banner as unknown as { handlers: SignInHandlers }).handlers;
+  }
+
+  function removes(): number {
+    return world.sent.filter((message) => message.kind === 'removeLogin').length;
+  }
+
+  it('comes back ready once the vault opened, and removes nothing by itself', async () => {
+    const banner = await failedSignIn([{ ok: false, problem: 'locked' }]);
+    const ready = vi.spyOn(SignInBanner.prototype, 'ready');
+    expect(await banner.onRemove()).toEqual({
+      ok: false,
+      message: t('unlockWaiting'),
+      waiting: true,
+    });
+    expect(waits()).toBe(true);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(ready).toHaveBeenCalledWith(t('removeReady'));
+    expect(removes()).toBe(1);
+  });
+
+  it('says why it removed nothing for anything else, and waits for nothing', async () => {
+    const banner = await failedSignIn([{ ok: false, problem: 'notFound' }]);
+    expect(await banner.onRemove()).toEqual({ ok: false, message: t('changeNotFound') });
+    expect(world.ports).toEqual([]);
+  });
+
+  it('says why once the vault stays locked, and stops waiting once closed', async () => {
+    const banner = await failedSignIn([
+      { ok: false, problem: 'locked' },
+      { ok: false, problem: 'locked' },
+    ]);
+    const stopped = vi.spyOn(SignInBanner.prototype, 'stopWaiting');
+    await banner.onRemove();
+    for (const port of world.ports) port.tell({ unlocked: false });
+    await settle();
+    expect(stopped).toHaveBeenCalledWith(t('changeLocked'));
+    await banner.onRemove();
+    expect(waits()).toBe(true);
+    banner.onDismiss();
+    expect(waits()).toBe(false);
+    expect(removes()).toBe(2);
+  });
+
+  it('stops waiting once removed: unlocked meanwhile, and Move chosen again', async () => {
+    const banner = await failedSignIn([{ ok: false, problem: 'locked' }, { ok: true }]);
+    await banner.onRemove();
+    expect(await banner.onRemove()).toEqual({ ok: true, message: t('movedToBin') });
+    expect(waits()).toBe(false);
+  });
+});
+
+describe('a sign-in with a login filled from the menu', () => {
+  /** Fills the login from the menu, lets `change` happen to its password, and sends the form. */
+  async function fillAndSend(change: 'none' | 'typed' | 'page'): Promise<boolean> {
+    const pass = page(SIGN_IN, '#pass');
+    world.answer = (message) => {
+      if (message.kind === 'logins') return { state: 'ready', logins: [LOGIN] };
+      if (message.kind === 'fill') return { ok: true, username: 'alice', password: 'filled' };
+      return null;
+    };
+    const menu = watchMenu();
+    click(pass);
+    await settle();
+    const logins = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+    logins.handlers.onPick(LOGIN);
+    await settle();
+    if (change === 'typed') type(pass, '1');
+    if (change === 'page') pass.value = 'hashed-by-the-page';
+    press(pass, 'Enter');
+    await settle();
+    const noted = kinds().includes('signInSent');
+    world.sent.length = 0;
+    return noted;
+  }
+
+  it('is noted as sent only with the password as the menu filled it', async () => {
+    expect(await fillAndSend('none')).toBe(true);
+    // The user typed their own: the saved one isn't what failed.
+    expect(await fillAndSend('typed')).toBe(false);
+    expect(await fillAndSend('page')).toBe(false);
   });
 });

@@ -62,6 +62,31 @@ describe('pairing', () => {
     expect(keystore.savePairing).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps which vault it was connected to, when the app names it', async () => {
+    native.mockResolvedValueOnce({ type: 'pairStarted', publicKey: vectors.appPublic });
+    native.mockResolvedValueOnce({
+      type: 'paired',
+      publicKey: vectors.clientPublic,
+      nonce: 'AAAAAAAAAAAAAAAA',
+      payload: 'AA==',
+    });
+    native.mockResolvedValueOnce({ type: 'hello', vault: 'unlocked', vaultTag: 'tag-a' });
+    expect(await pair(() => undefined)).toEqual({ ok: true, value: undefined });
+    expect(keystore.savePairing.mock.calls[0]?.[0]).toMatchObject({ vaultTag: 'tag-a' });
+    // An app before tags: none, and still connected.
+    keystore.savePairing.mockReset();
+    native.mockResolvedValueOnce({ type: 'pairStarted', publicKey: vectors.appPublic });
+    native.mockResolvedValueOnce({
+      type: 'paired',
+      publicKey: vectors.clientPublic,
+      nonce: 'AAAAAAAAAAAAAAAA',
+      payload: 'AA==',
+    });
+    native.mockResolvedValueOnce({ type: 'hello', vault: 'unlocked' });
+    expect(await pair(() => undefined)).toEqual({ ok: true, value: undefined });
+    expect(keystore.savePairing.mock.calls[0]?.[0]).not.toHaveProperty('vaultTag');
+  });
+
   it('says the app needs an update when it doesn’t know the first message', async () => {
     native.mockResolvedValueOnce({ type: 'error', code: 'invalid' });
     const onCode = vi.fn();

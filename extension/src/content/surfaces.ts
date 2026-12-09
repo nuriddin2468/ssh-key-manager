@@ -20,7 +20,7 @@
 // the top layer).
 
 import type { LoginOffer } from '../shared/client';
-import { loginName, t } from '../shared/i18n';
+import { type Key, loginName, t } from '../shared/i18n';
 
 const STYLE = `
 :host { all: initial; }
@@ -140,6 +140,10 @@ const STYLE = `
 .banner .input:disabled { opacity: 0.6; }
 .status { margin: 10px 0 0; font-size: 12.5px; line-height: 18px; color: var(--warning); }
 .status.ok { color: var(--ok); }
+/* Waiting for the user in the app, or what to do next: neither done nor wrong. */
+.status.info { color: var(--fg-2); }
+.banner:focus { outline: none; }
+.banner:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
 .status:empty { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .btn {
@@ -223,6 +227,19 @@ const ALERT = [
   'M12 17h.01',
 ];
 const CLOSE = ['M18 6 6 18', 'm6 6 12 12'];
+/** Lucide's power: the app isn't running. */
+const POWER = ['M12 2v10', 'M18.4 6.6a9 9 0 1 1-12.77.04'];
+/** Lucide's arrow-left-right: another vault is open than this browser's. */
+const SWAP = ['M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'];
+/** Lucide's unlink: the app disconnected this browser. */
+const UNLINK = [
+  'm18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71',
+  'm5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71',
+  'M8 2v3',
+  'M2 8h3',
+  'M16 19v3',
+  'M19 16h3',
+];
 
 /** A state's icon in a tinted circle: the accent's, or the warning's for nothing filled. */
 function badge(paths: string[], tone: 'accent' | 'warning' = 'accent'): HTMLElement {
@@ -586,9 +603,29 @@ class Surface {
   }
 }
 
+/**
+ * What stands between the user and their logins, which the menu shows in
+ * their place with the one action that gets past it.
+ */
+/**
+ * What stands between a login field and its logins, with the one thing to
+ * do about it: the vault is locked (Unlock), the app isn't running (Open),
+ * the app disconnected this browser (Connect again), or another vault is
+ * open there (Open the app, to open this browser's).
+ */
+export type MenuState = 'locked' | 'notRunning' | 'disconnected' | 'otherVault';
+
+const STATES: Record<MenuState, { icon: string[]; title: Key; action: Key }> = {
+  locked: { icon: LOCK, title: 'lockedTitle', action: 'unlockInApp' },
+  notRunning: { icon: POWER, title: 'notRunningTitle', action: 'openApp' },
+  disconnected: { icon: UNLINK, title: 'revokedTitle', action: 'connectAgain' },
+  otherVault: { icon: SWAP, title: 'otherVaultTitle', action: 'openApp' },
+};
+
 export interface MenuHandlers {
   onPick: (login: LoginOffer) => void;
-  onUnlock: () => void;
+  /** The user chose the action of the state the menu shows. */
+  onAction: (state: MenuState) => void;
   /** Escape or Tab: give focus back to the field. */
   onLeave: () => void;
 }
@@ -633,13 +670,20 @@ export class LoginMenu extends Surface {
     this.render(anchor, items);
   }
 
-  /** The vault is locked: a lock, a line that says so, and the action that unlocks it in the app. */
-  showLocked(anchor: HTMLInputElement): void {
-    const title = drawText(element('p', 'state-title'), t('lockedTitle'));
+  /**
+   * `state` in place of the logins: an icon, a line that says what it is,
+   * and the action that gets past it (the vault locked: unlock it in the app).
+   */
+  showState(anchor: HTMLInputElement, state: MenuState): void {
+    const { icon, title: line, action: label } = STATES[state];
+    const title = drawText(element('p', 'state-title'), t(line));
     title.id = 'menu-state';
-    const unlock = drawText(this.item('btn primary', this.handlers.onUnlock), t('unlockInApp'));
-    unlock.setAttribute('aria-describedby', title.id);
-    this.render(anchor, [unlock], [badge(LOCK), title]);
+    const action = drawText(
+      this.item('btn primary', () => this.handlers.onAction(state)),
+      t(label),
+    );
+    action.setAttribute('aria-describedby', title.id);
+    this.render(anchor, [action], [badge(icon), title]);
   }
 
   /** A line of text in place of the logins: waiting for the app, or why nothing was filled. */
@@ -821,6 +865,29 @@ function bannerParts(root: ShadowRoot, title: string) {
   return { panel, text, heading, close, status, actions, announce };
 }
 
+/** How a banner's line reads: done, waiting or what to do next, or why not. */
+type Tone = 'ok' | 'info' | 'problem';
+
+function say(status: HTMLElement, message: string, tone: Tone): void {
+  status.textContent = message;
+  status.classList.toggle('ok', tone === 'ok');
+  status.classList.toggle('info', tone === 'info');
+}
+
+/** Runs `then` once the user is at the window: now, or when they come back to it. */
+function whenInFront(then: () => void): void {
+  if (document.hasFocus()) {
+    then();
+    return;
+  }
+  const back = (event: Event) => {
+    if (!event.isTrusted) return;
+    window.removeEventListener('focus', back);
+    then();
+  };
+  window.addEventListener('focus', back);
+}
+
 function actionButton(label: string, className = 'btn'): HTMLButtonElement {
   const button = element('button', className, label);
   button.type = 'button';
@@ -853,16 +920,39 @@ export interface SaveOffer {
    * keeps it unless the user types another.
    */
   fromVault?: boolean;
+  /**
+   * The app wasn't running when it was typed (a password to set, kept for
+   * that): Save starts it first.
+   */
+  appOff?: boolean;
+}
+
+/** What came of Save or Remove in a banner, and what to say. */
+export interface BannerResult {
+  ok: boolean;
+  message: string;
+  /**
+   * Not done yet: it waits for the user to unlock the vault in the app.
+   * The action stays, to ask again (the app's window may have been closed).
+   */
+  waiting?: boolean;
+}
+
+export interface SaveResult extends BannerResult {
+  /** Ask this in place of what the banner asked (`SaveReply`'s `ask`). */
+  ask?: SaveOffer;
+  /** The login is no longer kept (its minutes passed): Save can't work again. */
+  gone?: boolean;
 }
 
 export interface BannerHandlers {
-  /**
-   * Resolves with what to say: done, or why not. `username` is what the
-   * banner's field holds, if it has one.
-   */
-  onSave: (offer: SaveOffer, username?: string) => Promise<{ ok: boolean; message: string }>;
+  /** Resolves with what came of it. `username` is what the banner's field holds, if it has one. */
+  onSave: (offer: SaveOffer, username?: string) => Promise<SaveResult>;
   onDismiss: (offer: SaveOffer) => void;
 }
+
+/** How long the banner stays once the login was saved, with the user at the window. */
+const SAVED_FOR = 2500;
 
 /**
  * "Save login for example.com?", at the top right of the page.
@@ -883,11 +973,39 @@ export interface BannerHandlers {
  * isn't to see its username.
  */
 export class SaveBanner extends Surface {
+  /** Save as its button does it, and the line that says how it went: of the banner shown. */
+  private shownSave: {
+    submit: () => Promise<void>;
+    status: HTMLElement;
+    end: () => void;
+  } | null = null;
+
   constructor(private readonly handlers: BannerHandlers) {
     super();
   }
 
+  /**
+   * Chooses Save again, for the user who chose it while the vault was
+   * locked: it opened since. Only the content script calls this, once the
+   * background says so; a page can't.
+   */
+  resume(): void {
+    void this.shownSave?.submit();
+  }
+
+  /**
+   * Says the save waits no more for the vault (it stayed locked, or the
+   * login is gone), and why. `gone`: Save can't work again, and goes.
+   */
+  stopWaiting(message: string, gone = false): void {
+    if (!this.shownSave) return;
+    say(this.shownSave.status, message, 'problem');
+    if (gone) this.shownSave.end();
+  }
+
   show(offer: SaveOffer): void {
+    // Asked again, in place of what it asked: focus stays in the banner.
+    const hadFocus = this.root.activeElement !== null;
     const title =
       offer.mode === 'update'
         ? t('updateTitle', { title: offer.title ?? offer.site })
@@ -907,18 +1025,21 @@ export class SaveBanner extends Surface {
     }
     const later = element('button', 'btn', t('notNow'));
     later.type = 'button';
-    const save = element(
-      'button',
-      'btn primary',
-      offer.mode === 'update' ? t('update') : t('save'),
-    );
+    const label = offer.appOff ? 'openAndSave' : offer.mode === 'update' ? 'update' : 'save';
+    const save = element('button', 'btn primary', t(label));
     save.type = 'button';
     actions.append(later, save);
+    // Save starts the app first: say why it says so.
+    if (offer.appOff) say(status, t('notRunningTitle'), 'info');
     this.root.append(panel);
-    // Shown without taking focus: announce it.
-    setTimeout(() => {
-      drawText(announce, title);
-    }, 50);
+    // Shown without taking focus: announce it. Focus moved into it says it
+    // already (the dialog's name, and its status line as that changes).
+    if (!hadFocus) {
+      const said = offer.appOff ? `${title} ${t('notRunningTitle')}` : title;
+      setTimeout(() => {
+        drawText(announce, said);
+      }, 50);
+    }
 
     const dismiss = (event: Event) => {
       if (!event.isTrusted) return;
@@ -930,25 +1051,50 @@ export class SaveBanner extends Surface {
     panel.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') dismiss(event);
     });
-    const submit = async (event: Event) => {
-      if (!this.accepts(event, save) || save.hasAttribute('aria-busy')) return;
+    const submit = async () => {
+      if (save.hasAttribute('aria-busy')) return;
       save.setAttribute('aria-busy', 'true');
       const result = await this.handlers.onSave(offer, username?.value.trim());
       save.removeAttribute('aria-busy');
-      status.textContent = result.message;
-      status.classList.toggle('ok', result.ok);
+      // Closed, or asking something else, meanwhile.
+      if (this.shownSave !== shown) return;
+      if (result.ask) {
+        this.show(result.ask);
+        return;
+      }
+      say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
+      if (result.gone) end();
       if (result.ok) {
         actions.remove();
         if (username) username.disabled = true;
-        setTimeout(() => this.hide(), 2500);
+        // Once the user can see it said so: they may be in the app's window.
+        whenInFront(() =>
+          setTimeout(() => {
+            if (this.shownSave === shown) this.hide();
+          }, SAVED_FOR),
+        );
       }
     };
-    save.addEventListener('click', (event) => void submit(event));
+    /**
+     * The login is gone: only what was said, and the close button, stay
+     * (where focus goes if it was on what left).
+     */
+    const end = () => {
+      const focused = this.root.activeElement;
+      actions.remove();
+      if (username) username.disabled = true;
+      if (focused && focused !== close && focused !== panel) close.focus();
+    };
+    const shown = { submit, status, end };
+    this.shownSave = shown;
+    save.addEventListener('click', (event) => {
+      if (this.accepts(event, save)) void submit();
+    });
     if (username) {
       username.addEventListener('keydown', (event) => {
         if (event.key === 'Enter') {
           event.preventDefault();
-          void submit(event);
+          if (this.accepts(event, save)) void submit();
         }
       });
       // Typing here is for the banner alone, not for the page's shortcuts.
@@ -961,6 +1107,15 @@ export class SaveBanner extends Surface {
 
     this.place(bannerPlace(), document.activeElement);
     this.settling.restart();
+    if (hadFocus) {
+      panel.tabIndex = -1;
+      panel.focus();
+    }
+  }
+
+  override hide(): void {
+    this.shownSave = null;
+    super.hide();
   }
 }
 
@@ -973,8 +1128,8 @@ export interface SignInLogin {
 export interface SignInHandlers {
   /** The user will type the right password: point them at the page's field. */
   onUpdate: () => void;
-  /** Resolves with what to say: moved to the recycle bin, or why not. */
-  onRemove: () => Promise<{ ok: boolean; message: string }>;
+  /** Resolves with what came of it: moved to the recycle bin, waiting for the vault, or why not. */
+  onRemove: () => Promise<BannerResult>;
   onDismiss: () => void;
 }
 
@@ -991,9 +1146,24 @@ const SIGN_IN_DONE_FOR = 12_000;
  */
 export class SignInBanner extends Surface {
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The line that says how Remove went, in the banner shown. */
+  private status: HTMLElement | null = null;
 
   constructor(private readonly handlers: SignInHandlers) {
     super();
+  }
+
+  /**
+   * The vault opened after the user chose Remove while it was locked: says
+   * Remove is ready. It removes nothing by itself: the login would go.
+   */
+  ready(message: string): void {
+    if (this.status) say(this.status, message, 'info');
+  }
+
+  /** Says Remove waits no more for the vault (it stayed locked), and why. */
+  stopWaiting(message: string): void {
+    if (this.status) say(this.status, message, 'problem');
   }
 
   show(login: SignInLogin): void {
@@ -1013,6 +1183,7 @@ export class SignInBanner extends Surface {
     const update = actionButton(t('update'), 'btn primary');
     actions.append(remove, update);
     this.root.append(panel);
+    this.status = status;
     setTimeout(() => {
       drawText(announce, `${title} ${failed}`);
     }, 50);
@@ -1032,8 +1203,7 @@ export class SignInBanner extends Surface {
     });
     update.addEventListener('click', (event) => {
       if (!this.accepts(event, update)) return;
-      status.textContent = t('signInUpdateHint');
-      status.classList.add('ok');
+      say(status, t('signInUpdateHint'), 'ok');
       finish();
       this.handlers.onUpdate();
     });
@@ -1060,8 +1230,7 @@ export class SignInBanner extends Surface {
         confirm.setAttribute('aria-busy', 'true');
         const result = await this.handlers.onRemove();
         confirm.removeAttribute('aria-busy');
-        status.textContent = result.message;
-        status.classList.toggle('ok', result.ok);
+        say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
         if (result.ok) finish();
       });
     });
@@ -1072,6 +1241,7 @@ export class SignInBanner extends Surface {
 
   override hide(): void {
     clearTimeout(this.timer);
+    this.status = null;
     super.hide();
   }
 }

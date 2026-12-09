@@ -6,8 +6,13 @@
 // A login typed into a form waits here (in `storage.session`, memory only)
 // until the user answers the banner or closes the tab. It is offered for at
 // most three minutes, only on pages of the site it was typed on, and dropped
-// at the next look after that or once the tab shows another site; its
-// password never goes back to a page.
+// once they are up (by a timer while the background runs, else as soon as it
+// runs again) or once the tab shows another site; its password never goes
+// back to a page.
+//
+// These records are each one object for all tabs, so every change to one
+// waits for the one before (`serially`): two tabs saving at once would
+// otherwise undo each other, and could bring back a saved password.
 //
 // The username sent with the first step of a two-step login waits here too,
 // for five minutes, to name a password sent next in the same tab on the same
@@ -20,22 +25,30 @@
 // whether to say the saved password may be out of date: once per login per
 // tab.
 //
-// When the user chooses Unlock in a page's menu, the page connects
-// (`UNLOCK_PORT`). The app asks for the master password in a window of its
-// own and answers at once. The background then asks the app every moment or
-// so whether the vault is open, while a page waits: each for two minutes at
+// When the user chooses an action that needs the vault open (Unlock or Open
+// in a page's menu, Save or Move to recycle bin in a banner), the page
+// connects (`UNLOCK_PORT`). The background starts the app if it isn't
+// running (its window then asks for the master password), or has the app
+// ask for it in a window of its own. It then asks the app every moment or so
+// whether the vault is open, while a page waits: each for two minutes at
 // most from when it asked, until it goes or stops waiting. It tells the pages
-// when the vault opened, so their menus can show the logins.
+// when the vault opened, so they can go on.
 
 import {
   type CheckResult,
   changeLogin,
   hello,
+  LAUNCH_WAIT,
   type LoginOffer,
+  launchApp,
+  type Problem,
   type Result,
   request,
   sameSite,
+  showApp,
   unlockVault,
+  wasDisconnected,
+  whyUnknown,
 } from './shared/client';
 import { ext } from './shared/ext';
 import {
@@ -82,6 +95,8 @@ interface Pending {
   mode: 'save' | 'update';
   entryId?: string;
   title?: string;
+  /** The app wasn't running when it was typed: a password to set, kept for that. */
+  appOff?: boolean;
   at: number;
 }
 
@@ -160,6 +175,12 @@ class RateLimit {
 }
 
 const captures = new RateLimit(3, 1000);
+/**
+ * What a page can have the app or the browser do (start the app, open its
+ * unlock window, open the connect page): a few at a time per tab, whatever
+ * the content script let through.
+ */
+const appAsks = new RateLimit(3, 5000);
 
 function isString(value: unknown, max = MAX_FIELD): value is string {
   return typeof value === 'string' && value.length <= max;
@@ -172,16 +193,68 @@ async function loginsFor(origin: string): Promise<LoginsReply> {
   let reply: LoginsReply;
   if (result.ok) reply = { state: 'ready', logins: result.value.logins };
   else if (result.problem === 'locked') reply = { state: 'locked' };
+  else if (result.problem === 'notRunning') reply = { state: 'notRunning' };
+  else if (result.problem === 'unknownClient') reply = await unknownClient();
+  else if (await disconnectedByApp(result.problem)) reply = { state: 'disconnected' };
   else reply = { state: 'off' };
   if (reply.state === 'ready') logins.set(origin, { at: Date.now(), reply });
   else logins.delete(origin);
   return reply;
 }
 
+/**
+ * Whether the app disconnected this browser: it saw a copy of the old keys,
+ * now or before. Not after the user disconnected it here, nor for one never
+ * connected: those stay quiet.
+ */
+async function disconnectedByApp(problem: Problem): Promise<boolean> {
+  if (problem === 'revoked') return true;
+  return problem === 'unpaired' && (await wasDisconnected());
+}
+
+/**
+ * The app doesn't know this browser. Another vault is open: the menu says
+ * so (connecting again would leave the first vault's connection behind).
+ * Removed in that very vault: disconnected. When that can't be told (an
+ * older app, a pairing from before it named its vault), nothing.
+ */
+async function unknownClient(): Promise<LoginsReply> {
+  switch (await whyUnknown()) {
+    case 'otherVault':
+      return { state: 'otherVault' };
+    case 'removed':
+      return { state: 'disconnected' };
+    default:
+      return { state: 'off' };
+  }
+}
+
 /** The pages waiting for the vault to open, each with when it stops. */
 const waiting = new Map<WebExt.Port, number>();
 /** Whether the background is asking the app about the vault, for every page that waits. */
 let watching = false;
+/** Until when "not running" means the app the background started is on its way. */
+let startingUntil = 0;
+
+/**
+ * Gets the vault opened for a page that waits: starts the app if it isn't
+ * running (its own window asks for the master password), or has it ask in
+ * its small unlock window (or bring its window forward, without a vault).
+ */
+async function bringUp(): Promise<void> {
+  // Once for every page: another may be starting it already.
+  if (Date.now() < startingUntil) return;
+  // Set before asking: a first answer can be slow while the app's host
+  // starts, and the watch must not take "not running" for the last word.
+  startingUntil = Date.now() + LAUNCH_WAIT;
+  const state = await hello();
+  if (state.ok) {
+    startingUntil = 0;
+    if (state.value !== 'unlocked') await unlockVault();
+    return;
+  }
+  if (state.problem !== 'notRunning' || !(await launchApp()).ok) startingUntil = 0;
+}
 
 /** Tells a waiting page whether the vault opened, and lets it go. */
 function answer(port: WebExt.Port, unlocked: boolean): void {
@@ -212,6 +285,7 @@ async function watchUnlock(): Promise<void> {
       if (waiting.size === 0) break;
       const state = await hello();
       if (state.ok && state.value === 'locked') continue;
+      if (!state.ok && state.problem === 'notRunning' && Date.now() < startingUntil) continue;
       const unlocked = state.ok && state.value === 'unlocked';
       for (const port of [...waiting.keys()]) answer(port, unlocked);
     }
@@ -220,32 +294,74 @@ async function watchUnlock(): Promise<void> {
   }
 }
 
-async function loadPending(): Promise<Record<string, Pending>> {
+/** The change last queued for each session record. */
+const queued = new Map<string, Promise<unknown>>();
+
+/** Runs `work` once the changes queued before it for `record` are done. */
+function serially<T>(record: string, work: () => Promise<T>): Promise<T> {
+  const run = (queued.get(record) ?? Promise.resolve()).then(work, work);
+  queued.set(
+    record,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return run;
+}
+
+/** Reads a session record and changes it, one change after another, then stores it. */
+function edit<V, T>(record: string, change: (all: Record<string, V>) => T): Promise<T> {
+  return serially(record, async () => {
+    const stored = await ext.storage.session.get(record);
+    const all = (stored[record] ?? {}) as Record<string, V>;
+    const result = change(all);
+    await ext.storage.session.set({ [record]: all });
+    return result;
+  });
+}
+
+/** The logins kept for the banner, less those whose three minutes are up. */
+async function readPending(): Promise<Record<string, Pending>> {
   const stored = await ext.storage.session.get('pending');
   const all = (stored.pending ?? {}) as Record<string, Pending>;
-  const now = Date.now();
-  let expired = false;
-  for (const [tab, pending] of Object.entries(all)) {
-    if (now - pending.at > PENDING_TTL) {
-      delete all[tab];
-      expired = true;
-    }
-  }
-  if (expired) await storePending(all);
+  dropExpired(all);
   return all;
 }
 
-async function storePending(all: Record<string, Pending>): Promise<void> {
-  await ext.storage.session.set({ pending: all });
+function dropExpired(all: Record<string, Pending>, now = Date.now()): void {
+  for (const [tab, pending] of Object.entries(all)) {
+    if (now - pending.at > PENDING_TTL) delete all[tab];
+  }
+}
+
+let expiry: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Changes the kept logins (`edit`), dropping those whose time is up, and sets
+ * a timer for the next to go. The timer lasts as long as the background:
+ * once the browser stops it, `sweep` runs as it starts again.
+ */
+function editPending<T>(change: (all: Record<string, Pending>) => T): Promise<T> {
+  return edit<Pending, T>('pending', (all) => {
+    dropExpired(all);
+    const result = change(all);
+    clearTimeout(expiry);
+    const next = Math.min(...Object.values(all).map((pending) => pending.at + PENDING_TTL));
+    if (Number.isFinite(next)) expiry = setTimeout(sweep, Math.max(0, next - Date.now()) + 100);
+    return result;
+  });
+}
+
+function sweep(): void {
+  void editPending(() => undefined).catch(() => undefined);
 }
 
 async function dropPending(tabId: number, id?: string): Promise<void> {
-  const all = await loadPending();
-  const pending = all[tabId];
-  if (pending && (id === undefined || pending.id === id)) {
-    delete all[tabId];
-    await storePending(all);
-  }
+  await editPending((all) => {
+    const pending = all[tabId];
+    if (pending && (id === undefined || pending.id === id)) delete all[tabId];
+  });
 }
 
 async function loadSteps(): Promise<Record<string, Step>> {
@@ -254,16 +370,15 @@ async function loadSteps(): Promise<Record<string, Step>> {
 }
 
 async function rememberUsername(tabId: number, origin: string, username: string): Promise<void> {
-  const all = await loadSteps();
-  all[tabId] = { origin, username, at: Date.now() };
-  await ext.storage.session.set({ steps: all });
+  await edit<Step, void>('steps', (all) => {
+    all[tabId] = { origin, username, at: Date.now() };
+  });
 }
 
 async function forgetUsername(tabId: number): Promise<void> {
-  const all = await loadSteps();
-  if (!(tabId in all)) return;
-  delete all[tabId];
-  await ext.storage.session.set({ steps: all });
+  await edit<Step, void>('steps', (all) => {
+    delete all[tabId];
+  });
 }
 
 async function loadFilled(): Promise<Record<string, Filled>> {
@@ -271,34 +386,30 @@ async function loadFilled(): Promise<Record<string, Filled>> {
   return (stored.filled ?? {}) as Record<string, Filled>;
 }
 
-async function storeFilled(all: Record<string, Filled>): Promise<void> {
-  await ext.storage.session.set({ filled: all });
-}
-
 /** Remembers the login filled in a tab, named by the vault's list for the page. */
 async function rememberFilled(tabId: number, origin: string, entryId: string): Promise<void> {
   const list = await loginsFor(origin);
   const login = list.state === 'ready' ? list.logins.find((l) => l.id === entryId) : undefined;
   if (!login) return;
-  const all = await loadFilled();
-  const warned = all[tabId]?.warned ?? [];
-  all[tabId] = {
-    origin,
-    entryId,
-    title: login.title,
-    username: login.username,
-    at: Date.now(),
-    warned,
-  };
-  await storeFilled(all);
+  await edit<Filled, void>('filled', (all) => {
+    const warned = all[tabId]?.warned ?? [];
+    all[tabId] = {
+      origin,
+      entryId,
+      title: login.title,
+      username: login.username,
+      at: Date.now(),
+      warned,
+    };
+  });
 }
 
 async function signInSent(tabId: number, origin: string): Promise<void> {
-  const all = await loadFilled();
-  const filled = all[tabId];
-  if (!filled || filled.origin !== origin || Date.now() - filled.at > FILLED_TTL) return;
-  filled.sentAt = Date.now();
-  await storeFilled(all);
+  await edit<Filled, void>('filled', (all) => {
+    const filled = all[tabId];
+    if (!filled || filled.origin !== origin || Date.now() - filled.at > FILLED_TTL) return;
+    filled.sentAt = Date.now();
+  });
 }
 
 /**
@@ -315,12 +426,12 @@ async function signInCheck(tabId: number, origin: string): Promise<SignInCheckRe
 }
 
 async function signInWarned(tabId: number, entryId: string): Promise<void> {
-  const all = await loadFilled();
-  const filled = all[tabId];
-  if (!filled || filled.entryId !== entryId) return;
-  filled.sentAt = undefined;
-  if (!filled.warned.includes(entryId)) filled.warned.push(entryId);
-  await storeFilled(all);
+  await edit<Filled, void>('filled', (all) => {
+    const filled = all[tabId];
+    if (!filled || filled.entryId !== entryId) return;
+    filled.sentAt = undefined;
+    if (!filled.warned.includes(entryId)) filled.warned.push(entryId);
+  });
 }
 
 /** Moves the login the "couldn't sign in?" banner named in this tab to the recycle bin. */
@@ -369,6 +480,7 @@ async function capture(
   typed: string,
   password: string,
   change = false,
+  fresh = false,
 ) {
   if (!password) return;
   let username = typed || (await usernameBefore(tabId, origin));
@@ -378,26 +490,31 @@ async function capture(
     usernameFromVault = username !== '';
   }
   const check = await request<CheckResult>({ check: { origin, username, password } });
-  if (!check.ok && check.problem !== 'locked') return;
+  // Kept for the banner while the vault is locked; while the app isn't
+  // running, only a password to set, which would be lost: one to sign in
+  // with is most likely saved already.
+  const appOff = !check.ok && check.problem === 'notRunning';
+  if (!check.ok && check.problem !== 'locked' && !(appOff && fresh)) return;
   if (check.ok && check.value.status === 'saved') {
     await dropPending(tabId);
     return;
   }
   const update = check.ok && check.value.status === 'update' ? check.value : null;
-  const all = await loadPending();
-  all[tabId] = {
-    id: crypto.randomUUID(),
-    tabId,
-    origin,
-    username,
-    usernameFromVault,
-    password,
-    mode: update ? 'update' : 'save',
-    entryId: update?.entryId,
-    title: update?.title,
-    at: Date.now(),
-  };
-  await storePending(all);
+  await editPending((all) => {
+    all[tabId] = {
+      id: crypto.randomUUID(),
+      tabId,
+      origin,
+      username,
+      usernameFromVault,
+      password,
+      mode: update ? 'update' : 'save',
+      entryId: update?.entryId,
+      title: update?.title,
+      ...(appOff ? { appOff } : {}),
+      at: Date.now(),
+    };
+  });
   const offer: ToContent = { kind: 'offerSave' };
   await ext.tabs.sendMessage(tabId, offer, { frameId: 0 }).catch(() => undefined);
 }
@@ -419,11 +536,14 @@ async function sameSiteAs(typedOn: string, origin: string): Promise<boolean> {
  * banner names the login by its title then.
  */
 async function pendingFor(tabId: number, origin: string): Promise<PendingSaveReply> {
-  const pending = (await loadPending())[tabId];
+  const pending = (await readPending())[tabId];
   if (!pending) return null;
   const site = new URL(pending.origin).host;
+  // Save starts the app first: it wasn't running when the login was typed,
+  // and still isn't (once it is, Save goes on as any other).
+  const appOff = pending.appOff && !(await hello()).ok ? { appOff: true } : {};
   if (!(await sameSiteAs(pending.origin, origin))) {
-    return { id: pending.id, site, username: '', mode: pending.mode, elsewhere: true };
+    return { id: pending.id, site, username: '', mode: pending.mode, elsewhere: true, ...appOff };
   }
   if (pending.usernameFromVault) {
     return {
@@ -433,6 +553,7 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
       mode: pending.mode,
       title: pending.title,
       fromVault: true,
+      ...appOff,
     };
   }
   return {
@@ -441,7 +562,13 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
     username: pending.username,
     mode: pending.mode,
     title: pending.title,
+    ...appOff,
   };
+}
+
+/** An app that can't read a request (`invalid`) is too old for it: it needs an update. */
+function saveProblem(problem: Problem): Problem {
+  return problem === 'invalid' ? 'outdatedApp' : problem;
 }
 
 /**
@@ -451,9 +578,15 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
  * the field). Only a page of that site has the field, so a username from
  * any other page counts for nothing. The field starts empty when the vault
  * named the login: left so, it keeps the vault's username.
+ *
+ * A saved login's password is changed only when the banner named that
+ * login ("Update password for …?") and the user chose Update. Otherwise the
+ * banner asks about it first: the vault may have been locked when the login
+ * was typed, so it couldn't be checked then, or the user typed another
+ * username in the banner.
  */
 async function save(tabId: number, page: string, id: string, typed?: string): Promise<SaveReply> {
-  const pending = (await loadPending())[tabId];
+  const pending = (await readPending())[tabId];
   if (!pending || pending.id !== id) return { ok: false, problem: 'expired' };
   // Saved for the origin it was typed on, whichever page the banner is on.
   const { origin, password } = pending;
@@ -463,16 +596,46 @@ async function save(tabId: number, page: string, id: string, typed?: string): Pr
     (await sameSiteAs(origin, page));
   const username = fromField ? typed : pending.username;
   const check = await request<CheckResult>({ check: { origin, username, password } });
-  if (!check.ok) return { ok: false, problem: check.problem };
-  let done: Result<unknown> = { ok: true, value: null };
-  let mode: 'save' | 'update' = 'save';
-  if (check.value.status === 'new') {
-    done = await request({ save: { origin, username, password } });
-  } else if (check.value.status === 'update') {
-    mode = 'update';
-    done = await request({ update: { origin, entryId: check.value.entryId, password } });
+  if (!check.ok) {
+    // The banner waits for the vault to open, or for the app to start, while the login waits.
+    if (check.problem !== 'locked' && check.problem !== 'notRunning') {
+      return { ok: false, problem: saveProblem(check.problem) };
+    }
+    return {
+      ok: false,
+      problem: check.problem,
+      left: Math.max(0, pending.at + PENDING_TTL - Date.now()),
+    };
   }
-  if (!done.ok) return { ok: false, problem: done.problem };
+  const found = check.value;
+  // Only an update offer names a login (`entryId`).
+  if (found.status === 'update' && pending.entryId !== found.entryId) {
+    const kept = await editPending((all) => {
+      const now = all[tabId];
+      if (!now || now.id !== id) return false;
+      all[tabId] = {
+        ...now,
+        mode: 'update',
+        entryId: found.entryId,
+        title: found.title,
+        ...(fromField ? { username, usernameFromVault: false } : {}),
+      };
+      return true;
+    });
+    if (!kept) return { ok: false, problem: 'expired' };
+    const ask = await pendingFor(tabId, page);
+    return ask ? { ok: false, ask } : { ok: false, problem: 'expired' };
+  }
+  let done: Result<unknown> = { ok: true, value: null };
+  let mode: 'save' | 'update' | 'kept' = 'kept';
+  if (found.status === 'new') {
+    mode = 'save';
+    done = await request({ save: { origin, username, password } });
+  } else if (found.status === 'update') {
+    mode = 'update';
+    done = await request({ update: { origin, entryId: found.entryId, password } });
+  }
+  if (!done.ok) return { ok: false, problem: saveProblem(done.problem) };
   await dropPending(tabId, id);
   await forgetUsername(tabId);
   logins.delete(origin);
@@ -500,12 +663,19 @@ async function handle(
     }
     case 'unlock':
       logins.delete(origin);
-      await unlockVault();
+      if (appAsks.take(tabId)) await bringUp();
+      return null;
+    case 'connect':
+      if (appAsks.take(tabId)) await ext.tabs.create({ url: ext.runtime.getURL('connect.html') });
+      return null;
+    case 'showApp':
+      if (appAsks.take(tabId)) await showApp();
       return null;
     case 'capture':
       if (isString(message.username) && isString(message.password) && captures.take(tabId)) {
         const change = message.change === true;
-        await capture(tabId, origin, message.username.trim(), message.password, change);
+        const fresh = change || message.fresh === true;
+        await capture(tabId, origin, message.username.trim(), message.password, change, fresh);
       }
       return null;
     case 'filled':
@@ -582,7 +752,8 @@ ext.runtime.onConnect.addListener((port) => {
     port.name !== UNLOCK_PORT ||
     sender?.id !== ext.runtime.id ||
     sender.tab?.id === undefined ||
-    origin === null
+    origin === null ||
+    !appAsks.take(sender.tab.id)
   ) {
     port.disconnect();
     return;
@@ -593,7 +764,7 @@ ext.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener(() => undefined);
   port.onDisconnect.addListener(() => waiting.delete(port));
   logins.delete(origin);
-  void unlockVault();
+  void bringUp();
   void watchUnlock();
 });
 
@@ -604,11 +775,13 @@ ext.permissions.onAdded.addListener((added) => {
 
 ext.tabs.onRemoved.addListener((tabId) => {
   captures.forget(tabId);
+  appAsks.forget(tabId);
   void dropPending(tabId);
   void forgetUsername(tabId);
-  void loadFilled().then((all) => {
-    if (!(tabId in all)) return;
+  void edit<Filled, void>('filled', (all) => {
     delete all[tabId];
-    return storeFilled(all);
   });
 });
+
+// Logins whose time ran out while the browser had the background stopped.
+sweep();

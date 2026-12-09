@@ -7,10 +7,13 @@ import {
   disconnect,
   hello,
   isPaired,
-  launchApp,
+  launchAndWait,
   type Problem,
   request,
   showApp,
+  unlockVault,
+  wasDisconnected,
+  whyUnknown,
 } from './shared/client';
 import { button, h } from './shared/dom';
 import { browserName, ext, openDownload } from './shared/ext';
@@ -30,6 +33,7 @@ type State =
   | 'noVault'
   | 'unpaired'
   | 'revoked'
+  | 'otherVault'
   | 'locked'
   | 'ready'
   | 'failed';
@@ -37,12 +41,13 @@ type State =
 const app = document.getElementById('app') as HTMLElement;
 document.documentElement.lang = currentLanguage();
 
-function fromProblem(problem: Problem): State {
+async function fromProblem(problem: Problem): Promise<State> {
   switch (problem) {
     case 'locked':
       return 'locked';
     case 'unknownClient':
-      return 'revoked';
+      // Connecting again would leave the other vault's connection behind.
+      return (await whyUnknown()) === 'otherVault' ? 'otherVault' : 'revoked';
     case 'noVault':
       return 'noVault';
     case 'notRunning':
@@ -61,7 +66,9 @@ async function check(): Promise<State> {
   }
   const reply = await hello();
   if (!reply.ok) return fromProblem(reply.problem);
-  return reply.value === 'missing' ? 'noVault' : 'unpaired';
+  if (reply.value === 'missing') return 'noVault';
+  // The app disconnected it (it saw a copy of the old keys): not a new browser.
+  return (await wasDisconnected()) ? 'revoked' : 'unpaired';
 }
 
 const TEXT: Record<Exclude<State, 'checking'>, [Key, Key]> = {
@@ -70,6 +77,7 @@ const TEXT: Record<Exclude<State, 'checking'>, [Key, Key]> = {
   noVault: ['noVaultTitle', 'noVaultText'],
   unpaired: ['unpairedTitle', 'unpairedText'],
   revoked: ['revokedTitle', 'revokedText'],
+  otherVault: ['otherVaultTitle', 'otherVaultText'],
   locked: ['lockedTitle', 'lockedText'],
   ready: ['readyTitle', 'readyText'],
   failed: ['failedTitle', 'failedText'],
@@ -85,16 +93,15 @@ function openApp(): void {
   window.close();
 }
 
+/** The app's own small window for the master password, as the menu's Unlock opens it. */
+async function unlock(): Promise<void> {
+  await unlockVault();
+  window.close();
+}
+
 async function launch(): Promise<void> {
   render('checking');
-  const launched = await launchApp();
-  if (launched.ok) {
-    for (let i = 0; i < 20; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      const reply = await hello();
-      if (reply.ok || reply.problem !== 'notRunning') break;
-    }
-  }
+  await launchAndWait();
   await refresh();
 }
 
@@ -108,8 +115,18 @@ function actionsFor(state: State): HTMLElement[] {
       return [button(t('connect'), openConnect, 'primary')];
     case 'revoked':
       return [button(t('connectAgain'), openConnect, 'primary')];
+    case 'otherVault':
+      // Disconnect too, so that a tag gone wrong can never leave the user
+      // without a way to connect again.
+      return [
+        button(t('openApp'), openApp, 'primary'),
+        button(t('disconnect'), () => {
+          render('checking');
+          void disconnect().then(refresh);
+        }),
+      ];
     case 'locked':
-      return [button(t('unlockInApp'), openApp, 'primary')];
+      return [button(t('unlockInApp'), () => void unlock(), 'primary')];
     case 'ready':
       return [
         button(

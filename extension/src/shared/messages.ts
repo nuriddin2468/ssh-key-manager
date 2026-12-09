@@ -12,11 +12,22 @@ export type ToBackground =
   | { kind: 'fill'; entryId: string }
   /** Bring the app forward to unlock the vault. */
   | { kind: 'unlock' }
+  /** Open the page that connects this browser to the app again. */
+  | { kind: 'connect' }
+  /** Bring the app's window forward: another vault is open there. */
+  | { kind: 'showApp' }
   /**
    * A login form was sent with these values. `change`: a password-change
-   * form, whose `password` is the new one.
+   * form, whose `password` is the new one. `fresh`: a password to set (a
+   * sign-up or a change), kept even while the app isn't running.
    */
-  | { kind: 'capture'; username: string; password: string; change?: boolean }
+  | {
+      kind: 'capture';
+      username: string;
+      password: string;
+      change?: boolean;
+      fresh?: boolean;
+    }
   /** The login the user picked was filled into the page's password field. */
   | { kind: 'filled'; entryId: string }
   /** The user sent the form with the password filled from the vault. */
@@ -44,14 +55,29 @@ export type ToContent = { kind: 'offerSave' };
 export type LoginsReply =
   | { state: 'ready'; logins: LoginOffer[] }
   | { state: 'locked' }
-  /** Not paired, app not reachable, or anything else: show nothing. */
+  /** Paired, but the app isn't running: the menu offers to open it. */
+  | { state: 'notRunning' }
+  /**
+   * This browser was connected, and the app disconnected it: removed in its
+   * list of browsers, or it saw a copy of the old keys.
+   */
+  | { state: 'disconnected' }
+  /**
+   * Another vault is open than the one this browser was connected to: the
+   * menu says so, and offers the app, not to connect again (which would
+   * leave the first vault's connection behind).
+   */
+  | { state: 'otherVault' }
+  /** Never connected, or disconnected here, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 
 /**
- * The port a page opens when the user chose Unlock in its menu: the
- * background asks the app to unlock the vault, then answers `UnlockReply`
- * once the vault opened, or `UNLOCK_WAIT` after the page connected. The page
- * disconnects when it stops waiting; so does a page that goes.
+ * The port a page opens when the user chose an action that needs the vault
+ * open (Unlock or Open in its menu, Save or Move to recycle bin in a
+ * banner): the background starts the app if it isn't running, or asks it to
+ * unlock the vault, then answers `UnlockReply` once the vault opened, or
+ * `UNLOCK_WAIT` after the page connected. The page disconnects when it stops
+ * waiting; so does a page that goes.
  */
 export const UNLOCK_PORT = 'unlock';
 
@@ -72,7 +98,20 @@ export type FillReply =
   | { ok: true; username: string; password: string }
   | { ok: false; problem: Problem };
 
-export type SaveReply = { ok: true; mode: 'save' | 'update' } | { ok: false; problem: Problem };
+export type SaveReply =
+  /** Saved, the saved login's password updated, or already saved as it was typed (`kept`). */
+  | { ok: true; mode: 'save' | 'update' | 'kept' }
+  /**
+   * Not saved: the vault has a login with this username and another
+   * password, which the banner didn't name. The banner asks about that one
+   * now, as `ask` says: Save doesn't overwrite a login the user wasn't shown.
+   */
+  | { ok: false; ask: SaveOffer }
+  /**
+   * Not saved. When the vault is locked, `left` says how long the login
+   * still waits here to be saved (the three minutes from when it was typed).
+   */
+  | { ok: false; problem: Problem; left?: number };
 
 export type PendingSaveReply = SaveOffer | null;
 

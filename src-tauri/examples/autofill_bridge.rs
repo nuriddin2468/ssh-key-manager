@@ -75,6 +75,14 @@ impl Env for Harness {
         }
     }
 
+    fn vault_id(&self) -> Option<String> {
+        self.vault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|vault| vault.vault_id().to_owned())
+    }
+
     fn read<T>(&self, _active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {
         let guard = self.vault.lock().unwrap_or_else(PoisonError::into_inner);
         work(guard.as_ref().ok_or_else(locked)?)
@@ -165,6 +173,19 @@ impl Env for Harness {
     }
 }
 
+/// The user removes every connected browser in the app's settings.
+fn forget_browsers(harness: &Harness) -> Result<(), Box<dyn std::error::Error>> {
+    let mut guard = harness.vault.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(vault) = guard.as_mut() {
+        for browser in vault.paired_browsers() {
+            vault.remove_browser(&browser.id);
+        }
+        vault.save(&harness.backups)?;
+    }
+    say(&json!({ "event": "forgot" }));
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
@@ -253,6 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 *harness.vault.lock().unwrap_or_else(PoisonError::into_inner) = Some(vault);
                 say(&json!({ "event": "unlocked" }));
             }
+            "forget" => forget_browsers(&harness)?,
             "quit" => break,
             _ => {}
         }

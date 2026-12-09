@@ -5,7 +5,11 @@ vi.mock('./ext', () => ({
   ext: { runtime: { sendNativeMessage: native } },
   browserName: () => 'Test',
 }));
-const keystore = vi.hoisted(() => ({ loadPairing: vi.fn(), forgetPairing: vi.fn() }));
+const keystore = vi.hoisted(() => ({
+  loadPairing: vi.fn(),
+  forgetPairing: vi.fn(),
+  savePairing: vi.fn(),
+}));
 vi.mock('./keystore', () => keystore);
 // Sealing is tested in channel.test.ts; here a request goes out as is.
 vi.mock('./channel', () => ({
@@ -18,7 +22,7 @@ vi.mock('./channel', () => ({
   openResponse: async () => new TextEncoder().encode('{"entryId":"e"}'),
 }));
 
-import { changeLogin, unlockVault } from './client';
+import { changeLogin, disconnect, request, unlockVault, whyUnknown } from './client';
 
 beforeEach(() => native.mockReset());
 
@@ -43,6 +47,122 @@ describe('unlockVault', () => {
     native.mockResolvedValue({ type: 'error', code: 'tooMany' });
     await unlockVault();
     expect(native).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a pairing that ends', () => {
+  beforeEach(() => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+    keystore.forgetPairing.mockReset();
+  });
+
+  it('is remembered as disconnected by the app when it saw a copy of the keys', async () => {
+    native.mockResolvedValue({ type: 'error', code: 'revoked' });
+    expect(await request('status')).toEqual({ ok: false, problem: 'revoked' });
+    expect(keystore.forgetPairing).toHaveBeenCalledWith(true);
+  });
+
+  it('is not, when the user disconnects it here', async () => {
+    native.mockResolvedValue({ type: 'response', nonce: 'AA', payload: 'AA' });
+    await disconnect();
+    expect(keystore.forgetPairing).toHaveBeenCalledTimes(1);
+    expect(keystore.forgetPairing.mock.calls[0]?.[0]).not.toBe(true);
+  });
+});
+
+describe('a browser the open vault doesn’t know', () => {
+  const hello = (vaultTag?: string) => ({ type: 'hello', vault: 'unlocked', vaultTag });
+
+  it('tells another vault being open from being removed in its own', async () => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1, vaultTag: 'a' });
+    native.mockResolvedValue(hello('b'));
+    expect(await whyUnknown()).toBe('otherVault');
+    native.mockResolvedValue(hello('a'));
+    expect(await whyUnknown()).toBe('removed');
+  });
+
+  it('can’t tell with an app or a pairing from before vault tags', async () => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1, vaultTag: 'a' });
+    native.mockResolvedValue(hello());
+    expect(await whyUnknown()).toBe('unknown');
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1 });
+    native.mockResolvedValue(hello('b'));
+    expect(await whyUnknown()).toBe('unknown');
+  });
+
+  it('is told apart later for a pairing from before tags: its vault is noted once it answers', async () => {
+    vi.resetModules();
+    const fresh = await import('./client');
+    keystore.savePairing.mockReset();
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+    native.mockImplementation(async (_host: string, message?: { type: string }) =>
+      message?.type === 'hello' ? hello('a') : { type: 'response', nonce: 'AA', payload: 'AA' },
+    );
+    await fresh.request('status');
+    await vi.waitFor(() =>
+      expect(keystore.savePairing).toHaveBeenCalledWith(
+        expect.objectContaining({ clientId: 'c', vaultTag: 'a' }),
+      ),
+    );
+    // Once is enough.
+    await fresh.request('status');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(keystore.savePairing).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the tag of the vault that answers, should the one it kept go stale', async () => {
+    // A vault recovered over a lost key slots file gets a new id: its
+    // browsers keep working, and must not be told another vault is open.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.resetModules();
+      const fresh = await import('./client');
+      keystore.savePairing.mockReset();
+      keystore.loadPairing.mockResolvedValue({
+        clientId: 'c',
+        pairedAt: Date.now(),
+        vaultTag: 'a',
+      });
+      let open = 'b';
+      native.mockImplementation(async (_host: string, message?: { type: string }) =>
+        message?.type === 'hello' ? hello(open) : { type: 'response', nonce: 'AA', payload: 'AA' },
+      );
+      await fresh.request('status');
+      await vi.waitFor(() =>
+        expect(keystore.savePairing).toHaveBeenCalledWith(
+          expect.objectContaining({ clientId: 'c', vaultTag: 'b' }),
+        ),
+      );
+      // Not on every request: every 10 minutes at most.
+      const asked = () => native.mock.calls.filter(([, m]) => m?.type === 'hello').length;
+      keystore.loadPairing.mockResolvedValue({
+        clientId: 'c',
+        pairedAt: Date.now(),
+        vaultTag: 'b',
+      });
+      const before = asked();
+      await fresh.request('status');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(asked()).toBe(before);
+      // The same tag: nothing to keep.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await fresh.request('status');
+      await vi.waitFor(() => expect(asked()).toBe(before + 1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(keystore.savePairing).toHaveBeenCalledTimes(1);
+      // Nor when the request failed: that vault doesn't know this browser.
+      open = 'c';
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      native.mockImplementation(async (_host: string, message?: { type: string }) =>
+        message?.type === 'hello' ? hello(open) : { type: 'error', code: 'unknownClient' },
+      );
+      await fresh.request('status');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(asked()).toBe(before + 1);
+      expect(keystore.savePairing).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

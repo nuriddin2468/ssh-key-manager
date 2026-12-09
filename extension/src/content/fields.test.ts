@@ -170,6 +170,7 @@ describe('typed logins', () => {
       username: 'bob@example.com',
       password: 'new1',
       change: true,
+      fresh: true,
     });
   });
 
@@ -182,7 +183,12 @@ describe('typed logins', () => {
     </form>`);
     const form = document.getElementById('f') as HTMLFormElement;
     // The display name isn't marked as a username: none is taken.
-    expect(typedIn(form, all)).toEqual({ username: '', password: 'new1', change: true });
+    expect(typedIn(form, all)).toEqual({
+      username: '',
+      password: 'new1',
+      change: true,
+      fresh: true,
+    });
   });
 
   it('offers nothing when the new password and its copy differ', () => {
@@ -211,7 +217,44 @@ describe('typed logins', () => {
       username: 'carol',
       password: 'fresh',
       change: true,
+      fresh: true,
     });
+  });
+
+  it('marks a sign-up’s password as one to set, and not a sign-in’s', () => {
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" autocomplete="new-password" value="mine1">
+    </form>`);
+    const form = () => document.getElementById('f') as HTMLFormElement;
+    expect(typedIn(form(), all)).toEqual({
+      username: 'dan@example.com',
+      password: 'mine1',
+      fresh: true,
+    });
+    // Unmarked, typed twice.
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" value="mine1">
+      <input type="password" value="mine1">
+    </form>`);
+    expect(typedIn(form(), all)).toEqual({
+      username: 'dan@example.com',
+      password: 'mine1',
+      fresh: true,
+    });
+    // Two that differ are no sign-up's, nor is a sign-in's one field.
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" value="mine1">
+      <input type="password" value="mine2">
+    </form>`);
+    expect(typedIn(form(), all)?.fresh).toBeUndefined();
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" autocomplete="current-password" value="mine1">
+    </form>`);
+    expect(typedIn(form(), all)?.fresh).toBeUndefined();
   });
 
   it('tells change forms from sign-ups and sign-ins', () => {
@@ -389,6 +432,30 @@ describe('the first step of a two-step sign-in', () => {
       );
       expect(isSignInStep(input('#email')), `${path} ${label}`).toBe(false);
     }
+  });
+
+  it('is not a newsletter outside a form on a sign-in page, by its button', () => {
+    for (const label of ['Subscribe', 'Подписаться']) {
+      at('/auth/login');
+      page(`<footer><div class="widget">
+        <div><input id="email" type="email" name="email"></div><button>${label}</button>
+      </div></footer>`);
+      expect(isSignInStep(input('#email')), label).toBe(false);
+    }
+  });
+
+  it('is still a sign-in step outside a form with its Next button, or a link under it', () => {
+    at('/auth/login');
+    page(`<div><div><input id="email" type="email" name="email"></div><button>Next</button>
+      <a href="/signup">Create account</a></div>`);
+    expect(isSignInStep(input('#email'))).toBe(true);
+  });
+
+  it('takes no button from a box with other fields in it', () => {
+    at('/login');
+    page(`<header><input name="q" type="text"><button>Search</button>
+      <div><input id="email" type="email" name="email"></div></header>`);
+    expect(isSignInStep(input('#email'))).toBe(true);
   });
 
   it('is not a field of a form with a password: that one offers the login anyway', () => {

@@ -25,7 +25,13 @@ import {
   toBase64,
 } from './channel';
 import { browserName, ext } from './ext';
-import { forgetPairing, loadPairing, type Pairing, savePairing } from './keystore';
+import {
+  disconnectedByApp,
+  forgetPairing,
+  loadPairing,
+  type Pairing,
+  savePairing,
+} from './keystore';
 
 export const HOST = 'dev.sshkeymanager.autofill';
 
@@ -120,6 +126,24 @@ export async function hello(): Promise<Result<VaultLock>> {
   return { ok: true, value: reply.vault as VaultLock };
 }
 
+/** The tag of the app's vault (`vault_tag` in protocol.rs); null without one, or from an app before that. */
+export async function vaultTag(): Promise<string | null> {
+  const reply = await native({ type: 'hello' });
+  return reply.type === 'hello' && typeof reply.vaultTag === 'string' ? reply.vaultTag : null;
+}
+
+/**
+ * Why the app doesn't know this browser (`unknownClient`): another vault is
+ * open than the one it was connected to, or that very vault no longer has it
+ * (removed in the app's list). `unknown` when it can't be told: an app that
+ * doesn't name its vault, or a pairing from before that.
+ */
+export async function whyUnknown(): Promise<'otherVault' | 'removed' | 'unknown'> {
+  const [pairing, tag] = await Promise.all([loadPairing().catch(() => null), vaultTag()]);
+  if (!pairing?.vaultTag || !tag) return 'unknown';
+  return pairing.vaultTag === tag ? 'removed' : 'otherVault';
+}
+
 /** Brings the app forward on the vault so the user can unlock it. */
 export async function showApp(): Promise<void> {
   await native({ type: 'show' });
@@ -152,6 +176,43 @@ export async function launchApp(): Promise<Result<void>> {
   return reply.type === 'launched' ? { ok: true, value: undefined } : failure(reply);
 }
 
+/**
+ * Asks the app (`hello`) every `every` milliseconds until its answer is what
+ * `until` waits for, `within` milliseconds passed, or `stopped` says the
+ * page waits no more. Resolves with whether the answer came.
+ */
+export async function waitForApp(
+  until: (reply: Result<VaultLock>) => boolean,
+  {
+    within,
+    every,
+    stopped = () => false,
+  }: { within: number; every: number; stopped?: () => boolean },
+): Promise<boolean> {
+  const end = Date.now() + within;
+  while (Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, every));
+    if (stopped()) return false;
+    const reply = await hello();
+    if (stopped()) return false;
+    if (until(reply)) return true;
+  }
+  return false;
+}
+
+/** How long a page waits for the app it started to answer. */
+export const LAUNCH_WAIT = 15_000;
+
+/** Starts the app when it isn't running, and waits for it to answer, up to `LAUNCH_WAIT`. */
+export async function launchAndWait(): Promise<void> {
+  const launched = await launchApp();
+  if (!launched.ok) return;
+  await waitForApp((reply) => reply.ok || reply.problem !== 'notRunning', {
+    within: LAUNCH_WAIT,
+    every: 750,
+  });
+}
+
 export async function isPaired(): Promise<boolean> {
   return (await loadPairing()) !== null;
 }
@@ -177,11 +238,44 @@ export async function request<T>(action: Action): Promise<Result<T>> {
   const { pairing, result } = manager
     ? await manager.request(KEYS_LOCK, { mode: 'shared' }, sendNow)
     : await sendNow();
-  if (!result.ok && result.problem === 'revoked') await forgetPairing();
+  if (!result.ok && result.problem === 'revoked') await forgetPairing(true);
   if (result.ok && pairing && keysDue(pairing) && action !== 'disconnect') {
     void renewKeys().catch(() => undefined);
   }
+  if (result.ok && pairing && action !== 'disconnect' && Date.now() - tagCheckedAt >= TAG_CHECK) {
+    tagCheckedAt = Date.now();
+    void noteVault(pairing.clientId, pairing.vaultTag).catch(() => undefined);
+  }
   return result;
+}
+
+/**
+ * How often a page checks the vault tag it keeps against the open vault's.
+ * A tag can go stale: recovering a vault whose key slots file was lost gives
+ * it a new id, and its connected browsers keep working.
+ */
+const TAG_CHECK = 10 * 60_000;
+/** When this page last checked the vault tag it keeps. */
+let tagCheckedAt = 0;
+
+/**
+ * Keeps which vault this browser is connected to: the one open now, since it
+ * just answered this browser. For a pairing from before tags, and for one
+ * whose tag went stale. While no request uses the keys, so a change of keys
+ * meanwhile isn't undone.
+ */
+async function noteVault(clientId: string, known: string | undefined): Promise<void> {
+  const tag = await vaultTag();
+  if (!tag || tag === known) return;
+  const note = async () => {
+    const pairing = await loadPairing();
+    if (pairing?.clientId === clientId && pairing.vaultTag !== tag) {
+      await savePairing({ ...pairing, vaultTag: tag });
+    }
+  };
+  const manager = locks();
+  if (manager) await manager.request(KEYS_LOCK, { mode: 'exclusive' }, note);
+  else await note();
 }
 
 function keysDue(pairing: Pairing, now = Date.now()): boolean {
@@ -324,7 +418,14 @@ export async function pair(onCode: (code: string) => void): Promise<Result<void>
     if (!(JSON.parse(new TextDecoder().decode(info)) as { paired?: boolean }).paired) {
       return { ok: false, problem: 'invalid' };
     }
-    await savePairing({ ...keys, clientId, pairedAt: Date.now() });
+    // The vault the keys went into: the one open now.
+    const tag = await vaultTag();
+    await savePairing({
+      ...keys,
+      clientId,
+      pairedAt: Date.now(),
+      ...(tag ? { vaultTag: tag } : {}),
+    });
     return { ok: true, value: undefined };
   } catch {
     return { ok: false, problem: 'invalid' };
@@ -350,6 +451,15 @@ export async function changeLogin(origin: string, change: LoginChange): Promise<
   const result = await request<{ entryId: string }>(action);
   if (result.ok) return { ok: true, value: undefined };
   return { ok: false, problem: result.problem === 'invalid' ? 'outdatedApp' : result.problem };
+}
+
+/**
+ * Whether the app disconnected this browser after it saw a copy of the
+ * pairing's old keys (`revoked`): the pairing is gone, but the browser was
+ * connected. False after the user disconnected it here, or connected again.
+ */
+export async function wasDisconnected(): Promise<boolean> {
+  return disconnectedByApp().catch(() => false);
 }
 
 /** Forgets the pairing here, and in the app if it can be reached. */

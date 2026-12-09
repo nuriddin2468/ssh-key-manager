@@ -13,10 +13,13 @@ const world = vi.hoisted(() => {
     listener: null as Listener | null,
     connected: null as ((port: WebExt.Port) => void) | null,
     session: {} as Record<string, unknown>,
+    /** The tabs the background opened. */
+    opened: [] as string[],
   };
   (globalThis as { chrome?: unknown }).chrome = {
     runtime: {
       id: 'ext',
+      getURL: (path: string) => `chrome-extension://ext/${path}`,
       onMessage: {
         addListener: (listener: Listener) => {
           state.listener = listener;
@@ -36,7 +39,13 @@ const world = vi.hoisted(() => {
         },
       },
     },
-    tabs: { sendMessage: async () => undefined, onRemoved: { addListener: () => undefined } },
+    tabs: {
+      sendMessage: async () => undefined,
+      create: async ({ url }: { url: string }) => {
+        state.opened.push(url);
+      },
+      onRemoved: { addListener: () => undefined },
+    },
     permissions: { onAdded: { addListener: () => undefined } },
   };
   return state;
@@ -44,11 +53,15 @@ const world = vi.hoisted(() => {
 
 const client = vi.hoisted(() => ({
   hello: vi.fn(),
+  launchApp: vi.fn(),
+  LAUNCH_WAIT: 15_000,
   request: vi.fn(),
   sameSite: vi.fn(),
   showApp: vi.fn(),
   unlockVault: vi.fn(),
   changeLogin: vi.fn(),
+  wasDisconnected: vi.fn(async () => false),
+  whyUnknown: vi.fn(async () => 'unknown'),
 }));
 vi.mock('./shared/client', () => client);
 
@@ -66,6 +79,7 @@ function checks(): number {
 
 beforeEach(() => {
   world.session = {};
+  client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
   client.request.mockReset();
   client.request.mockResolvedValue({ ok: true, value: { status: 'saved', logins: [] } });
   client.sameSite.mockReset();
@@ -110,13 +124,16 @@ describe('which page is asking', () => {
 interface PagePort {
   told: unknown[];
   open: boolean;
+  /** What the page says on the port, as its "still waiting". */
+  say(message: unknown): void;
   /** The page goes (closed, navigated) or stops waiting. */
   leave(): void;
 }
 
 /** Connects from a content script, as the menu's Unlock does. */
 function connect(sender: WebExt.MessageSender, name = 'unlock'): PagePort {
-  const page: PagePort = { told: [], open: true, leave: () => undefined };
+  const page: PagePort = { told: [], open: true, say: () => undefined, leave: () => undefined };
+  const heard: ((message: unknown) => void)[] = [];
   const gone: (() => void)[] = [];
   const port: WebExt.Port = {
     name,
@@ -128,8 +145,11 @@ function connect(sender: WebExt.MessageSender, name = 'unlock'): PagePort {
     disconnect: () => {
       page.open = false;
     },
-    onMessage: { addListener: () => undefined },
+    onMessage: { addListener: (listener) => heard.push(listener) },
     onDisconnect: { addListener: (listener) => gone.push(listener) },
+  };
+  page.say = (message) => {
+    for (const listener of heard) listener(message);
   };
   page.leave = () => {
     page.open = false;
@@ -146,6 +166,8 @@ describe('unlocking', () => {
     client.unlockVault.mockReset();
     client.showApp.mockReset();
     client.hello.mockReset();
+    client.launchApp.mockReset();
+    client.launchApp.mockResolvedValue({ ok: true, value: undefined });
     vi.useFakeTimers();
     // A background of its own: no watch left from another test.
     vi.resetModules();
@@ -153,19 +175,66 @@ describe('unlocking', () => {
   });
 
   it('asks the app to unlock without its main window, and tells the page once the vault is open', async () => {
+    // As the page connects, then while the user still types the master password.
+    client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
     client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
     client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
     const page = connect(bank);
     await vi.advanceTimersByTimeAsync(0);
     expect(client.unlockVault).toHaveBeenCalledTimes(1);
     expect(client.showApp).not.toHaveBeenCalled();
-    // The user is still typing the master password in the app.
+    expect(client.launchApp).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2000);
     expect(page.told).toEqual([]);
     await vi.advanceTimersByTimeAsync(2000);
     expect(page.told).toEqual([{ unlocked: true }]);
     expect(page.open).toBe(false);
-    expect(client.hello).toHaveBeenCalledTimes(2);
+    expect(client.hello).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts the app when it isn’t running, and tells the page once its vault is open', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.launchApp).toHaveBeenCalledTimes(1);
+    // Starting: not running for a few seconds, then its window asks for the password.
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(page.told).toEqual([]);
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(page.told).toEqual([]);
+    client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(page.told).toEqual([{ unlocked: true }]);
+    // Its own window asked: no second one.
+    expect(client.unlockVault).not.toHaveBeenCalled();
+  });
+
+  it('starts the app once for every page that waits', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    connect(bank);
+    connect({ ...bank, tab: { id: 2 } });
+    await vi.advanceTimersByTimeAsync(3000);
+    connect({ ...bank, tab: { id: 3 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.launchApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the app it started 15 seconds at most', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(13_500);
+    expect(page.told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(page.told).toEqual([{ unlocked: false }]);
+  });
+
+  it('waits for nothing when the app couldn’t be started', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    client.launchApp.mockResolvedValue({ ok: false, problem: 'launchFailed' });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(page.told).toEqual([{ unlocked: false }]);
   });
 
   it('gives up after two minutes, asking the app at a modest pace', async () => {
@@ -178,6 +247,17 @@ describe('unlocking', () => {
     const asked = client.hello.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10_000);
     expect(client.hello).toHaveBeenCalledTimes(asked);
+  });
+
+  it('gives up after two minutes even while the page says it still waits', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const page = connect(bank);
+    for (let at = 0; at < 2 * 60_000; at += 10_000) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      page.say({ waiting: true });
+    }
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(page.told).toEqual([{ unlocked: false }]);
   });
 
   it('gives each page two minutes from when it asked', async () => {
@@ -198,10 +278,10 @@ describe('unlocking', () => {
     client.hello.mockResolvedValue({ ok: true, value: 'locked' });
     const page = connect(bank);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(client.hello).toHaveBeenCalledTimes(1);
+    expect(client.hello).toHaveBeenCalledTimes(2);
     page.leave();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(client.hello).toHaveBeenCalledTimes(1);
+    expect(client.hello).toHaveBeenCalledTimes(2);
   });
 
   it('stops when the app is gone', async () => {
@@ -209,7 +289,8 @@ describe('unlocking', () => {
     const page = connect(bank);
     await vi.advanceTimersByTimeAsync(2000);
     expect(page.told).toEqual([{ unlocked: false }]);
-    expect(client.hello).toHaveBeenCalledTimes(1);
+    expect(client.hello).toHaveBeenCalledTimes(2);
+    expect(client.launchApp).not.toHaveBeenCalled();
   });
 
   it('watches once for every page that waits', async () => {
@@ -217,13 +298,54 @@ describe('unlocking', () => {
     const first = connect(bank);
     const second = connect({ ...bank, tab: { id: 2 } });
     await vi.advanceTimersByTimeAsync(15_000);
-    // Once every 1.5 s, not once per page.
-    expect(client.hello).toHaveBeenCalledTimes(10);
+    // Once as the first page connects (the second's goes with it: one unlock
+    // window), then once every 1.5 s, not once per page.
+    expect(client.hello).toHaveBeenCalledTimes(11);
+    expect(client.unlockVault).toHaveBeenCalledTimes(1);
     client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
     await vi.advanceTimersByTimeAsync(1500);
     expect(first.told).toEqual([{ unlocked: true }]);
     expect(second.told).toEqual([{ unlocked: true }]);
-    expect(client.hello).toHaveBeenCalledTimes(11);
+    expect(client.hello).toHaveBeenCalledTimes(12);
+  });
+
+  it('waits for the app while its first answer is slow', async () => {
+    // The app's host can take a while to answer the first time: the watch
+    // asks meanwhile, and its "not running" isn't the last word.
+    let first = true;
+    client.hello.mockImplementation(() => {
+      const reply = { ok: false, problem: 'notRunning' };
+      if (!first) return Promise.resolve(reply);
+      first = false;
+      return new Promise((resolve) => setTimeout(() => resolve(reply), 2500));
+    });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(page.told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(client.launchApp).toHaveBeenCalledTimes(1);
+    expect(page.told).toEqual([]);
+  });
+
+  it('starts the app, or opens the connect page, a few times at most per tab', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    client.launchApp.mockResolvedValue({ ok: false, problem: 'launchFailed' });
+    const opened = world.opened.length;
+    for (let i = 0; i < 10; i += 1) await send({ kind: 'connect' }, bank);
+    expect(world.opened.length - opened).toBe(3);
+    // A port beyond the tab's share is let go at once.
+    const page = connect(bank);
+    expect(page.open).toBe(false);
+    // Another tab has its own share; time gives some back.
+    expect(connect({ ...bank, tab: { id: 2 } }).open).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(connect(bank).open).toBe(true);
+  });
+
+  it('has the app ask for the master password a few times at most per tab', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    for (let i = 0; i < 10; i += 1) await send({ kind: 'unlock' }, bank);
+    expect(client.unlockVault).toHaveBeenCalledTimes(3);
   });
 
   it('takes no other port, nor one from outside a page', async () => {
@@ -240,11 +362,66 @@ describe('unlocking', () => {
     expect(client.hello).not.toHaveBeenCalled();
   });
 
-  it('only asks the app for the save banner’s Unlock, watching nothing', async () => {
+  it('only gets the vault opened for a menu that lost its field, watching nothing', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
     expect(await send({ kind: 'unlock' }, bank)).toBeNull();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(client.unlockVault).toHaveBeenCalledTimes(1);
-    expect(client.hello).not.toHaveBeenCalled();
+    expect(client.hello).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the menu', () => {
+  const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
+  const asks = async (problem: string) => {
+    client.request.mockResolvedValue({ ok: false, problem });
+    return send({ kind: 'logins' }, bank);
+  };
+
+  beforeEach(() => {
+    client.wasDisconnected.mockReset();
+    client.wasDisconnected.mockResolvedValue(false);
+  });
+
+  it('offers to open the app when it isn’t running', async () => {
+    expect(await asks('notRunning')).toEqual({ state: 'notRunning' });
+  });
+
+  it('says this browser was disconnected when the app did it', async () => {
+    // Removed from the list of the very vault it was connected to.
+    client.whyUnknown.mockResolvedValueOnce('removed');
+    expect(await asks('unknownClient')).toEqual({ state: 'disconnected' });
+    // The app saw a copy of its old keys: now, and from then on.
+    expect(await asks('revoked')).toEqual({ state: 'disconnected' });
+    client.wasDisconnected.mockResolvedValue(true);
+    expect(await asks('unpaired')).toEqual({ state: 'disconnected' });
+  });
+
+  it('says another vault is open, rather than offer to connect again', async () => {
+    // Connecting again would leave the first vault's connection behind.
+    client.whyUnknown.mockResolvedValueOnce('otherVault');
+    expect(await asks('unknownClient')).toEqual({ state: 'otherVault' });
+    // When that can't be told (an older app, a pairing from before tags): nothing.
+    client.whyUnknown.mockResolvedValueOnce('unknown');
+    expect(await asks('unknownClient')).toEqual({ state: 'off' });
+  });
+
+  it('brings the app forward for a menu that says another vault is open', async () => {
+    client.showApp.mockReset();
+    expect(await send({ kind: 'showApp' }, { ...bank, tab: { id: 71 } })).toBeNull();
+    expect(client.showApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet for a browser never connected, or disconnected here', async () => {
+    expect(await asks('unpaired')).toEqual({ state: 'off' });
+    expect(await asks('noHost')).toEqual({ state: 'off' });
+    expect(await asks('noVault')).toEqual({ state: 'off' });
+  });
+
+  it('opens the page that connects this browser again', async () => {
+    world.opened.length = 0;
+    expect(await send({ kind: 'connect' }, bank)).toBeNull();
+    expect(world.opened).toEqual(['chrome-extension://ext/connect.html']);
   });
 });
 
@@ -303,6 +480,36 @@ describe('typed logins', () => {
     expect(client.request).toHaveBeenLastCalledWith({
       check: { origin: 'https://www.bank.example', username: '', password: 'hunter4' },
     });
+  });
+
+  it('keep a password to set while the app isn’t running, and the banner says so', async () => {
+    client.request.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(2_000_000);
+    await send({ ...typed, fresh: true }, { ...bank, tab: { id: 5 } });
+    await send({ ...typed, password: 'new', change: true }, { ...bank, tab: { id: 6 } });
+    const kept = world.session.pending as Record<string, Record<string, unknown>>;
+    expect(kept[5]).toMatchObject({ password: 'hunter2', mode: 'save', appOff: true });
+    expect(kept[6]).toMatchObject({ password: 'new', mode: 'save', appOff: true });
+    expect(await send({ kind: 'pendingSave' }, { ...bank, tab: { id: 5 } })).toMatchObject({
+      username: 'alice',
+      appOff: true,
+    });
+    // Opened meanwhile, locked or not: an ordinary Save.
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const now = await send({ kind: 'pendingSave' }, { ...bank, tab: { id: 5 } });
+    expect(now).toMatchObject({ username: 'alice' });
+    expect(now).not.toHaveProperty('appOff');
+  });
+
+  it('let a password to sign in with go while the app isn’t running', async () => {
+    client.request.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    await send(typed, { ...bank, tab: { id: 5 } });
+    expect(world.session.pending).toBeUndefined();
+    // Nor one to set, while the app can't be reached at all.
+    client.request.mockResolvedValue({ ok: false, problem: 'noHost' });
+    await send({ ...typed, fresh: true }, { ...bank, tab: { id: 5 } });
+    expect(world.session.pending).toBeUndefined();
   });
 
   it('are saved with the username the user put in the banner', async () => {
@@ -438,6 +645,223 @@ describe('typed logins', () => {
       username: '',
       elsewhere: true,
     });
+  });
+});
+
+describe('logins kept for the banner', () => {
+  const typed = { kind: 'capture', username: 'alice', password: 'hunter2', fresh: true };
+  const kept = () => Object.keys((world.session.pending ?? {}) as object).sort();
+
+  it('are kept for every tab that sends one at the same time', async () => {
+    client.request.mockResolvedValue({ ok: true, value: { status: 'new' } });
+    await Promise.all(
+      [41, 42, 43].map((id) => send(typed, { origin: 'https://bank.example', tab: { id } })),
+    );
+    expect(kept()).toEqual(['41', '42', '43']);
+  });
+
+  it('don’t come back once saved while another tab keeps one', async () => {
+    // One unlock answers every waiting tab at once: saves at the same time are usual.
+    world.session.pending = {
+      51: {
+        id: 'p51',
+        tabId: 51,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+      },
+    };
+    // The save and the other tab's check are answered in the same moment.
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    client.request.mockImplementation(async (action: Record<string, { origin?: string }>) => {
+      if ('save' in action || action.check?.origin === 'https://shop.example') await answered;
+      return 'check' in action ? { ok: true, value: { status: 'new' } } : { ok: true, value: {} };
+    });
+    const saved = send(
+      { kind: 'save', id: 'p51' },
+      { origin: 'https://bank.example', tab: { id: 51 } },
+    );
+    const other = send(typed, { origin: 'https://shop.example', tab: { id: 52 } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    answer();
+    await Promise.all([saved, other]);
+    expect(kept()).toEqual(['52']);
+  });
+
+  it('go once their three minutes are up, with nothing asking for them', async () => {
+    vi.useFakeTimers();
+    client.request.mockResolvedValue({ ok: true, value: { status: 'new' } });
+    await send(typed, { origin: 'https://bank.example', tab: { id: 61 } });
+    expect(kept()).toEqual(['61']);
+    await vi.advanceTimersByTimeAsync(3 * 60_000 - 1000);
+    expect(kept()).toEqual(['61']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(kept()).toEqual([]);
+  });
+});
+
+describe('saving from the banner', () => {
+  const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
+  const news = { origin: 'https://news.example', url: 'https://news.example/' };
+  const waits = (pending: Record<string, unknown> = {}) => {
+    world.session.pending = {
+      1: {
+        id: 'p1',
+        tabId: 1,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+        ...pending,
+      },
+    };
+  };
+  const stored = () => (world.session.pending as Record<string, Record<string, unknown>>)[1];
+  /** The vault has `entryId` for the username checked, with another password. */
+  const savedAs = (entryId: string, title: string) =>
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'update', entryId, title } }
+        : { ok: true, value: { entryId } },
+    );
+  const changes = () =>
+    client.request.mock.calls.filter(([action]) => 'save' in action || 'update' in action);
+
+  it('says how long the login still waits while the app isn’t running', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    waits({ at: 1_000_000 - 30_000, appOff: true });
+    client.request.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'notRunning',
+      left: 150_000,
+    });
+    // Started meanwhile: saved as any other.
+    client.request.mockResolvedValue({ ok: true, value: { status: 'new' } });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: true, mode: 'save' });
+  });
+
+  it('says how long the login still waits while the vault is locked, and keeps it no longer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    waits({ at: 1_000_000 - 60_000 });
+    client.request.mockResolvedValue({ ok: false, problem: 'locked' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'locked',
+      left: 120_000,
+    });
+    expect(stored()).toMatchObject({ id: 'p1', at: 1_000_000 - 60_000 });
+    // Three minutes after it was typed, it's gone.
+    vi.setSystemTime(1_000_000 + 120_001);
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'expired' });
+  });
+
+  it('asks with an ordinary question once the app it started is up', async () => {
+    waits({ appOff: true });
+    savedAs('e1', 'Bank');
+    client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice' }, bank)).toEqual({
+      ok: false,
+      ask: { id: 'p1', site: 'bank.example', username: 'alice', mode: 'update', title: 'Bank' },
+    });
+  });
+
+  it('asks before it changes the password of a login the banner didn’t name', async () => {
+    waits();
+    savedAs('e1', 'Bank');
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice' }, bank)).toEqual({
+      ok: false,
+      ask: { id: 'p1', site: 'bank.example', username: 'alice', mode: 'update', title: 'Bank' },
+    });
+    expect(changes()).toHaveLength(0);
+    // Update, as the banner then asks: that login.
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice' }, bank)).toEqual({
+      ok: true,
+      mode: 'update',
+    });
+    expect(changes()).toEqual([
+      [{ update: { origin: 'https://bank.example', entryId: 'e1', password: 'hunter2' } }],
+    ]);
+  });
+
+  it('asks again when it would change another login than the banner named', async () => {
+    waits({ mode: 'update', entryId: 'e1', title: 'Bank' });
+    savedAs('e2', 'Bank (work)');
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice@work' }, bank)).toEqual({
+      ok: false,
+      ask: {
+        id: 'p1',
+        site: 'bank.example',
+        username: 'alice@work',
+        mode: 'update',
+        title: 'Bank (work)',
+      },
+    });
+    expect(changes()).toHaveLength(0);
+    expect(stored()).toMatchObject({ entryId: 'e2', username: 'alice@work' });
+  });
+
+  it('names no saved login to a page of another site when it asks', async () => {
+    client.sameSite.mockResolvedValue(false);
+    waits();
+    savedAs('e1', 'Bank');
+    expect(await send({ kind: 'save', id: 'p1', username: 'mallory' }, news)).toEqual({
+      ok: false,
+      ask: { id: 'p1', site: 'bank.example', username: '', mode: 'update', elsewhere: true },
+    });
+    // A username from that page counts for nothing.
+    expect(stored()).toMatchObject({ username: 'alice' });
+  });
+
+  it('leaves a login typed meanwhile as it is', async () => {
+    waits();
+    client.request.mockImplementation(async (action: Record<string, unknown>) => {
+      // The user signed in again in that tab while the app checked.
+      waits({ id: 'p2', password: 'other' });
+      return 'check' in action
+        ? { ok: true, value: { status: 'update', entryId: 'e1', title: 'Bank' } }
+        : { ok: true, value: {} };
+    });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'expired' });
+    expect(stored()).toMatchObject({ id: 'p2', mode: 'save', password: 'other' });
+    expect(stored()?.entryId).toBeUndefined();
+  });
+
+  it('saves nothing for a login saved as it was typed, and says so', async () => {
+    waits();
+    client.request.mockResolvedValue({ ok: true, value: { status: 'saved' } });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: true, mode: 'kept' });
+    expect(changes()).toHaveLength(0);
+    expect(stored()).toBeUndefined();
+  });
+
+  it('says the app needs an update when it can’t read the request', async () => {
+    waits();
+    client.request.mockResolvedValue({ ok: false, problem: 'invalid' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'new' } }
+        : { ok: false, problem: 'invalid' },
+    );
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    // Anything else as it is.
+    client.request.mockResolvedValue({ ok: false, problem: 'tooMany' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'tooMany' });
   });
 });
 

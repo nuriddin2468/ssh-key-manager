@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "On a locked vault, Save in the browser extension's banner opens SSH Key Manager's unlock window and saves the login by itself once you unlock it. If the login would change one you already saved, it asks first. After a failed sign-in, Move to recycle bin also waits for the unlock, then asks you once more.",
+  "ru": "Если хранилище заблокировано, «Сохранить» в баннере расширения для браузера открывает окно разблокировки SSH Key Manager и сохраняет логин само, когда вы его разблокируете. Если логин изменит уже сохранённый, расширение сначала спросит. После неудачного входа «Переместить в корзину» тоже ждёт разблокировки, а затем спрашивает ещё раз.",
+  "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasi bannerindagi «Saqlash» SSH Key Managerning qulfni ochish oynasini ochadi va siz uni ochganingizda loginni oʻzi saqlaydi. Login allaqachon saqlanganini oʻzgartiradigan boʻlsa, avval soʻraydi. Kirib boʻlmaganidan keyin «Savatga koʻchirish» ham qulf ochilishini kutadi, soʻng yana bir bor soʻraydi."
+}

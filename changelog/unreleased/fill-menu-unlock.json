@@ -1,6 +1,0 @@
-{
-  "kind": "improved",
-  "en": "When the vault is locked, the browser extension's fill menu now also offers Unlock in SSH Key Manager on sign-in pages that ask for your email first. If you unlock within a couple of minutes, the menu opens by itself on the same field with the site's logins, as long as you're still there and haven't typed.",
-  "ru": "Когда хранилище заблокировано, меню заполнения расширения для браузера теперь предлагает «Разблокировать в приложении» и на страницах входа, которые сначала спрашивают email. Если разблокировать его в течение пары минут, меню само откроется в том же поле с логинами сайта, если вы всё ещё в нём и ничего не ввели.",
-  "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasining toʻldirish menyusi endi avval email soʻraydigan kirish sahifalarida ham «SSH Key Managerda ochish»ni taklif qiladi. Qulfni bir-ikki daqiqa ichida ochsangiz, siz hali oʻsha maydonda boʻlsangiz va hech narsa kiritmagan boʻlsangiz, menyu shu maydonda sayt loginlari bilan oʻzi ochiladi."
-}

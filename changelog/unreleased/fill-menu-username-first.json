@@ -1,6 +1,0 @@
-{
-  "kind": "improved",
-  "en": "The browser extension's fill menu and popup now show each login's username first, with its title under it, so logins for the same site are easy to tell apart. When the vault is locked, the menu says so and offers Unlock in SSH Key Manager.",
-  "ru": "Меню заполнения и окно расширения для браузера теперь показывают сначала имя пользователя, а под ним название логина, поэтому логины одного сайта легко различить. Если хранилище заблокировано, меню сообщает об этом и предлагает «Разблокировать в приложении».",
-  "uz": "Brauzer kengaytmasining toʻldirish menyusi va oynasi endi avval foydalanuvchi nomini, uning ostida esa login nomini koʻrsatadi, shuning uchun bir sayt loginlarini farqlash oson. Ombor qulflangan boʻlsa, menyu buni aytadi va «SSH Key Managerda ochish»ni taklif qiladi."
-}

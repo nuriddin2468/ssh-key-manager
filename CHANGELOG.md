@@ -4,6 +4,23 @@ What changed in each version of SSH Key Manager. The app shows these notes in yo
 
 <!-- Made from changelog/releases.json by scripts/changelog.mjs: edit that file, then run `node scripts/changelog.mjs write`. -->
 
+## 0.12.1 (2026-12-09)
+
+### Improved
+
+- When SSH Key Manager isn't running, the browser extension's fill menu on sign-in pages offers to open it, then shows the site's logins once you unlock the vault. A new password you set on a sign-up or password-change form meanwhile is kept for 3 minutes: Open and save in the banner starts the app and saves it once you unlock.
+- If SSH Key Manager disconnected this browser, for example after you removed it in the app's settings, the extension's fill menu on sign-in pages says so and offers Connect again. If another vault is open, it says that instead. A login the banner kept for more than 3 minutes now says plainly that it wasn't saved, and that signing in again saves it.
+- On a locked vault, Save in the browser extension's banner opens SSH Key Manager's unlock window and saves the login by itself once you unlock it. If the login would change one you already saved, it asks first. After a failed sign-in, Move to recycle bin also waits for the unlock, then asks you once more.
+- The browser extension says less: short statuses like Saved or Password updated, one sentence where two said the same, and the app's name only where you need it. After a login is moved to the recycle bin, the banner no longer repeats its question, and the popup's list refreshes by itself when a login was changed in the app.
+- When the vault is locked, the browser extension's popup and connect page now open SSH Key Manager's small unlock window. The connect page goes on by itself once the vault is unlocked, or once the app it opened has started.
+- When the vault is locked, the browser extension's fill menu now also offers Unlock on sign-in pages that ask for your email first. If you unlock within a couple of minutes, the menu opens by itself on the same field with the site's logins, as long as you're still there and haven't typed.
+- The browser extension's fill menu and popup now show each login's username first, with its title under it, so logins for the same site are easy to tell apart. When the vault is locked, the menu says so and offers Unlock.
+
+### Fixed
+
+- The browser extension's “Couldn’t sign in?” banner now also appears when a login you filled from the fill menu doesn't work.
+- Generated passphrases no longer use the four words that contain a hyphen, such as t-shirt. Words in a passphrase are joined with hyphens, so such a word looked like two.
+
 ## 0.12.0 (2026-12-04)
 
 ### Before you update

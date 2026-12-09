@@ -1,5 +1,65 @@
 [
   {
+    "version": "0.12.1",
+    "date": "2026-12-09",
+    "changes": [
+      {
+        "kind": "improved",
+        "en": "When SSH Key Manager isn't running, the browser extension's fill menu on sign-in pages offers to open it, then shows the site's logins once you unlock the vault. A new password you set on a sign-up or password-change form meanwhile is kept for 3 minutes: Open and save in the banner starts the app and saves it once you unlock.",
+        "ru": "Если SSH Key Manager не запущен, меню заполнения расширения для браузера на страницах входа предлагает открыть его и показывает логины сайта, когда вы разблокируете хранилище. Новый пароль из формы регистрации или смены пароля расширение хранит 3 минуты: «Открыть и сохранить» в баннере запускает приложение и сохраняет логин после разблокировки.",
+        "uz": "SSH Key Manager ishlamayotgan boʻlsa, brauzer kengaytmasining toʻldirish menyusi kirish sahifalarida uni ochishni taklif qiladi va omborni ochganingizda sayt loginlarini koʻrsatadi. Roʻyxatdan oʻtish yoki parolni almashtirish formasidagi yangi parol 3 daqiqa saqlanadi: bannerdagi «Ochish va saqlash» ilovani ishga tushiradi va omborni ochganingizda uni saqlaydi."
+      },
+      {
+        "kind": "improved",
+        "en": "If SSH Key Manager disconnected this browser, for example after you removed it in the app's settings, the extension's fill menu on sign-in pages says so and offers Connect again. If another vault is open, it says that instead. A login the banner kept for more than 3 minutes now says plainly that it wasn't saved, and that signing in again saves it.",
+        "ru": "Если SSH Key Manager отключил браузер, например после удаления в настройках приложения, меню заполнения на страницах входа сообщает об этом и предлагает «Подключить снова». Если открыто другое хранилище, меню говорит об этом. Если логин ждал в баннере больше 3 минут, баннер прямо говорит, что он не сохранён и что сохранить его можно, войдя снова.",
+        "uz": "SSH Key Manager bu brauzerni uzib qoʻygan boʻlsa (masalan, uni ilova sozlamalarida olib tashlasangiz), toʻldirish menyusi kirish sahifalarida buni aytadi va «Qayta ulash»ni taklif qiladi. Boshqa ombor ochiq boʻlsa, menyu shuni aytadi. Bannerda 3 daqiqadan koʻp kutgan login haqida endi u saqlanmagani va qayta kirsangiz saqlanishi aniq aytiladi."
+      },
+      {
+        "kind": "improved",
+        "en": "On a locked vault, Save in the browser extension's banner opens SSH Key Manager's unlock window and saves the login by itself once you unlock it. If the login would change one you already saved, it asks first. After a failed sign-in, Move to recycle bin also waits for the unlock, then asks you once more.",
+        "ru": "Если хранилище заблокировано, «Сохранить» в баннере расширения для браузера открывает окно разблокировки SSH Key Manager и сохраняет логин само, когда вы его разблокируете. Если логин изменит уже сохранённый, расширение сначала спросит. После неудачного входа «Переместить в корзину» тоже ждёт разблокировки, а затем спрашивает ещё раз.",
+        "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasi bannerindagi «Saqlash» SSH Key Managerning qulfni ochish oynasini ochadi va siz uni ochganingizda loginni oʻzi saqlaydi. Login allaqachon saqlanganini oʻzgartiradigan boʻlsa, avval soʻraydi. Kirib boʻlmaganidan keyin «Savatga koʻchirish» ham qulf ochilishini kutadi, soʻng yana bir bor soʻraydi."
+      },
+      {
+        "kind": "improved",
+        "en": "The browser extension says less: short statuses like Saved or Password updated, one sentence where two said the same, and the app's name only where you need it. After a login is moved to the recycle bin, the banner no longer repeats its question, and the popup's list refreshes by itself when a login was changed in the app.",
+        "ru": "Расширение для браузера стало лаконичнее: короткие статусы вроде «Сохранено» или «Пароль обновлён», одно предложение вместо двух и название приложения только там, где оно нужно. После перемещения логина в корзину баннер не повторяет вопрос, а список в окне расширения сам обновляется, если логин изменили в приложении.",
+        "uz": "Brauzer kengaytmasi qisqaroq gapiradi: «Saqlandi» yoki «Parol yangilandi» kabi qisqa holatlar, ikki gap oʻrniga bitta, ilova nomi esa faqat kerak joyda. Login savatga koʻchirilgach, banner savolini takrorlamaydi, login ilovada oʻzgartirilgan boʻlsa, kengaytma oynasidagi roʻyxat oʻzi yangilanadi."
+      },
+      {
+        "kind": "improved",
+        "en": "When the vault is locked, the browser extension's popup and connect page now open SSH Key Manager's small unlock window. The connect page goes on by itself once the vault is unlocked, or once the app it opened has started.",
+        "ru": "Когда хранилище заблокировано, окно расширения для браузера и его страница подключения теперь открывают маленькое окно разблокировки SSH Key Manager. Страница подключения продолжает сама, как только хранилище разблокировано или открытое ею приложение запустилось.",
+        "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasi oynasi va uning ulanish sahifasi endi SSH Key Managerning kichik qulfni ochish oynasini ochadi. Ombor ochilganda yoki sahifa ochgan ilova ishga tushganda, ulanish sahifasi oʻzi davom etadi."
+      },
+      {
+        "kind": "improved",
+        "en": "When the vault is locked, the browser extension's fill menu now also offers Unlock on sign-in pages that ask for your email first. If you unlock within a couple of minutes, the menu opens by itself on the same field with the site's logins, as long as you're still there and haven't typed.",
+        "ru": "Когда хранилище заблокировано, меню заполнения расширения для браузера теперь предлагает «Разблокировать» и на страницах входа, которые сначала спрашивают email. Если разблокировать его в течение пары минут, меню само откроется в том же поле с логинами сайта, если вы всё ещё в нём и ничего не ввели.",
+        "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasining toʻldirish menyusi endi avval email soʻraydigan kirish sahifalarida ham «Omborni ochish»ni taklif qiladi. Qulfni bir-ikki daqiqa ichida ochsangiz, siz hali oʻsha maydonda boʻlsangiz va hech narsa kiritmagan boʻlsangiz, menyu shu maydonda sayt loginlari bilan oʻzi ochiladi."
+      },
+      {
+        "kind": "improved",
+        "en": "The browser extension's fill menu and popup now show each login's username first, with its title under it, so logins for the same site are easy to tell apart. When the vault is locked, the menu says so and offers Unlock.",
+        "ru": "Меню заполнения и окно расширения для браузера теперь показывают сначала имя пользователя, а под ним название логина, поэтому логины одного сайта легко различить. Если хранилище заблокировано, меню сообщает об этом и предлагает «Разблокировать».",
+        "uz": "Brauzer kengaytmasining toʻldirish menyusi va oynasi endi avval foydalanuvchi nomini, uning ostida esa login nomini koʻrsatadi, shuning uchun bir sayt loginlarini farqlash oson. Ombor qulflangan boʻlsa, menyu buni aytadi va «Omborni ochish»ni taklif qiladi."
+      },
+      {
+        "kind": "fixed",
+        "en": "The browser extension's “Couldn’t sign in?” banner now also appears when a login you filled from the fill menu doesn't work.",
+        "ru": "Баннер «Не получилось войти?» в расширении для браузера теперь появляется и тогда, когда не подошёл логин, заполненный из меню заполнения.",
+        "uz": "Brauzer kengaytmasidagi «Kirib boʻlmadimi?» banneri endi toʻldirish menyusidan toʻldirilgan login ishlamaganda ham chiqadi."
+      },
+      {
+        "kind": "fixed",
+        "en": "Generated passphrases no longer use the four words that contain a hyphen, such as t-shirt. Words in a passphrase are joined with hyphens, so such a word looked like two.",
+        "ru": "Сгенерированные парольные фразы больше не берут четыре слова с дефисом внутри, вроде t-shirt. Слова во фразе соединяются дефисами, и такое слово выглядело как два.",
+        "uz": "Yaratilgan parol iboralarida endi ichida chiziqcha bor toʻrtta soʻz, masalan t-shirt, ishlatilmaydi. Iboradagi soʻzlar chiziqcha bilan ulanadi, shuning uchun bunday soʻz ikkita soʻzdek koʻrinardi."
+      }
+    ]
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-04",
     "changes": [

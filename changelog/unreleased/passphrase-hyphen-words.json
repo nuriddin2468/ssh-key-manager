@@ -1,6 +1,0 @@
-{
-  "kind": "fixed",
-  "en": "Generated passphrases no longer use the four words that contain a hyphen, such as t-shirt. Words in a passphrase are joined with hyphens, so such a word looked like two.",
-  "ru": "Сгенерированные парольные фразы больше не берут четыре слова с дефисом внутри, вроде t-shirt. Слова во фразе соединяются дефисами, и такое слово выглядело как два.",
-  "uz": "Yaratilgan parol iboralarida endi ichida chiziqcha bor toʻrtta soʻz, masalan t-shirt, ishlatilmaydi. Iboradagi soʻzlar chiziqcha bilan ulanadi, shuning uchun bunday soʻz ikkita soʻzdek koʻrinardi."
-}

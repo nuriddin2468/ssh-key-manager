@@ -1,6 +1,0 @@
-{
-  "kind": "improved",
-  "en": "When SSH Key Manager isn't running, the browser extension's fill menu on sign-in pages offers to open it, then shows the site's logins once you unlock the vault. A new password you set on a sign-up or password-change form meanwhile is kept for 3 minutes: Open and save in the banner starts the app and saves it once you unlock.",
-  "ru": "Если SSH Key Manager не запущен, меню заполнения расширения для браузера на страницах входа предлагает открыть его и показывает логины сайта, когда вы разблокируете хранилище. Новый пароль из формы регистрации или смены пароля расширение хранит 3 минуты: «Открыть и сохранить» в баннере запускает приложение и сохраняет логин после разблокировки.",
-  "uz": "SSH Key Manager ishlamayotgan boʻlsa, brauzer kengaytmasining toʻldirish menyusi kirish sahifalarida uni ochishni taklif qiladi va omborni ochganingizda sayt loginlarini koʻrsatadi. Roʻyxatdan oʻtish yoki parolni almashtirish formasidagi yangi parol 3 daqiqa saqlanadi: bannerdagi «Ochish va saqlash» ilovani ishga tushiradi va omborni ochganingizda uni saqlaydi."
-}

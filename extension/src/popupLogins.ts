@@ -102,8 +102,15 @@ export function siteLogins(origin: string): HTMLElement {
     status,
   );
 
-  const say = (text: string) => {
+  const say = (text: string, tone: 'success' | 'problem' = 'success') => {
+    status.className = `logins-status ${tone}`;
     status.textContent = text;
+  };
+
+  /** The login changed in the app meanwhile: show the list as it is now, and say why. */
+  const gone = async () => {
+    say(t('changeNotFound'), 'problem');
+    await load('');
   };
 
   const changed = () => {
@@ -237,10 +244,14 @@ export function siteLogins(origin: string): HTMLElement {
         busy(true);
         const result = await changeLogin(origin, { edit });
         password.value = '';
+        if (!result.ok && result.problem === 'notFound') {
+          await gone();
+          return;
+        }
         if (!result.ok) {
           busy(false);
           problem.textContent = t(changeProblem(result.problem));
-          (result.problem === 'notFound' ? cancel : save).focus();
+          save.focus();
           return;
         }
         changed();
@@ -289,6 +300,10 @@ export function siteLogins(origin: string): HTMLElement {
         keep.disabled = true;
         confirm.disabled = true;
         const result = await changeLogin(origin, { remove: { entryId: login.id } });
+        if (!result.ok && result.problem === 'notFound') {
+          await gone();
+          return;
+        }
         if (!result.ok) {
           keep.disabled = false;
           confirm.disabled = false;

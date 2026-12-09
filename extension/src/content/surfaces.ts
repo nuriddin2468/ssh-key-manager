@@ -1020,7 +1020,7 @@ export class SaveBanner extends Surface {
       username.spellcheck = false;
       username.maxLength = 256;
       username.placeholder = t('usernamePlaceholder');
-      username.setAttribute('aria-label', t('usernameLabel'));
+      username.setAttribute('aria-label', t('usernameField'));
       text.append(username);
     }
     const later = element('button', 'btn', t('notNow'));
@@ -1065,8 +1065,7 @@ export class SaveBanner extends Surface {
       say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
       if (result.gone) end();
       if (result.ok) {
-        actions.remove();
-        if (username) username.disabled = true;
+        end();
         // Once the user can see it said so: they may be in the app's window.
         whenInFront(() =>
           setTimeout(() => {
@@ -1188,8 +1187,11 @@ export class SignInBanner extends Surface {
       drawText(announce, `${title} ${failed}`);
     }, 50);
 
+    /** Answered: the actions go, and focus on them moves to the close button. */
     const finish = () => {
+      const focused = this.root.activeElement;
       actions.remove();
+      if (focused && focused !== close && focused !== panel) close.focus();
       this.timer = setTimeout(() => this.hide(), SIGN_IN_DONE_FOR);
     };
     const dismiss = (event: Event) => {
@@ -1231,7 +1233,11 @@ export class SignInBanner extends Surface {
         const result = await this.handlers.onRemove();
         confirm.removeAttribute('aria-busy');
         say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
-        if (result.ok) finish();
+        if (result.ok) {
+          // The question is answered: only the title and what came of it stay.
+          detail.remove();
+          finish();
+        }
       });
     });
 

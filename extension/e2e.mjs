@@ -583,7 +583,7 @@ try {
   check('Connect again opens the connect page', reconnect !== null);
   check(
     'the popup says this browser was disconnected',
-    (await popupText()).includes('This browser was disconnected'),
+    (await popupText()).includes('Browser disconnected'),
   );
   // Connected again there.
   if (reconnect) {

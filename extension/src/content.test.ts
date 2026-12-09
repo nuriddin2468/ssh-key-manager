@@ -870,7 +870,7 @@ describe('the save banner on a locked vault', () => {
     await banner.onSave({ ...OFFER, appOff: true }, 'alice');
     for (const port of world.ports) port.drop();
     await settle();
-    expect(stopped).toHaveBeenCalledWith(t('saveAppNotReady'), false);
+    expect(stopped).toHaveBeenCalledWith(t('changeLocked'), false);
     // And once the login is gone, that it's gone.
     const late = await saveBanner([{ ok: false, problem: 'notRunning', left: 0 }]);
     expect(await late.onSave(OFFER, 'alice')).toEqual({

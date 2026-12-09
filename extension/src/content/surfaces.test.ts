@@ -243,15 +243,15 @@ describe('the menu', () => {
     expect(root.querySelector('.body')?.textContent).toBe('');
     expect([...root.querySelectorAll('[data-text]')].map(drawnText)).toEqual([
       'The vault is locked',
-      'Unlock in SSH Key Manager',
+      'Unlock',
     ]);
   });
 });
 
 describe('the menu’s other states', () => {
   it.each([
-    ['notRunning', 'SSH Key Manager isn’t running', 'Open SSH Key Manager'],
-    ['disconnected', 'This browser was disconnected', 'Connect again'],
+    ['notRunning', 'SSH Key Manager isn’t running', 'Open the app'],
+    ['disconnected', 'Browser disconnected', 'Connect again'],
   ] as const)('%s: one action, described by what stands in the way', (state, line, label) => {
     vi.spyOn(performance, 'now').mockReturnValue(10_000);
     const onAction = vi.fn();
@@ -287,7 +287,7 @@ describe('the locked menu', () => {
     const items = root.querySelectorAll<HTMLButtonElement>('[role=menuitem]');
     expect(items).toHaveLength(1);
     const unlock = items[0] as HTMLButtonElement;
-    expect(drawnText(unlock)).toBe('Unlock in SSH Key Manager');
+    expect(drawnText(unlock)).toBe('Unlock');
     const described = root.getElementById(unlock.getAttribute('aria-describedby') ?? '');
     expect(drawnText(described)).toBe('The vault is locked');
   });
@@ -537,9 +537,15 @@ describe('the banner', () => {
     if (!input) return;
     input.value = ' alice@bank.example ';
     vi.spyOn(performance, 'now').mockReturnValue(10_000 + SETTLE_MS);
+    input.focus();
     press(input, 'Enter');
     await microtasks();
     expect(onSave).toHaveBeenCalledWith(offer, 'alice@bank.example');
+    // Saved: the field and the buttons are done, and focus stays in the banner.
+    expect(input.disabled).toBe(true);
+    expect(inside(banner).root.activeElement).toBe(
+      inside(banner).root.querySelector('button.close'),
+    );
   });
 
   describe('while the vault is locked', () => {
@@ -793,10 +799,15 @@ describe('the "couldn\u2019t sign in?" banner', () => {
     choose(update);
     expect(onUpdate).not.toHaveBeenCalled();
     clock.mockReturnValue(10_000 + SETTLE_MS);
+    update?.focus();
     choose(update);
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(inside(banner).root.querySelector('.status')?.textContent).not.toBe('');
     expect(buttons(banner)).toHaveLength(0);
+    // Focus was on Update, which left: it goes to the close button, not the page.
+    expect(inside(banner).root.activeElement).toBe(
+      inside(banner).root.querySelector('button.close'),
+    );
   });
 
   it('asks before it removes the login, and lets the user keep it', async () => {
@@ -822,6 +833,21 @@ describe('the "couldn\u2019t sign in?" banner', () => {
     await microtasks();
     expect(onRemove).toHaveBeenCalledTimes(1);
     expect(inside(banner).root.querySelector('.status')?.textContent).toBe('Moved');
+    // Answered: the question goes, not to say it twice.
+    expect(inside(banner).root.querySelector('.detail')).toBeNull();
+  });
+
+  it('keeps the question while the removal waits for the vault', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(20_000);
+    const onRemove = vi.fn(async () => ({ ok: false, message: 'Waiting', waiting: true }));
+    const banner = new SignInBanner({ onUpdate: vi.fn(), onRemove, onDismiss: vi.fn() });
+    banner.show(login);
+    clock.mockReturnValue(20_000 + SETTLE_MS);
+    choose(buttons(banner)[0]);
+    clock.mockReturnValue(20_000 + 3 * SETTLE_MS);
+    choose(buttons(banner)[1]);
+    await microtasks();
+    expect(inside(banner).root.querySelector('.detail')).not.toBeNull();
   });
 
   it('comes back ready once the vault opened after Remove, and removes nothing by itself', async () => {

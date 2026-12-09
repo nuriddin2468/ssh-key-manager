@@ -555,6 +555,9 @@ p {
 .setting .logins-status.success {
   color: var(--ok);
 }
+.setting .logins-status.problem {
+  color: var(--warning);
+}
 .confirm-text {
   font-size: 12.5px;
   line-height: 18px;

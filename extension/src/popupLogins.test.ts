@@ -116,11 +116,39 @@ describe("the site's logins", () => {
     section.querySelector('form')?.requestSubmit();
     await settle();
     expect(section.querySelector('[role=alert]')?.textContent).toBe(
-      'Update SSH Key Manager to edit or remove logins from the browser.',
+      'Update SSH Key Manager to change logins here.',
     );
     // The typed password doesn't stay in the field.
     expect(password.value).toBe('');
   });
+
+  it.each([
+    ['edited', 'Edit “Bank” (alice)', 'Save'],
+    ['removed', 'Edit “Bank (old)”', 'Move to recycle bin'],
+  ])(
+    'show the list as it is now when the login was changed in the app (%s)',
+    async (_, edit, act) => {
+      client.changeLogin.mockResolvedValue({ ok: false, problem: 'notFound' });
+      const section = await shown();
+      buttonNamed(section, edit).click();
+      if (act === 'Save') {
+        inputs(section)[1].value = 'n3w';
+        section.querySelector('form')?.requestSubmit();
+      } else {
+        buttonNamed(section, act).click();
+        buttonNamed(section, act).click();
+      }
+      client.request.mockResolvedValue({ ok: true, value: { logins: [LOGINS[0]] } });
+      await settle();
+      // No stale form: the list again, fetched afresh, and a line saying why.
+      expect(section.querySelector('form')).toBeNull();
+      expect(section.querySelectorAll('li.login')).toHaveLength(1);
+      const status = section.querySelector('.logins-status');
+      expect(status?.textContent).toBe('This login was removed or changed in the app.');
+      expect(status?.classList.contains('problem')).toBe(true);
+      expect(document.activeElement?.tagName).toBe('H2');
+    },
+  );
 
   it('go to the recycle bin only once the user confirms', async () => {
     const section = await shown();

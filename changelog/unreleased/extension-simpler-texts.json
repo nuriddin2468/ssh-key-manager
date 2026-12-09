@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "The browser extension says less: short statuses like Saved or Password updated, one sentence where two said the same, and the app's name only where you need it. After a login is moved to the recycle bin, the banner no longer repeats its question, and the popup's list refreshes by itself when a login was changed in the app.",
+  "ru": "Расширение для браузера стало лаконичнее: короткие статусы вроде «Сохранено» или «Пароль обновлён», одно предложение вместо двух и название приложения только там, где оно нужно. После перемещения логина в корзину баннер не повторяет вопрос, а список в окне расширения сам обновляется, если логин изменили в приложении.",
+  "uz": "Brauzer kengaytmasi qisqaroq gapiradi: «Saqlandi» yoki «Parol yangilandi» kabi qisqa holatlar, ikki gap oʻrniga bitta, ilova nomi esa faqat kerak joyda. Login savatga koʻchirilgach, banner savolini takrorlamaydi, login ilovada oʻzgartirilgan boʻlsa, kengaytma oynasidagi roʻyxat oʻzi yangilanadi."
+}

@@ -36,11 +36,25 @@ declare namespace WebExt {
     remove(keys: string | string[]): Promise<void>;
   }
 
+  /** A connection between a content script and the background; it ends when either side or the page goes. */
+  interface Port {
+    name: string;
+    /** On the background's side: the frame that connected. */
+    sender?: MessageSender;
+    postMessage(message: unknown): void;
+    disconnect(): void;
+    onMessage: { addListener(listener: (message: unknown) => void): void };
+    /** When the other side disconnected, or its page went. */
+    onDisconnect: { addListener(listener: () => void): void };
+  }
+
   interface Api {
     runtime: {
       id: string;
       sendNativeMessage(application: string, message: object): Promise<unknown>;
       sendMessage(message: unknown): Promise<unknown>;
+      connect(info: { name: string }): Port;
+      onConnect: { addListener(listener: (port: Port) => void): void };
       getURL(path: string): string;
       onMessage: {
         addListener(

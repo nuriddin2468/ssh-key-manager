@@ -344,6 +344,8 @@ describe('the first step of a two-step sign-in', () => {
       `<form id="signUpForm"><input id="email" type="email" autocomplete="username"><button>Continue</button></form>`,
       `<form><input id="email" type="email" autocomplete="username">
         <input type="password" autocomplete="new-password"></form>`,
+      // A lost password, even with the field marked as the username.
+      `<form action="/forgot-password"><input id="email" type="email" autocomplete="username"><button>Send link</button></form>`,
       // A search, a checkout, a contact form, or a form with more to fill in.
       `<form action="/search"><input id="email" type="text" name="user"><button>Next</button></form>`,
       `<form action="/checkout/contact"><input id="email" type="email" name="email"><button>Continue</button></form>`,
@@ -356,6 +358,36 @@ describe('the first step of a two-step sign-in', () => {
     for (const html of others) {
       page(html);
       expect(isSignInStep(input('#email')), html).toBe(false);
+    }
+  });
+
+  it('goes by the path a form is sent to, not where to go after signing in', () => {
+    page(`<form action="/Account/Login?ReturnUrl=%2Fcheckout"><input id="a" type="email" autocomplete="username"></form>
+      <form action="/Account/Login?ReturnUrl=%2Fcheckout"><input id="b" type="email" name="email"></form>
+      <form action="/signin?continue=%2Fsearch"><input id="c" type="email" name="email"></form>
+      <form action="/login?next=/account/subscriptions"><input id="d" type="email" name="email"></form>`);
+    for (const id of ['#a', '#b', '#c', '#d']) expect(isSignInStep(input(id)), id).toBe(true);
+  });
+
+  it('takes a field marked as the username for a sign-in on a form for something else', () => {
+    // Signing in on the way to paying.
+    page(
+      `<form action="/checkout"><input id="email" type="email" autocomplete="username"><button>Continue</button></form>`,
+    );
+    expect(isSignInStep(input('#email'))).toBe(true);
+  });
+
+  it('is not a newsletter form on a sign-in page', () => {
+    for (const [path, label] of [
+      ['/login', 'Subscribe'],
+      ['/auth/login', 'Подписаться'],
+      ['/kirish', 'Obuna boʻlish'],
+    ] as const) {
+      at(path);
+      page(
+        `<form class="footer-form"><input id="email" type="email" name="email"><button>${label}</button></form>`,
+      );
+      expect(isSignInStep(input('#email')), `${path} ${label}`).toBe(false);
     }
   });
 

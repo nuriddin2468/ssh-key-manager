@@ -23,7 +23,8 @@
 // email field (content/fields.ts tells them apart). Once the user chose
 // Unlock and the vault opened in the app (within `UNLOCK_WAIT`), the menu
 // shows the logins on that field, if the user is still on it and typed
-// nothing meanwhile: right away, or when they come back to the page.
+// nothing meanwhile: right away, or when they come back to the page. Moving
+// to another field or typing stops the wait, and the background's asking.
 //
 // Nothing is filled on its own: a page can't make the extension fill a
 // field without the user choosing a login in the menu. Events a page script
@@ -66,6 +67,8 @@ import {
   type SaveReply,
   type SignInCheckReply,
   type ToBackground,
+  UNLOCK_KEEP_AWAKE,
+  UNLOCK_PORT,
   UNLOCK_WAIT,
   type UnlockReply,
 } from './shared/messages';
@@ -120,14 +123,16 @@ function start(): void {
   let filledPassword: HTMLInputElement | null = null;
   /**
    * The field the user chose Unlock on in the menu, while the app asks for
-   * the master password: when, how many key presses there had been, and
-   * whether the vault opened since.
+   * the master password: when, whether the vault opened since, and the port
+   * the background answers on (`UNLOCK_PORT`).
    */
   let unlocking: {
     input: HTMLInputElement;
     at: number;
-    keystrokes: number;
     unlocked: boolean;
+    port: WebExt.Port;
+    /** The timer that says on the port that this page still waits. */
+    awake: ReturnType<typeof setInterval>;
   } | null = null;
   /** The login the "couldn't sign in?" banner names, and the password field it is about. */
   let failed: { entryId: string; field: HTMLInputElement } | null = null;
@@ -148,12 +153,16 @@ function start(): void {
   const menu = new LoginMenu({
     onPick: (login) => void pick(login.id),
     onUnlock: () => {
-      const input = active?.input ?? null;
+      const input = active?.input;
       menu.hide();
+      if (!input) {
+        void send({ kind: 'unlock' });
+        return;
+      }
       // Back to the field, as after Escape: its logins show there once the
       // vault opened.
-      input?.focus();
-      void unlock(input);
+      input.focus();
+      unlock(input);
     },
     onLeave: () => {
       const input = active?.input;
@@ -210,6 +219,8 @@ function start(): void {
       menu.hide();
       return;
     }
+    // The vault is open: nothing more to wait for on this field.
+    if (reply?.state === 'ready' && unlocking?.input === input) stopUnlocking();
     if (reply?.state === 'ready' && reply.logins.length > 0)
       menu.showLogins(input, forUsername(reply.logins, fields.username?.value ?? ''));
     else if (reply?.state === 'locked' && (fields.password || isSignInStep(input)))
@@ -218,42 +229,74 @@ function start(): void {
   }
 
   /**
-   * Asks the app to unlock the vault: the user chose Unlock in the menu on
-   * `input` (a real click or key press, as the menu checks). The answer
-   * comes once the vault opened, or `UNLOCK_WAIT` passed.
+   * Asks the app to unlock the vault, and waits for it to open: the user
+   * chose Unlock in the menu on `input` (a real click or key press, as the
+   * menu checks). The background answers once the vault opened, or
+   * `UNLOCK_WAIT` passed.
    */
-  async function unlock(input: HTMLInputElement | null): Promise<void> {
-    const asked = input ? { input, at: performance.now(), keystrokes, unlocked: false } : null;
-    unlocking = asked;
-    const reply = await send<UnlockReply>({ kind: 'unlock' });
-    if (!asked || unlocking !== asked) return;
-    if (!reply?.unlocked) {
-      unlocking = null;
+  function unlock(input: HTMLInputElement): void {
+    stopUnlocking();
+    let port: WebExt.Port;
+    try {
+      port = ext.runtime.connect({ name: UNLOCK_PORT });
+    } catch {
+      // The extension was updated or removed: this script is cut off.
       return;
     }
-    asked.unlocked = true;
-    reopen();
+    // Keeps the background awake while it asks the app (`UNLOCK_KEEP_AWAKE`).
+    const awake = setInterval(() => {
+      try {
+        port.postMessage({ waiting: true });
+      } catch {
+        // Gone: `onDisconnect` stops this.
+      }
+    }, UNLOCK_KEEP_AWAKE);
+    const asked = { input, at: performance.now(), unlocked: false, port, awake };
+    unlocking = asked;
+    // The background lets go once it answered: `onDisconnect` stops the timer.
+    port.onMessage.addListener((message) => {
+      if (unlocking !== asked) return;
+      if ((message as UnlockReply | null)?.unlocked !== true) {
+        stopUnlocking();
+        return;
+      }
+      asked.unlocked = true;
+      reopen();
+    });
+    port.onDisconnect.addListener(() => {
+      clearInterval(awake);
+      if (unlocking === asked && !asked.unlocked) unlocking = null;
+    });
+  }
+
+  /** Stops waiting for the vault to open, and tells the background so. */
+  function stopUnlocking(): void {
+    const asked = unlocking;
+    unlocking = null;
+    if (asked) clearInterval(asked.awake);
+    try {
+      asked?.port.disconnect();
+    } catch {
+      // Gone already.
+    }
   }
 
   /**
    * Shows the logins on the field the user chose Unlock on, once the vault
-   * opened: if focus is still there, the user typed nothing since, and it's
-   * within `UNLOCK_WAIT`. While the window is behind the app's, when the user
-   * comes back to it (`focusin` on the field). Once.
+   * opened: if focus is still there and it's within `UNLOCK_WAIT` (typing
+   * or moving to another field stopped the wait). While the window is
+   * behind the app's, when the user comes back to it (`focusin` on the
+   * field). Once.
    */
   function reopen(): void {
     const asked = unlocking;
     if (!asked?.unlocked) return;
-    const still =
-      performance.now() - asked.at <= UNLOCK_WAIT &&
-      keystrokes === asked.keystrokes &&
-      document.activeElement === asked.input;
-    if (!still) {
-      unlocking = null;
+    if (performance.now() - asked.at > UNLOCK_WAIT || document.activeElement !== asked.input) {
+      stopUnlocking();
       return;
     }
     if (!document.hasFocus()) return;
-    unlocking = null;
+    stopUnlocking();
     void offer(asked.input);
   }
 
@@ -369,14 +412,13 @@ function start(): void {
       if (!event.isTrusted) return;
       const target = event.target;
       if (menu.contains(target) || banner.contains(target) || signIn.contains(target)) return;
+      // Moved on from the field the user chose Unlock on: stop waiting.
+      if (unlocking && target !== unlocking.input) stopUnlocking();
       // A page's own `focus()` is trusted too: it opens nothing.
       if (focusedByUser(target) && target instanceof HTMLInputElement) void offer(target);
       // Back from the app's unlock window, on the field the user unlocked from.
       else if (unlocking?.unlocked && target === unlocking.input) reopen();
-      else {
-        menu.hide();
-        if (target !== unlocking?.input) unlocking = null;
-      }
+      else menu.hide();
     },
     true,
   );
@@ -384,7 +426,8 @@ function start(): void {
   // Back to the window from the app's: where focus coming back to the field
   // sends no `focusin`.
   window.addEventListener('focus', (event) => {
-    if (event.isTrusted && event.target === window) setTimeout(reopen, 0);
+    // `focus` doesn't bubble: only the window's own comes here.
+    if (event.isTrusted) setTimeout(reopen, 0);
   });
 
   document.addEventListener(
@@ -408,8 +451,6 @@ function start(): void {
       if (!event.isTrusted) return;
       const target = event.target;
       if (menu.contains(target)) return;
-      // The user moved on, or clicked the field again: it opens as usual.
-      unlocking = null;
       if (!banner.contains(target) && !signIn.contains(target)) pressedAt = performance.now();
       if (target instanceof HTMLInputElement) {
         // A click into the field that already has focus opens the menu again.
@@ -481,6 +522,8 @@ function start(): void {
       if (!event.isTrusted) return;
       typing.observe(event);
       keystrokes += 1;
+      // Typed: the logins don't open on their own any more.
+      stopUnlocking();
       const target = event.target;
       if (target instanceof HTMLInputElement && !target.form && !isPassword(target))
         typedUsername = target;

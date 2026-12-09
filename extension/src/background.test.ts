@@ -9,13 +9,22 @@ type Listener = (
 
 // The browser, as far as the background uses it; set up before it loads.
 const world = vi.hoisted(() => {
-  const state = { listener: null as Listener | null, session: {} as Record<string, unknown> };
+  const state = {
+    listener: null as Listener | null,
+    connected: null as ((port: WebExt.Port) => void) | null,
+    session: {} as Record<string, unknown>,
+  };
   (globalThis as { chrome?: unknown }).chrome = {
     runtime: {
       id: 'ext',
       onMessage: {
         addListener: (listener: Listener) => {
           state.listener = listener;
+        },
+      },
+      onConnect: {
+        addListener: (listener: (port: WebExt.Port) => void) => {
+          state.connected = listener;
         },
       },
     },
@@ -97,39 +106,73 @@ describe('which page is asking', () => {
   });
 });
 
+/** A page's end of a port to the background: what it was told, and whether it is still open. */
+interface PagePort {
+  told: unknown[];
+  open: boolean;
+  /** The page goes (closed, navigated) or stops waiting. */
+  leave(): void;
+}
+
+/** Connects from a content script, as the menu's Unlock does. */
+function connect(sender: WebExt.MessageSender, name = 'unlock'): PagePort {
+  const page: PagePort = { told: [], open: true, leave: () => undefined };
+  const gone: (() => void)[] = [];
+  const port: WebExt.Port = {
+    name,
+    sender: { id: 'ext', tab: { id: 1 }, frameId: 0, ...sender },
+    postMessage: (message) => {
+      if (!page.open) throw new Error('disconnected');
+      page.told.push(message);
+    },
+    disconnect: () => {
+      page.open = false;
+    },
+    onMessage: { addListener: () => undefined },
+    onDisconnect: { addListener: (listener) => gone.push(listener) },
+  };
+  page.leave = () => {
+    page.open = false;
+    for (const listener of gone) listener();
+  };
+  world.connected?.(port);
+  return page;
+}
+
 describe('unlocking', () => {
   const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     client.unlockVault.mockReset();
     client.showApp.mockReset();
     client.hello.mockReset();
     vi.useFakeTimers();
+    // A background of its own: no watch left from another test.
+    vi.resetModules();
+    await import('./background');
   });
 
-  it('asks the app to unlock without its main window, and answers once the vault is open', async () => {
+  it('asks the app to unlock without its main window, and tells the page once the vault is open', async () => {
     client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
     client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
-    let reply: unknown = 'waiting';
-    void send({ kind: 'unlock' }, bank).then((answer) => {
-      reply = answer;
-    });
+    const page = connect(bank);
     await vi.advanceTimersByTimeAsync(0);
     expect(client.unlockVault).toHaveBeenCalledTimes(1);
     expect(client.showApp).not.toHaveBeenCalled();
     // The user is still typing the master password in the app.
     await vi.advanceTimersByTimeAsync(2000);
-    expect(reply).toBe('waiting');
+    expect(page.told).toEqual([]);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(reply).toEqual({ unlocked: true });
+    expect(page.told).toEqual([{ unlocked: true }]);
+    expect(page.open).toBe(false);
     expect(client.hello).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after two minutes, asking the app at a modest pace', async () => {
     client.hello.mockResolvedValue({ ok: true, value: 'locked' });
-    const reply = send({ kind: 'unlock' }, bank);
+    const page = connect(bank);
     await vi.advanceTimersByTimeAsync(2 * 60_000 + 2000);
-    expect(await reply).toEqual({ unlocked: false });
+    expect(page.told).toEqual([{ unlocked: false }]);
     expect(client.hello.mock.calls.length).toBeLessThanOrEqual(80);
     // Done asking.
     const asked = client.hello.mock.calls.length;
@@ -137,23 +180,71 @@ describe('unlocking', () => {
     expect(client.hello).toHaveBeenCalledTimes(asked);
   });
 
+  it('gives each page two minutes from when it asked', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const first = connect(bank);
+    await vi.advanceTimersByTimeAsync(110_000);
+    const second = connect({ ...bank, tab: { id: 2 } });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(first.told).toEqual([{ unlocked: false }]);
+    expect(second.told).toEqual([]);
+    // Unlocked at 122 s.
+    client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(second.told).toEqual([{ unlocked: true }]);
+  });
+
+  it('stops asking once no page waits', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.hello).toHaveBeenCalledTimes(1);
+    page.leave();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.hello).toHaveBeenCalledTimes(1);
+  });
+
   it('stops when the app is gone', async () => {
     client.hello.mockResolvedValue({ ok: false, problem: 'noHost' });
-    const reply = send({ kind: 'unlock' }, bank);
+    const page = connect(bank);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(await reply).toEqual({ unlocked: false });
+    expect(page.told).toEqual([{ unlocked: false }]);
     expect(client.hello).toHaveBeenCalledTimes(1);
   });
 
   it('watches once for every page that waits', async () => {
-    client.hello.mockResolvedValueOnce({ ok: true, value: 'locked' });
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    const first = connect(bank);
+    const second = connect({ ...bank, tab: { id: 2 } });
+    await vi.advanceTimersByTimeAsync(15_000);
+    // Once every 1.5 s, not once per page.
+    expect(client.hello).toHaveBeenCalledTimes(10);
     client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
-    const first = send({ kind: 'unlock' }, bank);
-    const second = send({ kind: 'unlock' }, { ...bank, tab: { id: 2 } });
-    await vi.advanceTimersByTimeAsync(4000);
-    expect(await first).toEqual({ unlocked: true });
-    expect(await second).toEqual({ unlocked: true });
-    expect(client.hello).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(first.told).toEqual([{ unlocked: true }]);
+    expect(second.told).toEqual([{ unlocked: true }]);
+    expect(client.hello).toHaveBeenCalledTimes(11);
+  });
+
+  it('takes no other port, nor one from outside a page', async () => {
+    for (const page of [
+      connect(bank, 'other'),
+      connect({ ...bank, tab: undefined }),
+      connect({ ...bank, id: 'another-extension' }),
+      connect({ origin: 'null', url: 'https://bank.example/sandboxed' }),
+    ]) {
+      expect(page.open).toBe(false);
+    }
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.unlockVault).not.toHaveBeenCalled();
+    expect(client.hello).not.toHaveBeenCalled();
+  });
+
+  it('only asks the app for the save banner’s Unlock, watching nothing', async () => {
+    expect(await send({ kind: 'unlock' }, bank)).toBeNull();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(client.unlockVault).toHaveBeenCalledTimes(1);
+    expect(client.hello).not.toHaveBeenCalled();
   });
 });
 

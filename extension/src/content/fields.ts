@@ -336,9 +336,12 @@ export function typedIn(
  */
 const SIGN_IN =
   /(?<![a-z])(?:log[-_ ]?[io]n|sign[-_ ]?in|auth(?:enticat[a-z]*|ori[sz]e)?|sso|identifier)(?![a-z])/;
-/** Words for what an email field is for besides signing in. */
-const NOT_SIGN_IN =
-  /sign[-_ ]?up|regist|subscri|newsletter|search|checkout|contact|comment|feedback|forgot|reset|recover|invite|waitlist/;
+/** Words for a new account or a lost password: never a sign-in step. */
+const NEW_ACCOUNT =
+  /sign[-_ ]?up|regist|forgot|reset|recover|invite|waitlist|регистр|восстанов|ro.yxatdan|tiklash/;
+/** Words for what else an email field is for; a field marked as the username still signs in. */
+const ELSEWHERE =
+  /subscri|newsletter|search|checkout|contact|comment|feedback|подпис|поиск|найти|obuna|qidir/;
 /** What the button of a sign-in's first step says: on to the password, or sign in. */
 const NEXT_STEP =
   /^(?:next|continue|sign in|log ?in|далее|продолжить|войти|keyingi|davom etish|kirish)$/i;
@@ -348,10 +351,22 @@ function wordsOf(text: string): string {
   return text.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase();
 }
 
-/** What a form says about itself: its address, id, name and class. */
+/**
+ * What a form says about itself: the path it is sent to (not the query,
+ * which often names where to go after signing in), its id, name and class.
+ */
 function formWords(form: HTMLFormElement | null): string {
   if (!form) return '';
-  return ['action', 'id', 'name', 'class'].map((name) => form.getAttribute(name) ?? '').join(' ');
+  let path = '';
+  const action = form.getAttribute('action');
+  if (action) {
+    try {
+      path = new URL(action, form.ownerDocument.baseURI).pathname;
+    } catch {
+      // Not an address: nothing to say.
+    }
+  }
+  return [path, ...['id', 'name', 'class'].map((name) => form.getAttribute(name) ?? '')].join(' ');
 }
 
 /** What the button that sends `form` says. */
@@ -368,12 +383,13 @@ function submitText(form: HTMLFormElement): string {
  * Whether `input` is the first step of a sign-in that asks for the username
  * alone, the password on the next page (Google, Microsoft): a username-only
  * login field (`loginFieldsFor`) marked for passkeys or as the username, or
- * on a form, or a page, whose address or name says it signs in, or the one
- * text field of a form sent with Next, Continue or Sign in. Not on a form
- * for something else (sign-up, subscribe, search, checkout) or one that
- * sets a new password, and not by the page's path alone on a page for
- * something else. What a locked vault offers to unlock on, so that an
- * ordinary email field doesn't nag.
+ * on a form, or a page, whose path or name says it signs in, or the one
+ * text field of a form sent with Next, Continue or Sign in. Never on a form
+ * for a new account or a lost password, or one that sets a new password.
+ * Unless the field is marked as the username, not on a form for something
+ * else (subscribe, search, checkout) by its words or its button's, and not
+ * by the page's path alone on a page for something else. What a locked
+ * vault offers to unlock on, so that an ordinary email field doesn't nag.
  */
 export function isSignInStep(input: HTMLInputElement): boolean {
   const fields = loginFieldsFor(input);
@@ -383,12 +399,13 @@ export function isSignInStep(input: HTMLInputElement): boolean {
     return false;
   }
   const form = input.form;
-  const formSays = wordsOf(formWords(form));
-  if (NOT_SIGN_IN.test(formSays)) return false;
+  const formSays = `${wordsOf(formWords(form))} ${form ? wordsOf(submitText(form)) : ''}`;
+  if (NEW_ACCOUNT.test(formSays)) return false;
   const hints = autocomplete(input);
   if (hints.includes('username') || hints.includes('webauthn')) return true;
+  if (ELSEWHERE.test(formSays)) return false;
   const pageSays = wordsOf(input.ownerDocument.location?.pathname ?? '');
-  if (NOT_SIGN_IN.test(pageSays)) return false;
+  if (NEW_ACCOUNT.test(pageSays) || ELSEWHERE.test(pageSays)) return false;
   if (SIGN_IN.test(formSays) || SIGN_IN.test(pageSays)) return true;
   if (!form) return false;
   return inputs(form).filter(isTextLike).length === 1 && NEXT_STEP.test(submitText(form));

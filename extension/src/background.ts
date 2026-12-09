@@ -20,10 +20,12 @@
 // whether to say the saved password may be out of date: once per login per
 // tab.
 //
-// When the user chooses Unlock in a page's menu, the app asks for the master
-// password in a window of its own and answers at once. The background then
-// asks the app every moment or so, for two minutes at most, whether the vault
-// is open, and tells the page when it is, so the menu can show the logins.
+// When the user chooses Unlock in a page's menu, the page connects
+// (`UNLOCK_PORT`). The app asks for the master password in a window of its
+// own and answers at once. The background then asks the app every moment or
+// so whether the vault is open, while a page waits: each for two minutes at
+// most from when it asked, until it goes or stops waiting. It tells the pages
+// when the vault opened, so their menus can show the logins.
 
 import {
   type CheckResult,
@@ -46,6 +48,7 @@ import {
   type SignInCheckReply,
   type ToBackground,
   type ToContent,
+  UNLOCK_PORT,
   UNLOCK_WAIT,
   type UnlockReply,
 } from './shared/messages';
@@ -175,30 +178,46 @@ async function loginsFor(origin: string): Promise<LoginsReply> {
   return reply;
 }
 
-/** The watch for the vault to open, one for every page that waits. */
-let unlocking: Promise<boolean> | null = null;
+/** The pages waiting for the vault to open, each with when it stops. */
+const waiting = new Map<WebExt.Port, number>();
+/** Whether the background is asking the app about the vault, for every page that waits. */
+let watching = false;
+
+/** Tells a waiting page whether the vault opened, and lets it go. */
+function answer(port: WebExt.Port, unlocked: boolean): void {
+  waiting.delete(port);
+  const reply: UnlockReply = { unlocked };
+  try {
+    port.postMessage(reply);
+    port.disconnect();
+  } catch {
+    // The page went meanwhile.
+  }
+}
 
 /**
- * Resolves with whether the vault opened within `UNLOCK_WAIT`: asks the
- * app (`hello`, which needs no pairing) every `UNLOCK_POLL` until it says
- * unlocked. False at once if the app can't be asked or has no vault.
+ * Asks the app (`hello`, which needs no pairing) every `UNLOCK_POLL` whether
+ * the vault opened, while a page waits: one watch for all of them. A page
+ * waits `UNLOCK_WAIT` from when it connected. All are told at once if the app
+ * can't be asked or has no vault.
  */
-function whenUnlocked(): Promise<boolean> {
-  unlocking ??= (async () => {
-    const until = Date.now() + UNLOCK_WAIT;
-    try {
-      while (Date.now() < until) {
-        await new Promise((resolve) => setTimeout(resolve, UNLOCK_POLL));
-        const state = await hello();
-        if (!state.ok || state.value === 'missing') return false;
-        if (state.value === 'unlocked') return true;
-      }
-      return false;
-    } finally {
-      unlocking = null;
+async function watchUnlock(): Promise<void> {
+  if (watching) return;
+  watching = true;
+  try {
+    while (waiting.size > 0) {
+      await new Promise((resolve) => setTimeout(resolve, UNLOCK_POLL));
+      const now = Date.now();
+      for (const [port, until] of waiting) if (now >= until) answer(port, false);
+      if (waiting.size === 0) break;
+      const state = await hello();
+      if (state.ok && state.value === 'locked') continue;
+      const unlocked = state.ok && state.value === 'unlocked';
+      for (const port of [...waiting.keys()]) answer(port, unlocked);
     }
-  })();
-  return unlocking;
+  } finally {
+    watching = false;
+  }
 }
 
 async function loadPending(): Promise<Record<string, Pending>> {
@@ -479,12 +498,10 @@ async function handle(
         : { ok: false, problem: result.problem };
       return reply;
     }
-    case 'unlock': {
+    case 'unlock':
       logins.delete(origin);
       await unlockVault();
-      const reply: UnlockReply = { unlocked: await whenUnlocked() };
-      return reply;
-    }
+      return null;
     case 'capture':
       if (isString(message.username) && isString(message.password) && captures.take(tabId)) {
         const change = message.change === true;
@@ -554,6 +571,30 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse(null),
   );
   return true;
+});
+
+// The user chose Unlock in a page's menu: ask the app, and answer the page
+// once the vault opened (`watchUnlock`).
+ext.runtime.onConnect.addListener((port) => {
+  const sender = port.sender;
+  const origin = sender ? originOf(sender) : null;
+  if (
+    port.name !== UNLOCK_PORT ||
+    sender?.id !== ext.runtime.id ||
+    sender.tab?.id === undefined ||
+    origin === null
+  ) {
+    port.disconnect();
+    return;
+  }
+  waiting.set(port, Date.now() + UNLOCK_WAIT);
+  // The page's "still waiting" (`UNLOCK_KEEP_AWAKE`): its arrival is what
+  // keeps the background running.
+  port.onMessage.addListener(() => undefined);
+  port.onDisconnect.addListener(() => waiting.delete(port));
+  logins.delete(origin);
+  void unlockVault();
+  void watchUnlock();
 });
 
 // The popup may have closed while the browser asked for the permission.

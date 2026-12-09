@@ -10,10 +10,7 @@ export type ToBackground =
   | { kind: 'logins' }
   /** The username and password of a login the user picked. */
   | { kind: 'fill'; entryId: string }
-  /**
-   * Ask the app to unlock the vault; the answer (`UnlockReply`) comes once it
-   * is unlocked, or it wasn't in time.
-   */
+  /** Bring the app forward to unlock the vault. */
   | { kind: 'unlock' }
   /**
    * A login form was sent with these values. `change`: a password-change
@@ -50,8 +47,23 @@ export type LoginsReply =
   /** Not paired, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 
+/**
+ * The port a page opens when the user chose Unlock in its menu: the
+ * background asks the app to unlock the vault, then answers `UnlockReply`
+ * once the vault opened, or `UNLOCK_WAIT` after the page connected. The page
+ * disconnects when it stops waiting; so does a page that goes.
+ */
+export const UNLOCK_PORT = 'unlock';
+
 /** How long after the user asked to unlock the vault a page waits for it to open. */
 export const UNLOCK_WAIT = 2 * 60_000;
+
+/**
+ * How often a waiting page says on its port that it still waits. Firefox
+ * ends a background that had no event for 30 seconds, its ports with it;
+ * a message from a page is one, in Chrome too.
+ */
+export const UNLOCK_KEEP_AWAKE = 10_000;
 
 /** Whether the vault opened after the user asked to unlock it, within `UNLOCK_WAIT`. */
 export type UnlockReply = { unlocked: boolean };

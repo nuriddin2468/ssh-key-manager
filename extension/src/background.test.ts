@@ -61,6 +61,7 @@ const client = vi.hoisted(() => ({
   unlockVault: vi.fn(),
   changeLogin: vi.fn(),
   wasDisconnected: vi.fn(async () => false),
+  whyUnknown: vi.fn(async () => 'unknown'),
 }));
 vi.mock('./shared/client', () => client);
 
@@ -297,13 +298,54 @@ describe('unlocking', () => {
     const first = connect(bank);
     const second = connect({ ...bank, tab: { id: 2 } });
     await vi.advanceTimersByTimeAsync(15_000);
-    // Once as each page connects, then once every 1.5 s, not once per page.
-    expect(client.hello).toHaveBeenCalledTimes(12);
+    // Once as the first page connects (the second's goes with it: one unlock
+    // window), then once every 1.5 s, not once per page.
+    expect(client.hello).toHaveBeenCalledTimes(11);
+    expect(client.unlockVault).toHaveBeenCalledTimes(1);
     client.hello.mockResolvedValue({ ok: true, value: 'unlocked' });
     await vi.advanceTimersByTimeAsync(1500);
     expect(first.told).toEqual([{ unlocked: true }]);
     expect(second.told).toEqual([{ unlocked: true }]);
-    expect(client.hello).toHaveBeenCalledTimes(13);
+    expect(client.hello).toHaveBeenCalledTimes(12);
+  });
+
+  it('waits for the app while its first answer is slow', async () => {
+    // The app's host can take a while to answer the first time: the watch
+    // asks meanwhile, and its "not running" isn't the last word.
+    let first = true;
+    client.hello.mockImplementation(() => {
+      const reply = { ok: false, problem: 'notRunning' };
+      if (!first) return Promise.resolve(reply);
+      first = false;
+      return new Promise((resolve) => setTimeout(() => resolve(reply), 2500));
+    });
+    const page = connect(bank);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(page.told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(client.launchApp).toHaveBeenCalledTimes(1);
+    expect(page.told).toEqual([]);
+  });
+
+  it('starts the app, or opens the connect page, a few times at most per tab', async () => {
+    client.hello.mockResolvedValue({ ok: false, problem: 'notRunning' });
+    client.launchApp.mockResolvedValue({ ok: false, problem: 'launchFailed' });
+    const opened = world.opened.length;
+    for (let i = 0; i < 10; i += 1) await send({ kind: 'connect' }, bank);
+    expect(world.opened.length - opened).toBe(3);
+    // A port beyond the tab's share is let go at once.
+    const page = connect(bank);
+    expect(page.open).toBe(false);
+    // Another tab has its own share; time gives some back.
+    expect(connect({ ...bank, tab: { id: 2 } }).open).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(connect(bank).open).toBe(true);
+  });
+
+  it('has the app ask for the master password a few times at most per tab', async () => {
+    client.hello.mockResolvedValue({ ok: true, value: 'locked' });
+    for (let i = 0; i < 10; i += 1) await send({ kind: 'unlock' }, bank);
+    expect(client.unlockVault).toHaveBeenCalledTimes(3);
   });
 
   it('takes no other port, nor one from outside a page', async () => {
@@ -346,12 +388,28 @@ describe('the menu', () => {
   });
 
   it('says this browser was disconnected when the app did it', async () => {
-    // Removed from the app's list, or another vault is open.
+    // Removed from the list of the very vault it was connected to.
+    client.whyUnknown.mockResolvedValueOnce('removed');
     expect(await asks('unknownClient')).toEqual({ state: 'disconnected' });
     // The app saw a copy of its old keys: now, and from then on.
     expect(await asks('revoked')).toEqual({ state: 'disconnected' });
     client.wasDisconnected.mockResolvedValue(true);
     expect(await asks('unpaired')).toEqual({ state: 'disconnected' });
+  });
+
+  it('says another vault is open, rather than offer to connect again', async () => {
+    // Connecting again would leave the first vault's connection behind.
+    client.whyUnknown.mockResolvedValueOnce('otherVault');
+    expect(await asks('unknownClient')).toEqual({ state: 'otherVault' });
+    // When that can't be told (an older app, a pairing from before tags): nothing.
+    client.whyUnknown.mockResolvedValueOnce('unknown');
+    expect(await asks('unknownClient')).toEqual({ state: 'off' });
+  });
+
+  it('brings the app forward for a menu that says another vault is open', async () => {
+    client.showApp.mockReset();
+    expect(await send({ kind: 'showApp' }, { ...bank, tab: { id: 71 } })).toBeNull();
+    expect(client.showApp).toHaveBeenCalledTimes(1);
   });
 
   it('stays quiet for a browser never connected, or disconnected here', async () => {
@@ -587,6 +645,63 @@ describe('typed logins', () => {
       username: '',
       elsewhere: true,
     });
+  });
+});
+
+describe('logins kept for the banner', () => {
+  const typed = { kind: 'capture', username: 'alice', password: 'hunter2', fresh: true };
+  const kept = () => Object.keys((world.session.pending ?? {}) as object).sort();
+
+  it('are kept for every tab that sends one at the same time', async () => {
+    client.request.mockResolvedValue({ ok: true, value: { status: 'new' } });
+    await Promise.all(
+      [41, 42, 43].map((id) => send(typed, { origin: 'https://bank.example', tab: { id } })),
+    );
+    expect(kept()).toEqual(['41', '42', '43']);
+  });
+
+  it('don’t come back once saved while another tab keeps one', async () => {
+    // One unlock answers every waiting tab at once: saves at the same time are usual.
+    world.session.pending = {
+      51: {
+        id: 'p51',
+        tabId: 51,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+      },
+    };
+    // The save and the other tab's check are answered in the same moment.
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    client.request.mockImplementation(async (action: Record<string, { origin?: string }>) => {
+      if ('save' in action || action.check?.origin === 'https://shop.example') await answered;
+      return 'check' in action ? { ok: true, value: { status: 'new' } } : { ok: true, value: {} };
+    });
+    const saved = send(
+      { kind: 'save', id: 'p51' },
+      { origin: 'https://bank.example', tab: { id: 51 } },
+    );
+    const other = send(typed, { origin: 'https://shop.example', tab: { id: 52 } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    answer();
+    await Promise.all([saved, other]);
+    expect(kept()).toEqual(['52']);
+  });
+
+  it('go once their three minutes are up, with nothing asking for them', async () => {
+    vi.useFakeTimers();
+    client.request.mockResolvedValue({ ok: true, value: { status: 'new' } });
+    await send(typed, { origin: 'https://bank.example', tab: { id: 61 } });
+    expect(kept()).toEqual(['61']);
+    await vi.advanceTimersByTimeAsync(3 * 60_000 - 1000);
+    expect(kept()).toEqual(['61']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(kept()).toEqual([]);
   });
 });
 

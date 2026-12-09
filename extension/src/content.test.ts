@@ -454,6 +454,35 @@ describe('an app that isn’t running, or a browser it disconnected', () => {
     expect(waits()).toBe(false);
   });
 
+  it('offers the app, not to connect again, while another vault is open', async () => {
+    app('otherVault');
+    const menu = watchMenu();
+    const field = page(EMAIL_STEP);
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'otherVault');
+    menu.chooseUnlock(field, 'otherVault');
+    await settle();
+    expect(kinds()).toEqual(['logins', 'showApp']);
+    expect(waits()).toBe(false);
+  });
+
+  it('leaves the menu when a pick finds the app no longer knows this browser', async () => {
+    // Removed, or another vault opened meanwhile: the next look at the field tells.
+    const menu = watchMenu();
+    const field = page(SIGN_IN, '#pass');
+    world.answer = (message) =>
+      message.kind === 'logins'
+        ? { state: 'ready', logins: [LOGIN] }
+        : { ok: false, problem: 'unknownClient' };
+    click(field);
+    await settle();
+    const shownMenu = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+    shownMenu.handlers.onPick(LOGIN);
+    await settle();
+    expect(menu.locked).not.toHaveBeenCalled();
+  });
+
   it('offers neither on fields that get no menu', async () => {
     const menu = watchMenu();
     for (const state of ['notRunning', 'disconnected']) {
@@ -478,7 +507,7 @@ describe('an app that isn’t running, or a browser it disconnected', () => {
       world.answer = (message) =>
         message.kind === 'logins'
           ? { state: 'ready', logins: [LOGIN] }
-          : { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'unknownClient' };
+          : { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'revoked' };
       click(field);
       await settle();
       const shownMenu = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };

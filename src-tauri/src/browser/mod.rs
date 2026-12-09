@@ -497,6 +497,13 @@ impl Env for TauriEnv {
         }
     }
 
+    fn vault_id(&self) -> Option<String> {
+        let state = self.state().ok()?;
+        sshkm_core::vault::probe(&state.vault.paths())
+            .ok()
+            .and_then(|files| files.vault_id)
+    }
+
     fn read<T>(&self, active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {
         let state = self.state()?;
         if active {

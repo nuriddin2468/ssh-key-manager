@@ -75,6 +75,14 @@ impl Env for Harness {
         }
     }
 
+    fn vault_id(&self) -> Option<String> {
+        self.vault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|vault| vault.vault_id().to_owned())
+    }
+
     fn read<T>(&self, _active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {
         let guard = self.vault.lock().unwrap_or_else(PoisonError::into_inner);
         work(guard.as_ref().ok_or_else(locked)?)

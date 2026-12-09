@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   showApp: vi.fn(),
   unlockVault: vi.fn(),
   wasDisconnected: vi.fn(async () => false),
+  whyUnknown: vi.fn(async () => 'unknown'),
 }));
 vi.mock('./shared/client', () => client);
 vi.mock('./popupLogins', () => ({
@@ -44,7 +45,33 @@ beforeEach(() => {
   client.wasDisconnected.mockResolvedValue(false);
 });
 
+describe('the popup of a browser the open vault doesn’t know', () => {
+  beforeEach(() => {
+    client.isPaired.mockResolvedValue(true);
+    client.request.mockResolvedValue({ ok: false, problem: 'unknownClient' });
+  });
+
+  it('says another vault is open, and offers the app rather than to connect again', async () => {
+    client.whyUnknown.mockResolvedValue('otherVault');
+    expect(await heading()).toBe(t('otherVaultTitle'));
+    const buttons = [...document.querySelectorAll('button')].map((b) => b.textContent);
+    expect(buttons).toContain(t('openApp'));
+    expect(buttons).not.toContain(t('connectAgain'));
+  });
+
+  it('says it was disconnected when removed there, or when that can’t be told', async () => {
+    for (const why of ['removed', 'unknown']) {
+      client.whyUnknown.mockResolvedValue(why);
+      expect(await heading()).toBe(t('revokedTitle'));
+    }
+  });
+});
+
 describe('the popup without a pairing', () => {
+  beforeEach(() => {
+    client.isPaired.mockResolvedValue(false);
+  });
+
   it('says the app disconnected this browser, when it did', async () => {
     client.wasDisconnected.mockResolvedValue(true);
     expect(await heading()).toBe(t('revokedTitle'));

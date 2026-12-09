@@ -185,6 +185,24 @@ pub enum Action {
     },
 }
 
+/// Names a vault to the extension without giving its id: the start of a
+/// SHA-256 over a label and the id, in hex. The extension keeps the one of
+/// the vault it was connected to, so that once the app no longer knows it,
+/// it can tell another vault being open from its connection being removed.
+#[must_use]
+pub fn vault_tag(vault_id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let digest = Sha256::new()
+        .chain_update(b"sshkm browser vault tag\0")
+        .chain_update(vault_id.as_bytes())
+        .finalize();
+    digest[..16].iter().fold(String::new(), |mut tag, byte| {
+        let _ = write!(tag, "{byte:02x}");
+        tag
+    })
+}
+
 /// A reply to the extension.
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -194,6 +212,9 @@ pub enum Reply {
         version: String,
         protocol: u32,
         vault: VaultLock,
+        /// Which vault is there ([`vault_tag`]); none without one.
+        #[serde(rename = "vaultTag", skip_serializing_if = "Option::is_none")]
+        vault_tag: Option<String>,
     },
     Shown,
     /// Answers [`Message::SameSite`].

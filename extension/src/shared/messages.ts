@@ -14,6 +14,8 @@ export type ToBackground =
   | { kind: 'unlock' }
   /** Open the page that connects this browser to the app again. */
   | { kind: 'connect' }
+  /** Bring the app's window forward: another vault is open there. */
+  | { kind: 'showApp' }
   /**
    * A login form was sent with these values. `change`: a password-change
    * form, whose `password` is the new one. `fresh`: a password to set (a
@@ -56,10 +58,16 @@ export type LoginsReply =
   /** Paired, but the app isn't running: the menu offers to open it. */
   | { state: 'notRunning' }
   /**
-   * This browser was connected, and the app disconnected it (in its list of
-   * browsers, or another vault is open; or it saw a copy of the old keys).
+   * This browser was connected, and the app disconnected it: removed in its
+   * list of browsers, or it saw a copy of the old keys.
    */
   | { state: 'disconnected' }
+  /**
+   * Another vault is open than the one this browser was connected to: the
+   * menu says so, and offers the app, not to connect again (which would
+   * leave the first vault's connection behind).
+   */
+  | { state: 'otherVault' }
   /** Never connected, or disconnected here, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 

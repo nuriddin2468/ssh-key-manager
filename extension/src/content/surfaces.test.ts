@@ -421,6 +421,65 @@ describe('the banner', () => {
   const field = (banner: SaveBanner) =>
     inside(banner).root.querySelector<HTMLInputElement>('input.input');
 
+  describe('saves for the user only', () => {
+    // Save also starts the app and opens its unlock window: a page must not.
+    const shown = () => {
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(40_000);
+      const onSave = vi.fn(async () => ({ ok: true, message: 'Saved' }));
+      const banner = new SaveBanner({ onSave, onDismiss: vi.fn() });
+      banner.show({ id: 'p1', site: 'bank.example', username: 'alice', mode: 'save' });
+      const save = inside(banner).root.querySelector<HTMLButtonElement>('button.primary');
+      const input = field(banner);
+      if (!save || !input) throw new Error('no banner');
+      const userClick = () =>
+        fireTrusted(save, new MouseEvent('click', { bubbles: true, composed: true, detail: 0 }));
+      return { clock, onSave, save, input, userClick };
+    };
+
+    it('not for a click a page script makes up', async () => {
+      const { clock, onSave, save, userClick } = shown();
+      clock.mockReturnValue(40_000 + SETTLE_MS);
+      save.click();
+      save.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+      await microtasks();
+      expect(onSave).not.toHaveBeenCalled();
+      userClick();
+      await microtasks();
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('not for an Enter a page script makes up in its field', async () => {
+      const { clock, onSave, input } = shown();
+      clock.mockReturnValue(40_000 + SETTLE_MS);
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+      await microtasks();
+      expect(onSave).not.toHaveBeenCalled();
+      press(input, 'Enter');
+      await microtasks();
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('not for the user’s own click or Enter before it settled', async () => {
+      // The page could have put the banner under a click on its way.
+      const { clock, onSave, input, userClick } = shown();
+      userClick();
+      press(input, 'Enter');
+      await microtasks();
+      expect(onSave).not.toHaveBeenCalled();
+      clock.mockReturnValue(40_000 + SETTLE_MS);
+      userClick();
+      await microtasks();
+      expect(onSave).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('names only the site for a login typed on another site', () => {
     const banner = new SaveBanner({ onSave: vi.fn(), onDismiss: vi.fn() });
     banner.show({ id: 'p1', site: 'bank.example', username: '', mode: 'save', elsewhere: true });

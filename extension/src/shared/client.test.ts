@@ -5,7 +5,11 @@ vi.mock('./ext', () => ({
   ext: { runtime: { sendNativeMessage: native } },
   browserName: () => 'Test',
 }));
-const keystore = vi.hoisted(() => ({ loadPairing: vi.fn(), forgetPairing: vi.fn() }));
+const keystore = vi.hoisted(() => ({
+  loadPairing: vi.fn(),
+  forgetPairing: vi.fn(),
+  savePairing: vi.fn(),
+}));
 vi.mock('./keystore', () => keystore);
 // Sealing is tested in channel.test.ts; here a request goes out as is.
 vi.mock('./channel', () => ({
@@ -18,7 +22,7 @@ vi.mock('./channel', () => ({
   openResponse: async () => new TextEncoder().encode('{"entryId":"e"}'),
 }));
 
-import { changeLogin, disconnect, request, unlockVault } from './client';
+import { changeLogin, disconnect, request, unlockVault, whyUnknown } from './client';
 
 beforeEach(() => native.mockReset());
 
@@ -63,6 +67,47 @@ describe('a pairing that ends', () => {
     await disconnect();
     expect(keystore.forgetPairing).toHaveBeenCalledTimes(1);
     expect(keystore.forgetPairing.mock.calls[0]?.[0]).not.toBe(true);
+  });
+});
+
+describe('a browser the open vault doesn’t know', () => {
+  const hello = (vaultTag?: string) => ({ type: 'hello', vault: 'unlocked', vaultTag });
+
+  it('tells another vault being open from being removed in its own', async () => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1, vaultTag: 'a' });
+    native.mockResolvedValue(hello('b'));
+    expect(await whyUnknown()).toBe('otherVault');
+    native.mockResolvedValue(hello('a'));
+    expect(await whyUnknown()).toBe('removed');
+  });
+
+  it('can’t tell with an app or a pairing from before vault tags', async () => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1, vaultTag: 'a' });
+    native.mockResolvedValue(hello());
+    expect(await whyUnknown()).toBe('unknown');
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: 1 });
+    native.mockResolvedValue(hello('b'));
+    expect(await whyUnknown()).toBe('unknown');
+  });
+
+  it('is told apart later for a pairing from before tags: its vault is noted once it answers', async () => {
+    vi.resetModules();
+    const fresh = await import('./client');
+    keystore.savePairing.mockReset();
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+    native.mockImplementation(async (_host: string, message?: { type: string }) =>
+      message?.type === 'hello' ? hello('a') : { type: 'response', nonce: 'AA', payload: 'AA' },
+    );
+    await fresh.request('status');
+    await vi.waitFor(() =>
+      expect(keystore.savePairing).toHaveBeenCalledWith(
+        expect.objectContaining({ clientId: 'c', vaultTag: 'a' }),
+      ),
+    );
+    // Once is enough.
+    await fresh.request('status');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(keystore.savePairing).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -229,6 +229,8 @@ const ALERT = [
 const CLOSE = ['M18 6 6 18', 'm6 6 12 12'];
 /** Lucide's power: the app isn't running. */
 const POWER = ['M12 2v10', 'M18.4 6.6a9 9 0 1 1-12.77.04'];
+/** Lucide's arrow-left-right: another vault is open than this browser's. */
+const SWAP = ['M8 3 4 7l4 4', 'M4 7h16', 'm16 21 4-4-4-4', 'M20 17H4'];
 /** Lucide's unlink: the app disconnected this browser. */
 const UNLINK = [
   'm18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71',
@@ -608,14 +610,16 @@ class Surface {
 /**
  * What stands between a login field and its logins, with the one thing to
  * do about it: the vault is locked (Unlock), the app isn't running (Open),
- * or the app disconnected this browser (Connect again).
+ * the app disconnected this browser (Connect again), or another vault is
+ * open there (Open the app, to open this browser's).
  */
-export type MenuState = 'locked' | 'notRunning' | 'disconnected';
+export type MenuState = 'locked' | 'notRunning' | 'disconnected' | 'otherVault';
 
 const STATES: Record<MenuState, { icon: string[]; title: Key; action: Key }> = {
   locked: { icon: LOCK, title: 'lockedTitle', action: 'unlockInApp' },
   notRunning: { icon: POWER, title: 'notRunningTitle', action: 'openApp' },
   disconnected: { icon: UNLINK, title: 'revokedTitle', action: 'connectAgain' },
+  otherVault: { icon: SWAP, title: 'otherVaultTitle', action: 'openApp' },
 };
 
 export interface MenuHandlers {

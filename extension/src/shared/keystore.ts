@@ -11,6 +11,12 @@ export interface Pairing extends ChannelKeys {
   pairedAt: number;
   /** When the keys last changed, in milliseconds since 1970; `pairedAt` if never. */
   keysAt?: number;
+  /**
+   * The tag of the vault it was connected to (`vault_tag` in protocol.rs):
+   * tells another vault being open from this browser being removed there.
+   * None from an app before that, until a request shows which vault it is.
+   */
+  vaultTag?: string;
 }
 
 const DB = 'sshkm-autofill';

@@ -22,6 +22,9 @@ const en = {
   unpairedText: 'Connect it to SSH Key Manager once to fill and save passwords.',
   revokedTitle: 'This browser was disconnected',
   revokedText: 'It was disconnected in SSH Key Manager, or another vault is open.',
+  otherVaultTitle: 'Another vault is open',
+  otherVaultText:
+    'This browser is connected to a vault that isn’t open. Open it in SSH Key Manager to fill passwords.',
   connectAgain: 'Connect again',
   lockedTitle: 'The vault is locked',
   lockedText: 'Unlock it in SSH Key Manager to fill passwords.',
@@ -139,6 +142,9 @@ const ru: Strings = {
   unpairedText: 'Подключите его к SSH Key Manager один раз, чтобы заполнять и сохранять пароли.',
   revokedTitle: 'Браузер отключён',
   revokedText: 'Его отключили в SSH Key Manager, или открыто другое хранилище.',
+  otherVaultTitle: 'Открыто другое хранилище',
+  otherVaultText:
+    'Этот браузер подключён к хранилищу, которое сейчас не открыто. Откройте его в SSH Key Manager, чтобы заполнять пароли.',
   connectAgain: 'Подключить снова',
   lockedTitle: 'Хранилище заблокировано',
   lockedText: 'Разблокируйте его в SSH Key Manager, чтобы заполнять пароли.',
@@ -256,6 +262,9 @@ const uz: Strings = {
   unpairedText: 'Parollarni toʻldirish va saqlash uchun uni SSH Key Managerga bir marta ulang.',
   revokedTitle: 'Bu brauzer uzildi',
   revokedText: 'U SSH Key Managerda uzilgan yoki boshqa ombor ochiq.',
+  otherVaultTitle: 'Boshqa ombor ochiq',
+  otherVaultText:
+    'Bu brauzer hozir ochiq boʻlmagan omborga ulangan. Parollarni toʻldirish uchun uni SSH Key Managerda oching.',
   connectAgain: 'Qayta ulash',
   lockedTitle: 'Ombor qulflangan',
   lockedText: 'Parollarni toʻldirish uchun uni SSH Key Managerda oching.',

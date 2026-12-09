@@ -13,6 +13,7 @@ import {
   showApp,
   unlockVault,
   wasDisconnected,
+  whyUnknown,
 } from './shared/client';
 import { button, h } from './shared/dom';
 import { browserName, ext, openDownload } from './shared/ext';
@@ -32,6 +33,7 @@ type State =
   | 'noVault'
   | 'unpaired'
   | 'revoked'
+  | 'otherVault'
   | 'locked'
   | 'ready'
   | 'failed';
@@ -39,12 +41,13 @@ type State =
 const app = document.getElementById('app') as HTMLElement;
 document.documentElement.lang = currentLanguage();
 
-function fromProblem(problem: Problem): State {
+async function fromProblem(problem: Problem): Promise<State> {
   switch (problem) {
     case 'locked':
       return 'locked';
     case 'unknownClient':
-      return 'revoked';
+      // Connecting again would leave the other vault's connection behind.
+      return (await whyUnknown()) === 'otherVault' ? 'otherVault' : 'revoked';
     case 'noVault':
       return 'noVault';
     case 'notRunning':
@@ -74,6 +77,7 @@ const TEXT: Record<Exclude<State, 'checking'>, [Key, Key]> = {
   noVault: ['noVaultTitle', 'noVaultText'],
   unpaired: ['unpairedTitle', 'unpairedText'],
   revoked: ['revokedTitle', 'revokedText'],
+  otherVault: ['otherVaultTitle', 'otherVaultText'],
   locked: ['lockedTitle', 'lockedText'],
   ready: ['readyTitle', 'readyText'],
   failed: ['failedTitle', 'failedText'],
@@ -111,6 +115,8 @@ function actionsFor(state: State): HTMLElement[] {
       return [button(t('connect'), openConnect, 'primary')];
     case 'revoked':
       return [button(t('connectAgain'), openConnect, 'primary')];
+    case 'otherVault':
+      return [button(t('openApp'), openApp, 'primary')];
     case 'locked':
       return [button(t('unlockInApp'), () => void unlock(), 'primary')];
     case 'ready':

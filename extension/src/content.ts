@@ -109,7 +109,8 @@ const SAVED: Record<'save' | 'update' | 'kept', Key> = {
 const MENU_STATE: Partial<Record<Problem, MenuState>> = {
   locked: 'locked',
   notRunning: 'notRunning',
-  unknownClient: 'disconnected',
+  // Not `unknownClient`: removed, or another vault open? The next look at
+  // the field asks the background, which tells.
   revoked: 'disconnected',
 };
 
@@ -180,6 +181,11 @@ function start(): void {
       if (state === 'disconnected') {
         // The page that connects this browser again, in a tab of its own.
         void send({ kind: 'connect' });
+        return;
+      }
+      if (state === 'otherVault') {
+        // The app's window, where the user opens the vault this browser is connected to.
+        void send({ kind: 'showApp' });
         return;
       }
       // Locked, or the app isn't running: the background opens the vault.
@@ -312,7 +318,8 @@ function start(): void {
     else if (
       (reply?.state === 'locked' ||
         reply?.state === 'notRunning' ||
-        reply?.state === 'disconnected') &&
+        reply?.state === 'disconnected' ||
+        reply?.state === 'otherVault') &&
       (fields.password || isSignInStep(input))
     )
       menu.showState(input, reply.state);

@@ -126,6 +126,24 @@ export async function hello(): Promise<Result<VaultLock>> {
   return { ok: true, value: reply.vault as VaultLock };
 }
 
+/** The tag of the app's vault (`vault_tag` in protocol.rs); null without one, or from an app before that. */
+export async function vaultTag(): Promise<string | null> {
+  const reply = await native({ type: 'hello' });
+  return reply.type === 'hello' && typeof reply.vaultTag === 'string' ? reply.vaultTag : null;
+}
+
+/**
+ * Why the app doesn't know this browser (`unknownClient`): another vault is
+ * open than the one it was connected to, or that very vault no longer has it
+ * (removed in the app's list). `unknown` when it can't be told: an app that
+ * doesn't name its vault, or a pairing from before that.
+ */
+export async function whyUnknown(): Promise<'otherVault' | 'removed' | 'unknown'> {
+  const [pairing, tag] = await Promise.all([loadPairing().catch(() => null), vaultTag()]);
+  if (!pairing?.vaultTag || !tag) return 'unknown';
+  return pairing.vaultTag === tag ? 'removed' : 'otherVault';
+}
+
 /** Brings the app forward on the vault so the user can unlock it. */
 export async function showApp(): Promise<void> {
   await native({ type: 'show' });
@@ -224,7 +242,33 @@ export async function request<T>(action: Action): Promise<Result<T>> {
   if (result.ok && pairing && keysDue(pairing) && action !== 'disconnect') {
     void renewKeys().catch(() => undefined);
   }
+  if (result.ok && pairing && !pairing.vaultTag && !tagTried) {
+    tagTried = true;
+    void noteVault(pairing.clientId).catch(() => undefined);
+  }
   return result;
+}
+
+/** Whether this page tried to note the vault of a pairing from before tags. */
+let tagTried = false;
+
+/**
+ * Notes which vault a pairing from before tags belongs to: the one open now,
+ * since it just answered this browser. While no request uses the keys, so a
+ * change of keys meanwhile isn't undone.
+ */
+async function noteVault(clientId: string): Promise<void> {
+  const tag = await vaultTag();
+  if (!tag) return;
+  const note = async () => {
+    const pairing = await loadPairing();
+    if (pairing?.clientId === clientId && !pairing.vaultTag) {
+      await savePairing({ ...pairing, vaultTag: tag });
+    }
+  };
+  const manager = locks();
+  if (manager) await manager.request(KEYS_LOCK, { mode: 'exclusive' }, note);
+  else await note();
 }
 
 function keysDue(pairing: Pairing, now = Date.now()): boolean {
@@ -367,7 +411,14 @@ export async function pair(onCode: (code: string) => void): Promise<Result<void>
     if (!(JSON.parse(new TextDecoder().decode(info)) as { paired?: boolean }).paired) {
       return { ok: false, problem: 'invalid' };
     }
-    await savePairing({ ...keys, clientId, pairedAt: Date.now() });
+    // The vault the keys went into: the one open now.
+    const tag = await vaultTag();
+    await savePairing({
+      ...keys,
+      clientId,
+      pairedAt: Date.now(),
+      ...(tag ? { vaultTag: tag } : {}),
+    });
     return { ok: true, value: undefined };
   } catch {
     return { ok: false, problem: 'invalid' };

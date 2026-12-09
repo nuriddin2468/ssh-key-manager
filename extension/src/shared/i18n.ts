@@ -75,6 +75,9 @@ const en = {
   updated: 'Password updated in SSH Key Manager',
   saveFailed: 'Couldn’t save. Try again.',
   saveOutdatedApp: 'Update SSH Key Manager to save logins from the browser.',
+  saveAppNotReady: 'Open SSH Key Manager and unlock the vault, then try again.',
+  saveExpired: 'Not saved: more than 3 minutes passed. Sign in again to save it.',
+  openAndSave: 'Open and save',
   alreadySaved: 'Already saved in SSH Key Manager',
   unlockWaiting: 'Waiting for you to unlock the vault in SSH Key Manager…',
   usernameLabel: 'Username for this login',
@@ -191,6 +194,9 @@ const ru: Strings = {
   updated: 'Пароль обновлён в SSH Key Manager',
   saveFailed: 'Не удалось сохранить. Попробуйте ещё раз.',
   saveOutdatedApp: 'Обновите SSH Key Manager, чтобы сохранять логины из браузера.',
+  saveAppNotReady: 'Откройте SSH Key Manager, разблокируйте хранилище и попробуйте снова.',
+  saveExpired: 'Не сохранено: прошло больше 3 минут. Войдите снова, чтобы сохранить логин.',
+  openAndSave: 'Открыть и сохранить',
   alreadySaved: 'Уже сохранено в SSH Key Manager',
   unlockWaiting: 'Ждём разблокировки хранилища в SSH Key Manager…',
   usernameLabel: 'Имя пользователя для этого логина',
@@ -305,6 +311,9 @@ const uz: Strings = {
   updated: 'Parol SSH Key Managerda yangilandi',
   saveFailed: 'Saqlab boʻlmadi. Qayta urinib koʻring.',
   saveOutdatedApp: 'Brauzerdan loginlarni saqlash uchun SSH Key Managerni yangilang.',
+  saveAppNotReady: 'SSH Key Managerni ishga tushiring, omborni oching va qayta urinib koʻring.',
+  saveExpired: 'Saqlanmadi: 3 daqiqadan koʻp vaqt oʻtdi. Saqlash uchun qayta kiring.',
+  openAndSave: 'Ochish va saqlash',
   alreadySaved: 'SSH Key Managerda allaqachon saqlangan',
   unlockWaiting: 'SSH Key Managerda omborni ochishingiz kutilmoqda…',
   usernameLabel: 'Bu login uchun foydalanuvchi nomi',
@@ -389,13 +398,18 @@ export function changeProblem(problem: Problem | undefined): Key {
 
 /**
  * What the save banner says when the login wasn't saved. A login that waited
- * too long (`expired`) is gone, and so is a locked vault's that can't wait
- * any more: Save can't bring it back.
+ * too long (`expired`) is gone: signing in again brings it back. One that
+ * waited for the vault (`locked`) or for the app to start (`notRunning`)
+ * until the wait ended says what's still to do.
  */
 export function saveProblem(problem: Problem | undefined): Key {
   switch (problem) {
     case 'locked':
       return 'changeLocked';
+    case 'notRunning':
+      return 'saveAppNotReady';
+    case 'expired':
+      return 'saveExpired';
     case 'outdatedApp':
       return 'saveOutdatedApp';
     default:

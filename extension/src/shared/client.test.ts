@@ -18,7 +18,7 @@ vi.mock('./channel', () => ({
   openResponse: async () => new TextEncoder().encode('{"entryId":"e"}'),
 }));
 
-import { changeLogin, unlockVault } from './client';
+import { changeLogin, disconnect, request, unlockVault } from './client';
 
 beforeEach(() => native.mockReset());
 
@@ -43,6 +43,26 @@ describe('unlockVault', () => {
     native.mockResolvedValue({ type: 'error', code: 'tooMany' });
     await unlockVault();
     expect(native).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a pairing that ends', () => {
+  beforeEach(() => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+    keystore.forgetPairing.mockReset();
+  });
+
+  it('is remembered as disconnected by the app when it saw a copy of the keys', async () => {
+    native.mockResolvedValue({ type: 'error', code: 'revoked' });
+    expect(await request('status')).toEqual({ ok: false, problem: 'revoked' });
+    expect(keystore.forgetPairing).toHaveBeenCalledWith(true);
+  });
+
+  it('is not, when the user disconnects it here', async () => {
+    native.mockResolvedValue({ type: 'response', nonce: 'AA', payload: 'AA' });
+    await disconnect();
+    expect(keystore.forgetPairing).toHaveBeenCalledTimes(1);
+    expect(keystore.forgetPairing.mock.calls[0]?.[0]).not.toBe(true);
   });
 });
 

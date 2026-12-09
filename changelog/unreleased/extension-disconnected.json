@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "If SSH Key Manager disconnected this browser, for example after you removed it in the app's settings, the browser extension's fill menu on sign-in pages says so and offers Connect again. A login the banner kept for more than 3 minutes now says plainly that it wasn't saved, and that signing in again saves it.",
+  "ru": "Если SSH Key Manager отключил браузер, например после удаления в настройках приложения, меню заполнения расширения на страницах входа сообщает об этом и предлагает «Подключить снова». Если логин ждал в баннере больше 3 минут, баннер прямо говорит, что он не сохранён и что сохранить его можно, войдя снова.",
+  "uz": "SSH Key Manager bu brauzerni uzib qoʻygan boʻlsa (masalan, uni ilova sozlamalarida olib tashlasangiz), kengaytmaning toʻldirish menyusi kirish sahifalarida buni aytadi va «Qayta ulash»ni taklif qiladi. Bannerda 3 daqiqadan koʻp kutgan login haqida endi u saqlanmagani va qayta kirsangiz saqlanishi aniq aytiladi."
+}

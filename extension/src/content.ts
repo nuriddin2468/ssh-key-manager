@@ -54,7 +54,13 @@ import {
   usernameStepIn,
 } from './content/fields';
 import { forUsername } from './content/logins';
-import { LoginMenu, SaveBanner, type SaveOffer, SignInBanner } from './content/surfaces';
+import {
+  LoginMenu,
+  type MenuState,
+  SaveBanner,
+  type SaveOffer,
+  SignInBanner,
+} from './content/surfaces';
 import { Typing } from './content/typing';
 import { waitForUnlock } from './content/unlockWait';
 import type { Problem } from './shared/client';
@@ -99,6 +105,14 @@ const SAVED: Record<'save' | 'update' | 'kept', Key> = {
 };
 
 /** What the menu says when the app filled nothing. */
+/** What the menu shows in place of the logins when the app can't give them. */
+const MENU_STATE: Partial<Record<Problem, MenuState>> = {
+  locked: 'locked',
+  notRunning: 'notRunning',
+  unknownClient: 'disconnected',
+  revoked: 'disconnected',
+};
+
 const NOT_FILLED: Partial<Record<Problem, Key>> = {
   denied: 'fillDenied',
   expired: 'fillExpired',
@@ -160,10 +174,15 @@ function start(): void {
 
   const menu = new LoginMenu({
     onPick: (login) => void pick(login.id),
-    onAction: () => {
-      // The vault is locked (the one state yet).
+    onAction: (state) => {
       const input = active?.input;
       menu.hide();
+      if (state === 'disconnected') {
+        // The page that connects this browser again, in a tab of its own.
+        void send({ kind: 'connect' });
+        return;
+      }
+      // Locked, or the app isn't running: the background opens the vault.
       if (!input) {
         void send({ kind: 'unlock' });
         return;
@@ -191,21 +210,24 @@ function start(): void {
         stopBannerWait();
         return { ok: true, message: t(SAVED[reply.mode]) };
       }
-      // Locked: saved once the user unlocked the vault, while the login still waits.
-      const left = reply?.problem === 'locked' ? (reply.left ?? 0) : 0;
-      if (left > 0) {
+      // Locked, or the app isn't running: saved once the vault is open
+      // (the app started, and the user unlocked it), while the login still waits.
+      const problem = reply?.problem;
+      const opening = problem === 'locked' || problem === 'notRunning';
+      const left = opening ? (reply?.left ?? 0) : 0;
+      if (opening && left > 0) {
         const until = Date.now() + left;
         const waits = waitInBanner((unlocked) => {
-          if (unlocked) banner.resume();
-          else banner.stopWaiting(t(saveProblem(Date.now() >= until ? 'expired' : 'locked')));
+          if (unlocked) return banner.resume();
+          const gone = Date.now() >= until;
+          banner.stopWaiting(t(saveProblem(gone ? 'expired' : problem)), gone);
         }, left);
         if (waits) return { ok: false, message: t('unlockWaiting'), waiting: true };
       }
       stopBannerWait();
-      return {
-        ok: false,
-        message: t(saveProblem(reply?.problem === 'locked' ? 'expired' : reply?.problem)),
-      };
+      // Gone: its minutes passed, or another login was typed since.
+      const gone = opening || problem === 'expired';
+      return { ok: false, message: t(saveProblem(gone ? 'expired' : problem)), gone };
     },
     onDismiss: (offer) => {
       stopBannerWait();
@@ -287,8 +309,13 @@ function start(): void {
     if (reply?.state === 'ready' && unlocking?.input === input) stopUnlocking();
     if (reply?.state === 'ready' && reply.logins.length > 0)
       menu.showLogins(input, forUsername(reply.logins, fields.username?.value ?? ''));
-    else if (reply?.state === 'locked' && (fields.password || isSignInStep(input)))
-      menu.showState(input, 'locked');
+    else if (
+      (reply?.state === 'locked' ||
+        reply?.state === 'notRunning' ||
+        reply?.state === 'disconnected') &&
+      (fields.password || isSignInStep(input))
+    )
+      menu.showState(input, reply.state);
     else menu.hide();
   }
 
@@ -358,7 +385,8 @@ function start(): void {
     clearTimeout(slow);
     if (!reply?.ok) {
       const why = reply ? NOT_FILLED[reply.problem] : undefined;
-      if (reply?.problem === 'locked') menu.showState(current.input, 'locked');
+      const state = reply ? MENU_STATE[reply.problem] : undefined;
+      if (state) menu.showState(current.input, state);
       else if (why) showNotice(current.input, t(why));
       else menu.hide();
       return;

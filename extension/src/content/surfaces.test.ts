@@ -248,6 +248,36 @@ describe('the menu', () => {
   });
 });
 
+describe('the menu’s other states', () => {
+  it.each([
+    ['notRunning', 'SSH Key Manager isn’t running', 'Open SSH Key Manager'],
+    ['disconnected', 'This browser was disconnected', 'Connect again'],
+  ] as const)('%s: one action, described by what stands in the way', (state, line, label) => {
+    vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const onAction = vi.fn();
+    const logins = new LoginMenu({ onPick: vi.fn(), onAction, onLeave: vi.fn() });
+    logins.showState(field(100), state);
+    const root = inside(logins).root;
+    expect(root.querySelector('.body')?.textContent).toBe('');
+    const items = root.querySelectorAll<HTMLButtonElement>('[role=menuitem]');
+    expect(items).toHaveLength(1);
+    const action = items[0] as HTMLButtonElement;
+    expect(drawnText(action)).toBe(label);
+    const described = root.getElementById(action.getAttribute('aria-describedby') ?? '');
+    expect(drawnText(described)).toBe(line);
+    // Its own icon: not the lock.
+    const icons = [...root.querySelectorAll('.badge path')].map((path) => path.getAttribute('d'));
+    logins.showState(field(100), 'locked');
+    const lock = [...root.querySelectorAll('.badge path')].map((path) => path.getAttribute('d'));
+    expect(icons).not.toEqual(lock);
+    logins.showState(field(100), state);
+    vi.spyOn(performance, 'now').mockReturnValue(10_000 + SETTLE_MS);
+    const now = root.querySelector<HTMLButtonElement>('[role=menuitem]') as HTMLButtonElement;
+    fireTrusted(now, new MouseEvent('click', { detail: 1, bubbles: true, composed: true }));
+    expect(onAction).toHaveBeenCalledWith(state);
+  });
+});
+
 describe('the locked menu', () => {
   it('offers one action, described by the line that the vault is locked', () => {
     const logins = menu();
@@ -417,6 +447,25 @@ describe('the banner', () => {
     expect(inside(banner).root.textContent).not.toContain('Shop (work)');
   });
 
+  it('offers to open the app and save for a login kept while it wasn’t running', async () => {
+    const banner = new SaveBanner({ onSave: vi.fn(), onDismiss: vi.fn() });
+    const offer = { id: 'p1', site: 'bank.example', username: 'alice', mode: 'save' as const };
+    banner.show({ ...offer, appOff: true });
+    const root = inside(banner).root;
+    expect(root.querySelector('.btn.primary')?.textContent).toBe('Open and save');
+    expect(root.querySelector('.status')?.textContent).toBe('SSH Key Manager isn’t running');
+    expect(root.querySelector('.status')?.className).toBe('status info');
+    // Shown without focus: said with its title.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(drawnText(root.querySelector('.sr-only'))).toContain('SSH Key Manager isn’t running');
+    // An ordinary one says nothing of the app.
+    banner.show({ ...offer, mode: 'update', title: 'Bank' });
+    expect(root.querySelector('.btn.primary')?.textContent).toBe('Update');
+    expect(root.querySelector('.status')?.textContent).toBe('');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(drawnText(root.querySelector('.sr-only'))).not.toContain('running');
+  });
+
   it('saves with the username the user put in its field', async () => {
     vi.spyOn(performance, 'now').mockReturnValue(10_000);
     const onSave = vi.fn(async () => ({ ok: true, message: 'Saved' }));
@@ -487,6 +536,29 @@ describe('the banner', () => {
       banner.resume();
       await microtasks();
       expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets Save go once the login is gone, with focus on the close button', async () => {
+      const onSave = vi.fn(async () => ({ ok: false, message: 'Gone', gone: true }));
+      const banner = new SaveBanner({ onSave, onDismiss: vi.fn() });
+      const input = await saveFrom(banner);
+      const root = inside(banner).root;
+      expect(status(banner)?.textContent).toBe('Gone');
+      expect(root.querySelector('.btn')).toBeNull();
+      expect(input.disabled).toBe(true);
+      expect(root.activeElement).toBe(root.querySelector('button.close'));
+    });
+
+    it('keeps Save when the wait ends with the login still kept, and not once it’s gone', async () => {
+      const onSave = vi.fn(async () => ({ ok: false, message: 'Waiting', waiting: true }));
+      const banner = new SaveBanner({ onSave, onDismiss: vi.fn() });
+      await saveFrom(banner);
+      const root = inside(banner).root;
+      banner.stopWaiting('Still locked');
+      expect(status(banner)?.textContent).toBe('Still locked');
+      expect(root.querySelector('.btn.primary')).not.toBeNull();
+      banner.stopWaiting('Gone', true);
+      expect(root.querySelector('.btn.primary')).toBeNull();
     });
 
     it('asks about the login it would change in place of what it asked, focus kept in it', async () => {

@@ -227,6 +227,17 @@ const ALERT = [
   'M12 17h.01',
 ];
 const CLOSE = ['M18 6 6 18', 'm6 6 12 12'];
+/** Lucide's power: the app isn't running. */
+const POWER = ['M12 2v10', 'M18.4 6.6a9 9 0 1 1-12.77.04'];
+/** Lucide's unlink: the app disconnected this browser. */
+const UNLINK = [
+  'm18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71',
+  'm5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71',
+  'M8 2v3',
+  'M2 8h3',
+  'M16 19v3',
+  'M19 16h3',
+];
 
 /** A state's icon in a tinted circle: the accent's, or the warning's for nothing filled. */
 function badge(paths: string[], tone: 'accent' | 'warning' = 'accent'): HTMLElement {
@@ -594,10 +605,17 @@ class Surface {
  * What stands between the user and their logins, which the menu shows in
  * their place with the one action that gets past it.
  */
-export type MenuState = 'locked';
+/**
+ * What stands between a login field and its logins, with the one thing to
+ * do about it: the vault is locked (Unlock), the app isn't running (Open),
+ * or the app disconnected this browser (Connect again).
+ */
+export type MenuState = 'locked' | 'notRunning' | 'disconnected';
 
 const STATES: Record<MenuState, { icon: string[]; title: Key; action: Key }> = {
   locked: { icon: LOCK, title: 'lockedTitle', action: 'unlockInApp' },
+  notRunning: { icon: POWER, title: 'notRunningTitle', action: 'openApp' },
+  disconnected: { icon: UNLINK, title: 'revokedTitle', action: 'connectAgain' },
 };
 
 export interface MenuHandlers {
@@ -898,6 +916,11 @@ export interface SaveOffer {
    * keeps it unless the user types another.
    */
   fromVault?: boolean;
+  /**
+   * The app wasn't running when it was typed (a password to set, kept for
+   * that): Save starts it first.
+   */
+  appOff?: boolean;
 }
 
 /** What came of Save or Remove in a banner, and what to say. */
@@ -914,6 +937,8 @@ export interface BannerResult {
 export interface SaveResult extends BannerResult {
   /** Ask this in place of what the banner asked (`SaveReply`'s `ask`). */
   ask?: SaveOffer;
+  /** The login is no longer kept (its minutes passed): Save can't work again. */
+  gone?: boolean;
 }
 
 export interface BannerHandlers {
@@ -945,7 +970,11 @@ const SAVED_FOR = 2500;
  */
 export class SaveBanner extends Surface {
   /** Save as its button does it, and the line that says how it went: of the banner shown. */
-  private shownSave: { submit: () => Promise<void>; status: HTMLElement } | null = null;
+  private shownSave: {
+    submit: () => Promise<void>;
+    status: HTMLElement;
+    end: () => void;
+  } | null = null;
 
   constructor(private readonly handlers: BannerHandlers) {
     super();
@@ -960,9 +989,14 @@ export class SaveBanner extends Surface {
     void this.shownSave?.submit();
   }
 
-  /** Says the save waits no more for the vault (it stayed locked, or the login is gone), and why. */
-  stopWaiting(message: string): void {
-    if (this.shownSave) say(this.shownSave.status, message, 'problem');
+  /**
+   * Says the save waits no more for the vault (it stayed locked, or the
+   * login is gone), and why. `gone`: Save can't work again, and goes.
+   */
+  stopWaiting(message: string, gone = false): void {
+    if (!this.shownSave) return;
+    say(this.shownSave.status, message, 'problem');
+    if (gone) this.shownSave.end();
   }
 
   show(offer: SaveOffer): void {
@@ -987,19 +1021,19 @@ export class SaveBanner extends Surface {
     }
     const later = element('button', 'btn', t('notNow'));
     later.type = 'button';
-    const save = element(
-      'button',
-      'btn primary',
-      offer.mode === 'update' ? t('update') : t('save'),
-    );
+    const label = offer.appOff ? 'openAndSave' : offer.mode === 'update' ? 'update' : 'save';
+    const save = element('button', 'btn primary', t(label));
     save.type = 'button';
     actions.append(later, save);
+    // Save starts the app first: say why it says so.
+    if (offer.appOff) say(status, t('notRunningTitle'), 'info');
     this.root.append(panel);
     // Shown without taking focus: announce it. Focus moved into it says it
-    // already (the dialog's name).
+    // already (the dialog's name, and its status line as that changes).
     if (!hadFocus) {
+      const said = offer.appOff ? `${title} ${t('notRunningTitle')}` : title;
       setTimeout(() => {
-        drawText(announce, title);
+        drawText(announce, said);
       }, 50);
     }
 
@@ -1025,6 +1059,7 @@ export class SaveBanner extends Surface {
         return;
       }
       say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
+      if (result.gone) end();
       if (result.ok) {
         actions.remove();
         if (username) username.disabled = true;
@@ -1036,7 +1071,17 @@ export class SaveBanner extends Surface {
         );
       }
     };
-    const shown = { submit, status };
+    /**
+     * The login is gone: only what was said, and the close button, stay
+     * (where focus goes if it was on what left).
+     */
+    const end = () => {
+      const focused = this.root.activeElement;
+      actions.remove();
+      if (username) username.disabled = true;
+      if (focused && focused !== close && focused !== panel) close.focus();
+    };
+    const shown = { submit, status, end };
     this.shownSave = shown;
     save.addEventListener('click', (event) => {
       if (this.accepts(event, save)) void submit();

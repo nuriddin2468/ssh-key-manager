@@ -25,7 +25,13 @@ import {
   toBase64,
 } from './channel';
 import { browserName, ext } from './ext';
-import { forgetPairing, loadPairing, type Pairing, savePairing } from './keystore';
+import {
+  disconnectedByApp,
+  forgetPairing,
+  loadPairing,
+  type Pairing,
+  savePairing,
+} from './keystore';
 
 export const HOST = 'dev.sshkeymanager.autofill';
 
@@ -177,7 +183,7 @@ export async function waitForApp(
 }
 
 /** How long a page waits for the app it started to answer. */
-const LAUNCH_WAIT = 15_000;
+export const LAUNCH_WAIT = 15_000;
 
 /** Starts the app when it isn't running, and waits for it to answer, up to `LAUNCH_WAIT`. */
 export async function launchAndWait(): Promise<void> {
@@ -214,7 +220,7 @@ export async function request<T>(action: Action): Promise<Result<T>> {
   const { pairing, result } = manager
     ? await manager.request(KEYS_LOCK, { mode: 'shared' }, sendNow)
     : await sendNow();
-  if (!result.ok && result.problem === 'revoked') await forgetPairing();
+  if (!result.ok && result.problem === 'revoked') await forgetPairing(true);
   if (result.ok && pairing && keysDue(pairing) && action !== 'disconnect') {
     void renewKeys().catch(() => undefined);
   }
@@ -387,6 +393,15 @@ export async function changeLogin(origin: string, change: LoginChange): Promise<
   const result = await request<{ entryId: string }>(action);
   if (result.ok) return { ok: true, value: undefined };
   return { ok: false, problem: result.problem === 'invalid' ? 'outdatedApp' : result.problem };
+}
+
+/**
+ * Whether the app disconnected this browser after it saw a copy of the
+ * pairing's old keys (`revoked`): the pairing is gone, but the browser was
+ * connected. False after the user disconnected it here, or connected again.
+ */
+export async function wasDisconnected(): Promise<boolean> {
+  return disconnectedByApp().catch(() => false);
 }
 
 /** Forgets the pairing here, and in the app if it can be reached. */

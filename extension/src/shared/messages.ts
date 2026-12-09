@@ -12,11 +12,20 @@ export type ToBackground =
   | { kind: 'fill'; entryId: string }
   /** Bring the app forward to unlock the vault. */
   | { kind: 'unlock' }
+  /** Open the page that connects this browser to the app again. */
+  | { kind: 'connect' }
   /**
    * A login form was sent with these values. `change`: a password-change
-   * form, whose `password` is the new one.
+   * form, whose `password` is the new one. `fresh`: a password to set (a
+   * sign-up or a change), kept even while the app isn't running.
    */
-  | { kind: 'capture'; username: string; password: string; change?: boolean }
+  | {
+      kind: 'capture';
+      username: string;
+      password: string;
+      change?: boolean;
+      fresh?: boolean;
+    }
   /** The login the user picked was filled into the page's password field. */
   | { kind: 'filled'; entryId: string }
   /** The user sent the form with the password filled from the vault. */
@@ -44,14 +53,23 @@ export type ToContent = { kind: 'offerSave' };
 export type LoginsReply =
   | { state: 'ready'; logins: LoginOffer[] }
   | { state: 'locked' }
-  /** Not paired, app not reachable, or anything else: show nothing. */
+  /** Paired, but the app isn't running: the menu offers to open it. */
+  | { state: 'notRunning' }
+  /**
+   * This browser was connected, and the app disconnected it (in its list of
+   * browsers, or another vault is open; or it saw a copy of the old keys).
+   */
+  | { state: 'disconnected' }
+  /** Never connected, or disconnected here, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 
 /**
- * The port a page opens when the user chose Unlock in its menu: the
- * background asks the app to unlock the vault, then answers `UnlockReply`
- * once the vault opened, or `UNLOCK_WAIT` after the page connected. The page
- * disconnects when it stops waiting; so does a page that goes.
+ * The port a page opens when the user chose an action that needs the vault
+ * open (Unlock or Open in its menu, Save or Move to recycle bin in a
+ * banner): the background starts the app if it isn't running, or asks it to
+ * unlock the vault, then answers `UnlockReply` once the vault opened, or
+ * `UNLOCK_WAIT` after the page connected. The page disconnects when it stops
+ * waiting; so does a page that goes.
  */
 export const UNLOCK_PORT = 'unlock';
 

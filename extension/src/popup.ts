@@ -12,6 +12,7 @@ import {
   request,
   showApp,
   unlockVault,
+  wasDisconnected,
 } from './shared/client';
 import { button, h } from './shared/dom';
 import { browserName, ext, openDownload } from './shared/ext';
@@ -62,7 +63,9 @@ async function check(): Promise<State> {
   }
   const reply = await hello();
   if (!reply.ok) return fromProblem(reply.problem);
-  return reply.value === 'missing' ? 'noVault' : 'unpaired';
+  if (reply.value === 'missing') return 'noVault';
+  // The app disconnected it (it saw a copy of the old keys): not a new browser.
+  return (await wasDisconnected()) ? 'revoked' : 'unpaired';
 }
 
 const TEXT: Record<Exclude<State, 'checking'>, [Key, Key]> = {

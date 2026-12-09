@@ -3,6 +3,7 @@ import {
   type BannerHandlers,
   LoginMenu,
   type MenuHandlers,
+  type MenuState,
   SaveBanner,
   SignInBanner,
   type SignInHandlers,
@@ -248,7 +249,7 @@ describe('typed logins', () => {
     press(field('again'), 'Enter');
     await settle();
     expect(captures()).toEqual([
-      { kind: 'capture', username: '', password: 'after', change: true },
+      { kind: 'capture', username: '', password: 'after', change: true, fresh: true },
     ]);
   });
 
@@ -360,11 +361,11 @@ function watchMenu() {
     // Down Arrow in the field moves focus to Unlock, and the menu takes only
     // the user's own key press or click on it for this choice
     // (surfaces.test.ts).
-    chooseUnlock: (field: HTMLInputElement) => {
+    chooseUnlock: (field: HTMLInputElement, state: MenuState = 'locked') => {
       press(field, 'ArrowDown');
       expect(document.activeElement).not.toBe(field);
       const menu = locked.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
-      menu.handlers.onAction('locked');
+      menu.handlers.onAction(state);
     },
   };
 }
@@ -402,6 +403,90 @@ describe('a locked vault', () => {
     }
     expect(kinds()).toEqual(['logins', 'logins']);
     expect(menu.locked).not.toHaveBeenCalled();
+  });
+});
+
+describe('an app that isn’t running, or a browser it disconnected', () => {
+  /** The background says `state` for the page's logins, then the logins once `ready()`. */
+  function app(state: string) {
+    let ready = false;
+    world.answer = (message) => {
+      if (message.kind === 'logins') return ready ? { state: 'ready', logins: [LOGIN] } : { state };
+      if (message.kind === 'fill')
+        return { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'unknownClient' };
+      return null;
+    };
+    return {
+      ready: () => {
+        ready = true;
+        for (const port of world.ports) port.tell({ unlocked: true });
+      },
+    };
+  }
+
+  it('offers Open on a login field, and its logins once the app is up and unlocked', async () => {
+    const started = app('notRunning');
+    const menu = watchMenu();
+    const field = page(SIGN_IN, '#pass');
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'notRunning');
+    menu.chooseUnlock(field, 'notRunning');
+    await settle();
+    // The background starts the app and waits for its vault, as for Unlock.
+    expect(waits()).toBe(true);
+    expect(document.activeElement).toBe(field);
+    started.ready();
+    await settle();
+    expect(menu.logins.mock.calls.map(([input]) => input)).toEqual([field]);
+  });
+
+  it('offers Connect again for a browser the app disconnected, and opens that page', async () => {
+    app('disconnected');
+    const menu = watchMenu();
+    const field = page(EMAIL_STEP);
+    click(field);
+    await settle();
+    expect(menu.locked).toHaveBeenCalledWith(field, 'disconnected');
+    menu.chooseUnlock(field, 'disconnected');
+    await settle();
+    expect(kinds()).toEqual(['logins', 'connect']);
+    expect(waits()).toBe(false);
+  });
+
+  it('offers neither on fields that get no menu', async () => {
+    const menu = watchMenu();
+    for (const state of ['notRunning', 'disconnected']) {
+      app(state);
+      click(
+        page(
+          '<form class="newsletter"><input type="email" name="email"><button>Subscribe</button></form>',
+        ),
+      );
+      await settle();
+    }
+    expect(menu.locked).not.toHaveBeenCalled();
+  });
+
+  it('says so when the app went, or disconnected this browser, as a login is picked', async () => {
+    for (const [state, shown] of [
+      ['notRunning', 'notRunning'],
+      ['disconnected', 'disconnected'],
+    ]) {
+      const menu = watchMenu();
+      const field = page(SIGN_IN, '#pass');
+      world.answer = (message) =>
+        message.kind === 'logins'
+          ? { state: 'ready', logins: [LOGIN] }
+          : { ok: false, problem: state === 'notRunning' ? 'notRunning' : 'unknownClient' };
+      click(field);
+      await settle();
+      const shownMenu = menu.logins.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+      shownMenu.handlers.onPick(LOGIN);
+      await settle();
+      expect(menu.locked).toHaveBeenLastCalledWith(field, shown);
+      vi.restoreAllMocks();
+    }
   });
 });
 
@@ -642,7 +727,7 @@ describe('the save banner on a locked vault', () => {
     await banner.onSave(OFFER, 'alice');
     for (const port of world.ports) port.tell({ unlocked: false });
     await settle();
-    expect(stopped).toHaveBeenCalledWith(t('changeLocked'));
+    expect(stopped).toHaveBeenCalledWith(t('changeLocked'), false);
     expect(saves()).toBe(1);
   });
 
@@ -653,11 +738,15 @@ describe('the save banner on a locked vault', () => {
     expect(waits()).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(waits()).toBe(false);
-    expect(stopped).toHaveBeenCalledWith(t('saveFailed'));
+    expect(stopped).toHaveBeenCalledWith(t('saveExpired'), true);
     // Nor does it wait once the login is gone.
     const late = await saveBanner([{ ...LOCKED, left: 0 }]);
     world.ports.length = 0;
-    expect(await late.onSave(OFFER, 'alice')).toEqual({ ok: false, message: t('saveFailed') });
+    expect(await late.onSave(OFFER, 'alice')).toEqual({
+      ok: false,
+      message: t('saveExpired'),
+      gone: true,
+    });
     expect(world.ports).toEqual([]);
   });
 
@@ -709,16 +798,55 @@ describe('the save banner on a locked vault', () => {
       { ok: true, mode: 'kept' },
       { ok: false, problem: 'outdatedApp' },
       { ok: false, problem: 'expired' },
+      { ok: false, problem: 'failed' },
     ]);
     const said = [];
-    for (let i = 0; i < 5; i += 1) said.push((await banner.onSave(OFFER, 'alice')).message);
+    const gone = [];
+    for (let i = 0; i < 6; i += 1) {
+      const result = await banner.onSave(OFFER, 'alice');
+      said.push(result.message);
+      gone.push(result.gone === true);
+    }
+    // Only a login no longer kept takes Save away.
+    expect(gone).toEqual([false, false, false, false, true, false]);
     expect(said).toEqual([
       t('saved'),
       t('updated'),
       t('alreadySaved'),
       t('saveOutdatedApp'),
+      t('saveExpired'),
       t('saveFailed'),
     ]);
+  });
+
+  it('starts an app that isn’t running, and saves once its vault is open', async () => {
+    const resumed = vi.spyOn(SaveBanner.prototype, 'resume');
+    const banner = await saveBanner([{ ok: false, problem: 'notRunning', left: 60_000 }]);
+    expect(await banner.onSave({ ...OFFER, appOff: true }, 'alice')).toEqual({
+      ok: false,
+      message: t('unlockWaiting'),
+      waiting: true,
+    });
+    expect(waits()).toBe(true);
+    for (const port of world.ports) port.tell({ unlocked: true });
+    await settle();
+    expect(resumed).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what to do when the app didn’t start or stayed locked', async () => {
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    const banner = await saveBanner([{ ok: false, problem: 'notRunning', left: 60_000 }]);
+    await banner.onSave({ ...OFFER, appOff: true }, 'alice');
+    for (const port of world.ports) port.drop();
+    await settle();
+    expect(stopped).toHaveBeenCalledWith(t('saveAppNotReady'), false);
+    // And once the login is gone, that it's gone.
+    const late = await saveBanner([{ ok: false, problem: 'notRunning', left: 0 }]);
+    expect(await late.onSave(OFFER, 'alice')).toEqual({
+      ok: false,
+      message: t('saveExpired'),
+      gone: true,
+    });
   });
 });
 

@@ -28,6 +28,11 @@ export interface Typed {
   password: string;
   /** Sent from a password-change form: `password` is the new one. */
   change?: boolean;
+  /**
+   * A password to set, not one to sign in with: a password change, or a
+   * sign-up's (marked `new-password`, or typed twice in two fields).
+   */
+  fresh?: boolean;
 }
 
 /** Smaller than this either way, what shows of a field isn't meant for people. */
@@ -319,14 +324,21 @@ export function typedIn(
   // usual way below, without it.
   if (change && byUser(change.next)) {
     if (change.confirm && change.confirm.value !== change.next.value) return null;
-    return { username: markedUsername(scope), password: change.next.value, change: true };
+    return {
+      username: markedUsername(scope),
+      password: change.next.value,
+      change: true,
+      fresh: true,
+    };
   }
   const passwords = filled.filter(byUser);
   if (passwords.length === 0) return null;
   const password = passwords.filter(isNewPassword).at(-1) ?? passwords[0];
   if (!password) return null;
   const shown = usernameFor(scope, passwords[0] ?? password)?.value.trim() ?? '';
-  return { username: shown || hiddenUsername(scope), password: password.value };
+  const typed = { username: shown || hiddenUsername(scope), password: password.value };
+  const twice = passwords.length === 2 && passwords[0]?.value === passwords[1]?.value;
+  return isNewPassword(password) || twice ? { ...typed, fresh: true } : typed;
 }
 
 /**

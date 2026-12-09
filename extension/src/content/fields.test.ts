@@ -170,6 +170,7 @@ describe('typed logins', () => {
       username: 'bob@example.com',
       password: 'new1',
       change: true,
+      fresh: true,
     });
   });
 
@@ -182,7 +183,12 @@ describe('typed logins', () => {
     </form>`);
     const form = document.getElementById('f') as HTMLFormElement;
     // The display name isn't marked as a username: none is taken.
-    expect(typedIn(form, all)).toEqual({ username: '', password: 'new1', change: true });
+    expect(typedIn(form, all)).toEqual({
+      username: '',
+      password: 'new1',
+      change: true,
+      fresh: true,
+    });
   });
 
   it('offers nothing when the new password and its copy differ', () => {
@@ -211,7 +217,44 @@ describe('typed logins', () => {
       username: 'carol',
       password: 'fresh',
       change: true,
+      fresh: true,
     });
+  });
+
+  it('marks a sign-up’s password as one to set, and not a sign-in’s', () => {
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" autocomplete="new-password" value="mine1">
+    </form>`);
+    const form = () => document.getElementById('f') as HTMLFormElement;
+    expect(typedIn(form(), all)).toEqual({
+      username: 'dan@example.com',
+      password: 'mine1',
+      fresh: true,
+    });
+    // Unmarked, typed twice.
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" value="mine1">
+      <input type="password" value="mine1">
+    </form>`);
+    expect(typedIn(form(), all)).toEqual({
+      username: 'dan@example.com',
+      password: 'mine1',
+      fresh: true,
+    });
+    // Two that differ are no sign-up's, nor is a sign-in's one field.
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" value="mine1">
+      <input type="password" value="mine2">
+    </form>`);
+    expect(typedIn(form(), all)?.fresh).toBeUndefined();
+    page(`<form id="f">
+      <input id="user" type="email" value="dan@example.com">
+      <input type="password" autocomplete="current-password" value="mine1">
+    </form>`);
+    expect(typedIn(form(), all)?.fresh).toBeUndefined();
   });
 
   it('tells change forms from sign-ups and sign-ins', () => {

@@ -20,23 +20,28 @@
 // whether to say the saved password may be out of date: once per login per
 // tab.
 //
-// When the user chooses Unlock in a page's menu, the page connects
-// (`UNLOCK_PORT`). The app asks for the master password in a window of its
-// own and answers at once. The background then asks the app every moment or
-// so whether the vault is open, while a page waits: each for two minutes at
+// When the user chooses an action that needs the vault open (Unlock or Open
+// in a page's menu, Save or Move to recycle bin in a banner), the page
+// connects (`UNLOCK_PORT`). The background starts the app if it isn't
+// running (its window then asks for the master password), or has the app
+// ask for it in a window of its own. It then asks the app every moment or so
+// whether the vault is open, while a page waits: each for two minutes at
 // most from when it asked, until it goes or stops waiting. It tells the pages
-// when the vault opened, so their menus can show the logins.
+// when the vault opened, so they can go on.
 
 import {
   type CheckResult,
   changeLogin,
   hello,
+  LAUNCH_WAIT,
   type LoginOffer,
+  launchApp,
   type Problem,
   type Result,
   request,
   sameSite,
   unlockVault,
+  wasDisconnected,
 } from './shared/client';
 import { ext } from './shared/ext';
 import {
@@ -83,6 +88,8 @@ interface Pending {
   mode: 'save' | 'update';
   entryId?: string;
   title?: string;
+  /** The app wasn't running when it was typed: a password to set, kept for that. */
+  appOff?: boolean;
   at: number;
 }
 
@@ -173,16 +180,48 @@ async function loginsFor(origin: string): Promise<LoginsReply> {
   let reply: LoginsReply;
   if (result.ok) reply = { state: 'ready', logins: result.value.logins };
   else if (result.problem === 'locked') reply = { state: 'locked' };
+  else if (result.problem === 'notRunning') reply = { state: 'notRunning' };
+  else if (await disconnectedByApp(result.problem)) reply = { state: 'disconnected' };
   else reply = { state: 'off' };
   if (reply.state === 'ready') logins.set(origin, { at: Date.now(), reply });
   else logins.delete(origin);
   return reply;
 }
 
+/**
+ * Whether this browser was connected and the app disconnected it: it no
+ * longer knows the pairing (removed from its list, or another vault is
+ * open), or it saw a copy of the old keys, now or before. Not after the
+ * user disconnected it here, nor for one never connected: those stay quiet.
+ */
+async function disconnectedByApp(problem: Problem): Promise<boolean> {
+  if (problem === 'unknownClient' || problem === 'revoked') return true;
+  return problem === 'unpaired' && (await wasDisconnected());
+}
+
 /** The pages waiting for the vault to open, each with when it stops. */
 const waiting = new Map<WebExt.Port, number>();
 /** Whether the background is asking the app about the vault, for every page that waits. */
 let watching = false;
+/** Until when "not running" means the app the background started is on its way. */
+let startingUntil = 0;
+
+/**
+ * Gets the vault opened for a page that waits: starts the app if it isn't
+ * running (its own window asks for the master password), or has it ask in
+ * its small unlock window (or bring its window forward, without a vault).
+ */
+async function bringUp(): Promise<void> {
+  const state = await hello();
+  if (state.ok) {
+    if (state.value !== 'unlocked') await unlockVault();
+    return;
+  }
+  // Once for every page: another may have started it already.
+  if (state.problem !== 'notRunning' || Date.now() < startingUntil) return;
+  startingUntil = Date.now() + LAUNCH_WAIT;
+  if (!(await launchApp()).ok) startingUntil = 0;
+}
 
 /** Tells a waiting page whether the vault opened, and lets it go. */
 function answer(port: WebExt.Port, unlocked: boolean): void {
@@ -213,6 +252,7 @@ async function watchUnlock(): Promise<void> {
       if (waiting.size === 0) break;
       const state = await hello();
       if (state.ok && state.value === 'locked') continue;
+      if (!state.ok && state.problem === 'notRunning' && Date.now() < startingUntil) continue;
       const unlocked = state.ok && state.value === 'unlocked';
       for (const port of [...waiting.keys()]) answer(port, unlocked);
     }
@@ -370,6 +410,7 @@ async function capture(
   typed: string,
   password: string,
   change = false,
+  fresh = false,
 ) {
   if (!password) return;
   let username = typed || (await usernameBefore(tabId, origin));
@@ -379,7 +420,11 @@ async function capture(
     usernameFromVault = username !== '';
   }
   const check = await request<CheckResult>({ check: { origin, username, password } });
-  if (!check.ok && check.problem !== 'locked') return;
+  // Kept for the banner while the vault is locked; while the app isn't
+  // running, only a password to set, which would be lost: one to sign in
+  // with is most likely saved already.
+  const appOff = !check.ok && check.problem === 'notRunning';
+  if (!check.ok && check.problem !== 'locked' && !(appOff && fresh)) return;
   if (check.ok && check.value.status === 'saved') {
     await dropPending(tabId);
     return;
@@ -396,6 +441,7 @@ async function capture(
     mode: update ? 'update' : 'save',
     entryId: update?.entryId,
     title: update?.title,
+    ...(appOff ? { appOff } : {}),
     at: Date.now(),
   };
   await storePending(all);
@@ -423,8 +469,11 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
   const pending = (await loadPending())[tabId];
   if (!pending) return null;
   const site = new URL(pending.origin).host;
+  // Save starts the app first: it wasn't running when the login was typed,
+  // and still isn't (once it is, Save goes on as any other).
+  const appOff = pending.appOff && !(await hello()).ok ? { appOff: true } : {};
   if (!(await sameSiteAs(pending.origin, origin))) {
-    return { id: pending.id, site, username: '', mode: pending.mode, elsewhere: true };
+    return { id: pending.id, site, username: '', mode: pending.mode, elsewhere: true, ...appOff };
   }
   if (pending.usernameFromVault) {
     return {
@@ -434,6 +483,7 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
       mode: pending.mode,
       title: pending.title,
       fromVault: true,
+      ...appOff,
     };
   }
   return {
@@ -442,6 +492,7 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
     username: pending.username,
     mode: pending.mode,
     title: pending.title,
+    ...appOff,
   };
 }
 
@@ -476,10 +527,13 @@ async function save(tabId: number, page: string, id: string, typed?: string): Pr
   const username = fromField ? typed : pending.username;
   const check = await request<CheckResult>({ check: { origin, username, password } });
   if (!check.ok) {
-    if (check.problem !== 'locked') return { ok: false, problem: saveProblem(check.problem) };
+    // The banner waits for the vault to open, or for the app to start, while the login waits.
+    if (check.problem !== 'locked' && check.problem !== 'notRunning') {
+      return { ok: false, problem: saveProblem(check.problem) };
+    }
     return {
       ok: false,
-      problem: 'locked',
+      problem: check.problem,
       left: Math.max(0, pending.at + PENDING_TTL - Date.now()),
     };
   }
@@ -537,12 +591,16 @@ async function handle(
     }
     case 'unlock':
       logins.delete(origin);
-      await unlockVault();
+      await bringUp();
+      return null;
+    case 'connect':
+      await ext.tabs.create({ url: ext.runtime.getURL('connect.html') });
       return null;
     case 'capture':
       if (isString(message.username) && isString(message.password) && captures.take(tabId)) {
         const change = message.change === true;
-        await capture(tabId, origin, message.username.trim(), message.password, change);
+        const fresh = change || message.fresh === true;
+        await capture(tabId, origin, message.username.trim(), message.password, change, fresh);
       }
       return null;
     case 'filled':
@@ -630,7 +688,7 @@ ext.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener(() => undefined);
   port.onDisconnect.addListener(() => waiting.delete(port));
   logins.delete(origin);
-  void unlockVault();
+  void bringUp();
   void watchUnlock();
 });
 

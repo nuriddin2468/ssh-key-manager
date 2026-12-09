@@ -75,8 +75,16 @@ const NEWSLETTER = `<!doctype html><title>News</title>
   <input id="email" name="email" type="email" placeholder="Email">
   <button>Subscribe</button>
 </form>`;
+// A sign-up: a new password, marked so.
+const SIGN_UP = `<!doctype html><title>Create account</title>
+<form action="/welcome" method="post" style="display:grid;gap:8px;width:280px;margin:40px">
+  <input id="email" name="email" type="email" autocomplete="username" placeholder="Email">
+  <input id="new" name="password" type="password" autocomplete="new-password" placeholder="Password">
+  <button>Create account</button>
+</form>`;
 const PAGES = {
   '/welcome': '<!doctype html><h1>Welcome</h1>',
+  '/signup': SIGN_UP,
   '/email': EMAIL_STEP,
   '/newsletter': NEWSLETTER,
   // A sign-in that fails: the form comes back, empty.
@@ -265,6 +273,22 @@ async function signIn(page, username, password) {
   await page.click('#password', { clickCount: 3 });
   await page.keyboard.type(password);
   await Promise.all([page.waitForNavigation(), page.click('#submit')]);
+}
+
+/** The extension page at `path` that the extension opened in a tab of its own, or null. */
+async function opened(path, timeout = 10_000) {
+  let seen = [];
+  for (const deadline = Date.now() + timeout; Date.now() < deadline; await sleep(200)) {
+    // Firefox's extension pages say about:blank to Puppeteer: ask each page.
+    const pages = await browser.pages();
+    seen = await Promise.all(
+      pages.map((page) => page.evaluate(() => location.href).catch(() => page.url())),
+    );
+    const found = pages[seen.indexOf(`${EXTENSION_URL}/${path}`)];
+    if (found) return found;
+  }
+  console.log(`  ${path} not among: ${seen.join(', ')}`);
+  return null;
 }
 
 /** Clicks the banner's main button: the last button, at its bottom right. */
@@ -543,6 +567,34 @@ try {
   await lockedPopup.close().catch(() => undefined);
   await bridgeSays('unlock', 'unlocked');
 
+  // The app forgot this browser (removed in its settings): the menu says so
+  // and offers to connect again, which opens the connect page.
+  await bridgeSays('forget', 'forgot');
+  await page.bringToFront();
+  await page.goto(`${site}/login`);
+  await sleep(11_000); // past the background's 10-second cache of logins
+  await page.click('#password');
+  check('a browser the app disconnected gets "Connect again"', await surface(page));
+  await shot(page, 'menu-disconnected');
+  await page.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await page.keyboard.press('Enter');
+  const reconnect = await opened('connect.html');
+  check('Connect again opens the connect page', reconnect !== null);
+  check(
+    'the popup says this browser was disconnected',
+    (await popupText()).includes('This browser was disconnected'),
+  );
+  // Connected again there.
+  if (reconnect) {
+    await reconnect.waitForSelector('button.primary', { timeout: 15_000 });
+    await reconnect.click('button.primary');
+    await next('pairing');
+    await reconnect.waitForSelector('h1.success', { timeout: 15_000 });
+    await reconnect.close();
+  }
+  check('it connects again from there', (await popupText()).includes('Connected'));
+
   // Disconnecting from the popup removes the pairing in the app too.
   const popup = await extensionPage('popup.html');
   await popup.waitForSelector('button.danger', { timeout: 15_000 });
@@ -579,13 +631,45 @@ try {
       ),
   );
   await shot(lockedConnect, 'connect-after-unlock');
+  // Connected again, for what follows.
+  await lockedConnect.click('.actions .btn.primary');
+  await next('pairing');
+  await lockedConnect.waitForSelector('h1.success', { timeout: 15_000 });
   await lockedConnect.close();
+
+  // The app quits. A login field offers to open it; a sign-in typed by hand
+  // meanwhile is let go, and a new password (a sign-up) is kept, its banner
+  // offering to open the app and save. Neither is chosen here: that would
+  // start the app installed on this machine.
+  const gone = new Promise((resolve) => bridge.once('exit', resolve));
+  bridge.stdin.end('quit\n');
+  await gone;
+  await page.bringToFront();
+  await page.goto(`${site}/login`);
+  await sleep(11_000); // past the background's 10-second cache of logins
+  await page.click('#password');
+  check('with the app not running, a login field offers to open it', await surface(page));
+  await shot(page, 'menu-not-running');
+  await signIn(page, 'dave', 'typed1');
+  check('a sign-in typed while the app isn’t running gets no banner', !(await surface(page, 2500)));
+  await page.goto(`${site}/signup`);
+  // Focused by the page: no menu over the fields while typing.
+  await page.focus('#email');
+  await page.keyboard.type('erin@example.com');
+  await page.focus('#new');
+  await page.keyboard.type('chosen-4');
+  await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+  check(
+    'a password set while the app isn’t running gets the banner, to open it and save',
+    await surface(page),
+  );
+  await shot(page, 'banner-not-running');
 } catch (error) {
   failures += 1;
   console.error(error);
 } finally {
   await browser.close();
-  bridge.stdin.end('quit\n');
+  if (!bridge.stdin.writableEnded) bridge.stdin.end('quit\n');
   server.close();
   // macOS makes Firefox's ~/Downloads in its home undeletable (an ACL).
   if (process.platform === 'darwin') spawnSync('chmod', ['-RN', profile]);

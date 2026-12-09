@@ -13,7 +13,9 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
-use super::{DIGITS, GenerateOptions, LOWER, UPPER, generate, random_password, uniform};
+use super::{
+    DIGITS, GenerateOptions, LOWER, UPPER, generate, passphrase_words, random_password, uniform,
+};
 use crate::{Error, Result};
 
 /// With letters and digits: nothing a connection URL has to percent-encode.
@@ -153,10 +155,9 @@ pub fn generate_preset(preset: &SecretPreset) -> Result<Generated> {
                 capitalize: false,
                 number: false,
             })?;
-            let list = diceware_wordlists::Wordlist::EffLong.get_list();
             Ok(Generated {
                 value,
-                bits: bits(words.into(), list.len()),
+                bits: bits(words.into(), passphrase_words().len()),
             })
         }
         SecretPreset::Pin { digits } => pin(digits),
@@ -457,7 +458,7 @@ mod tests {
 
     #[test]
     fn passphrases_use_the_word_list() {
-        let list = diceware_wordlists::Wordlist::EffLong.get_list();
+        let list = passphrase_words();
         let (value, bits) = make(SecretPreset::Passphrase { words: 6 });
         let words: Vec<&str> = value.split('-').collect();
         assert_eq!(words.len(), 6);

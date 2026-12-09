@@ -426,22 +426,22 @@ p {
   flex-direction: column;
   min-width: 0;
 }
-.login-title,
-.login-user {
+.login-main,
+.login-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.login-title {
+.login-main {
   font-weight: 600;
   line-height: 18px;
 }
-.login-user {
+.login-sub {
   color: var(--muted);
   font-size: 12px;
   line-height: 17px;
 }
-.login-user.none {
+.login-sub.none {
   font-style: italic;
   color: var(--subtle);
 }

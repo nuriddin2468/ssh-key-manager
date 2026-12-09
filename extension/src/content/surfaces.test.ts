@@ -204,7 +204,8 @@ describe('the menu', () => {
       () => logins.showLogins(input, [LOGIN]),
       () => logins.showLogins(input, many),
       () => logins.showLocked(input),
-      () => logins.showNotice(input, 'Confirm in SSH Key Manager'),
+      () => logins.showNotice(input, 'Confirm in SSH Key Manager', 'waiting'),
+      () => logins.showNotice(input, 'Not filled', 'problem'),
     ].map((show) => {
       show();
       return inside(logins).body?.style.height;
@@ -227,9 +228,77 @@ describe('the menu', () => {
     expect(root.textContent).not.toContain('Corp SSO');
     expect(root.textContent).not.toContain('alice.smith');
     const drawn = [...root.querySelectorAll('[data-text]')].map(drawnText);
-    expect(drawn).toEqual(['Corp SSO', 'alice.smith@corp.example', 'Corp SSO', 'No username']);
+    // The username first: it tells two logins for the same site apart.
+    expect(drawn).toEqual(['alice.smith@corp.example', 'Corp SSO', 'Corp SSO', 'No username']);
     const style = root.querySelector('style')?.textContent ?? '';
     expect(style).toContain('[data-text]::before { content: attr(data-text); }');
+  });
+
+  it('draws that the vault is locked, so find-in-page can’t tell', () => {
+    const logins = menu();
+    logins.showLocked(field(100));
+    const root = inside(logins).root;
+    // Text in the DOM: only the header and the hint for screen readers, the same in every state.
+    expect(root.querySelector('.body')?.textContent).toBe('');
+    expect([...root.querySelectorAll('[data-text]')].map(drawnText)).toEqual([
+      'The vault is locked',
+      'Unlock in SSH Key Manager',
+    ]);
+  });
+});
+
+describe('the locked menu', () => {
+  it('offers one action, described by the line that the vault is locked', () => {
+    const logins = menu();
+    logins.showLocked(field(100));
+    const root = inside(logins).root;
+    expect(root.querySelector('[role=menu]')).not.toBeNull();
+    const items = root.querySelectorAll<HTMLButtonElement>('[role=menuitem]');
+    expect(items).toHaveLength(1);
+    const unlock = items[0] as HTMLButtonElement;
+    expect(drawnText(unlock)).toBe('Unlock in SSH Key Manager');
+    const described = root.getElementById(unlock.getAttribute('aria-describedby') ?? '');
+    expect(drawnText(described)).toBe('The vault is locked');
+  });
+
+  it('takes focus with the arrow keys and unlocks on Enter, once settled', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const onUnlock = vi.fn();
+    const logins = new LoginMenu({ onPick: vi.fn(), onUnlock, onLeave: vi.fn() });
+    logins.showLocked(field(100));
+    const root = inside(logins).root;
+    const unlock = root.querySelector<HTMLButtonElement>('[role=menuitem]');
+    if (!unlock) throw new Error('no unlock action');
+    logins.focusFirst();
+    expect(root.activeElement).toBe(unlock);
+    press(unlock, 'ArrowDown');
+    expect(root.activeElement).toBe(unlock);
+    const enter = () =>
+      fireTrusted(unlock, new MouseEvent('click', { detail: 0, bubbles: true, composed: true }));
+    // Too soon after it appeared: the press may have been meant for the page.
+    enter();
+    expect(onUnlock).not.toHaveBeenCalled();
+    clock.mockReturnValue(10_000 + SETTLE_MS);
+    // A click the page makes up never counts.
+    unlock.click();
+    expect(onUnlock).not.toHaveBeenCalled();
+    enter();
+    expect(onUnlock).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves out its icon where the window leaves too little room', () => {
+    const logins = menu();
+    logins.showLocked(field(100));
+    expect(inside(logins).body?.classList.contains('short')).toBe(false);
+    const height = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 260 });
+    try {
+      logins.showLocked(field(140));
+      expect(inside(logins).body?.style.height).toBe('92px');
+      expect(inside(logins).body?.classList.contains('short')).toBe(true);
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    }
   });
 });
 
@@ -391,14 +460,23 @@ describe('notices', () => {
     const input = field(100);
     logins.showLogins(input, [LOGIN]);
     expect(logins.showsNotice).toBe(false);
-    logins.showNotice(input, 'Confirm in SSH Key Manager');
+    logins.showNotice(input, 'Confirm in SSH Key Manager', 'waiting');
     const root = inside(logins).root;
-    expect(root.querySelector('.notice')?.textContent).toBe('Confirm in SSH Key Manager');
+    expect(drawnText(root.querySelector('.notice'))).toBe('Confirm in SSH Key Manager');
     expect(root.querySelector('.notice')?.getAttribute('role')).toBe('status');
-    expect(root.querySelectorAll('button.item')).toHaveLength(0);
+    expect(root.querySelectorAll('[role=menuitem]')).toHaveLength(0);
     expect(logins.showsNotice).toBe(true);
     logins.hide();
     expect(logins.showsNotice).toBe(false);
+  });
+
+  it('show waiting in the accent and nothing filled as a warning', () => {
+    const logins = menu();
+    const input = field(100);
+    logins.showNotice(input, 'Confirm in SSH Key Manager', 'waiting');
+    expect(inside(logins).root.querySelector('.badge')?.className).toBe('badge');
+    logins.showNotice(input, 'Not filled', 'problem');
+    expect(inside(logins).root.querySelector('.badge')?.className).toBe('badge warning');
   });
 });
 

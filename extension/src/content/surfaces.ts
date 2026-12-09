@@ -30,7 +30,7 @@ const STYLE = `
 .panel {
   --fg: #f2f4f8; --fg-2: #c9cfda; --muted: #a7b0c0; --subtle: #8892a6;
   --icon: #fbcfe8; --accent-fg: #f9a8d4; --accent-rgb: 244 114 182;
-  --warning: #ffc266; --ok: #5eead4;
+  --warning: #ffc266; --warning-rgb: 255 194 102; --ok: #5eead4;
   --critical: #ff9b9b; --critical-hover: #ffb4b4; --critical-rgb: 255 107 107;
   --ink: 255 255 255;
   --panel-from: #1a1f2e; --panel-to: #0f121c; --field-bg: rgb(255 255 255 / 0.05);
@@ -41,7 +41,7 @@ const STYLE = `
   .panel {
     --fg: #0f1420; --fg-2: #2a3242; --muted: #4b5567; --subtle: #5d6779;
     --icon: #be185d; --accent-fg: #be185d; --accent-rgb: 219 39 119;
-    --warning: #93500a; --ok: #0f766e;
+    --warning: #93500a; --warning-rgb: 147 80 10; --ok: #0f766e;
     --critical: #b42318; --critical-hover: #912018; --critical-rgb: 217 45 32;
     --ink: 15 23 42;
     --panel-from: #ffffff; --panel-to: #f8f9fb; --field-bg: #ffffff;
@@ -74,8 +74,25 @@ const STYLE = `
 .list { margin: 0; padding: 0 4px 4px; list-style: none; overflow-y: auto; }
 .body { display: flex; flex-direction: column; }
 .body > .list { flex: 1; }
-.body.state { justify-content: center; padding-bottom: 8px; }
-.body.state > .list { flex: none; }
+/* A state in place of the logins (locked, waiting for the app, not filled):
+   an icon, a line and an action, centred in the body, which keeps its height. */
+.body.state {
+  align-items: center; justify-content: center; gap: 8px;
+  padding: 0 16px; overflow: hidden; text-align: center;
+}
+.body.state > .list { flex: none; max-width: 100%; padding: 4px 0 0; overflow: visible; }
+.badge {
+  display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; border-radius: 50%;
+  color: var(--icon); background: rgb(var(--accent-rgb) / 0.14);
+}
+.badge.warning { color: var(--warning); background: rgb(var(--warning-rgb) / 0.14); }
+.badge svg { width: 16px; height: 16px; }
+/* Where the window leaves the body too little room, the words and the action come first. */
+.body.short .badge { display: none; }
+.state-title { margin: 0; max-width: 100%; font-weight: 600; line-height: 18px; color: var(--fg); }
+/* A label too long for a narrow menu takes a second line rather than being cut. */
+.body.state .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 6px; line-height: 18px; text-align: center; }
 .item {
   all: unset; box-sizing: border-box;
   display: flex; align-items: center; gap: 10px;
@@ -84,13 +101,15 @@ const STYLE = `
 .item:hover { background: rgb(var(--ink) / 0.06); }
 .item:focus-visible { background: rgb(var(--accent-rgb) / 0.16); outline: 2px solid var(--accent-fg); outline-offset: -2px; }
 .lines { display: flex; flex-direction: column; min-width: 0; }
-.title, .user { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.title { font-weight: 600; color: var(--fg); }
-.user { font-size: 12px; color: var(--muted); }
-.user.none { font-style: italic; color: var(--subtle); }
-.item:hover .user.none, .item:focus-visible .user.none { color: var(--muted); }
-.icon { flex: none; width: 16px; height: 16px; color: var(--icon); }
-.notice { margin: 0; padding: 2px 12px 10px; font-size: 12.5px; line-height: 18px; color: var(--fg-2); }
+.main, .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main { font-weight: 600; color: var(--fg); }
+.sub { font-size: 12px; color: var(--muted); }
+.sub.none { font-style: italic; color: var(--subtle); }
+.item:hover .sub.none, .item:focus-visible .sub.none { color: var(--muted); }
+.notice {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  max-width: 100%; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--fg-2);
+}
 .banner { width: 100%; padding: 14px 14px 12px; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
@@ -159,6 +178,8 @@ const SVG = 'http://www.w3.org/2000/svg';
  * and the list's padding. Less where the window has no room.
  */
 const BODY_HEIGHT = 126;
+/** Below this, a state (locked, a notice) leaves out its icon: the words and the action fit. */
+const STATE_HEIGHT = 100;
 /** The header, and the space kept above and below the menu. */
 const HEAD_HEIGHT = 36;
 /** The banners' width, where the window has room. */
@@ -190,7 +211,26 @@ const LOCK = [
   'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z',
   'M7 11V7a5 5 0 0 1 10 0v4',
 ];
+const HOURGLASS = [
+  'M5 22h14',
+  'M5 2h14',
+  'M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22',
+  'M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2',
+];
+const ALERT = [
+  'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
+  'M12 9v4',
+  'M12 17h.01',
+];
 const CLOSE = ['M18 6 6 18', 'm6 6 12 12'];
+
+/** A state's icon in a tinted circle: the accent's, or the warning's for nothing filled. */
+function badge(paths: string[], tone: 'accent' | 'warning' = 'accent'): HTMLElement {
+  const box = element('span', tone === 'warning' ? 'badge warning' : 'badge');
+  box.setAttribute('aria-hidden', 'true');
+  box.append(icon(paths));
+  return box;
+}
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -553,10 +593,14 @@ export interface MenuHandlers {
   onLeave: () => void;
 }
 
+/** What a notice says: wait for the app, or nothing was filled. */
+export type NoticeKind = 'waiting' | 'problem';
+
 /**
- * The saved logins for a login field, under it. Its titles and usernames
- * are drawn (`drawText`), and it is as tall with one login as with many,
- * locked, or with a notice: the page can measure the element it lives on.
+ * The saved logins for a login field, under it. Everything that differs
+ * from one state to the next (titles and usernames, locked, a notice) is
+ * drawn (`drawText`), and it is as tall with one login as with many, locked,
+ * or with a notice: the page can measure the element it lives on.
  */
 export class LoginMenu extends Surface {
   private anchor: HTMLInputElement | null = null;
@@ -572,33 +616,39 @@ export class LoginMenu extends Surface {
 
   showLogins(anchor: HTMLInputElement, logins: LoginOffer[]): void {
     const items = logins.map((login) => {
+      const button = this.item('item', () => this.handlers.onPick(login));
+      // The username first: it tells two logins for the same site apart.
+      // Without one, the title, and a word that there is none.
       const lines = element('span', 'lines');
-      lines.append(drawText(element('span', 'title'), login.title));
-      const user = drawText(
-        element('span', login.username ? 'user' : 'user none'),
-        login.username || t('noUsername'),
+      lines.append(
+        drawText(element('span', 'main'), login.username || login.title),
+        drawText(
+          element('span', login.username ? 'sub' : 'sub none'),
+          login.username ? login.title : t('noUsername'),
+        ),
       );
-      lines.append(user);
-      return { lines, onChoose: () => this.handlers.onPick(login) };
+      button.append(lines);
+      return button;
     });
     this.render(anchor, items);
   }
 
+  /** The vault is locked: a lock, a line that says so, and the action that unlocks it in the app. */
   showLocked(anchor: HTMLInputElement): void {
-    const lines = element('span', 'lines');
-    lines.append(element('span', 'title', t('menuLocked')));
-    this.render(anchor, [{ lines, icon: icon(LOCK, 'icon'), onChoose: this.handlers.onUnlock }], {
-      state: true,
-    });
+    const title = drawText(element('p', 'state-title'), t('lockedTitle'));
+    title.id = 'menu-state';
+    const unlock = drawText(this.item('btn primary', this.handlers.onUnlock), t('unlockInApp'));
+    unlock.setAttribute('aria-describedby', title.id);
+    this.render(anchor, [unlock], [badge(LOCK), title]);
   }
 
   /** A line of text in place of the logins: waiting for the app, or why nothing was filled. */
-  showNotice(anchor: HTMLInputElement, text: string): void {
+  showNotice(anchor: HTMLInputElement, text: string, kind: NoticeKind): void {
     const panel = this.panel();
     const body = element('div', 'body state');
-    const notice = element('p', 'notice', text);
+    const notice = drawText(element('p', 'notice'), text);
     notice.setAttribute('role', 'status');
-    body.append(notice);
+    body.append(kind === 'waiting' ? badge(HOURGLASS) : badge(ALERT, 'warning'), notice);
     panel.append(body);
     this.mount(anchor, panel, body);
   }
@@ -629,28 +679,36 @@ export class LoginMenu extends Surface {
     window.addEventListener('resize', this.reposition);
   }
 
+  /** A choice in the menu, for the arrow keys; a click on it counts as `accepts` says. */
+  private item(className: string, onChoose: () => void): HTMLButtonElement {
+    const button = element('button', className);
+    button.type = 'button';
+    button.setAttribute('role', 'menuitem');
+    button.tabIndex = -1;
+    button.addEventListener('click', (event) => {
+      if (this.accepts(event, button)) onChoose();
+    });
+    return button;
+  }
+
+  /**
+   * The menu of `items`: the logins, or, after what `state` shows (an icon
+   * and a line), its one action.
+   */
   private render(
     anchor: HTMLInputElement,
-    items: { lines: HTMLElement; icon?: SVGSVGElement; onChoose: () => void }[],
-    { state = false } = {},
+    items: HTMLButtonElement[],
+    state?: HTMLElement[],
   ): void {
     const panel = this.panel();
     const body = element('div', state ? 'body state' : 'body');
     const list = element('ul', 'list');
     list.setAttribute('role', 'menu');
-    list.setAttribute('aria-label', `${t('appName')}: ${t('menuLabel')}`);
-    for (const item of items) {
+    // No "saved logins" in a menu whose one action is to unlock.
+    list.setAttribute('aria-label', state ? t('appName') : `${t('appName')}: ${t('menuLabel')}`);
+    for (const button of items) {
       const li = element('li');
       li.setAttribute('role', 'none');
-      const button = element('button', 'item');
-      button.type = 'button';
-      button.setAttribute('role', 'menuitem');
-      button.tabIndex = -1;
-      if (item.icon) button.append(item.icon);
-      button.append(item.lines);
-      button.addEventListener('click', (event) => {
-        if (this.accepts(event, button)) item.onChoose();
-      });
       li.append(button);
       list.append(li);
     }
@@ -658,6 +716,7 @@ export class LoginMenu extends Surface {
     // The field is the page's, so it can't point at the menu: say it's there.
     const hint = element('p', 'sr-only');
     hint.setAttribute('role', 'status');
+    if (state) body.append(...state);
     body.append(list);
     panel.append(body, hint);
     setTimeout(() => {
@@ -683,7 +742,11 @@ export class LoginMenu extends Surface {
     // As tall whatever it shows, within the window; the list scrolls, so
     // every login can be reached.
     const room = (above ? rect.top : below) - 4 - 8 - HEAD_HEIGHT;
-    if (this.body) this.body.style.height = `${Math.max(64, Math.min(BODY_HEIGHT, room))}px`;
+    const height = Math.max(64, Math.min(BODY_HEIGHT, room));
+    if (this.body) {
+      this.body.style.height = `${height}px`;
+      this.body.classList.toggle('short', height < STATE_HEIGHT);
+    }
     // A menu that moves may have moved under the pointer: it starts anew.
     const placed = JSON.stringify(styles);
     if (placed !== this.placed) this.settling.restart();
@@ -700,7 +763,7 @@ export class LoginMenu extends Surface {
   }
 
   private buttons(): HTMLButtonElement[] {
-    return [...this.root.querySelectorAll<HTMLButtonElement>('button.item')];
+    return [...this.root.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]')];
   }
 
   private onKey(event: KeyboardEvent): void {

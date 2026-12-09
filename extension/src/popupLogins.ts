@@ -129,7 +129,10 @@ export function siteLogins(origin: string): HTMLElement {
     }
   };
 
-  /** One login: its title and username, and Edit. */
+  /**
+   * One login: its username, which tells two logins for the site apart, over
+   * its title (else the title over a word that there's no username), and Edit.
+   */
   const row = (login: LoginOffer): HTMLElement => {
     const item = h('li', { className: 'login' });
     const show = () => {
@@ -151,11 +154,11 @@ export function siteLogins(origin: string): HTMLElement {
         h(
           'div',
           { className: 'login-text' },
-          h('span', { className: 'login-title' }, login.title),
+          h('span', { className: 'login-main' }, login.username || login.title),
           h(
             'span',
-            { className: login.username ? 'login-user' : 'login-user none' },
-            login.username || t('noUsername'),
+            { className: login.username ? 'login-sub' : 'login-sub none' },
+            login.username ? login.title : t('noUsername'),
           ),
         ),
         edit,

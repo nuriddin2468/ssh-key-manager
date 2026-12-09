@@ -58,7 +58,6 @@ const en = {
   connectFailed: 'Couldn’t connect. Try again.',
 
   menuLabel: 'Saved logins',
-  menuLocked: 'Unlock SSH Key Manager to fill',
   menuHint: 'SSH Key Manager can fill this field. Press Down Arrow to choose.',
   noUsername: 'No username',
   fillConfirm: 'Confirm in SSH Key Manager to fill this login.',
@@ -137,7 +136,7 @@ const ru: Strings = {
   connectAgain: 'Подключить снова',
   lockedTitle: 'Хранилище заблокировано',
   lockedText: 'Разблокируйте его в SSH Key Manager, чтобы заполнять пароли.',
-  unlockInApp: 'Разблокировать в SSH Key Manager',
+  unlockInApp: 'Разблокировать в приложении',
   readyTitle: 'Подключено',
   readyText: 'Нажмите на поле входа на сайте, чтобы подставить сохранённый пароль.',
   disconnect: 'Отключить этот браузер',
@@ -172,7 +171,6 @@ const ru: Strings = {
   connectFailed: 'Не удалось подключиться. Попробуйте ещё раз.',
 
   menuLabel: 'Сохранённые логины',
-  menuLocked: 'Разблокируйте SSH Key Manager, чтобы заполнить',
   menuHint: 'SSH Key Manager может заполнить это поле. Нажмите стрелку вниз, чтобы выбрать.',
   noUsername: 'Без имени пользователя',
   fillConfirm: 'Подтвердите в SSH Key Manager, чтобы заполнить этот логин.',
@@ -284,7 +282,6 @@ const uz: Strings = {
   connectFailed: 'Ulanib boʻlmadi. Qayta urinib koʻring.',
 
   menuLabel: 'Saqlangan loginlar',
-  menuLocked: 'Toʻldirish uchun SSH Key Managerni oching',
   menuHint: 'SSH Key Manager bu maydonni toʻldira oladi. Tanlash uchun pastga strelkasini bosing.',
   noUsername: 'Foydalanuvchi nomi yoʻq',
   fillConfirm: 'Bu loginni toʻldirish uchun SSH Key Managerda tasdiqlang.',

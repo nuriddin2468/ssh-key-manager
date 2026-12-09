@@ -64,9 +64,26 @@ const LOGIN = `<!doctype html><title>Sign in</title>
   <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Password">
   <button id="submit">Sign in</button>
 </form>`;
+// The first step of a two-step sign-in, and a newsletter's email field.
+const EMAIL_STEP = `<!doctype html><title>Sign in</title>
+<form action="/login" style="display:grid;gap:8px;width:280px;margin:40px">
+  <input id="email" name="email" type="email" autocomplete="username" placeholder="Email">
+  <button>Next</button>
+</form>`;
+const NEWSLETTER = `<!doctype html><title>News</title>
+<form action="/subscribe" class="newsletter" style="display:grid;gap:8px;width:280px;margin:40px">
+  <input id="email" name="email" type="email" placeholder="Email">
+  <button>Subscribe</button>
+</form>`;
+const PAGES = {
+  '/welcome': '<!doctype html><h1>Welcome</h1>',
+  '/email': EMAIL_STEP,
+  '/newsletter': NEWSLETTER,
+};
 const server = createServer((request, response) => {
   response.setHeader('content-type', 'text/html; charset=utf-8');
-  response.end(request.url?.startsWith('/welcome') ? '<!doctype html><h1>Welcome</h1>' : LOGIN);
+  const path = new URL(request.url ?? '/', 'http://e2e').pathname;
+  response.end(PAGES[path] ?? LOGIN);
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
@@ -369,15 +386,38 @@ try {
   ]);
   check('a login the page sent itself gets no banner', !(await surface(page, 2500)));
 
-  // Locked: the menu offers to unlock, the popup says so.
+  // Locked: the popup says so, the menu offers to unlock.
   await bridgeSays('lock', 'locked');
   await page.goto(`${site}/login`);
   await sleep(11_000); // past the background's 10-second cache of logins
+  check('the popup says locked', (await popupText()).includes('locked'));
+  await page.bringToFront();
   await page.click('#password');
   check('a locked vault shows the unlock item', await surface(page));
   await shot(page, 'menu-locked');
-  check('the popup says locked', (await popupText()).includes('locked'));
+  // So does the email step of a two-step sign-in, not a newsletter's field.
+  await page.goto(`${site}/newsletter`);
+  await page.click('#email');
+  check("a newsletter's email field gets no unlock item", !(await surface(page, 2500)));
+  await page.goto(`${site}/email`);
+  await page.click('#email');
+  check('the email step of a two-step sign-in shows it', await surface(page));
+  await shot(page, 'menu-locked-email-step');
+
+  // Unlock, chosen there: the app is asked, and once the vault is open the
+  // logins show on that field by themselves. Nothing is filled.
+  await page.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await page.keyboard.press('Enter');
+  await next('unlock');
+  check('Unlock asks the app and closes the menu', !(await page.$(SURFACE)));
   await bridgeSays('unlock', 'unlocked');
+  check('once unlocked, the logins show on that field', await surface(page));
+  await shot(page, 'menu-after-unlock');
+  check(
+    'focus is on that field, and nothing is filled',
+    await page.$eval('#email', (input) => document.activeElement === input && input.value === ''),
+  );
 
   // Disconnecting from the popup removes the pairing in the app too.
   const popup = await extensionPage('popup.html');

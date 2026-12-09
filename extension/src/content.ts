@@ -56,9 +56,10 @@ import {
 import { forUsername } from './content/logins';
 import { LoginMenu, SaveBanner, type SaveOffer, SignInBanner } from './content/surfaces';
 import { Typing } from './content/typing';
+import { waitForUnlock } from './content/unlockWait';
 import type { Problem } from './shared/client';
 import { ext } from './shared/ext';
-import { changeProblem, type Key, t } from './shared/i18n';
+import { changeProblem, type Key, saveProblem, t } from './shared/i18n';
 import {
   type FillReply,
   type LoginsReply,
@@ -67,10 +68,7 @@ import {
   type SaveReply,
   type SignInCheckReply,
   type ToBackground,
-  UNLOCK_KEEP_AWAKE,
-  UNLOCK_PORT,
   UNLOCK_WAIT,
-  type UnlockReply,
 } from './shared/messages';
 
 const MARK = '__sshkmAutofill';
@@ -92,6 +90,13 @@ const USER_WITHIN = 1000;
  */
 const SIGN_IN_LOOKS_ON_LOAD = [700, 2500, 6000];
 const SIGN_IN_LOOKS_AFTER_SEND = [1500, 4000, 9000];
+
+/** What the banner says once a login was saved, by how. */
+const SAVED: Record<'save' | 'update' | 'kept', Key> = {
+  save: 'saved',
+  update: 'updated',
+  kept: 'alreadySaved',
+};
 
 /** What the menu says when the app filled nothing. */
 const NOT_FILLED: Partial<Record<Problem, Key>> = {
@@ -119,23 +124,26 @@ function start(): void {
   let pointed: { input: HTMLInputElement; at: number } | null = null;
   /** When the user last pressed Tab, outside the menu and the banner. */
   let tabbedAt = Number.NEGATIVE_INFINITY;
-  /** The password field the menu last filled, until the user sends it. */
-  let filledPassword: HTMLInputElement | null = null;
+  /** The password field the menu last filled, and what it put there, until the user sends it. */
+  let filledPassword: { input: HTMLInputElement; value: string } | null = null;
   /**
    * The field the user chose Unlock on in the menu, while the app asks for
-   * the master password: when, whether the vault opened since, and the port
-   * the background answers on (`UNLOCK_PORT`).
+   * the master password: when, whether the vault opened since, and how to
+   * stop waiting (`waitForUnlock`).
    */
   let unlocking: {
     input: HTMLInputElement;
     at: number;
     unlocked: boolean;
-    port: WebExt.Port;
-    /** The timer that says on the port that this page still waits. */
-    awake: ReturnType<typeof setInterval>;
+    stop: () => void;
   } | null = null;
   /** The login the "couldn't sign in?" banner names, and the password field it is about. */
   let failed: { entryId: string; field: HTMLInputElement } | null = null;
+  /**
+   * How to stop a banner's wait for the vault to open, after the user chose
+   * Save or Remove in it while it was locked. One banner shows at a time.
+   */
+  let bannerWait: (() => void) | null = null;
 
   /**
    * Whether focus came to `target` by the user's own click on it, or Tab key
@@ -152,7 +160,8 @@ function start(): void {
 
   const menu = new LoginMenu({
     onPick: (login) => void pick(login.id),
-    onUnlock: () => {
+    onAction: () => {
+      // The vault is locked (the one state yet).
       const input = active?.input;
       menu.hide();
       if (!input) {
@@ -174,15 +183,34 @@ function start(): void {
   const banner = new SaveBanner({
     onSave: async (offer: SaveOffer, username?: string) => {
       const reply = await send<SaveReply>({ kind: 'save', id: offer.id, username });
-      if (reply?.ok)
-        return { ok: true, message: reply.mode === 'update' ? t('updated') : t('saved') };
-      if (reply?.problem === 'locked') {
-        void send({ kind: 'unlock' });
-        return { ok: false, message: t('saveLocked') };
+      if (reply && 'ask' in reply) {
+        stopBannerWait();
+        return { ok: false, message: '', ask: reply.ask };
       }
-      return { ok: false, message: t('saveFailed') };
+      if (reply?.ok) {
+        stopBannerWait();
+        return { ok: true, message: t(SAVED[reply.mode]) };
+      }
+      // Locked: saved once the user unlocked the vault, while the login still waits.
+      const left = reply?.problem === 'locked' ? (reply.left ?? 0) : 0;
+      if (left > 0) {
+        const until = Date.now() + left;
+        const waits = waitInBanner((unlocked) => {
+          if (unlocked) banner.resume();
+          else banner.stopWaiting(t(saveProblem(Date.now() >= until ? 'expired' : 'locked')));
+        }, left);
+        if (waits) return { ok: false, message: t('unlockWaiting'), waiting: true };
+      }
+      stopBannerWait();
+      return {
+        ok: false,
+        message: t(saveProblem(reply?.problem === 'locked' ? 'expired' : reply?.problem)),
+      };
     },
-    onDismiss: (offer) => void send({ kind: 'dismissSave', id: offer.id }),
+    onDismiss: (offer) => {
+      stopBannerWait();
+      void send({ kind: 'dismissSave', id: offer.id });
+    },
   });
 
   const signIn = new SignInBanner({
@@ -192,11 +220,47 @@ function start(): void {
     onRemove: async () => {
       if (!failed) return { ok: false, message: t('changeFailed') };
       const reply = await send<RemoveReply>({ kind: 'removeLogin', entryId: failed.entryId });
-      if (reply?.ok) return { ok: true, message: t('movedToBin') };
+      if (reply?.ok) {
+        stopBannerWait();
+        return { ok: true, message: t('movedToBin') };
+      }
+      // Locked: Remove is ready again once the user unlocked the vault. It
+      // doesn't remove by itself.
+      if (
+        reply?.problem === 'locked' &&
+        waitInBanner((unlocked) => {
+          if (unlocked) signIn.ready(t('removeReady'));
+          else signIn.stopWaiting(t('changeLocked'));
+        })
+      ) {
+        return { ok: false, message: t('unlockWaiting'), waiting: true };
+      }
+      stopBannerWait();
       return { ok: false, message: t(changeProblem(reply?.problem)) };
     },
-    onDismiss: () => undefined,
+    onDismiss: () => stopBannerWait(),
   });
+
+  /**
+   * Has the app ask the user to unlock the vault, and waits for it to open,
+   * for a banner, at most `within` milliseconds: `then` gets whether it did.
+   * False if the background can't be reached.
+   */
+  function waitInBanner(then: (unlocked: boolean) => void, within?: number): boolean {
+    stopBannerWait();
+    const stop = waitForUnlock((unlocked) => {
+      bannerWait = null;
+      then(unlocked);
+    }, within);
+    bannerWait = stop;
+    return stop !== null;
+  }
+
+  function stopBannerWait(): void {
+    const stop = bannerWait;
+    bannerWait = null;
+    stop?.();
+  }
 
   /**
    * Shows the logins for `input`'s form. Unless the user asked with Down
@@ -224,7 +288,7 @@ function start(): void {
     if (reply?.state === 'ready' && reply.logins.length > 0)
       menu.showLogins(input, forUsername(reply.logins, fields.username?.value ?? ''));
     else if (reply?.state === 'locked' && (fields.password || isSignInStep(input)))
-      menu.showLocked(input);
+      menu.showState(input, 'locked');
     else menu.hide();
   }
 
@@ -236,49 +300,31 @@ function start(): void {
    */
   function unlock(input: HTMLInputElement): void {
     stopUnlocking();
-    let port: WebExt.Port;
-    try {
-      port = ext.runtime.connect({ name: UNLOCK_PORT });
-    } catch {
-      // The extension was updated or removed: this script is cut off.
-      return;
-    }
-    // Keeps the background awake while it asks the app (`UNLOCK_KEEP_AWAKE`).
-    const awake = setInterval(() => {
-      try {
-        port.postMessage({ waiting: true });
-      } catch {
-        // Gone: `onDisconnect` stops this.
-      }
-    }, UNLOCK_KEEP_AWAKE);
-    const asked = { input, at: performance.now(), unlocked: false, port, awake };
-    unlocking = asked;
-    // The background lets go once it answered: `onDisconnect` stops the timer.
-    port.onMessage.addListener((message) => {
-      if (unlocking !== asked) return;
-      if ((message as UnlockReply | null)?.unlocked !== true) {
-        stopUnlocking();
+    const asked: NonNullable<typeof unlocking> = {
+      input,
+      at: performance.now(),
+      unlocked: false,
+      stop: () => undefined,
+    };
+    // A wait that stopped answers nothing.
+    const stop = waitForUnlock((unlocked) => {
+      if (!unlocked) {
+        unlocking = null;
         return;
       }
       asked.unlocked = true;
       reopen();
     });
-    port.onDisconnect.addListener(() => {
-      clearInterval(awake);
-      if (unlocking === asked && !asked.unlocked) unlocking = null;
-    });
+    if (!stop) return;
+    asked.stop = stop;
+    unlocking = asked;
   }
 
   /** Stops waiting for the vault to open, and tells the background so. */
   function stopUnlocking(): void {
     const asked = unlocking;
     unlocking = null;
-    if (asked) clearInterval(asked.awake);
-    try {
-      asked?.port.disconnect();
-    } catch {
-      // Gone already.
-    }
+    asked?.stop();
   }
 
   /**
@@ -312,7 +358,7 @@ function start(): void {
     clearTimeout(slow);
     if (!reply?.ok) {
       const why = reply ? NOT_FILLED[reply.problem] : undefined;
-      if (reply?.problem === 'locked') menu.showLocked(current.input);
+      if (reply?.problem === 'locked') menu.showState(current.input, 'locked');
       else if (why) showNotice(current.input, t(why));
       else menu.hide();
       return;
@@ -322,7 +368,7 @@ function start(): void {
     if (password) {
       fill(password, reply.password);
       typing.filled(password);
-      filledPassword = password;
+      filledPassword = { input: password, value: password.value };
       void send({ kind: 'filled', entryId });
     }
     menu.hide();
@@ -345,9 +391,11 @@ function start(): void {
    * it was filled: if the sign-in form comes back, it may be out of date.
    */
   function noteSent(scope: ParentNode): void {
-    const password = filledPassword;
+    const filled = filledPassword;
+    const password = filled?.input;
     if (!password?.isConnected || !scope.contains(password)) return;
-    if (!password.value || typing.byUser(password)) return;
+    // What the menu put there, still: not typed over, nor changed by the page.
+    if (!password.value || password.value !== filled?.value) return;
     filledPassword = null;
     void send({ kind: 'signInSent' }).then(() => lookForFailedSignIn(SIGN_IN_LOOKS_AFTER_SEND));
   }
@@ -401,6 +449,8 @@ function start(): void {
     if (window !== window.top) return;
     const pending = await send<PendingSaveReply>({ kind: 'pendingSave' });
     if (pending) {
+      // Another login to save, or the banners change places: what they waited for goes.
+      stopBannerWait();
       signIn.hide();
       banner.show(pending);
     }

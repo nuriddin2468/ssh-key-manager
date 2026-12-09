@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "The browser extension's “Couldn’t sign in?” banner now also appears when a login you filled from the fill menu doesn't work.",
+  "ru": "Баннер «Не получилось войти?» в расширении для браузера теперь появляется и тогда, когда не подошёл логин, заполненный из меню заполнения.",
+  "uz": "Brauzer kengaytmasidagi «Kirib boʻlmadimi?» banneri endi toʻldirish menyusidan toʻldirilgan login ishlamaganda ham chiqadi."
+}

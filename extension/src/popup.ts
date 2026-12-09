@@ -7,10 +7,11 @@ import {
   disconnect,
   hello,
   isPaired,
-  launchApp,
+  launchAndWait,
   type Problem,
   request,
   showApp,
+  unlockVault,
 } from './shared/client';
 import { button, h } from './shared/dom';
 import { browserName, ext, openDownload } from './shared/ext';
@@ -85,16 +86,15 @@ function openApp(): void {
   window.close();
 }
 
+/** The app's own small window for the master password, as the menu's Unlock opens it. */
+async function unlock(): Promise<void> {
+  await unlockVault();
+  window.close();
+}
+
 async function launch(): Promise<void> {
   render('checking');
-  const launched = await launchApp();
-  if (launched.ok) {
-    for (let i = 0; i < 20; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      const reply = await hello();
-      if (reply.ok || reply.problem !== 'notRunning') break;
-    }
-  }
+  await launchAndWait();
   await refresh();
 }
 
@@ -109,7 +109,7 @@ function actionsFor(state: State): HTMLElement[] {
     case 'revoked':
       return [button(t('connectAgain'), openConnect, 'primary')];
     case 'locked':
-      return [button(t('unlockInApp'), openApp, 'primary')];
+      return [button(t('unlockInApp'), () => void unlock(), 'primary')];
     case 'ready':
       return [
         button(

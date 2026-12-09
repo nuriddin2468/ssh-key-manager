@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "When the vault is locked, the browser extension's popup and connect page now open SSH Key Manager's small unlock window. The connect page goes on by itself once the vault is unlocked, or once the app it opened has started.",
+  "ru": "Когда хранилище заблокировано, окно расширения для браузера и его страница подключения теперь открывают маленькое окно разблокировки SSH Key Manager. Страница подключения продолжает сама, как только хранилище разблокировано или открытое ею приложение запустилось.",
+  "uz": "Ombor qulflangan boʻlsa, brauzer kengaytmasi oynasi va uning ulanish sahifasi endi SSH Key Managerning kichik qulfni ochish oynasini ochadi. Ombor ochilganda yoki sahifa ochgan ilova ishga tushganda, ulanish sahifasi oʻzi davom etadi."
+}

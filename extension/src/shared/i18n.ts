@@ -52,8 +52,8 @@ const en = {
   connectDenied: 'The connection was declined in the app.',
   connectExpired: 'The app got no answer in time. Try again.',
   connectBusy: 'Another browser is connecting right now. Finish that first, then try again.',
-  connectLocked: 'The vault is locked. Unlock it in SSH Key Manager, then try again.',
-  connectNotRunning: 'SSH Key Manager isn’t running. Open it, then try again.',
+  connectLocked: 'The vault is locked. Unlock it in SSH Key Manager to continue.',
+  connectNotRunning: 'SSH Key Manager isn’t running. Open it to continue.',
   connectOutdatedApp: 'The SSH Key Manager app is out of date. Update the app, then try again.',
   connectFailed: 'Couldn’t connect. Try again.',
 
@@ -73,8 +73,10 @@ const en = {
   notNow: 'Not now',
   saved: 'Saved in SSH Key Manager',
   updated: 'Password updated in SSH Key Manager',
-  saveLocked: 'Unlock the vault in SSH Key Manager, then choose Save again.',
   saveFailed: 'Couldn’t save. Try again.',
+  saveOutdatedApp: 'Update SSH Key Manager to save logins from the browser.',
+  alreadySaved: 'Already saved in SSH Key Manager',
+  unlockWaiting: 'Waiting for you to unlock the vault in SSH Key Manager…',
   usernameLabel: 'Username for this login',
   usernamePlaceholder: 'Username or email (optional)',
   siteLogins: 'Logins for {site}',
@@ -94,6 +96,7 @@ const en = {
   moveToBin: 'Move to recycle bin',
   moveToBinConfirm: 'Move {login} to the recycle bin? You can restore it in SSH Key Manager.',
   movedToBin: 'Moved to the recycle bin in SSH Key Manager. You can restore it there.',
+  removeReady: 'The vault is unlocked. Choose Move to recycle bin to remove the login.',
   changeLocked: 'Unlock the vault in SSH Key Manager, then try again.',
   changeNotFound:
     'This login was removed or moved to another site in SSH Key Manager. Close the popup and open it again.',
@@ -164,8 +167,8 @@ const ru: Strings = {
   connectDenied: 'Подключение отклонено в приложении.',
   connectExpired: 'Приложение не получило ответа вовремя. Попробуйте ещё раз.',
   connectBusy: 'Сейчас подключается другой браузер. Завершите это и попробуйте снова.',
-  connectLocked: 'Хранилище заблокировано. Разблокируйте его в SSH Key Manager и попробуйте снова.',
-  connectNotRunning: 'SSH Key Manager не запущен. Откройте его и попробуйте снова.',
+  connectLocked: 'Хранилище заблокировано. Разблокируйте его в SSH Key Manager, чтобы продолжить.',
+  connectNotRunning: 'SSH Key Manager не запущен. Откройте его, чтобы продолжить.',
   connectOutdatedApp:
     'Приложение SSH Key Manager устарело. Обновите приложение и попробуйте снова.',
   connectFailed: 'Не удалось подключиться. Попробуйте ещё раз.',
@@ -186,8 +189,10 @@ const ru: Strings = {
   notNow: 'Не сейчас',
   saved: 'Сохранено в SSH Key Manager',
   updated: 'Пароль обновлён в SSH Key Manager',
-  saveLocked: 'Разблокируйте хранилище в SSH Key Manager и снова нажмите «Сохранить».',
   saveFailed: 'Не удалось сохранить. Попробуйте ещё раз.',
+  saveOutdatedApp: 'Обновите SSH Key Manager, чтобы сохранять логины из браузера.',
+  alreadySaved: 'Уже сохранено в SSH Key Manager',
+  unlockWaiting: 'Ждём разблокировки хранилища в SSH Key Manager…',
   usernameLabel: 'Имя пользователя для этого логина',
   usernamePlaceholder: 'Имя пользователя или email (необязательно)',
   siteLogins: 'Логины для {site}',
@@ -208,6 +213,7 @@ const ru: Strings = {
   moveToBin: 'Переместить в корзину',
   moveToBinConfirm: 'Переместить {login} в корзину? Его можно восстановить в SSH Key Manager.',
   movedToBin: 'Перемещено в корзину SSH Key Manager. Там его можно восстановить.',
+  removeReady: 'Хранилище разблокировано. Нажмите «Переместить в корзину», чтобы удалить логин.',
   changeLocked: 'Разблокируйте хранилище в SSH Key Manager и попробуйте снова.',
   changeNotFound:
     'Этот логин удалили или привязали к другому сайту в SSH Key Manager. Закройте окно расширения и откройте снова.',
@@ -275,8 +281,8 @@ const uz: Strings = {
   connectDenied: 'Ulanish ilovada rad etildi.',
   connectExpired: 'Ilova oʻz vaqtida javob olmadi. Qayta urinib koʻring.',
   connectBusy: 'Hozir boshqa brauzer ulanmoqda. Avval uni yakunlang, keyin qayta urinib koʻring.',
-  connectLocked: 'Ombor qulflangan. Uni SSH Key Managerda oching va qayta urinib koʻring.',
-  connectNotRunning: 'SSH Key Manager ishlamayapti. Uni oching va qayta urinib koʻring.',
+  connectLocked: 'Ombor qulflangan. Davom etish uchun uni SSH Key Managerda oching.',
+  connectNotRunning: 'SSH Key Manager ishlamayapti. Davom etish uchun uni oching.',
   connectOutdatedApp:
     'SSH Key Manager ilovasi eskirgan. Ilovani yangilang va qayta urinib koʻring.',
   connectFailed: 'Ulanib boʻlmadi. Qayta urinib koʻring.',
@@ -297,8 +303,10 @@ const uz: Strings = {
   notNow: 'Hozir emas',
   saved: 'SSH Key Managerda saqlandi',
   updated: 'Parol SSH Key Managerda yangilandi',
-  saveLocked: 'SSH Key Managerda omborni oching, keyin yana «Saqlash»ni tanlang.',
   saveFailed: 'Saqlab boʻlmadi. Qayta urinib koʻring.',
+  saveOutdatedApp: 'Brauzerdan loginlarni saqlash uchun SSH Key Managerni yangilang.',
+  alreadySaved: 'SSH Key Managerda allaqachon saqlangan',
+  unlockWaiting: 'SSH Key Managerda omborni ochishingiz kutilmoqda…',
   usernameLabel: 'Bu login uchun foydalanuvchi nomi',
   usernamePlaceholder: 'Foydalanuvchi nomi yoki email (ixtiyoriy)',
   siteLogins: '{site} uchun loginlar',
@@ -319,6 +327,7 @@ const uz: Strings = {
   moveToBin: 'Savatga koʻchirish',
   moveToBinConfirm: '{login} savatga koʻchirilsinmi? Uni SSH Key Managerda tiklash mumkin.',
   movedToBin: 'SSH Key Manager savatiga koʻchirildi. Uni oʻsha yerda tiklash mumkin.',
+  removeReady: 'Ombor ochildi. Loginni oʻchirish uchun «Savatga koʻchirish»ni tanlang.',
   changeLocked: 'SSH Key Managerda omborni oching va qayta urinib koʻring.',
   changeNotFound:
     'Bu login SSH Key Managerda oʻchirilgan yoki boshqa saytga bogʻlangan. Kengaytma oynasini yoping va qayta oching.',
@@ -375,6 +384,22 @@ export function changeProblem(problem: Problem | undefined): Key {
       return 'outdatedApp';
     default:
       return 'changeFailed';
+  }
+}
+
+/**
+ * What the save banner says when the login wasn't saved. A login that waited
+ * too long (`expired`) is gone, and so is a locked vault's that can't wait
+ * any more: Save can't bring it back.
+ */
+export function saveProblem(problem: Problem | undefined): Key {
+  switch (problem) {
+    case 'locked':
+      return 'changeLocked';
+    case 'outdatedApp':
+      return 'saveOutdatedApp';
+    default:
+      return 'saveFailed';
   }
 }
 

@@ -152,6 +152,43 @@ export async function launchApp(): Promise<Result<void>> {
   return reply.type === 'launched' ? { ok: true, value: undefined } : failure(reply);
 }
 
+/**
+ * Asks the app (`hello`) every `every` milliseconds until its answer is what
+ * `until` waits for, `within` milliseconds passed, or `stopped` says the
+ * page waits no more. Resolves with whether the answer came.
+ */
+export async function waitForApp(
+  until: (reply: Result<VaultLock>) => boolean,
+  {
+    within,
+    every,
+    stopped = () => false,
+  }: { within: number; every: number; stopped?: () => boolean },
+): Promise<boolean> {
+  const end = Date.now() + within;
+  while (Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, every));
+    if (stopped()) return false;
+    const reply = await hello();
+    if (stopped()) return false;
+    if (until(reply)) return true;
+  }
+  return false;
+}
+
+/** How long a page waits for the app it started to answer. */
+const LAUNCH_WAIT = 15_000;
+
+/** Starts the app when it isn't running, and waits for it to answer, up to `LAUNCH_WAIT`. */
+export async function launchAndWait(): Promise<void> {
+  const launched = await launchApp();
+  if (!launched.ok) return;
+  await waitForApp((reply) => reply.ok || reply.problem !== 'notRunning', {
+    within: LAUNCH_WAIT,
+    every: 750,
+  });
+}
+
 export async function isPaired(): Promise<boolean> {
   return (await loadPairing()) !== null;
 }

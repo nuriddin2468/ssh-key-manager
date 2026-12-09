@@ -32,6 +32,7 @@ import {
   changeLogin,
   hello,
   type LoginOffer,
+  type Problem,
   type Result,
   request,
   sameSite,
@@ -444,6 +445,11 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
   };
 }
 
+/** An app that can't read a request (`invalid`) is too old for it: it needs an update. */
+function saveProblem(problem: Problem): Problem {
+  return problem === 'invalid' ? 'outdatedApp' : problem;
+}
+
 /**
  * Saves or updates the waiting login for the origin it was typed on,
  * checking again first: the vault may have changed, and the user may have
@@ -451,6 +457,12 @@ async function pendingFor(tabId: number, origin: string): Promise<PendingSaveRep
  * the field). Only a page of that site has the field, so a username from
  * any other page counts for nothing. The field starts empty when the vault
  * named the login: left so, it keeps the vault's username.
+ *
+ * A saved login's password is changed only when the banner named that
+ * login ("Update password for …?") and the user chose Update. Otherwise the
+ * banner asks about it first: the vault may have been locked when the login
+ * was typed, so it couldn't be checked then, or the user typed another
+ * username in the banner.
  */
 async function save(tabId: number, page: string, id: string, typed?: string): Promise<SaveReply> {
   const pending = (await loadPending())[tabId];
@@ -463,16 +475,41 @@ async function save(tabId: number, page: string, id: string, typed?: string): Pr
     (await sameSiteAs(origin, page));
   const username = fromField ? typed : pending.username;
   const check = await request<CheckResult>({ check: { origin, username, password } });
-  if (!check.ok) return { ok: false, problem: check.problem };
-  let done: Result<unknown> = { ok: true, value: null };
-  let mode: 'save' | 'update' = 'save';
-  if (check.value.status === 'new') {
-    done = await request({ save: { origin, username, password } });
-  } else if (check.value.status === 'update') {
-    mode = 'update';
-    done = await request({ update: { origin, entryId: check.value.entryId, password } });
+  if (!check.ok) {
+    if (check.problem !== 'locked') return { ok: false, problem: saveProblem(check.problem) };
+    return {
+      ok: false,
+      problem: 'locked',
+      left: Math.max(0, pending.at + PENDING_TTL - Date.now()),
+    };
   }
-  if (!done.ok) return { ok: false, problem: done.problem };
+  const found = check.value;
+  // Only an update offer names a login (`entryId`).
+  if (found.status === 'update' && pending.entryId !== found.entryId) {
+    const all = await loadPending();
+    const now = all[tabId];
+    if (!now || now.id !== id) return { ok: false, problem: 'expired' };
+    all[tabId] = {
+      ...now,
+      mode: 'update',
+      entryId: found.entryId,
+      title: found.title,
+      ...(fromField ? { username, usernameFromVault: false } : {}),
+    };
+    await storePending(all);
+    const ask = await pendingFor(tabId, page);
+    return ask ? { ok: false, ask } : { ok: false, problem: 'expired' };
+  }
+  let done: Result<unknown> = { ok: true, value: null };
+  let mode: 'save' | 'update' | 'kept' = 'kept';
+  if (found.status === 'new') {
+    mode = 'save';
+    done = await request({ save: { origin, username, password } });
+  } else if (found.status === 'update') {
+    mode = 'update';
+    done = await request({ update: { origin, entryId: found.entryId, password } });
+  }
+  if (!done.ok) return { ok: false, problem: saveProblem(done.problem) };
   await dropPending(tabId, id);
   await forgetUsername(tabId);
   logins.delete(origin);

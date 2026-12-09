@@ -72,7 +72,20 @@ export type FillReply =
   | { ok: true; username: string; password: string }
   | { ok: false; problem: Problem };
 
-export type SaveReply = { ok: true; mode: 'save' | 'update' } | { ok: false; problem: Problem };
+export type SaveReply =
+  /** Saved, the saved login's password updated, or already saved as it was typed (`kept`). */
+  | { ok: true; mode: 'save' | 'update' | 'kept' }
+  /**
+   * Not saved: the vault has a login with this username and another
+   * password, which the banner didn't name. The banner asks about that one
+   * now, as `ask` says: Save doesn't overwrite a login the user wasn't shown.
+   */
+  | { ok: false; ask: SaveOffer }
+  /**
+   * Not saved. When the vault is locked, `left` says how long the login
+   * still waits here to be saved (the three minutes from when it was typed).
+   */
+  | { ok: false; problem: Problem; left?: number };
 
 export type PendingSaveReply = SaveOffer | null;
 

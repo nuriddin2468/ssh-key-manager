@@ -458,6 +458,141 @@ describe('typed logins', () => {
   });
 });
 
+describe('saving from the banner', () => {
+  const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
+  const news = { origin: 'https://news.example', url: 'https://news.example/' };
+  const waits = (pending: Record<string, unknown> = {}) => {
+    world.session.pending = {
+      1: {
+        id: 'p1',
+        tabId: 1,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+        ...pending,
+      },
+    };
+  };
+  const stored = () => (world.session.pending as Record<string, Record<string, unknown>>)[1];
+  /** The vault has `entryId` for the username checked, with another password. */
+  const savedAs = (entryId: string, title: string) =>
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'update', entryId, title } }
+        : { ok: true, value: { entryId } },
+    );
+  const changes = () =>
+    client.request.mock.calls.filter(([action]) => 'save' in action || 'update' in action);
+
+  it('says how long the login still waits while the vault is locked, and keeps it no longer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(1_000_000);
+    waits({ at: 1_000_000 - 60_000 });
+    client.request.mockResolvedValue({ ok: false, problem: 'locked' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'locked',
+      left: 120_000,
+    });
+    expect(stored()).toMatchObject({ id: 'p1', at: 1_000_000 - 60_000 });
+    // Three minutes after it was typed, it's gone.
+    vi.setSystemTime(1_000_000 + 120_001);
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'expired' });
+  });
+
+  it('asks before it changes the password of a login the banner didn’t name', async () => {
+    waits();
+    savedAs('e1', 'Bank');
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice' }, bank)).toEqual({
+      ok: false,
+      ask: { id: 'p1', site: 'bank.example', username: 'alice', mode: 'update', title: 'Bank' },
+    });
+    expect(changes()).toHaveLength(0);
+    // Update, as the banner then asks: that login.
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice' }, bank)).toEqual({
+      ok: true,
+      mode: 'update',
+    });
+    expect(changes()).toEqual([
+      [{ update: { origin: 'https://bank.example', entryId: 'e1', password: 'hunter2' } }],
+    ]);
+  });
+
+  it('asks again when it would change another login than the banner named', async () => {
+    waits({ mode: 'update', entryId: 'e1', title: 'Bank' });
+    savedAs('e2', 'Bank (work)');
+    expect(await send({ kind: 'save', id: 'p1', username: 'alice@work' }, bank)).toEqual({
+      ok: false,
+      ask: {
+        id: 'p1',
+        site: 'bank.example',
+        username: 'alice@work',
+        mode: 'update',
+        title: 'Bank (work)',
+      },
+    });
+    expect(changes()).toHaveLength(0);
+    expect(stored()).toMatchObject({ entryId: 'e2', username: 'alice@work' });
+  });
+
+  it('names no saved login to a page of another site when it asks', async () => {
+    client.sameSite.mockResolvedValue(false);
+    waits();
+    savedAs('e1', 'Bank');
+    expect(await send({ kind: 'save', id: 'p1', username: 'mallory' }, news)).toEqual({
+      ok: false,
+      ask: { id: 'p1', site: 'bank.example', username: '', mode: 'update', elsewhere: true },
+    });
+    // A username from that page counts for nothing.
+    expect(stored()).toMatchObject({ username: 'alice' });
+  });
+
+  it('leaves a login typed meanwhile as it is', async () => {
+    waits();
+    client.request.mockImplementation(async (action: Record<string, unknown>) => {
+      // The user signed in again in that tab while the app checked.
+      waits({ id: 'p2', password: 'other' });
+      return 'check' in action
+        ? { ok: true, value: { status: 'update', entryId: 'e1', title: 'Bank' } }
+        : { ok: true, value: {} };
+    });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'expired' });
+    expect(stored()).toMatchObject({ id: 'p2', mode: 'save', password: 'other' });
+    expect(stored()?.entryId).toBeUndefined();
+  });
+
+  it('saves nothing for a login saved as it was typed, and says so', async () => {
+    waits();
+    client.request.mockResolvedValue({ ok: true, value: { status: 'saved' } });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: true, mode: 'kept' });
+    expect(changes()).toHaveLength(0);
+    expect(stored()).toBeUndefined();
+  });
+
+  it('says the app needs an update when it can’t read the request', async () => {
+    waits();
+    client.request.mockResolvedValue({ ok: false, problem: 'invalid' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'new' } }
+        : { ok: false, problem: 'invalid' },
+    );
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    // Anything else as it is.
+    client.request.mockResolvedValue({ ok: false, problem: 'tooMany' });
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({ ok: false, problem: 'tooMany' });
+  });
+});
+
 describe('a sign-in with a filled login', () => {
   const bank = { origin: 'https://bank.example', url: 'https://bank.example/login' };
   const offer = { id: 'e1', title: 'Bank', username: 'alice', exact: true };

@@ -59,6 +59,25 @@ describe('the popup of a browser the open vault doesn’t know', () => {
     expect(buttons).not.toContain(t('connectAgain'));
   });
 
+  it('lets the user disconnect it there, so a wrong tag never leaves them stuck', async () => {
+    client.whyUnknown.mockResolvedValue('otherVault');
+    await heading();
+    client.disconnect.mockImplementation(async () => {
+      client.isPaired.mockResolvedValue(false);
+    });
+    const disconnect = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent === t('disconnect'),
+    );
+    disconnect?.click();
+    expect(client.disconnect).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(document.querySelector('h1')?.textContent).toBe(t('unpairedTitle')),
+    );
+    expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toContain(
+      t('connect'),
+    );
+  });
+
   it('says it was disconnected when removed there, or when that can’t be told', async () => {
     for (const why of ['removed', 'unknown']) {
       client.whyUnknown.mockResolvedValue(why);

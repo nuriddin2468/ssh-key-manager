@@ -499,9 +499,13 @@ impl Env for TauriEnv {
 
     fn vault_id(&self) -> Option<String> {
         let state = self.state().ok()?;
-        sshkm_core::vault::probe(&state.vault.paths())
-            .ok()
-            .and_then(|files| files.vault_id)
+        // Asked on every hello, the unlock watch's included: the key slots
+        // file is read only while the vault is locked.
+        state.vault.unlocked_id().or_else(|| {
+            sshkm_core::vault::probe(&state.vault.paths())
+                .ok()
+                .and_then(|files| files.vault_id)
+        })
     }
 
     fn read<T>(&self, active: bool, work: impl FnOnce(&Vault) -> AppResult<T>) -> AppResult<T> {

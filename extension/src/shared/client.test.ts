@@ -109,6 +109,61 @@ describe('a browser the open vault doesn’t know', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(keystore.savePairing).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the tag of the vault that answers, should the one it kept go stale', async () => {
+    // A vault recovered over a lost key slots file gets a new id: its
+    // browsers keep working, and must not be told another vault is open.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.resetModules();
+      const fresh = await import('./client');
+      keystore.savePairing.mockReset();
+      keystore.loadPairing.mockResolvedValue({
+        clientId: 'c',
+        pairedAt: Date.now(),
+        vaultTag: 'a',
+      });
+      let open = 'b';
+      native.mockImplementation(async (_host: string, message?: { type: string }) =>
+        message?.type === 'hello' ? hello(open) : { type: 'response', nonce: 'AA', payload: 'AA' },
+      );
+      await fresh.request('status');
+      await vi.waitFor(() =>
+        expect(keystore.savePairing).toHaveBeenCalledWith(
+          expect.objectContaining({ clientId: 'c', vaultTag: 'b' }),
+        ),
+      );
+      // Not on every request: every 10 minutes at most.
+      const asked = () => native.mock.calls.filter(([, m]) => m?.type === 'hello').length;
+      keystore.loadPairing.mockResolvedValue({
+        clientId: 'c',
+        pairedAt: Date.now(),
+        vaultTag: 'b',
+      });
+      const before = asked();
+      await fresh.request('status');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(asked()).toBe(before);
+      // The same tag: nothing to keep.
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await fresh.request('status');
+      await vi.waitFor(() => expect(asked()).toBe(before + 1));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(keystore.savePairing).toHaveBeenCalledTimes(1);
+      // Nor when the request failed: that vault doesn't know this browser.
+      open = 'c';
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      native.mockImplementation(async (_host: string, message?: { type: string }) =>
+        message?.type === 'hello' ? hello(open) : { type: 'error', code: 'unknownClient' },
+      );
+      await fresh.request('status');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(asked()).toBe(before + 1);
+      expect(keystore.savePairing).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('changeLogin', () => {

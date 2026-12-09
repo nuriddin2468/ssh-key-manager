@@ -242,27 +242,34 @@ export async function request<T>(action: Action): Promise<Result<T>> {
   if (result.ok && pairing && keysDue(pairing) && action !== 'disconnect') {
     void renewKeys().catch(() => undefined);
   }
-  if (result.ok && pairing && !pairing.vaultTag && !tagTried) {
-    tagTried = true;
-    void noteVault(pairing.clientId).catch(() => undefined);
+  if (result.ok && pairing && action !== 'disconnect' && Date.now() - tagCheckedAt >= TAG_CHECK) {
+    tagCheckedAt = Date.now();
+    void noteVault(pairing.clientId, pairing.vaultTag).catch(() => undefined);
   }
   return result;
 }
 
-/** Whether this page tried to note the vault of a pairing from before tags. */
-let tagTried = false;
+/**
+ * How often a page checks the vault tag it keeps against the open vault's.
+ * A tag can go stale: recovering a vault whose key slots file was lost gives
+ * it a new id, and its connected browsers keep working.
+ */
+const TAG_CHECK = 10 * 60_000;
+/** When this page last checked the vault tag it keeps. */
+let tagCheckedAt = 0;
 
 /**
- * Notes which vault a pairing from before tags belongs to: the one open now,
- * since it just answered this browser. While no request uses the keys, so a
- * change of keys meanwhile isn't undone.
+ * Keeps which vault this browser is connected to: the one open now, since it
+ * just answered this browser. For a pairing from before tags, and for one
+ * whose tag went stale. While no request uses the keys, so a change of keys
+ * meanwhile isn't undone.
  */
-async function noteVault(clientId: string): Promise<void> {
+async function noteVault(clientId: string, known: string | undefined): Promise<void> {
   const tag = await vaultTag();
-  if (!tag) return;
+  if (!tag || tag === known) return;
   const note = async () => {
     const pairing = await loadPairing();
-    if (pairing?.clientId === clientId && !pairing.vaultTag) {
+    if (pairing?.clientId === clientId && pairing.vaultTag !== tag) {
       await savePairing({ ...pairing, vaultTag: tag });
     }
   };

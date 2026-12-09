@@ -765,9 +765,11 @@ describe('the save banner on a locked vault', () => {
     const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
     await banner.onSave(OFFER, 'alice');
     expect(waits()).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(waits()).toBe(false);
-    expect(stopped).toHaveBeenCalledWith(t('saveExpired'), true);
+    // Its 30 ms, on real time: however busy the machine, it ends.
+    await vi.waitFor(() => {
+      expect(waits()).toBe(false);
+      expect(stopped).toHaveBeenCalledWith(t('saveExpired'), true);
+    });
     // Nor does it wait once the login is gone.
     const late = await saveBanner([{ ...LOCKED, left: 0 }]);
     world.ports.length = 0;

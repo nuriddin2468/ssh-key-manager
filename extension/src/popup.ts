@@ -116,7 +116,15 @@ function actionsFor(state: State): HTMLElement[] {
     case 'revoked':
       return [button(t('connectAgain'), openConnect, 'primary')];
     case 'otherVault':
-      return [button(t('openApp'), openApp, 'primary')];
+      // Disconnect too, so that a tag gone wrong can never leave the user
+      // without a way to connect again.
+      return [
+        button(t('openApp'), openApp, 'primary'),
+        button(t('disconnect'), () => {
+          render('checking');
+          void disconnect().then(refresh);
+        }),
+      ];
     case 'locked':
       return [button(t('unlockInApp'), () => void unlock(), 'primary')];
     case 'ready':

@@ -20,6 +20,9 @@
 //! It takes no path and no name from the caller, reads at most
 //! [`MAX_CHALLENGE`] bytes, and refuses to run unless `pkexec` started it as
 //! the owner of a private [`STATE_DIR`].
+//!
+//! Unix only: elsewhere the library is empty and the program says so.
+#![cfg(unix)]
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;

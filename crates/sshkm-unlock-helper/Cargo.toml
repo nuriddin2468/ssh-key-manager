@@ -12,7 +12,7 @@ publish = false
 # Kept tiny on purpose: it runs as its own system user for any local user who
 # passes the polkit dialog, so nothing of the app's dependencies runs in it.
 # The same versions `sshkm-core` uses, so this adds no crate to the build.
-[dependencies]
+[target.'cfg(unix)'.dependencies]
 getrandom = "0.3.4"
 hmac = "0.12"
 # For `O_NOFOLLOW`, which differs between architectures; no `unsafe` is used.
@@ -20,7 +20,7 @@ libc = "0.2"
 sha2 = "0.10"
 zeroize = "1.9.1"
 
-[dev-dependencies]
+[target.'cfg(unix)'.dev-dependencies]
 tempfile = "3.27.0"
 
 [lints]

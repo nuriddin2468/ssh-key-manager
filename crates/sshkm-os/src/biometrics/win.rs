@@ -29,7 +29,10 @@ pub(super) fn availability() -> Availability {
 pub(super) fn authenticate(reason: &str) -> Result<()> {
     match availability() {
         Availability::Available(_) => prompt::show(reason),
-        Availability::Unavailable(why) => Err(Error::Unavailable(why)),
+        // Blocked is Linux's (a missing package, a passwordless rule).
+        Availability::Unavailable(why) | Availability::Blocked(_, why) => {
+            Err(Error::Unavailable(why))
+        }
     }
 }
 

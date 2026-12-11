@@ -135,7 +135,9 @@ fn availability() -> Offer {
             (Some(BiometricKind::WindowsHello), None)
         }
         Availability::Available(other) => (None, Some(format!("{other:?} is not supported"))),
-        Availability::Unavailable(reason) => (None, Some(reason)),
+        Availability::Unavailable(reason) | Availability::Blocked(_, reason) => {
+            (None, Some(reason))
+        }
     };
     *cache = Some((Instant::now(), (kind, reason.clone())));
     (kind, reason)

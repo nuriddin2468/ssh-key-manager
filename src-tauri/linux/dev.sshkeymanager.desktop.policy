@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  SSH Key Manager's device unlock on Linux (docs/linux-device-unlock.md).
+
+  pkexec runs the helper only after this action allows its caller: the user
+  confirms as themselves every time (auth_self, never kept), in an active
+  local session only. The message uses no $(...) substitution, so nothing in
+  it comes from whoever runs pkexec.
+-->
+<policyconfig>
+  <vendor>SSH Key Manager</vendor>
+  <vendor_url>https://github.com/nuriddin2468/ssh-key-manager</vendor_url>
+  <icon_name>sshkm-app</icon_name>
+
+  <action id="dev.sshkeymanager.desktop.unlock-vault">
+    <description>Unlock the SSH Key Manager vault with the system password</description>
+    <description xml:lang="ru">Разблокировка хранилища SSH Key Manager системным паролем</description>
+    <description xml:lang="uz">SSH Key Manager omborini tizim paroli bilan ochish</description>
+    <message>SSH Key Manager wants to unlock your password vault.</message>
+    <message xml:lang="ru">SSH Key Manager хочет разблокировать хранилище паролей.</message>
+    <message xml:lang="uz">SSH Key Manager parollar omborini ochmoqchi.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/ssh-key-manager/unlock-helper</annotate>
+  </action>
+</policyconfig>

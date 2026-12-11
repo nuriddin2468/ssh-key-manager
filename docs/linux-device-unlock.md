@@ -212,8 +212,8 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
   broken install never asks the user to try again. When the helper runs but fails in a
   way only reinstalling fixes (it refuses the request, can't keep its secret, isn't set
   up, or gives no usable answer), the install counts as incomplete until the helper's
-  file changes (a reinstall) or it runs well: Settings and the unlock screens then say
-  to reinstall.
+  file changes (a reinstall) or the app restarts: Settings and the unlock screens then
+  say to reinstall, and offer no device button meanwhile.
 - Today Settings hides the row when the system offers nothing. On Linux it shows the
   row turned off and disabled, with the reason, for the reasons a user can fix or should
   know about (the "yes" rows). The friend on the AppImage then learns why.

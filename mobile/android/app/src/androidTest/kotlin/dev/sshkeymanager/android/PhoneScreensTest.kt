@@ -134,6 +134,7 @@ class PhoneScreensTest {
             folders = zero,
             vaultNotSynced = null,
             there = there,
+            record = null,
         )
 
     @Test

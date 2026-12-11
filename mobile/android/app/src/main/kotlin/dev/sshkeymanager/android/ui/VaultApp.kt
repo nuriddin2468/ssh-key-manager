@@ -57,6 +57,12 @@ import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.devices.DevicesScreen
 import dev.sshkeymanager.android.devices.DevicesViewModel
+import dev.sshkeymanager.android.history.SyncHistoryScreen
+import dev.sshkeymanager.android.history.SyncHistoryViewModel
+import dev.sshkeymanager.android.history.SyncRecordScreen
+import dev.sshkeymanager.android.history.SyncRecordViewModel
+import dev.sshkeymanager.android.history.UndoScreen
+import dev.sshkeymanager.android.history.UndoViewModel
 import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.pairing.GiveConfirm
 import dev.sshkeymanager.android.pairing.PairingFlow
@@ -188,6 +194,27 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onBack = back,
                         onAddAgain = { navigator.push(Route.AddAgain) },
                         onGiveVault = { navigator.push(Route.GiveVault) },
+                        onHistory = { navigator.push(Route.SyncHistory) },
+                        onUndo = { id -> navigator.push(Route.SyncUndo(id)) },
+                    )
+                Route.SyncHistory ->
+                    SyncHistoryScreen(
+                        viewModel = viewModel { SyncHistoryViewModel(graph.history, Dispatchers.IO) },
+                        onBack = back,
+                        onOpen = { id -> navigator.push(Route.SyncRecord(id)) },
+                    )
+                is Route.SyncRecord ->
+                    SyncRecordScreen(
+                        viewModel = viewModel { SyncRecordViewModel(route.id, graph.history, Dispatchers.IO) },
+                        onBack = back,
+                        onUndo = { navigator.push(Route.SyncUndo(route.id)) },
+                    )
+                is Route.SyncUndo ->
+                    UndoScreen(
+                        viewModel = viewModel { UndoViewModel(route.id, graph.history, Dispatchers.IO, onChanged = { session.changed() }) },
+                        onBack = back,
+                        // Back to what opened it: the sync, or the devices from a sync's summary.
+                        onDone = back,
                     )
                 Route.GiveVault -> {
                     val (availability, on) = remember { session.fingerprintStatus() }

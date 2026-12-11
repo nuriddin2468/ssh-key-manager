@@ -291,6 +291,9 @@ pub struct SyncReport {
     /// What the other device changed on its side, as it said; `None` when
     /// it didn't (a version before it, or its writes failed): not known.
     pub there: Option<ThereReport>,
+    /// The record the sync history kept of it, when Undo has something to
+    /// put back here ([`PhoneDevice::undo_preview`]).
+    pub record: Option<String>,
 }
 
 /// How a sync ended.
@@ -1004,7 +1007,7 @@ fn vault_item(change: &VaultChange) -> VaultItem {
     }
 }
 
-fn kind(kind: ItemKind) -> VaultItemKind {
+pub(super) fn kind(kind: ItemKind) -> VaultItemKind {
     match kind {
         ItemKind::Login => VaultItemKind::Login,
         ItemKind::Environment => VaultItemKind::Environment,
@@ -1015,7 +1018,7 @@ fn kind(kind: ItemKind) -> VaultItemKind {
 
 /// A field's name for people: `s:Password` is `Password`, an environment's
 /// `s:env.DB_URL` is `DB_URL`.
-fn field_name(field: &str) -> String {
+pub(super) fn field_name(field: &str) -> String {
     let name = field
         .strip_prefix("s:")
         .or_else(|| field.strip_prefix("a:"))
@@ -1024,7 +1027,7 @@ fn field_name(field: &str) -> String {
     name.strip_prefix("env.").unwrap_or(name).to_owned()
 }
 
-fn counts(counts: sshkm_core::vault::sync::Counts) -> Counts {
+pub(super) fn counts(counts: sshkm_core::vault::sync::Counts) -> Counts {
     Counts {
         added: counts.added,
         changed: counts.changed,
@@ -1068,6 +1071,7 @@ fn report(summary: &SyncSummary) -> SyncReport {
             shared: counts(there.vault.shared),
             folders: counts(there.vault.folders),
         }),
+        record: summary.record.clone(),
     }
 }
 

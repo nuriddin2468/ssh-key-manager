@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "SSH Key Manager for Android has a Sync history too, in My devices: see what each sync with your devices changed on the phone in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.",
+  "ru": "В SSH Key Manager для Android тоже появилась история синхронизаций, в «Моих устройствах»: видно, что каждая синхронизация с вашими устройствами изменила на телефоне за последние 30 дней, и любую можно отменить. Отмена сначала показывает, что сделает, и позволяет оставить то, что вы изменили после синхронизации; другие устройства получат её при следующей синхронизации.",
+  "uz": "Android uchun SSH Key Manager’da ham «Mening qurilmalarim»da sinxronlash tarixi paydo boʻldi: qurilmalaringiz bilan har bir sinxronlash oxirgi 30 kunda telefonda nimani oʻzgartirganini koʻring va birini bekor qiling. Bekor qilish avval nima qilishini koʻrsatadi va keyin oʻzgartirganingizni qoldirishga imkon beradi; boshqa qurilmalar uni keyingi sinxronlashda oladi."
+}

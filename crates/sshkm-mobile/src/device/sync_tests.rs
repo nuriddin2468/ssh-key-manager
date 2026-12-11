@@ -34,7 +34,7 @@ use super::{pairing, sync};
 use crate::HostsWrite;
 use crate::vault::lock;
 
-const MASTER: &str = "phone master password";
+pub(super) const MASTER: &str = "phone master password";
 
 /// What a [`SyncUser`] does with a review before deciding.
 type OnReview = Box<dyn FnMut(&SyncReview) + Send>;
@@ -42,7 +42,7 @@ type OnReview = Box<dyn FnMut(&SyncReview) + Send>;
 /// A user deciding a sync's review as told, and allowing what is risky
 /// (variables unless `refuses_variables`).
 #[derive(Default)]
-struct SyncUser {
+pub(super) struct SyncUser {
     choices: Mutex<Option<SyncChoices>>,
     reviews: Mutex<Vec<SyncReview>>,
     started: Mutex<Vec<(Option<String>, bool)>>,
@@ -81,15 +81,15 @@ impl SyncUi for SyncUser {
 /// The phone, added by the computer and with the vault open, and the
 /// computer as a device of its own (its key and its vault), in folders of
 /// their own.
-struct Pair {
+pub(super) struct Pair {
     _dirs: (TempDir, TempDir),
-    phone: Arc<PhoneDevice>,
-    computer: Arc<PhoneDevice>,
+    pub(super) phone: Arc<PhoneDevice>,
+    pub(super) computer: Arc<PhoneDevice>,
     /// The computer that added the phone, with the vault they share.
     adder: Arc<Computer>,
 }
 
-fn paired() -> Pair {
+pub(super) fn paired() -> Pair {
     let phone_dir = TempDir::new().unwrap();
     let phone = phone(phone_dir.path());
     let computer = Arc::new(Computer::new());
@@ -137,7 +137,7 @@ fn paired() -> Pair {
 }
 
 /// `connects` syncs with `answers`, over a pipe: how it ended on each side.
-fn sync(
+pub(super) fn sync(
     connects: &PhoneDevice,
     connects_ui: Arc<SyncUser>,
     answers: &PhoneDevice,
@@ -158,7 +158,7 @@ fn sync(
     })
 }
 
-fn add_login(device: &PhoneDevice, title: &str, password: &str) -> String {
+pub(super) fn add_login(device: &PhoneDevice, title: &str, password: &str) -> String {
     device
         .vault
         .change(|vault| {
@@ -171,7 +171,7 @@ fn add_login(device: &PhoneDevice, title: &str, password: &str) -> String {
         .unwrap()
 }
 
-fn titles(device: &PhoneDevice) -> Vec<String> {
+pub(super) fn titles(device: &PhoneDevice) -> Vec<String> {
     let mut titles: Vec<String> = device
         .vault
         .logins()
@@ -184,11 +184,11 @@ fn titles(device: &PhoneDevice) -> Vec<String> {
     titles
 }
 
-fn host_config(device: &PhoneDevice) -> String {
+pub(super) fn host_config(device: &PhoneDevice) -> String {
     device.hosts.read().unwrap().config
 }
 
-fn write_hosts(device: &PhoneDevice, config: &str) {
+pub(super) fn write_hosts(device: &PhoneDevice, config: &str) {
     let current = device.hosts.read().unwrap();
     device
         .hosts
@@ -200,7 +200,7 @@ fn write_hosts(device: &PhoneDevice, config: &str) {
         .unwrap();
 }
 
-fn report(end: &SyncEnd) -> &SyncReport {
+pub(super) fn report(end: &SyncEnd) -> &SyncReport {
     match end {
         SyncEnd::Synced { report, .. } => report,
         SyncEnd::Failed { reason, .. } => panic!("the sync failed: {reason:?}"),

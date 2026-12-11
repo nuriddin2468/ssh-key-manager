@@ -69,6 +69,7 @@ class DevicesTest {
                 shared = Counts(0u, 0u, 0u),
                 folders = Counts(0u, 0u, 0u),
             ),
+            record = null,
         )
 
     private val review =

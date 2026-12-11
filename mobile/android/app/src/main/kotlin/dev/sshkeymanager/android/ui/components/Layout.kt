@@ -119,6 +119,12 @@ fun Heading(title: String, body: String? = null) {
     }
 }
 
+/** A section's heading within a screen. */
+@Composable
+fun SectionHeading(title: String, modifier: Modifier = Modifier) {
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = modifier.semantics { heading() })
+}
+
 /** An error the screen reports, read out when it appears. */
 @Composable
 fun ErrorText(text: String, modifier: Modifier = Modifier) {

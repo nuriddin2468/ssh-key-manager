@@ -65,6 +65,28 @@ internal val LightColors =
         onErrorContainer = Color(0xFF912018), // --color-critical-strong
     )
 
+/**
+ * A tone of notes beyond Material's roles, as the desktop's Callout:
+ * --color-<tone>-solid at 9 % on the canvas, its edge at 30 %, the icon in
+ * --color-<tone>. Text stays onSurface.
+ */
+data class ToneColors(val container: Color, val border: Color, val icon: Color)
+
+/** The tones of notes Material has no role for. */
+data class NoteColors(val info: ToneColors, val warning: ToneColors)
+
+internal val DarkNotes =
+    NoteColors(
+        info = ToneColors(container = Color(0xFF131C29), border = Color(0xFF273F5A), icon = Color(0xFF9CCBFF)),
+        warning = ToneColors(container = Color(0xFF201C19), border = Color(0xFF543F23), icon = Color(0xFFFFC266)),
+    )
+
+internal val LightNotes =
+    NoteColors(
+        info = ToneColors(container = Color(0xFFD9E3F2), border = Color(0xFFACC8F1), icon = Color(0xFF175CD3)),
+        warning = ToneColors(container = Color(0xFFE8E2DD), border = Color(0xFFE0C6AB), icon = Color(0xFF93500A)),
+    )
+
 /** The colours of a password's strength, 1 to 4 (--color-strength-*). */
 data class StrengthColors(val weak: Color, val fair: Color, val good: Color, val strong: Color) {
     /** The colour of a zxcvbn score: 0 and 1 are both weak. */

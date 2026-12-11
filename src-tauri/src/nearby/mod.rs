@@ -331,7 +331,7 @@ struct Inner {
     /// What holds conversations off now ([`Nearby::hold`]).
     busy: Option<Busy>,
     /// The Undo of a sync the user looks at, as previewed.
-    undo: Option<history::PendingUndo>,
+    undo: Option<sshkm_core::sync::history::undo::Pending>,
     /// Visibility ended because of them.
     hidden_after_attempts: bool,
 }

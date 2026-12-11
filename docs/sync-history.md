@@ -310,11 +310,20 @@ owner-only, like the rest of `sync/`.
 ## The phone
 
 - **Same core.** Records are made in the conversation and kept through `SyncStore`. The
-  phone's side keeps them in `noBackupFilesDir/sync/history/` from the core PR on (a few
-  lines, tested with its sync tests), so its syncs already have a history when it shows one.
-- **Its own screen later**, in a PR after the desktop's: Devices → "Sync history", a record,
-  Undo, through the same core calls over UniFFI. It doesn't hold up step 3: the phone doesn't
-  auto-sync (it is reachable only while its Devices screen is open).
+  phone's side keeps them in `noBackupFilesDir/sync/history/` from the core PR on, so its
+  syncs already have a history when it shows one.
+- **The same Undo.** The preview, the writes and the rule for when a part is done are the
+  core's (`sync/history/undo.rs`), used by the desktop and the phone alike. The phone
+  writes its hosts through `HostStore::replace` at the revisions it read for the preview,
+  with a backup kept before deletions, as its sync does; a revision that changed since the
+  preview leaves that part to undo (`hostsLeft`, `keysLeft`). It takes one task at a time:
+  a sync or another Undo is refused while one runs (`Busy`).
+- **After a new recovery key** a record's copy no longer opens: the vault part can't be
+  undone, and the preview says why (`noCopy`); the hosts and server keys still can.
+- **Its screen**: My devices → "Sync history" (and Undo in a sync's summary): the list, a
+  record, the Undo preview with the choices, the result. The texts are the desktop's in the
+  phone's terms ("this phone", Servers, Passwords). The preview is kept in the vault's
+  session and dropped when it locks or the screen closes.
 
 ## Compatibility
 
@@ -381,8 +390,24 @@ App (`src-tauri`, `src`):
 - Docs: `architecture.md`, `SECURITY.md` (Nearby: the history, the copy, the seal),
   `PRIVACY.md` (what is kept on the device and for how long). A changelog note.
 
-**PRs**: 1) core, with the phone keeping records; 2) app, UI, docs and changelog; 3) later,
-the phone's screen.
+Core, shared by both (`crates/sshkm-core`):
+
+- `sync/history/undo.rs` (new): `preview` (what an Undo would do, kept as `Pending`), `run`
+  (each part through the device's writers: vault, hosts, server keys), the done-part rule
+  and `settle`. The desktop's `nearby/history.rs` and the phone's run on it.
+
+Phone (`crates/sshkm-mobile`, `mobile/android`):
+
+- `device/history.rs` (new): `PhoneDevice::sync_history`, `sync_history_record(id)`,
+  `undo_preview(id)`, `undo_close` and `undo(id, choices)` over UniFFI; the preview kept in
+  the vault's session (`vault/mod.rs`); `SyncReport.record` for the summary's Undo.
+- `history/` (new): `HistoryBridge` (Rust or, in a debug build with a `debug-history` file,
+  made-up records), the view models and screens; `ui/components/Notes.kt` (notes in the
+  desktop's Callout tones), `Choices.kt` (`ChoiceRow`, shared with the sync review),
+  `Layout.kt` (`SectionHeading`); `DevicesScreens.kt` ("Sync history", Undo in the summary).
+
+**PRs**: 1) core, with the phone keeping records; 2) app, UI, docs and changelog; 3) the
+phone's screen, with the Undo moved into the core.
 
 ## Tests
 

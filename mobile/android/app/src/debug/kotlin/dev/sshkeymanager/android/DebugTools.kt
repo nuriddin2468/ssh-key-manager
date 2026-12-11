@@ -3,6 +3,8 @@ package dev.sshkeymanager.android
 import android.content.Context
 import dev.sshkeymanager.android.core.TestServerOptions
 import dev.sshkeymanager.android.core.TestSshServer
+import dev.sshkeymanager.android.history.HistoryBridge
+import dev.sshkeymanager.android.history.SampleHistory
 import dev.sshkeymanager.android.update.UpdateSource
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +26,7 @@ import kotlinx.coroutines.withContext
  * `test-password` and then the one-time code [TEST_CODE].
  *
  * The update check can read a test server's manifest instead of GitHub's
- * ([updateSource]).
+ * ([updateSource]), and the sync history can be made-up ([history]).
  */
 object DebugTools {
     const val TEST_PORT: UShort = 2222u
@@ -49,6 +51,14 @@ object DebugTools {
         if (manifest.isEmpty() || !prefix.endsWith("/")) return null
         return UpdateSource(manifestUrl = manifest, apkPrefix = prefix, redirectHosts = emptySet(), plainHttp = true)
     }
+
+    /**
+     * Made-up sync history, if the file `debug-history` in the app's files
+     * says so (written with `adb shell run-as dev.sshkeymanager.android`):
+     * records in every state, for looking at the history's screens without a
+     * computer to sync with. Without the file, the real history.
+     */
+    fun history(context: Context): HistoryBridge? = if (File(context.filesDir, "debug-history").exists()) SampleHistory() else null
 
     fun testVault(graph: AppGraph, cache: File): (suspend () -> Unit)? =
         {

@@ -37,6 +37,7 @@ mod tests;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sshkm_core::sync::history::undo::Pending;
 use sshkm_core::vault::{self, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
@@ -130,6 +131,9 @@ pub struct PhoneVault {
     backups: PathBuf,
     received: Mutex<Option<Received>>,
     open: Mutex<Option<Vault>>,
+    /// A sync history Undo's preview, kept for the Undo while the vault is
+    /// open: what it opened of a record's copy goes when it locks.
+    undo: Mutex<Option<Pending>>,
 }
 
 impl std::fmt::Debug for PhoneVault {
@@ -152,6 +156,7 @@ impl PhoneVault {
             backups: folder.join(BACKUPS_DIR),
             received: Mutex::new(None),
             open: Mutex::new(None),
+            undo: Mutex::new(None),
         })
     }
 
@@ -236,7 +241,9 @@ impl PhoneVault {
     /// Locks the vault: the open database and its secret are dropped from
     /// memory. Locking a locked vault does nothing.
     pub fn lock(&self) {
-        drop(lock(&self.open).take());
+        let mut open = lock(&self.open);
+        drop(open.take());
+        drop(lock(&self.undo).take());
     }
 
     pub fn is_unlocked(&self) -> bool {
@@ -403,6 +410,28 @@ impl PhoneVault {
             return Err(error.into());
         }
         Ok(result)
+    }
+
+    /// Keeps an Undo's preview while the vault is open.
+    pub(crate) fn keep_undo(&self, pending: Pending) -> Result<(), CoreError> {
+        let open = lock(&self.open);
+        if open.is_none() {
+            return Err(locked());
+        }
+        *lock(&self.undo) = Some(pending);
+        Ok(())
+    }
+
+    /// The preview kept, if it is of the record `id`; another stays.
+    pub(crate) fn take_undo(&self, id: &str) -> Option<Pending> {
+        let _open = lock(&self.open);
+        lock(&self.undo).take_if(|pending| pending.id == id)
+    }
+
+    /// Drops the preview kept.
+    pub(crate) fn drop_undo(&self) {
+        let _open = lock(&self.open);
+        drop(lock(&self.undo).take());
     }
 
     /// The database file and the folder of its backups.

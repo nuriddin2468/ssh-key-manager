@@ -916,6 +916,108 @@ const uz = {
           'Omboringiz {{service}}da turibdi va u orqali sinxronlanadi. Bu yerda faqat serverlar va server kalitlari sinxronlanadi.',
       },
     },
+    history: {
+      open: 'Sinxronlash tarixi',
+      title: 'Sinxronlash tarixi',
+      description:
+        'Qurilmalaringiz bilan oxirgi 30 kundagi sinxronlashlar. Birini ochib, bu yerda nimani oʻzgartirganini koʻring yoki uni bekor qiling.',
+      empty: 'Hali sinxronlash boʻlmagan',
+      emptyText: 'Qurilmalaringizdan biri bilan har bir sinxronlash bu yerda 30 kun saqlanadi.',
+      startedHere: 'Shu yerda boshlangan',
+      startedThere: 'Oʻsha qurilmada boshlangan',
+      undone: 'Bekor qilingan',
+      undoneInPart: 'Qisman bekor qilingan',
+      undoneInPartText:
+        'Sinxronlashning bir qismi bekor qilingan: {{time}}. Qolganini hali bekor qilish mumkin.',
+      undoneAlready: 'Bu sinxronlash allaqachon bekor qilingan, bekor qiladigan narsa qolmadi.',
+      unreadable: 'Oʻqib boʻlmaydi',
+      unreadableText:
+        'Yozuv ilovadan tashqarida oʻzgartirilgan yoki bu kompyuterda endi yoʻq qurilma kaliti bilan yaratilgan. Uni ochib ham, bekor qilib ham boʻlmaydi.',
+      nothingHere: 'Bu yerda hech narsa oʻzgarmadi',
+      allSyncs: 'Barcha sinxronlashlar',
+      busy: 'Hozir boshqa ish ketmoqda: qurilmangiz bilan sinxronlash, boshqa bekor qilish yoki yangi tiklash kaliti yaratilmoqda. U tugagach, qayta urinib koʻring.',
+      opening: 'Bekor qilish nima qilishi tekshirilmoqda…',
+      back: 'Orqaga',
+      when: '{{date}} · {{who}}',
+      stale: 'Bekor qilish nima qilishi oʻzgardi. Yana bir bor koʻrib chiqing.',
+      deletedSince: 'Sinxronlashdan keyin oʻchirilgan',
+      keys: 'Server kalitlari',
+      key: 'Server kaliti',
+      untitled: 'Nomsiz',
+      op: {
+        added: 'Qoʻshildi',
+        changed: 'Oʻzgardi: {{fields}}',
+        changedPlain: 'Oʻzgardi',
+        removed: 'Oʻchirildi',
+        binned: 'Savatga oʻtkazildi',
+        unbinned: 'Savatdan qaytarildi',
+      },
+      settled: {
+        mine: 'Shu kompyuterniki qoldirildi',
+        theirs: '{{peer}}niki olindi',
+        later: 'Keyingi sinxronlashga qoldirildi',
+        waits: 'Tanlovingizni kutmoqda',
+      },
+      undo: 'Sinxronlashni bekor qilish…',
+      undoneAt: 'Bekor qilingan: {{time}}.',
+      nothingToUndo:
+        'Bu sinxronlash bu yerda hech narsani oʻzgartirmagan, bekor qiladigan narsa yoʻq.',
+      preview: {
+        title: '{{peer}} bilan sinxronlashni bekor qilish',
+        intro:
+          'Bekor qilish bu yerdagi hamma narsani shu sinxronlashdan oldingi holiga qaytaradi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+        goesBack: 'Avvalgi holiga qaytadi',
+        since: 'Sinxronlashdan keyin oʻzgargan',
+        sinceHint: 'Har biri uchun tanlang. Tanlanmagani hozirgidek qoladi.',
+        keep: 'Hozirgidek qoldirish',
+        putBack: 'Sinxronlashdan oldingidek qaytarish',
+        now: 'Hozir',
+        before: 'Sinxronlashdan oldin',
+        cant: 'Bekor qilinmaydi',
+        unavailable: 'Ularning oldingi versiyalari saqlanmagan, shuning uchun oʻzgarmaydi.',
+        off: {
+          undone: 'Bu sinxronlashning parollari, muhitlari va papkalari allaqachon qaytarilgan.',
+          otherVault:
+            'Bu sinxronlash boshqa omborniki edi, shuning uchun uning parollari, muhitlari va papkalari oʻzgarmaydi.',
+          noCopy:
+            'Ombordagi elementlarning oldingi versiyalari saqlanmagan, shuning uchun faqat sinxronlash qoʻshgan narsalar olib tashlanadi. Qolgani oʻzgarmaydi.',
+        },
+        does: {
+          add: 'Qaytariladi',
+          update: 'Oldingi versiyasi qaytariladi',
+          delete: 'Oʻchiriladi',
+          bin: 'Savatga oʻtkaziladi',
+          fromBin: 'Savatdan qaytariladi',
+          key: 'known_hosts dan olib tashlanadi',
+        },
+        backIn: 'Loyihalar: {{projects}}',
+        backInPersonal: '«Shaxsiy»ga (oʻchirilgan loyihalar: {{projects}})',
+        nothing: 'Hozir bu yerda bekor qiladigan narsa yoʻq.',
+        nothingSettled:
+          'Bu yerda bekor qiladigan narsa yoʻq, shuning uchun sinxronlash bekor qilingan hisoblanadi.',
+        confirm: 'Sinxronlashni bekor qilish',
+      },
+      done: {
+        text: 'Sinxronlash bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+        partly:
+          'Sinxronlash qisman bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+        skipped:
+          'Siz koʻrib turganingizda oʻzgardi va shundayligicha qoldi: {{names}}. Tanlash uchun sinxronlashni yana bekor qiling.',
+        failed:
+          'Qaytarib boʻlmadi: {{names}}. Qayta urinish uchun sinxronlashni yana bekor qiling.',
+        kept: 'Baʼzi papkalar va umumiy qiymatlar qoldi: ulardan hali foydalanilmoqda.',
+        notBack: '{{item}} «Shaxsiy»ga qaytdi: {{project}} oʻchirilgan.',
+        hostsLeft:
+          '~/.ssh/config siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun serverlar oʻzgarmadi. Ularni qaytarish uchun sinxronlashni yana bekor qiling.',
+        keysLeft:
+          'known_hosts siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun server kalitlari qoldi. Ularni olib tashlash uchun sinxronlashni yana bekor qiling.',
+        vaultLeft:
+          'Omborni saqlab boʻlmadi, shuning uchun parollar, muhitlar va papkalar oʻzgarmadi. Qayta urinish uchun sinxronlashni yana bekor qiling.',
+        nothing: 'Hech narsa oʻzgarmadi: hammasi sinxronlashdan keyin oʻzgargan edi.',
+        keysRemoved_one: '{{count}} ta server kaliti olib tashlandi',
+        keysRemoved_other: '{{count}} ta server kaliti olib tashlandi',
+      },
+    },
     pairing: {
       title: 'Ulanish',
       titleOut: '{{peer}} bilan ulanish',
@@ -1059,6 +1161,7 @@ const uz = {
     cancelled: 'Bekor qilindi.',
     too_many_attempts:
       'Muvaffaqiyatsiz urinishlar juda koʻp. Biroz kuting va qayta urinib koʻring.',
+    busy: 'Hozir boshqa ish ketmoqda. U tugagach, qayta urinib koʻring.',
     unknown: 'Kutilmagan xato.',
   },
   keys: {
@@ -2916,6 +3019,8 @@ const uz = {
     newRecoveryDevice: 'Agar omborni {{method}} bilan ochsangiz, uni qayta yoqing.',
     newRecoverySubmit: 'Kalit yaratish',
     newRecoveryDone: 'Tayyor',
+    newRecoveryBusy:
+      'Qurilmalaringizdan biri bilan sinxronlash yoki uni bekor qilish ketmoqda. U tugagach, qayta urinib koʻring.',
     unlockForSecurity: 'Asosiy parol yoki tiklash kalitini oʻzgartirish uchun omborni oching.',
     openPasswords: 'Parollarni ochish',
     vaultFile: 'Ombor fayli',

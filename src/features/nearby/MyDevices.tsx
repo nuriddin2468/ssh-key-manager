@@ -1,5 +1,6 @@
 import {
   Cloud,
+  History,
   KeyRound,
   Laptop,
   MessageSquare,
@@ -31,7 +32,8 @@ import { AddPhoneDialog } from './AddPhoneDialog';
 import { isActive } from './model';
 import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { PhoneNotices } from './PhoneNotices';
-import { nearbyKeys, setStatus, useMyDevices, useVaultCloud } from './queries';
+import { nearbyKeys, setStatus, useMyDevices, useSyncHistory, useVaultCloud } from './queries';
+import { openSyncHistory } from './syncHistory';
 
 /**
  * The user's own computers and phones: they share the vault and sync hosts.
@@ -70,6 +72,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
 
   const list = devices.data ?? [];
   const others = list.filter((device) => !device.this);
+  // The syncs kept outlive a device removed: their history stays at hand.
+  const hasHistory = (useSyncHistory().data?.length ?? 0) > 0;
   const found = new Set(status?.ownFound ?? []);
   const busy = isActive(status?.pairing) || sync.isPending;
   const anyFound = others.some((device) => found.has(device.key));
@@ -77,7 +81,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   return (
     <section aria-labelledby="nearby-mine" className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-2">
+        {/* Wide enough for the title: the buttons wrap under it first. */}
+        <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-baseline gap-2">
           <h2 id="nearby-mine" className="text-[14px] leading-5 font-semibold">
             {t('nearby.devices.title')}
           </h2>
@@ -92,6 +97,17 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         >
           {t('nearby.phone.add')}
         </Button>
+        {others.length > 0 || hasHistory ? (
+          <Button
+            size="sm"
+            variant="soft"
+            data-sync-history-opener=""
+            icon={<History aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+            onClick={() => openSyncHistory()}
+          >
+            {t('nearby.history.open')}
+          </Button>
+        ) : null}
         {others.length > 0 ? (
           <Button
             size="sm"

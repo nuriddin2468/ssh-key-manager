@@ -237,6 +237,30 @@ fn a_copy_from_another_record_is_refused() {
 }
 
 #[test]
+fn a_title_is_taken_from_the_copy_only_as_the_record_knew_the_item() {
+    let (_dir, _a, b, history, [_, _, gone, _]) = a_sync_with_every_kind_of_change();
+    let bytes = history.copy.as_deref().expect("a copy");
+    let copy = b.vault.open_undo_copy(bytes).unwrap();
+    let ids = [gone.as_str()];
+    let labels = b
+        .vault
+        .history_labels(Some(&copy), &history.touched, &ids, &b.hasher);
+    assert!(labels[&gone].contains("Gone"), "{labels:?}");
+    // The copy isn't sealed: an item in it the record's hashes don't
+    // match names nothing.
+    let mut touched = history.touched.clone();
+    for item in &mut touched {
+        if let Some(before) = &mut item.before {
+            before.insert("planted".into(), "x".into());
+        }
+    }
+    let labels = b
+        .vault
+        .history_labels(Some(&copy), &touched, &ids, &b.hasher);
+    assert!(labels.is_empty(), "{labels:?}");
+}
+
+#[test]
 fn undoing_a_record_again_brings_nothing_back_twice() {
     let (_dir, _a, mut b, history, [_, _, gone, _]) = a_sync_with_every_kind_of_change();
     let (_, first) = undo(&mut b, &history, |_| false);
@@ -263,6 +287,15 @@ fn undoing_a_record_again_brings_nothing_back_twice() {
     assert!(peer.is_none());
     assert_eq!(off, Some(VaultUndoOff::Undone));
     assert_eq!(plan.plan.changes, []);
+    // Nor is its vault part once that part alone was; its hosts' part
+    // alone leaves the vault's to do.
+    record.undone = None;
+    record.undone_parts.hosts = Some("2026-12-11T12:00:00Z".into());
+    let (_, _, off) = history::vault_undo(&b.vault, &record, copy, &NO_LATER, &b.hasher);
+    assert_eq!(off, None);
+    record.undone_parts.vault = Some("2026-12-11T12:00:00Z".into());
+    let (_, _, off) = history::vault_undo(&b.vault, &record, copy, &NO_LATER, &b.hasher);
+    assert_eq!(off, Some(VaultUndoOff::Undone));
 }
 
 #[test]
@@ -494,6 +527,19 @@ fn an_item_changed_while_the_preview_is_open_is_left_alone() {
         .unwrap();
     assert!(undone.skipped.contains(&bank));
     assert_eq!(b.password(&bank), "changed-during-preview");
+    // The vault's part stays to undo: planned again, the item is the
+    // user's choice, and a second Undo puts it back.
+    let again = b
+        .vault
+        .undo_plan(Some(&copy), &undo_of(&history), &b.hasher);
+    assert!(again.plan.conflicts.iter().any(|c| c.id == bank));
+    let put_back = BTreeSet::from([bank.clone()]);
+    let undone = b
+        .vault
+        .undo_sync(Some(&copy), &again, &b.hasher, &put_back)
+        .unwrap();
+    assert!(undone.skipped.is_empty() && undone.failed.is_empty());
+    assert_eq!(b.password(&bank), BANK_BEFORE);
 }
 
 #[test]

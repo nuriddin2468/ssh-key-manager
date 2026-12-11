@@ -18,10 +18,13 @@ const CHANGED_EVENT = 'nearby-changed';
 const CONTACTS_EVENT = 'nearby-contacts';
 /** Emitted when the user's devices changed. */
 const DEVICES_EVENT = 'nearby-devices';
+/** Emitted when the sync history changed: a sync kept, or one undone (see `nearby/history.rs`). */
+const HISTORY_EVENT = 'sync-history-changed';
 /** The same events from the dev backend, as window events. */
 export const MOCK_CHANGED_EVENT = 'sshkm-mock:nearby-changed';
 export const MOCK_CONTACTS_EVENT = 'sshkm-mock:nearby-contacts';
 export const MOCK_DEVICES_EVENT = 'sshkm-mock:nearby-devices';
+export const MOCK_HISTORY_EVENT = 'sshkm-mock:sync-history-changed';
 
 export const nearbyKeys = {
   status: ['nearby', 'status'] as const,
@@ -30,6 +33,13 @@ export const nearbyKeys = {
   /** Under `devices`, so the devices' event refreshes it too. */
   lost: ['nearby', 'devices', 'lost'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
+  history: ['nearby', 'history'] as const,
+  record: (id: string) => ['nearby', 'history', id] as const,
+  /**
+   * An Undo's preview. Not under `history`, and left out of `invalidateAll`: the
+   * backend keeps the preview for the Undo, and fetching it again plans anew.
+   */
+  undo: (id: string) => ['nearby', 'undo', id] as const,
 };
 
 export const useNearby = () => useQuery({ queryKey: nearbyKeys.status, queryFn: api.nearbyStatus });
@@ -74,6 +84,26 @@ export function useVaultCloud() {
   });
 }
 
+/** The syncs with the user's devices this computer keeps, newest first; only while the vault is unlocked. */
+export function useSyncHistory(enabled = true) {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.history,
+    queryFn: api.nearbyHistory,
+    enabled: unlocked && enabled,
+  });
+}
+
+/** One sync of the history, item by item. */
+export function useSyncRecord(id: string | null) {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.record(id ?? ''),
+    queryFn: () => api.nearbyHistoryRecord(id ?? ''),
+    enabled: unlocked && id !== null,
+  });
+}
+
 /** Steps after which the vault or `~/.ssh` changed. */
 const CHANGES = new Set(['received', 'added', 'joined', 'synced']);
 
@@ -100,11 +130,13 @@ export function useNearbyEvents(): void {
   useEffect(() => {
     const contacts = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.contacts });
     const devices = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
+    const history = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.history });
     if (isTauri()) {
       const unlisten = [
         listen<NearbyStatus>(CHANGED_EVENT, (event) => setStatus(event.payload)),
         listen(CONTACTS_EVENT, contacts),
         listen(DEVICES_EVENT, devices),
+        listen(HISTORY_EVENT, history),
       ];
       return () => {
         for (const promise of unlisten) void promise.then((stop) => stop());
@@ -115,10 +147,12 @@ export function useNearbyEvents(): void {
     window.addEventListener(MOCK_CHANGED_EVENT, changed);
     window.addEventListener(MOCK_CONTACTS_EVENT, contacts);
     window.addEventListener(MOCK_DEVICES_EVENT, devices);
+    window.addEventListener(MOCK_HISTORY_EVENT, history);
     return () => {
       window.removeEventListener(MOCK_CHANGED_EVENT, changed);
       window.removeEventListener(MOCK_CONTACTS_EVENT, contacts);
       window.removeEventListener(MOCK_DEVICES_EVENT, devices);
+      window.removeEventListener(MOCK_HISTORY_EVENT, history);
     };
   }, []);
 }

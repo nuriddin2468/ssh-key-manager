@@ -284,3 +284,47 @@ describe('a save started by a button', () => {
     });
   }
 });
+
+/** A page button opening a dialog whose button opens a second in its place. */
+function Chained() {
+  const [open, setOpen] = useState<'first' | 'second' | null>(null);
+  const close = (next: boolean) => {
+    if (!next) setOpen(null);
+  };
+  return (
+    <TooltipProvider>
+      <button type="button" onClick={() => setOpen('first')}>
+        Open
+      </button>
+      <Dialog open={open === 'first'} onOpenChange={close}>
+        <DialogContent section="envs">
+          <DialogHeader title="First" />
+          <DialogBody>
+            <button type="button" onClick={() => setOpen('second')}>
+              Next
+            </button>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={open === 'second'} onOpenChange={close}>
+        <DialogContent section="envs">
+          <DialogHeader title="Second" />
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
+  );
+}
+
+describe('Dialog focus', () => {
+  it('goes back to what had focus before the first dialog, when the second’s opener is gone', async () => {
+    render(<Chained />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    const second = await screen.findByRole('dialog', { name: 'Second' });
+    fireEvent.click(within(second).getByRole('button', { name: 'Close' }));
+    // Radix gives focus back a moment after the dialog goes.
+    await vi.waitFor(() => expect(open).toHaveFocus());
+  });
+});

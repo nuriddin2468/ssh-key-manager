@@ -173,6 +173,10 @@ real `~/.ssh`. Its modules:
     entries and groups as items of keyed field hashes (`merge::plan_hashed`), then
     applies it in memory as one change, earlier versions and attachments kept.
     Contacts sync as records, the one changed last winning.
+  - `history` keeps a sealed record of each sync, with the vault's items as they were
+    before it in a small encrypted copy, for 30 days ([design](sync-history.md)). Undo
+    runs the same merges once more with the copy as the other side (`vault::sync::undo`,
+    `history::undo_hosts`, `history::undo_keys`).
 
 Errors have a stable `code` (`wrong_passphrase`, `agent_unavailable`, …) that the UI
 translates.
@@ -303,6 +307,11 @@ translates.
     the system dialogs for risky changes. During a review the other device's copy
     stays in memory, for the values of a conflict the user asks to see
     (`nearby_sync_value`), and goes when the sync ends.
+  - `history` lists the syncs kept (`nearby_history`), opens one with its items named
+    (`nearby_history_record`), plans an Undo (`nearby_undo_preview`, kept in memory until
+    `nearby_undo` or `nearby_undo_close`) and does it. An Undo or a new recovery key
+    holds the conversation slot (`Nearby::hold`), so no sync runs meanwhile. Changes go
+    to the UI as `sync-history-changed`.
   - `examples/nearby_peer.rs` stands in for another computer, also as a new one
     (`--join`) and as one of the user's devices (`--sync`).
   - `chat` runs chats ([design](p2p-chat.md)), outside the one conversation at a

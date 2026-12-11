@@ -40,4 +40,5 @@ pub enum ErrorCode {
     VaultLocked,
     Cancelled,
     TooManyAttempts,
+    Busy,
 }

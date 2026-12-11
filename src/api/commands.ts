@@ -114,6 +114,11 @@ import type { ShellInfo } from '@/bindings/ShellInfo';
 import type { SshPing } from '@/bindings/SshPing';
 import type { Strength } from '@/bindings/Strength';
 import type { SyncDecisions } from '@/bindings/SyncDecisions';
+import type { SyncHistoryItem } from '@/bindings/SyncHistoryItem';
+import type { SyncHistoryRecord } from '@/bindings/SyncHistoryRecord';
+import type { SyncUndoChoices } from '@/bindings/SyncUndoChoices';
+import type { SyncUndone } from '@/bindings/SyncUndone';
+import type { SyncUndoPreview } from '@/bindings/SyncUndoPreview';
 import type { TerminalEvent } from '@/bindings/TerminalEvent';
 import type { TerminalInfo } from '@/bindings/TerminalInfo';
 import type { TlsReport } from '@/bindings/TlsReport';
@@ -436,6 +441,17 @@ export const api = {
     call<string>('nearby_sync_value', { id, item, field, theirs }),
   /** The cloud service whose folder holds the vault, if one does: its entries then sync through it. */
   nearbyVaultCloud: () => call<CloudService | null>('nearby_vault_cloud'),
+  /** The syncs with the user's devices this computer keeps, newest first. */
+  nearbyHistory: () => call<SyncHistoryItem[]>('nearby_history'),
+  /** One sync of the history, item by item. */
+  nearbyHistoryRecord: (id: string) => call<SyncHistoryRecord>('nearby_history_record', { id }),
+  /** What undoing the sync `id` would do now; kept until `nearbyUndo` or `nearbyUndoClose`. */
+  nearbyUndoPreview: (id: string) => call<SyncUndoPreview>('nearby_undo_preview', { id }),
+  /** Forgets the Undo previewed: the user closed it. */
+  nearbyUndoClose: () => call<void>('nearby_undo_close'),
+  /** Undoes the sync `id` as previewed, the conflicts in `choices` put back as before it. */
+  nearbyUndo: (id: string, choices: SyncUndoChoices) =>
+    call<SyncUndone>('nearby_undo', { id, choices }),
 
   /** Nearby is open or not: while it is, with the vault unlocked, this computer is online for chats. */
   chatSetOpen: (open: boolean) => call<void>('chat_set_open', { open }),

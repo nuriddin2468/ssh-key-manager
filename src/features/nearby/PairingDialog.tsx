@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Laptop, Smartphone, XCircle } from 'lucide-react';
+import { Laptop, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -9,6 +9,7 @@ import type { ItemSummary } from '@/bindings/ItemSummary';
 import type { Pairing } from '@/bindings/Pairing';
 import type { PairingFailure } from '@/bindings/PairingFailure';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import {
   Dialog,
   DialogBody,
@@ -201,19 +202,12 @@ export function PairingDialog() {
               </>
             ) : null}
             {mismatch !== null ? (
-              <div className="flex gap-2.5 rounded-xl border border-warning-solid/30 bg-warning-solid/[0.09] px-3 py-2.5 text-[12.5px] leading-[18px] text-fg-2">
-                <AlertTriangle
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-warning"
-                  strokeWidth={2}
-                />
-                <span className="flex flex-col gap-1">
-                  <span className="font-medium text-fg">
-                    {t('nearby.send.mismatch', { peer, announced: mismatch })}
-                  </span>
-                  <span>{t('nearby.send.mismatchHint')}</span>
-                </span>
-              </div>
+              <Callout
+                tone="warning"
+                title={t('nearby.send.mismatch', { peer, announced: mismatch })}
+              >
+                {t('nearby.send.mismatchHint')}
+              </Callout>
             ) : null}
             {item ? <ItemCard item={item} /> : null}
             {phase.type === 'offering' ? (
@@ -249,26 +243,14 @@ export function PairingDialog() {
               </OkBox>
             ) : null}
             {phase.type === 'received' && phase.keysDiffer ? (
-              <p className="flex gap-2.5 rounded-xl border border-warning-solid/30 bg-warning-solid/[0.09] px-3 py-2.5 text-[12.5px] leading-[18px] text-fg-2">
-                <AlertTriangle
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-warning"
-                  strokeWidth={2}
-                />
-                {t('nearby.send.keysDiffer')}
-              </p>
+              <Callout tone="warning">{t('nearby.send.keysDiffer')}</Callout>
             ) : null}
             {phase.type === 'received' && phase.leftOut.length > 0 ? (
-              <p className="flex gap-2.5 rounded-xl border border-warning-solid/30 bg-warning-solid/[0.09] px-3 py-2.5 text-[12.5px] leading-[18px] text-fg-2">
-                <AlertTriangle
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-warning"
-                  strokeWidth={2}
-                />
+              <Callout tone="warning">
                 <span className="[overflow-wrap:anywhere]">
                   {t('nearby.send.leftOut', { names: phase.leftOut.join(', ') })}
                 </span>
-              </p>
+              </Callout>
             ) : null}
             {phase.type === 'authorize' ? (
               <AuthorizeStep id={current.id} peer={peer} vault={phase.vault} />
@@ -308,31 +290,16 @@ export function PairingDialog() {
               )
             ) : null}
             {phase.type === 'paired' || phase.type === 'known' ? (
-              <p className="flex gap-2.5 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5 font-medium">
-                <CheckCircle2
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-ok"
-                  strokeWidth={2}
-                />
+              <OkBox>
                 {t(phase.type === 'paired' ? 'nearby.pairing.paired' : 'nearby.pairing.known', {
                   peer,
                 })}
-              </p>
+              </OkBox>
             ) : null}
             {phase.type === 'failed' ? (
-              <p className="flex gap-2.5 rounded-xl border border-critical-solid/30 bg-critical-solid/10 px-3 py-2.5">
-                <XCircle
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-critical"
-                  strokeWidth={2}
-                />
-                <span className="flex flex-col gap-0.5">
-                  <span className="font-medium">{t('nearby.pairing.failed')}</span>
-                  <span className="text-[12.5px] leading-[18px] text-muted">
-                    {t(FAILURES[phase.reason])}
-                  </span>
-                </span>
-              </p>
+              <Callout tone="critical" title={t('nearby.pairing.failed')}>
+                {t(FAILURES[phase.reason])}
+              </Callout>
             ) : null}
           </div>
         </DialogBody>
@@ -461,10 +428,5 @@ export function PairingDialog() {
 }
 
 function OkBox({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="flex gap-2.5 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5 font-medium">
-      <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-ok" strokeWidth={2} />
-      {children}
-    </p>
-  );
+  return <Callout tone="ok" title={children} />;
 }

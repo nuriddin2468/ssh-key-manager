@@ -442,6 +442,47 @@ impl Vault {
         out
     }
 
+    /// The items `ids` as the sync history names them: from the vault now,
+    /// else from `copy` (as they were before the sync), where the copy's
+    /// item has the hashes `touched` says it had before (the copy isn't
+    /// sealed, the record is); one in neither is left out.
+    pub fn history_labels(
+        &self,
+        copy: Option<&PeerVault>,
+        touched: &[Touched],
+        ids: &[&str],
+        hasher: &Hasher,
+    ) -> BTreeMap<String, String> {
+        let before: BTreeMap<&str, &BTreeMap<String, String>> = touched
+            .iter()
+            .filter_map(|item| Some((item.id.as_str(), item.before.as_ref()?)))
+            .collect();
+        let none = HashSet::new();
+        let pairs = Pairs::default();
+        let mine = Side::new(&self.db, &pairs, true, &none);
+        let m_items = mine.items(hasher);
+        let theirs = copy.map(|copy| (copy, Side::new(&copy.db, &pairs, false, &none)));
+        let t_items = theirs
+            .as_ref()
+            .map(|(_, side)| side.items(hasher))
+            .unwrap_or_default();
+        let labels = Labels::new(self);
+        ids.iter()
+            .filter_map(|&id| {
+                let label = match (m_items.get(id), t_items.get(id), &theirs) {
+                    (Some(m), ..) => labels.of(&self.db, &mine, m),
+                    (None, Some(t), Some((copy, side)))
+                        if before.get(id).is_some_and(|before| **before == t.hashes) =>
+                    {
+                        labels.of(&copy.db, side, t)
+                    }
+                    _ => return None,
+                };
+                Some((id.to_owned(), label))
+            })
+            .collect()
+    }
+
     /// Whether the item `id` came back already from an earlier Undo of
     /// `record`: deleted for good here, and its renewed id is here, or was
     /// and has a removal record of its own (deleted for good since).

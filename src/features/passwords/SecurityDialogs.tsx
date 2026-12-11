@@ -5,9 +5,16 @@ import { api } from '@/api/commands';
 import { invalidateAll, useVaultStatus } from '@/api/queries';
 import type { BiometricKind } from '@/bindings/BiometricKind';
 import { Button } from '@/components/ui/Button';
-import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
+import {
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  useDialogErrors,
+} from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
+import { isBusy } from '@/features/nearby/model';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
 import {
@@ -208,6 +215,7 @@ const DEVICE_UNLOCK = { macos: 'Touch ID', windows: 'Windows Hello', linux: null
 export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const failure = useShowVaultError();
+  const dialogErrors = useDialogErrors();
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string | null>(null);
@@ -237,6 +245,7 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
       void invalidateAll();
     } catch (error) {
       if (AppError.from(error).code === 'wrong_passphrase') setWrong(true);
+      else if (isBusy(error)) dialogErrors?.show({ text: t('passwords.newRecoveryBusy') });
       else failure.show(error);
     }
   };

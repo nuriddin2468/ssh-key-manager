@@ -34,7 +34,7 @@
 //! The watcher takes no notice of the app's own pipes: answering a reader
 //! touches a pipe's times, which isn't an edit.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -181,6 +181,28 @@ impl EnvFiles {
         if let Some(signal) = lock(&self.signal).as_ref() {
             let _ = signal.send(());
         }
+    }
+
+    /// Runs `work`, which writes the vault, while no round runs, then moves
+    /// where each environment's files stand from its old id to its new one,
+    /// as `work` gives them (old id, new id): environments an Undo of a sync
+    /// brought back under a new id, so no round takes their files for
+    /// conflicts or writes them anew. A round takes these revisions before
+    /// the vault, as this does.
+    pub fn renewing<T>(
+        &self,
+        work: impl FnOnce() -> AppResult<(T, BTreeMap<String, String>)>,
+    ) -> AppResult<T> {
+        let mut state = lock(&self.state);
+        let (out, renewed) = work()?;
+        let mut moved = false;
+        for (old, new) in &renewed {
+            moved |= state.renew(old, new);
+        }
+        if moved && let Err(error) = state.save(&self.state_path) {
+            log::warn!("env files: the revisions were not kept: {error}");
+        }
+        Ok(out)
     }
 
     /// The revisions kept, for a view of the files.

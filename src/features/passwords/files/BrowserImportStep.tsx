@@ -7,13 +7,13 @@ import { toastError } from '@/api/useAppMutation';
 import type { BrowserProfile } from '@/bindings/BrowserProfile';
 import type { ImportPreview } from '@/bindings/ImportPreview';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { ChoiceCards } from '@/components/ui/ChoiceCards';
 import { DialogBody, DialogFooter } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { AppError } from '@/lib/ipc';
 import { type Platform, platform } from '@/lib/platform';
-import { Callout } from './Callout';
 import type { ImportSource } from './importSources';
 
 /** Why a browser can't be read directly, so the CSV guide says so. */

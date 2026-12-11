@@ -14,6 +14,7 @@ import type { ChangeKind } from '@/bindings/ChangeKind';
 import type { Release } from '@/bindings/Release';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import {
   Dialog,
   DialogBody,
@@ -23,7 +24,6 @@ import {
   DialogHeader,
 } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
-import { Callout } from '@/features/passwords/files/Callout';
 import { noteText, RELEASES, showReleaseNotes, useReleaseNotes } from '@/lib/releaseNotes';
 import { installUpdate, useUpdateState } from '@/lib/updater';
 

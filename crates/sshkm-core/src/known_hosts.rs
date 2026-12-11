@@ -270,6 +270,44 @@ impl KnownHosts {
         Ok(true)
     }
 
+    /// Removes the lines a sync adds for `key` (standard base64 of a
+    /// `key_type` key): unmarked, for `host`/`port` alone, by name or
+    /// hashed (`ssh-keygen -H` hashes each name on a line of its own). A
+    /// line for more hosts, or a pattern, that trusts the key too is the
+    /// user's and stays. For a key a sync added, undone. Returns the number
+    /// of removed lines.
+    pub fn remove_key(&mut self, host: &str, port: u16, key_type: &str, key: &str) -> usize {
+        let doomed: HashSet<usize> = self.key_lines(host, port, key_type, key).collect();
+        text::remove_indices(&mut self.lines, &doomed)
+    }
+
+    /// Whether a line [`Self::remove_key`] would remove is here.
+    pub fn has_key_line(&self, host: &str, port: u16, key_type: &str, key: &str) -> bool {
+        self.key_lines(host, port, key_type, key).next().is_some()
+    }
+
+    /// The lines that trust `key` for `host`/`port` alone.
+    fn key_lines<'a>(
+        &'a self,
+        host: &str,
+        port: u16,
+        key_type: &'a str,
+        key: &'a str,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let name = lookup_name(host, port);
+        self.parsed().filter_map(move |(i, p)| match p {
+            Parsed::Entry(parts)
+                if parts.marker == HostMarker::None
+                    && parts.hosts.is_only(&name)
+                    && parts.key_type == key_type
+                    && Base64::encode_string(&parts.blob) == key =>
+            {
+                Some(i)
+            }
+            _ => None,
+        })
+    }
+
     /// Removes every plain (unmarked) entry for `host`/`port`, hashed or not,
     /// like `ssh-keygen -R`. `@cert-authority` and `@revoked` lines are kept.
     /// Returns the number of removed lines.
@@ -304,6 +342,14 @@ impl fmt::Display for KnownHosts {
 }
 
 impl HostField {
+    /// Whether this is `name` alone: the name itself, or its hash.
+    fn is_only(&self, name: &str) -> bool {
+        match self {
+            Self::Plain(list) => list.eq_ignore_ascii_case(name),
+            Self::Hashed { .. } => self.matches(name),
+        }
+    }
+
     fn matches(&self, name: &str) -> bool {
         match self {
             Self::Plain(list) => match_host_list(list, name),

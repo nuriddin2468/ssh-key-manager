@@ -14,6 +14,7 @@
 //! Each computer keeps its own snapshot of each other device. It holds
 //! keyed hashes, never values.
 
+pub mod history;
 pub mod host_keys;
 pub mod hosts;
 mod merge;

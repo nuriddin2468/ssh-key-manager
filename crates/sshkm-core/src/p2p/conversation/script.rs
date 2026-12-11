@@ -3,7 +3,7 @@
 //! [`transfer`](super::transfer), [`own`](super::own) and
 //! [`sync`](super::sync).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
@@ -13,7 +13,9 @@ use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::sync::{RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite};
+use super::sync::{
+    RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
+};
 use super::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, VaultItems,
     conversation, conversation_after,
@@ -129,6 +131,8 @@ pub struct Script {
     pub hangs_up: bool,
     /// Writing a sync's hosts fails.
     pub write_fails: bool,
+    /// Taking the other side's records fails, once the files are written.
+    pub records_fail: bool,
     /// Writing a sync's vault entries fails.
     pub vault_write_fails: bool,
     /// The records of the user's devices this side sends.
@@ -140,6 +144,11 @@ pub struct Script {
     pub sends_compressed: bool,
     /// The folder of a real vault made for the script, kept as long as it.
     pub folder: Option<tempfile::TempDir>,
+    /// The sync history's records this side kept, and their copies by id.
+    pub records: Mutex<Vec<crate::sync::history::SyncRecord>>,
+    pub record_copies: Mutex<BTreeMap<String, Vec<u8>>>,
+    /// Server keys undone here.
+    pub undone_keys: Vec<crate::sync::host_keys::ServerKey>,
 }
 
 impl Script {
@@ -191,11 +200,15 @@ impl Script {
             asked_variables: Mutex::default(),
             hangs_up: false,
             write_fails: false,
+            records_fail: false,
             vault_write_fails: false,
             device_records: Vec::new(),
             unasked_unreadable: false,
             sends_compressed: false,
             folder: None,
+            records: Mutex::default(),
+            record_copies: Mutex::default(),
+            undone_keys: Vec::new(),
         }
     }
 
@@ -249,7 +262,8 @@ impl Script {
             .unwrap()
     }
 
-    fn vault_hasher(&self) -> Hasher {
+    /// The key this side hashes its vault's items with.
+    pub fn vault_hasher(&self) -> Hasher {
         Hasher::new(Zeroizing::new(
             [u8::try_from(self.name.len()).unwrap() + 100; 32],
         ))
@@ -473,15 +487,25 @@ impl SyncStore for Script {
         })
     }
 
-    fn sync_write(&self, _: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+    fn sync_write(
+        &self,
+        _: PeerKey,
+        write: &SyncWrite,
+        done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         if self.write_fails {
             return Err(PairingFailure::NotSaved);
         }
         if let Some(config) = &write.config {
             *self.config.lock().unwrap() = config.clone();
+            done.config = true;
         }
         if let Some(known) = &write.known {
             *self.known.lock().unwrap() = known.clone();
+            done.known = true;
+        }
+        if self.records_fail {
+            return Err(PairingFailure::NotSaved);
         }
         self.devices.lock().unwrap().clone_from(&write.devices);
         self.projects.lock().unwrap().clone_from(&write.projects);
@@ -552,6 +576,27 @@ impl SyncStore for Script {
             vault.save(backups).map_err(|_| PairingFailure::NotSaved)?;
         }
         Ok(applied)
+    }
+
+    fn keep_record(&self, record: &crate::sync::history::SyncRecord, copy: Option<&[u8]>) -> bool {
+        let mut records = self.records.lock().unwrap();
+        records.retain(|kept| kept.id != record.id);
+        records.push(record.clone());
+        if let Some(copy) = copy {
+            self.record_copies
+                .lock()
+                .unwrap()
+                .insert(record.id.clone(), copy.to_vec());
+        }
+        true
+    }
+
+    fn undone_keys(&self, known: &KnownHosts) -> Vec<crate::sync::host_keys::ServerKey> {
+        self.undone_keys
+            .iter()
+            .filter(|key| !key.is_in(known))
+            .cloned()
+            .collect()
     }
 
     fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {

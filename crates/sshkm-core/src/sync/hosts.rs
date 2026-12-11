@@ -96,6 +96,55 @@ pub fn portable(config: &SshConfig) -> Vec<Item> {
     items
 }
 
+/// The block of `config` that syncs as `id`, whole: this computer's own
+/// options too, which [`portable`] leaves out. For the sync history, which
+/// puts a deleted host back as it was.
+pub fn whole(config: &SshConfig, id: &str) -> Option<Item> {
+    let entry = find(config, id)?;
+    let mut item = Item {
+        id: id.to_owned(),
+        fields: Vec::new(),
+    };
+    for option in &entry.options {
+        match item
+            .fields
+            .iter_mut()
+            .find(|f| f.key.eq_ignore_ascii_case(&option.key))
+        {
+            Some(field) => field.values.push(option.value.clone()),
+            None => item.fields.push(Field {
+                key: option.key.clone(),
+                values: vec![option.value.clone()],
+            }),
+        }
+    }
+    Some(item)
+}
+
+/// `item` as it goes to other devices: without this computer's own options
+/// ([`is_local`]).
+pub fn without_local(item: &Item) -> Item {
+    Item {
+        id: item.id.clone(),
+        fields: item
+            .fields
+            .iter()
+            .filter_map(|field| {
+                let values: Vec<String> = field
+                    .values
+                    .iter()
+                    .filter(|value| !is_local(&HostOption::new(&field.key, value.as_str())))
+                    .cloned()
+                    .collect();
+                (!values.is_empty()).then(|| Field {
+                    key: field.key.clone(),
+                    values,
+                })
+            })
+            .collect(),
+    }
+}
+
 /// The id a block syncs under, if it syncs: its patterns, for a `Host`
 /// block of names only.
 fn id_of(entry: &HostEntry) -> Option<String> {

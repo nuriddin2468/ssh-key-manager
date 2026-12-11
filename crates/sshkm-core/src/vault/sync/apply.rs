@@ -27,6 +27,7 @@ use super::copy::newest_removals;
 use super::model::{BIN, GROUP, Item, ROOT, Side, fingerprint, is_project_tag};
 use super::plan::skips;
 use super::plan::{ChangeOp, ItemKind};
+use super::undo::{VaultHistory, renewed_id};
 use super::{LOCAL, MAX_ENTRIES, MAX_GROUPS, Pairs, PeerVault, VaultPlan};
 use crate::sync::Hasher;
 use crate::vault::Vault;
@@ -92,14 +93,37 @@ pub struct VaultChoices {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VaultApplied {
     pub counts: VaultCounts,
-    /// Changes left for the next sync: the item changed here meanwhile, or
-    /// couldn't be put where it goes.
+    /// Changes left for the next sync: the item changed here since the
+    /// plan.
     pub skipped: BTreeSet<String>,
+    /// Changes that couldn't be made: the item couldn't be put where it
+    /// goes, or the vault holds as many as it may. Left for the next sync.
+    pub failed: BTreeSet<String>,
     /// Groups kept because something is still in them.
     pub kept: u32,
     /// Entries that got the other side's version among their earlier ones:
     /// conflicts settled for this side's ([`VaultChoices::kept`]).
     pub versions_kept: u32,
+    /// What the sync did to each item here, and the items it changed or
+    /// removed as they were, for the sync history and its Undo.
+    pub history: VaultHistory,
+    /// Items an Undo brought back under a new id: the old id, the new one.
+    /// Always empty after a sync.
+    pub renewed: BTreeMap<String, String>,
+}
+
+/// What [`Vault::apply_inner`] does: a sync's changes, or an Undo's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode<'a> {
+    Sync,
+    /// The changes of an Undo of the sync history's `record`
+    /// ([`super::undo`]): an entry to remove goes to the recycle bin, one
+    /// that comes back where a removal record is gets a new id (derived
+    /// from the record's, [`renewed_id`]), and the other side's removal
+    /// records aren't taken.
+    Undo {
+        record: &'a str,
+    },
 }
 
 impl Vault {
@@ -117,8 +141,12 @@ impl Vault {
         choices: &VaultChoices,
     ) -> Result<VaultApplied> {
         let snapshot = self.snapshot();
-        match self.apply_inner(peer, plan, hasher, choices) {
-            Ok(applied) => Ok(applied),
+        let before = self.own_items(hasher);
+        match self.apply_inner(peer, plan, hasher, choices, Mode::Sync) {
+            Ok(mut applied) => {
+                applied.history = self.history_of(&snapshot, &before, hasher);
+                Ok(applied)
+            }
             Err(error) => {
                 self.restore(snapshot);
                 Err(error)
@@ -126,20 +154,27 @@ impl Vault {
         }
     }
 
-    fn apply_inner(
+    pub(super) fn apply_inner(
         &mut self,
         peer: &PeerVault,
         plan: &VaultPlan,
         hasher: &Hasher,
         choices: &VaultChoices,
+        mode: Mode<'_>,
     ) -> Result<VaultApplied> {
         let mut applied = VaultApplied::default();
         let my_local = super::model::local_set(&self.db);
         let (mine_skip, their_skip) = skips(&self.db, peer);
         let their_side = Side::new(&peer.db, &plan.pairs, false, &their_skip);
         let t_items = their_side.items(hasher);
-        let work = self.work(plan, hasher, &mine_skip, &t_items, choices, &mut applied);
+        let mut work = self.work(plan, hasher, &mine_skip, &t_items, choices, &mut applied);
+        let renew = match mode {
+            Mode::Sync => HashMap::new(),
+            Mode::Undo { record } => self.prepare_undo(peer, plan, &mut work, hasher, record),
+        };
+        let back = self.renewed_here(&renew);
         let mut groups = GroupMap::new(self, &peer.db, &plan.pairs, &mine_skip, &their_skip);
+        groups.set_renew(&renew);
         let (deletions, rest): (Vec<Work>, Vec<Work>) =
             work.into_iter().partition(|w| w.op == ChangeOp::Delete);
         // Groups first, then entries, then what goes.
@@ -173,7 +208,20 @@ impl Vault {
                     // A vault this full takes no more from a sync.
                     ChangeOp::Add if full => Err(Error::invalid("too many entries")),
                     ChangeOp::Add => {
-                        add_entry(&mut self.db, &mut keeper, &mut groups, &their, &their_side)
+                        let id = renew
+                            .get(&their.id().uuid())
+                            .map_or(their.id(), |uuid| EntryId::from_uuid(*uuid));
+                        // Back already, from an earlier Undo of the record.
+                        if self.db.entry(id).is_some() {
+                            return Err(Error::invalid("an entry's id is taken"));
+                        }
+                        add_entry(
+                            &mut self.db,
+                            &mut keeper,
+                            &mut groups,
+                            (&their, id),
+                            &their_side,
+                        )
                     }
                     _ => update_entry(
                         &mut self.db,
@@ -200,11 +248,152 @@ impl Vault {
             }
         }
         keeper.finish(&mut self.db);
-        self.delete(peer, &groups, deletions, &mut applied)?;
-        self.join_removal_records(peer, &my_local);
+        match mode {
+            Mode::Sync => {
+                self.delete(peer, &groups, deletions, &mut applied)?;
+                self.join_removal_records(peer, &my_local);
+            }
+            Mode::Undo { .. } => {
+                let (folders, entries): (Vec<Work>, Vec<Work>) = deletions
+                    .into_iter()
+                    .partition(|w| w.kind == ItemKind::Folder);
+                self.bin_entries(&entries, &mut applied);
+                self.delete(peer, &groups, folders, &mut applied)?;
+            }
+        }
+        applied.renewed = self.renewed(&groups, &renew, &back);
         self.db.remove_unused_attachments();
         self.sync_tags();
         Ok(applied)
+    }
+
+    /// Of the new ids an Undo gives entries, those here already: back
+    /// from an earlier Undo of the same record.
+    fn renewed_here(&self, renew: &HashMap<Uuid, Uuid>) -> HashSet<Uuid> {
+        renew
+            .values()
+            .copied()
+            .filter(|new| self.db.entry(EntryId::from_uuid(*new)).is_some())
+            .collect()
+    }
+
+    /// The new ids an Undo gave what it brought back, by old id: folders,
+    /// and the entries that came back (not those `back` already).
+    fn renewed(
+        &self,
+        groups: &GroupMap,
+        renew: &HashMap<Uuid, Uuid>,
+        back: &HashSet<Uuid>,
+    ) -> BTreeMap<String, String> {
+        groups
+            .renewed
+            .iter()
+            .map(|(old, new)| (old, new))
+            .chain(renew.iter().filter(|(_, new)| {
+                !back.contains(new) && self.db.entry(EntryId::from_uuid(**new)).is_some()
+            }))
+            .map(|(old, new)| (old.to_string(), new.to_string()))
+            .collect()
+    }
+
+    /// Readies an Undo's work: a conflict put back takes the fields that
+    /// differ, as a change made now, so the version it replaces goes among
+    /// the earlier ones. Returns the new ids of what comes back where this
+    /// vault keeps a removal record: under the old one, the device that
+    /// deleted it would delete it again. Each is derived from the record's
+    /// id and the old one, so an Undo made again finds what came back.
+    fn prepare_undo(
+        &self,
+        peer: &PeerVault,
+        plan: &VaultPlan,
+        work: &mut [Work],
+        hasher: &Hasher,
+        record: &str,
+    ) -> HashMap<Uuid, Uuid> {
+        for item in work.iter_mut().filter(|w| w.op == ChangeOp::Update) {
+            if item.fields.is_none()
+                && let Some(conflict) = plan.conflicts.iter().find(|c| c.id == item.id)
+            {
+                item.fields = Some(conflict.fields.clone());
+            }
+        }
+        peer.db
+            .iter_all_entries()
+            .map(|entry| entry.id().uuid())
+            .chain(peer.db.iter_all_groups().map(|group| group.id().uuid()))
+            .filter(|uuid| self.db.deleted_objects.contains_key(uuid))
+            .map(|uuid| (uuid, renewed_id(hasher, record, uuid)))
+            .collect()
+    }
+
+    /// This vault's own items, by its own ids: what the sync history
+    /// compares before and after a sync.
+    pub(super) fn own_items(&self, hasher: &Hasher) -> BTreeMap<String, Item> {
+        Side::new(&self.db, &Pairs::default(), true, &HashSet::new()).items(hasher)
+    }
+
+    /// Moves to the recycle bin the entries an Undo takes away. A shared
+    /// value an entry outside the bin still refers to stays, counted as
+    /// kept, as a group that isn't empty does.
+    fn bin_entries(&mut self, entries: &[Work], applied: &mut VaultApplied) {
+        let going: HashSet<&str> = entries.iter().map(|w| w.id.as_str()).collect();
+        let referred: HashSet<Uuid> = self
+            .db
+            .iter_all_entries()
+            .filter(|entry| {
+                !self.in_bin(entry.parent().id())
+                    && !going.contains(entry.id().uuid().to_string().as_str())
+            })
+            .flat_map(|entry| {
+                crate::vault::envs::shared_references(&entry)
+                    .into_iter()
+                    .map(|(_, uuid)| uuid)
+            })
+            .collect();
+        let mut bin = None;
+        for item in entries {
+            let Ok(uuid) = Uuid::parse_str(&item.id) else {
+                continue;
+            };
+            let id = EntryId::from_uuid(uuid);
+            let Some(parent) = self.db.entry(id).map(|entry| entry.parent().id()) else {
+                continue;
+            };
+            if self.in_bin(parent) {
+                continue;
+            }
+            if item.kind == ItemKind::Shared && referred.contains(&uuid) {
+                applied.kept += 1;
+                continue;
+            }
+            let bin = *bin.get_or_insert_with(|| recycle_bin(&mut self.db));
+            if let Some(mut entry) = self.db.entry_mut(id)
+                && entry.move_to(bin).is_ok()
+            {
+                entry.times.location_changed = Some(Times::now());
+                applied.note(item, true);
+            }
+        }
+    }
+
+    /// Whether `group` is the recycle bin or inside it.
+    fn in_bin(&self, group: GroupId) -> bool {
+        let Some(bin) = self.db.meta.recyclebin_uuid.map(GroupId::from_uuid) else {
+            return false;
+        };
+        let mut current = Some(group);
+        let mut steps = 0;
+        while let Some(id) = current {
+            if id == bin {
+                return true;
+            }
+            current = self.db.group(id).and_then(|g| g.parent().map(|p| p.id()));
+            steps += 1;
+            if steps > super::MAX_DEPTH * 2 {
+                break;
+            }
+        }
+        false
     }
 
     /// What to do: the changes in `make` and the conflicts in `theirs`, but
@@ -463,7 +652,7 @@ impl VaultApplied {
     /// Counts what was done, or leaves it for the next sync.
     fn note(&mut self, item: &Work, done: bool) {
         if !done {
-            self.skipped.insert(item.id.clone());
+            self.failed.insert(item.id.clone());
             return;
         }
         let counts = self.counts.of(item.kind);
@@ -498,6 +687,10 @@ struct GroupMap {
     parents: HashMap<Uuid, String>,
     /// There: each group as it is, to make one here.
     states: HashMap<Uuid, GroupState>,
+    /// The new ids an Undo gives groups it brings back, by their old ones.
+    renew: HashMap<Uuid, Uuid>,
+    /// The groups made under a new id: the old id, the new one.
+    renewed: Vec<(Uuid, Uuid)>,
 }
 
 impl GroupMap {
@@ -535,11 +728,24 @@ impl GroupMap {
             theirs: map,
             parents,
             states,
+            renew: HashMap::new(),
+            renewed: Vec::new(),
         }
     }
 
     fn mine(&self, id: &str) -> Option<GroupId> {
         self.mine.get(id).copied()
+    }
+
+    /// The new ids an Undo gives the groups it brings back, by their old
+    /// ones; one back already, from an earlier Undo, is used as it is.
+    fn set_renew(&mut self, renew: &HashMap<Uuid, Uuid>) {
+        for (old, new) in renew {
+            if let Some(group) = self.mine(&new.to_string()) {
+                self.mine.insert(old.to_string(), group);
+            }
+        }
+        self.renew.clone_from(renew);
     }
 
     /// The group here for the common id `id`, made (with its parents) as
@@ -575,9 +781,13 @@ impl GroupMap {
             let mut parent = db
                 .group_mut(parent)
                 .ok_or_else(|| Error::invalid("no such group"))?;
+            let id = self.renew.get(&uuid).copied();
             let mut made = parent
-                .add_group_with_id(GroupId::from_uuid(uuid))
+                .add_group_with_id(GroupId::from_uuid(id.unwrap_or(uuid)))
                 .map_err(|_| Error::invalid("a group's id is taken"))?;
+            if let Some(id) = id {
+                self.renewed.push((uuid, id));
+            }
             if let Some(state) = self.states.get(&uuid) {
                 state.put(&mut made, &|_| true);
                 made.times = state.times.clone();
@@ -1080,12 +1290,13 @@ fn add_versions(db: &mut Database, keeper: &mut Keeper, id: EntryId, versions: &
     }
 }
 
-/// Adds the other side's entry here, with its history, where it is there.
+/// Adds the other side's entry here as `id` (its own, but for an Undo that
+/// gives it a new one), with its history, where it is there.
 fn add_entry(
     db: &mut Database,
     keeper: &mut Keeper,
     groups: &mut GroupMap,
-    their: &EntryRef<'_>,
+    (their, id): (&EntryRef<'_>, EntryId),
     their_side: &Side<'_>,
 ) -> Result<()> {
     let target = groups.ensure(db, &their_side.canon(their.parent().id().uuid()))?;
@@ -1095,7 +1306,6 @@ fn add_entry(
         .then(|| their.previous_parent())
         .flatten()
         .and_then(|group| groups.mine(&their_side.canon(group.id().uuid())));
-    let id = their.id();
     db.group_mut(before.unwrap_or(target))
         .ok_or_else(|| Error::invalid("no such group"))?
         .add_entry_with_id(id)

@@ -51,7 +51,33 @@ pub struct KeysDiffer {
 pub struct KeysMerge {
     /// Keys added.
     pub added: u32,
+    /// The keys added, for the sync history.
+    pub keys: Vec<ServerKey>,
     pub differ: Vec<KeysDiffer>,
+}
+
+/// A server key for a host and port, as the sync history keeps one a sync
+/// added, or one undone here that a sync doesn't add again.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerKey {
+    pub host: String,
+    pub port: u16,
+    /// E.g. `ssh-ed25519`.
+    pub key_type: String,
+    /// Standard base64.
+    pub key: String,
+}
+
+impl ServerKey {
+    /// Whether `known` trusts this key for its host and port in a plain
+    /// line.
+    pub fn is_in(&self, known: &KnownHosts) -> bool {
+        known
+            .keys_for(&self.host, self.port)
+            .iter()
+            .any(|(kind, key)| *kind == self.key_type && *key == self.key)
+    }
 }
 
 /// The keys this computer trusts for `hosts` (by `HostName`, or the alias,
@@ -121,7 +147,7 @@ pub(crate) fn is_name(name: &str) -> bool {
 /// Adds the other computer's keys for hosts this one has none for (plain
 /// or through a CA), never one it revoked, and reports the hosts the two
 /// trust different keys for.
-pub fn merge(known: &mut KnownHosts, theirs: &[HostKeys]) -> KeysMerge {
+pub fn merge(known: &mut KnownHosts, theirs: &[HostKeys], undone: &[ServerKey]) -> KeysMerge {
     let mut merge = KeysMerge::default();
     for host in theirs {
         if !is_name(&host.host) {
@@ -142,11 +168,22 @@ pub fn merge(known: &mut KnownHosts, theirs: &[HostKeys]) -> KeysMerge {
             |key: &HostKey| fingerprint(&key.key).is_some_and(|f| revoked.contains(&f));
         let differs = if mine.is_empty() && authorities.is_empty() {
             for key in host.keys.iter().filter(|key| !is_revoked(key)) {
+                let server_key = ServerKey {
+                    host: host.host.clone(),
+                    port: host.port,
+                    key_type: key.key_type.clone(),
+                    key: key.key.clone(),
+                };
+                // Undone here: never added again by a sync.
+                if undone.contains(&server_key) {
+                    continue;
+                }
                 if known
                     .add_key(&host.host, host.port, &key.key_type, &key.key)
                     .unwrap_or(false)
                 {
                     merge.added += 1;
+                    merge.keys.push(server_key);
                 }
             }
             host.keys.iter().any(is_revoked)
@@ -255,6 +292,7 @@ mod tests {
                 theirs("revoked.example.com", 22),
                 theirs("new.example.com", 22),
             ],
+            &[],
         );
         assert_eq!(merge.added, 5);
         assert_eq!(drop_trusted_elsewhere(&mut known, &before, &elsewhere), 2);
@@ -364,7 +402,7 @@ mod tests {
                 keys: vec![key("ssh-ed25519", ED_B)],
             },
         ];
-        let merge = merge(&mut known, &theirs);
+        let merge = merge(&mut known, &theirs, &[]);
         assert_eq!(merge.added, 2);
         assert_eq!(merge.differ.len(), 1);
         let differ = &merge.differ[0];
@@ -380,7 +418,7 @@ mod tests {
         assert_eq!(known.keys_for("evil host", 22).len(), 0);
 
         // The same keys again: nothing to add, nothing differs.
-        let again = super::merge(&mut known, &theirs[..1]);
+        let again = super::merge(&mut known, &theirs[..1], &[]);
         assert_eq!(again, KeysMerge::default());
     }
 
@@ -393,7 +431,7 @@ mod tests {
             port: 22,
             keys: vec![key("ssh-ed25519", ED_B)],
         };
-        let merge = merge(&mut known, std::slice::from_ref(&theirs));
+        let merge = merge(&mut known, std::slice::from_ref(&theirs), &[]);
         assert_eq!(merge.added, 0);
         assert_eq!(known.to_string(), ca);
         assert_eq!(
@@ -408,7 +446,7 @@ mod tests {
         // A host the CA doesn't cover gets the key as before.
         let mut other = theirs;
         other.host = "prod.example.com".into();
-        assert_eq!(super::merge(&mut known, &[other]).added, 1);
+        assert_eq!(super::merge(&mut known, &[other], &[]).added, 1);
     }
 
     #[test]
@@ -422,6 +460,7 @@ mod tests {
                 port: 22,
                 keys: vec![key("ssh-ed25519", ED_B), key(NISTP256, ECDSA)],
             }],
+            &[],
         );
         // The other key goes in; the revoked one is reported.
         assert_eq!(merge.added, 1);
@@ -442,6 +481,7 @@ mod tests {
                 port: 22,
                 keys: vec![key("ssh-ed25519", ED_B)],
             }],
+            &[],
         );
         assert_eq!((merge.added, merge.differ.len()), (0, 1));
     }
@@ -456,6 +496,7 @@ mod tests {
                 port: 22,
                 keys: vec![key("ssh-ed25519", ED_A), key(NISTP256, ECDSA)],
             }],
+            &[],
         );
         assert_eq!(merge, KeysMerge::default());
         assert_eq!(known.keys_for("prod", 22).len(), 1);

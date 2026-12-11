@@ -765,6 +765,19 @@ impl Vault {
         master: &SecretString,
         backup_dir: &Path,
     ) -> Result<SecretString> {
+        self.new_recovery_key_with(master, backup_dir, None)
+    }
+
+    /// [`Self::new_recovery_key`], re-encrypting with the backups the sync
+    /// history's copies of the vault in `data_dir`, under the history's
+    /// lock ([`crate::sync::history::reencrypt`]). One that can't be
+    /// rewritten is deleted, as a backup is.
+    pub fn new_recovery_key_with(
+        &mut self,
+        master: &SecretString,
+        backup_dir: &Path,
+        data_dir: Option<&Path>,
+    ) -> Result<SecretString> {
         self.refresh()?;
         self.verify_master_password(master)?;
         let secret = recovery::generate();
@@ -781,6 +794,11 @@ impl Vault {
         self.db = db;
         let old = std::mem::replace(&mut self.secret, duplicate(&secret));
         reencrypt_copies(&self.paths, backup_dir, &old, &secret);
+        if let Some(data_dir) = data_dir {
+            crate::sync::history::reencrypt(data_dir, |copy| {
+                reencrypt_copy(copy, false, &old, &secret)
+            });
+        }
         Ok(secret)
     }
 
@@ -1285,29 +1303,34 @@ fn reencrypt_copies(
             (kdbx && file.starts_with(&conflict_prefix)).then_some((path, true))
         }));
     }
-    let mut done = 0;
-    for (copy, conflict) in copies {
-        let Ok(bytes) = read_database(&copy) else {
-            continue;
-        };
-        let Ok(mut db) = parse_database(&bytes, old) else {
-            continue;
-        };
-        if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
-            db.config = new_config();
-        }
-        let written =
-            serialize(&db, new).and_then(|bytes| fsutil::atomic_write(&copy, &bytes, 0o600));
-        if written.is_err() {
-            if conflict {
-                continue;
-            }
-            // It must not stay readable with the old key.
-            let _ = std::fs::remove_file(&copy);
-        }
-        done += 1;
+    copies
+        .iter()
+        .filter(|(copy, conflict)| reencrypt_copy(copy, *conflict, old, new))
+        .count()
+}
+
+/// Re-encrypts with `new` the copy of the database at `copy` if `old`
+/// opens it; one that can't be rewritten is deleted, unless it is a
+/// `conflict` copy. Whether it was rewritten or deleted.
+fn reencrypt_copy(copy: &Path, conflict: bool, old: &SecretString, new: &SecretString) -> bool {
+    let Ok(bytes) = read_database(copy) else {
+        return false;
+    };
+    let Ok(mut db) = parse_database(&bytes, old) else {
+        return false;
+    };
+    if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+        db.config = new_config();
     }
-    done
+    let written = serialize(&db, new).and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
+    if written.is_err() {
+        if conflict {
+            return false;
+        }
+        // It must not stay readable with the old key.
+        let _ = std::fs::remove_file(copy);
+    }
+    true
 }
 
 fn open_error(error: keepass::db::DatabaseOpenError) -> Error {

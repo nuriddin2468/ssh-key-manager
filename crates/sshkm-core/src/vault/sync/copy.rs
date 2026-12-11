@@ -320,7 +320,7 @@ fn check(db: &Database) -> Result<()> {
 }
 
 /// Takes out what never syncs: database custom data and anything local.
-fn strip(db: &mut Database) {
+pub(super) fn strip(db: &mut Database) {
     db.meta.custom_data.clear();
     let local = local_set(db);
     let groups: Vec<GroupId> = db

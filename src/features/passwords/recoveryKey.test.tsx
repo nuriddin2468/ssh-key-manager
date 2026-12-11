@@ -52,7 +52,7 @@ function status(): VaultStatus {
       lockOnMinimize: false,
       unlockKeysOnOpen: false,
     },
-    device: { kind: null, unavailableReason: null, enabled: false },
+    device: { kind: null, unavailableReason: null, blocker: null, confirms: false, enabled: false },
   };
 }
 

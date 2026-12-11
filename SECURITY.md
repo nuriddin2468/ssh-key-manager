@@ -110,8 +110,8 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
     show it, like a password. Copying it goes from Rust straight to the clipboard. To
     say "saved, but the vault is locked", the interface remembers the fingerprints
     (public) of keys with saved passphrases in its local storage.
-  - Touch ID / Windows Hello adds one slot per computer to `vault.keys`; a new recovery
-    key removes every such slot.
+  - Device unlock (Touch ID, Windows Hello, Linux's system password) adds one slot per
+    computer to `vault.keys`; a new recovery key removes every such slot.
     - **Windows**: the slot's key is derived (HKDF-SHA256) from a Windows Hello signature
       of a fixed per-vault challenge. The signing key is an RSA key Windows Hello keeps
       (in the TPM when there is one) and uses only after your PIN, face or fingerprint.
@@ -129,7 +129,25 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       macOS login password. Device unlock turns itself off when fingerprints are added or
       removed. Binding the key to Touch ID itself needs the data-protection keychain,
       which requires a provisioning profile the app doesn't have yet.
-    - **Linux**: not offered.
+    - **Linux** (the `.deb` and `.rpm`; the AppImage can't install what it needs): the
+      slot's key is derived like Windows' from two halves. One is a MAC of the vault's
+      challenge from `unlock-helper`, a small program the package installs, which pkexec
+      runs as the system user `sshkey-manager` only after polkit confirmed you with your
+      login password (or an enrolled fingerprint) in the desktop's own dialog. It keeps
+      one random secret per user in `/var/lib/ssh-key-manager`, which no program running
+      as you can read. The other half is random and kept in the Secret Service (GNOME
+      Keyring, KWallet). Neither half alone opens the vault: a program running as you
+      once, copying your files and keyring, gets nothing it can use, and one that stays
+      can only raise the system dialog and hope you answer it. The cost: on this
+      computer your login password (or finger) also opens the vault, through that live
+      check in your active session; where you are an admin it already gives root, which
+      can take the vault anyway. A stolen disk without full-disk encryption holds both
+      halves, as a Mac without FileVault holds its keychain. Device unlock is unavailable
+      while a polkit rule lets the action run without a password, checked again before
+      every dialog. Its text is the package's (`SSH Key Manager wants to unlock your
+      password vault.`), which only root can change. If that dialog appears when you
+      didn't ask to unlock the vault, cancel it. Design and trade-offs:
+      `docs/linux-device-unlock.md`.
   - Exports: the file is chosen in a system dialog the app opens itself, and both
     exports need the master password. The KeePass copy stays encrypted (it opens with
     the recovery key). The CSV export is plain text: it is readable only by you from the

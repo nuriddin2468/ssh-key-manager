@@ -6,11 +6,13 @@ is set up, a fingerprint. The app starts at login with the vault locked, and unt
 master password is typed the browser extension fills nothing; Linux users have no
 shortcut today.
 
-Status: draft, written 2026-12-11. Reviewed by the orchestrator the same day: decisions
-1, 4, 5 and 7 accepted, 6 settled (a dedicated user), and its five points folded in
-(a "yes" without a password means unavailable, the dialog's text, the AppImage text,
-one dialog at a time). Decisions 2 and 3 wait for the user. Nothing is built before
-that.
+Status: accepted 2026-12-11 (design C; all seven decisions settled) and built. What the
+build changed here: the helper's user has its folder as its home, since pkexec refuses
+to run a program as a user whose home it can't enter; an install where the helper or
+the action is missing says "reinstall", apart from the AppImage's text; the system
+password's icon is a password field, as a key stands for SSH keys in the app; the
+wording went through `design:ux-copy` (the implementation pull request has the final
+strings).
 
 ## In short
 
@@ -65,8 +67,9 @@ pkexec --disable-internal-agent --user sshkey-manager \
   a clean environment, setting `PKEXEC_UID` to the caller's uid. Exit 126 means the user
   dismissed the dialog (`Cancelled`); 127 means not authorized, no agent, or an error
   (`Failed`, or `Unavailable` when stderr says no authentication agent was found).
-- **The helper** runs as a dedicated system user `sshkey-manager` (no shell, no home),
-  not root. It keeps one random 32-byte secret per uid in `/var/lib/ssh-key-manager/<uid>`
+- **The helper** runs as a dedicated system user `sshkey-manager` (no shell; its home is
+  its folder below, since pkexec changes into the home of the user it runs a program as
+  and refuses to run it without one), not root. It keeps one random 32-byte secret per uid in `/var/lib/ssh-key-manager/<uid>`
   (directory 0700, file 0600, both owned by that user), creating it on first use
   (`O_CREAT|O_EXCL|O_NOFOLLOW`). It reads nothing else, takes no paths, and refuses to
   run without `PKEXEC_UID` or as any other user. Rust, `hmac` + `sha2` + `getrandom`,
@@ -263,7 +266,8 @@ Fingerprint wording only when both hold: fprintd's default device lists an enrol
 finger for the user (`ListEnrolledFingers`, allowed without a prompt in an active
 session), and the `polkit-1` PAM stack, following `@include`/`include`/`substack`,
 has an `auth` line with `pam_fprintd.so`. Otherwise "system password", even with a
-reader. Icons: the fingerprint icon for fingerprint, a key for the system password.
+reader. Icons: the fingerprint icon for fingerprint, a password field for the system
+password.
 
 ## Code
 
@@ -303,7 +307,9 @@ not with another mac or half; old links with `"hello"`.
 **Container** (Docker here, Ubuntu 24.04 and 22.04, Fedora): system `dbus-daemon`,
 `polkitd`, `pkexec`, the helper and policy, a test user with a known password, a polkit
 rule (`.pkla` on 0.105) giving `auth_self` without a logind seat, which containers lack,
-and `pkttyagent --process` fed the password through a pty as the agent. Checked: the
+and `pkttyagent --process` fed the password through a pty as the agent (and, for dismissal,
+which pkttyagent can't report, a small test agent that answers as a desktop's Cancel
+does). Checked: the
 action is listed; the non-interactive check says "challenge"; the helper returns the same
 MAC twice and another for another uid; a wrong password gives `Failed`; a dismissed
 dialog gives `Cancelled`; no agent gives `Unavailable`; a rule that says "yes" (a

@@ -4,11 +4,20 @@
 // - `keepass`: a KeePass file without a master password on this computer
 //   (opens with the recovery key or the file's password, `keepass`);
 // - `unlocked`: already open.
+// `?device=` picks what device unlock offers (default `touchId`):
+// `windowsHello`, `systemPassword`, `fingerprint`, `none`, or a Linux blocker
+// (`needsPackage`, `incomplete`, `needsPkexec`, `needsKeyring`,
+// `passwordlessRule`). `&deviceOn` starts with it turned on, and
+// `&deviceFails=` with `not_found` or `unsupported` makes unlocking with it
+// fail so.
 // Like the backend, it locks itself after the auto-lock time without activity
 // and announces every lock (see `MOCK_LOCKED_EVENT` in features/passwords).
 
 import type { AskedPrompt } from '@/bindings/AskedPrompt';
+import type { BiometricKind } from '@/bindings/BiometricKind';
 import type { CopyResult } from '@/bindings/CopyResult';
+import type { DeviceBlocker } from '@/bindings/DeviceBlocker';
+import type { DeviceUnlockStatus } from '@/bindings/DeviceUnlockStatus';
 import type { EntryDetail } from '@/bindings/EntryDetail';
 import type { EntryInput } from '@/bindings/EntryInput';
 import type { EntrySummary } from '@/bindings/EntrySummary';
@@ -30,7 +39,23 @@ interface MockEntry {
   otp: string;
 }
 
-const START = new URLSearchParams(window.location.search).get('vault');
+const PARAMS = new URLSearchParams(window.location.search);
+const START = PARAMS.get('vault');
+const KINDS: readonly BiometricKind[] = [
+  'touchId',
+  'windowsHello',
+  'systemPassword',
+  'fingerprint',
+];
+const BLOCKERS: readonly DeviceBlocker[] = [
+  'needsPackage',
+  'incomplete',
+  'needsPkexec',
+  'needsKeyring',
+  'passwordlessRule',
+];
+const DEVICE = PARAMS.get('device') ?? 'touchId';
+const DEVICE_FAILS = PARAMS.get('deviceFails');
 const LOCKED_EVENT = 'sshkm:mock-vault-locked';
 const KEEPASS_PASSWORD = 'keepass';
 
@@ -41,7 +66,7 @@ let unlocked = START === 'unlocked';
 /** A recovery key made and not yet confirmed as saved. */
 let recoveryKeyUnsaved = false;
 let lastActivity = Date.now();
-let deviceEnabled = false;
+let deviceEnabled = PARAMS.has('deviceOn');
 let settings: VaultSettings = {
   database: null,
   autoLockMinutes: 5,
@@ -193,8 +218,20 @@ function status(): VaultStatus {
     },
     paths: { database: `${DATA}/vault.kdbx`, keys: `${DATA}/vault.keys` },
     settings,
-    device: { kind: 'touchId', unavailableReason: null, enabled: exists && deviceEnabled },
+    device: deviceStatus(),
   };
+}
+
+function deviceStatus(): DeviceUnlockStatus {
+  const enabled = exists && deviceEnabled;
+  const kind = KINDS.find((kind) => kind === DEVICE) ?? null;
+  if (kind) {
+    const confirms = kind === 'touchId' || kind === 'windowsHello';
+    return { kind, unavailableReason: null, blocker: null, confirms, enabled };
+  }
+  const blocker = BLOCKERS.find((blocker) => blocker === DEVICE) ?? null;
+  const reason = blocker ? `blocked: ${blocker}` : 'no device unlock here';
+  return { kind: null, unavailableReason: reason, blocker, confirms: false, enabled };
 }
 
 const WORDS = ['tundra', 'velvet', 'rocket', 'mango', 'harbor', 'pixel', 'quartz', 'lantern'];
@@ -354,6 +391,11 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
   },
   vault_unlock_device: () => {
     if (!deviceEnabled) return fail('not_found', 'device unlock is not set up here');
+    if (DEVICE_FAILS === 'not_found') {
+      deviceEnabled = false;
+      return fail('not_found', 'the device key is gone');
+    }
+    if (DEVICE_FAILS === 'unsupported') return fail('unsupported', 'not an active local session');
     unlocked = true;
     lastActivity = Date.now();
   },

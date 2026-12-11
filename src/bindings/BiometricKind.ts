@@ -3,4 +3,4 @@
 /**
  * The system's way of confirming it's the user.
  */
-export type BiometricKind = "touchId" | "windowsHello";
+export type BiometricKind = "touchId" | "windowsHello" | "systemPassword" | "fingerprint";

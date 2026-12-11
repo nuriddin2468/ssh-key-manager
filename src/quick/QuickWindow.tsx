@@ -21,7 +21,7 @@ import { PaletteSearch } from '@/features/palette/PaletteSearch';
 import { rememberRecent, useRecent } from '@/features/palette/recent';
 import { byRecent, parseQuery } from '@/features/palette/search';
 import { buildSections, type Group, type Section } from '@/features/palette/sections';
-import { DeviceIcon, METHOD_NAME } from '@/features/passwords/device';
+import { DeviceIcon, useDeviceWords } from '@/features/passwords/device';
 import { useVaultUnlock } from '@/features/passwords/UnlockVaultDialog';
 import { AppError } from '@/lib/ipc';
 
@@ -245,6 +245,7 @@ function UnlockForm({
 }) {
   const { t } = useTranslation();
   const { device, master, password, wrong, failure, via, busy } = vault;
+  const deviceWords = useDeviceWords(device);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     vault.unlockWithMaster();
@@ -297,7 +298,7 @@ function UnlockForm({
               disabled={busy}
               onClick={vault.unlockWithDevice}
             >
-              {METHOD_NAME[device]}
+              {deviceWords?.label}
             </Button>
           ) : null}
           {master ? (

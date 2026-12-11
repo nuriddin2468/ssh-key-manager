@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { VaultIcon } from '@/features/keys/VaultControls';
-import { DeviceIcon, METHOD_NAME } from '@/features/passwords/device';
+import { DeviceIcon, useDeviceWords } from '@/features/passwords/device';
 import { useVaultUnlock } from '@/features/passwords/UnlockVaultDialog';
 
 function close(): void {
@@ -32,6 +32,7 @@ export function UnlockWindow() {
     onUnlocked: close,
     inline: true,
   });
+  const deviceWords = useDeviceWords(device);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -91,7 +92,7 @@ export function UnlockWindow() {
                 disabled={busy}
                 onClick={vault.unlockWithDevice}
               >
-                {METHOD_NAME[device]}
+                {deviceWords?.label}
               </Button>
             ) : null}
             {master ? (

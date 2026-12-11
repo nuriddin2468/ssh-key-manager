@@ -15,7 +15,7 @@ import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { VaultIcon } from '@/features/keys/VaultControls';
 import type { AppError } from '@/lib/ipc';
-import { DeviceIcon, METHOD_NAME } from './device';
+import { DeviceIcon, useDeviceWords } from './device';
 import { useVaultMutation } from './vault';
 
 interface VaultUnlockFormProps {
@@ -115,6 +115,7 @@ export function VaultUnlockForm({
 }: VaultUnlockFormProps) {
   const { t } = useTranslation();
   const { device, master, password, wrong, via, ...vault } = useVaultUnlock({ onUnlocked });
+  const deviceWords = useDeviceWords(device);
   const busy = vault.busy || pending;
 
   const submit = (event: FormEvent) => {
@@ -147,7 +148,7 @@ export function VaultUnlockForm({
             }}
             autoFocus
           >
-            {t('passwords.unlockWithDevice', { method: METHOD_NAME[device] })}
+            {deviceWords?.unlockWith}
           </Button>
         ) : null}
         {master ? (

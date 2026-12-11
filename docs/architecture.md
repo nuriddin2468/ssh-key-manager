@@ -76,7 +76,9 @@ real `~/.ssh`. Its modules:
     also opens the file in KeePassXC.
   - `vault.keys` holds key slots: the secret encrypted with XChaCha20-Poly1305 under a
     key derived from the master password (Argon2id, 128 MiB) and, optionally, under a
-    random device key kept in the OS credential store for Touch ID / Windows Hello.
+    device key: random and kept in the keychain for Touch ID, or derived from a Windows
+    Hello signature, or on Linux from the unlock helper's MAC and a half in the Secret
+    Service (`crates/sshkm-unlock-helper`, `docs/linux-device-unlock.md`).
     Losing or damaging it loses nothing: the recovery key opens the database and sets
     a new master password (a damaged file is kept aside; one from a newer app version is
     left alone). Master password checks run one at a time, and after a few

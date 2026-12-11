@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "When Touch ID, Windows Hello or the system password is no longer set up for the vault, the message saying so now stays on the lock screen, and the master password field is ready.",
+  "ru": "Когда Touch ID, Windows Hello или системный пароль больше не настроены для хранилища, сообщение об этом теперь остаётся на экране блокировки, а поле мастер-пароля готово к вводу.",
+  "uz": "Touch ID, Windows Hello yoki tizim paroli ombor uchun endi sozlanmagan boʻlsa, bu haqdagi xabar endi qulf ekranida qoladi va asosiy parol maydoni kiritishga tayyor boʻladi."
+}

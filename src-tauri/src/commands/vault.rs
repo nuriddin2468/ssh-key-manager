@@ -80,19 +80,21 @@ pub async fn vault_unlock(state: State<'_, Shared>, master: SecretString) -> App
     .await
 }
 
-/// Unlocks with Touch ID / Windows Hello. The prompt's text is the app's own.
+/// Unlocks with Touch ID / Windows Hello / the system password. The prompt's
+/// text is the app's own (on Linux, the installed polkit action's).
 #[tauri::command]
 pub async fn vault_unlock_device(state: State<'_, Shared>) -> AppResult<()> {
     blocking(&state, move |state| {
         let vault = device_unlock::unlock(state.vault.data_dir(), &state.vault.paths())?;
-        state.vault.set_unlocked(vault);
+        state.vault.set_unlocked_by_device(vault);
         Ok(())
     })
     .await
 }
 
-/// Turns on Touch ID / Windows Hello for this vault on this computer, after
-/// the master password and a first successful prompt.
+/// Turns on device unlock (Touch ID / Windows Hello / the system password)
+/// for this vault on this computer, after the master password and a first
+/// successful prompt.
 #[tauri::command]
 pub async fn vault_enable_device(
     app: AppHandle,

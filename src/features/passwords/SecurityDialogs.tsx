@@ -10,7 +10,7 @@ import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
-import { DeviceIcon, METHOD_NAME } from './device';
+import { DeviceIcon, useDeviceWords } from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import {
@@ -101,17 +101,17 @@ export function ChangeMasterDialog({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * Turns on Touch ID / Windows Hello: the master password, then one system
- * prompt to show it works.
+ * Turns on device unlock (Touch ID, Windows Hello, Linux's system dialog):
+ * the master password, then one system prompt to show it works.
  */
 export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDone: () => void }) {
   const { t } = useTranslation();
-  const method = METHOD_NAME[kind];
+  const words = useDeviceWords(kind);
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
 
   const enable = useVaultMutation((master: string) => api.vaultEnableDevice(master), {
-    success: () => t('passwords.deviceOn', { method }),
+    success: () => words.on,
     onSuccess: onDone,
     onError: (error) => {
       if (error.code === 'cancelled') return true;
@@ -136,8 +136,8 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
               <DeviceIcon kind={kind} className="size-5" />
             </Tile>
           }
-          title={t('passwords.deviceEnableTitle', { method })}
-          description={t('passwords.deviceEnableText', { method })}
+          title={words.enableTitle}
+          description={words.enableText}
         />
         <DialogBody>
           <TextField
@@ -152,7 +152,7 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
             error={wrong ? t('passwords.wrongMaster') : undefined}
             autoFocus
           />
-          <p className="text-[12.5px] text-muted">{t('passwords.deviceHint')}</p>
+          <p className="text-[12.5px] text-muted">{words.hint}</p>
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={onDone}>

@@ -2691,6 +2691,8 @@ const uz = {
     deviceGone:
       '{{method}} bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
     deviceUnavailable: '{{method}} hozir mavjud emas. Asosiy parolni kiriting.',
+    deviceNotNow: '{{method}} hozir mavjud emas. Keyinroq urinib koʻring.',
+    deviceFailed: '{{method}} bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
     deviceHint:
       'Kompyuteringiz yonidagi begonadan himoya qiladi, lekin hisobingizda ishlayotgan zararli dasturdan asosiy paroldek yaxshi himoya qilmaydi.',
     deviceEnableTitle: '{{method}}ni yoqish',
@@ -2729,6 +2731,8 @@ const uz = {
         systemPassword: 'Tizim paroli bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
         fingerprint: 'Barmoq izi bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
       },
+      notNow: 'Tizim oynasi hozir mavjud emas. Keyinroq urinib koʻring.',
+      failed: 'Tizim oynasi bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
       blocked: {
         needsPackage:
           'AppImage tizim oynasini qoʻsha olmaydi. Uning oʻrniga .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar oʻz holicha qoladi.',

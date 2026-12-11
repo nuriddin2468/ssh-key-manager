@@ -142,12 +142,19 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       computer your login password (or finger) also opens the vault, through that live
       check in your active session; where you are an admin it already gives root, which
       can take the vault anyway. A stolen disk without full-disk encryption holds both
-      halves, as a Mac without FileVault holds its keychain. Device unlock is unavailable
-      while a polkit rule lets the action run without a password, checked again before
-      every dialog. Its text is the package's (`SSH Key Manager wants to unlock your
-      password vault.`), which only root can change. If that dialog appears when you
-      didn't ask to unlock the vault, cancel it. Design and trade-offs:
-      `docs/linux-device-unlock.md`.
+      halves, as a Mac without FileVault holds its keychain. A polkit rule that lets the
+      action run without a password makes device unlock unavailable, checked again
+      before every dialog; found while it is on, it turns it off (the keyring's half is
+      deleted at once, the slot goes at the next unlock with the master password). Not
+      seen: a sign-in that is open at the PAM level (an empty password accepted,
+      `pam_permit`), which leaves the vault as open as `sudo`, and a rule that lets only
+      pkexec's run of the helper through by its details, which polkit doesn't show the
+      app. A dialog left open is stopped
+      after three minutes. Its text is the package's (`SSH Key Manager wants to unlock
+      your password vault.`), which only root can change. If that dialog appears when you
+      didn't just unlock the vault or fill a login, cancel it. Removing the `.deb` with
+      `apt purge` deletes the helper's secrets; `dnf remove` keeps them in
+      `/var/lib/ssh-key-manager`. Design and trade-offs: `docs/linux-device-unlock.md`.
   - Exports: the file is chosen in a system dialog the app opens itself, and both
     exports need the master password. The KeePass copy stays encrypted (it opens with
     the recovery key). The CSV export is plain text: it is readable only by you from the

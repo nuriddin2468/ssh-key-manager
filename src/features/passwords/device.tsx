@@ -2,6 +2,7 @@ import { Fingerprint, RectangleEllipsis, ScanFace } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { BiometricKind } from '@/bindings/BiometricKind';
 import type { DeviceBlocker } from '@/bindings/DeviceBlocker';
+import type { AppError } from '@/lib/ipc';
 
 /** Product names, the same in every language. */
 const METHOD_NAME = {
@@ -27,8 +28,12 @@ export interface DeviceWords {
   off: string;
   /** Unlocking found it no longer set up. */
   gone: string;
-  /** The system can't show its prompt now. */
+  /** The system can't show its prompt now, where unlocking. */
   unavailable: string;
+  /** The same, where turning it on. */
+  notNow: string;
+  /** The prompt didn't confirm it's the user. */
+  failed: string;
 }
 
 export function useDeviceWords(kind: BiometricKind): DeviceWords;
@@ -48,6 +53,8 @@ export function useDeviceWords(kind: BiometricKind | null): DeviceWords | null {
       off: t('passwords.deviceOff', { method }),
       gone: t('passwords.deviceGone', { method }),
       unavailable: t('passwords.deviceUnavailable', { method }),
+      notNow: t('passwords.deviceNotNow', { method }),
+      failed: t('passwords.deviceFailed', { method }),
     };
   }
   const unlockWith = t(`passwords.linuxUnlock.unlockWith.${kind}`);
@@ -61,7 +68,28 @@ export function useDeviceWords(kind: BiometricKind | null): DeviceWords | null {
     off: t(`passwords.linuxUnlock.off.${kind}`),
     gone: t(`passwords.linuxUnlock.gone.${kind}`),
     unavailable: t(`passwords.linuxUnlock.unavailable.${kind}`),
+    notNow: t('passwords.linuxUnlock.notNow'),
+    failed: t('passwords.linuxUnlock.failed'),
   };
+}
+
+/**
+ * What to say when device unlock failed, for the failures that are its own:
+ * set up no more (`not_found`; the status is out of date then), not
+ * available now, or the prompt didn't confirm the user. `null` for the rest,
+ * and for a dismissed prompt, which is a choice.
+ */
+export function deviceProblem(words: DeviceWords, error: AppError): string | null {
+  switch (error.code) {
+    case 'not_found':
+      return words.gone;
+    case 'unsupported':
+      return words.unavailable;
+    case 'permission_denied':
+      return words.failed;
+    default:
+      return null;
+  }
 }
 
 /** Linux: why device unlock can't be turned on here, and what to do. */

@@ -8,8 +8,8 @@
 // `windowsHello`, `systemPassword`, `fingerprint`, `none`, or a Linux blocker
 // (`needsPackage`, `incomplete`, `needsPkexec`, `needsKeyring`,
 // `passwordlessRule`). `&deviceOn` starts with it turned on, and
-// `&deviceFails=` with `not_found` or `unsupported` makes unlocking with it
-// fail so.
+// `&deviceFails=` with `not_found`, `unsupported` or `permission_denied`
+// makes unlocking with it fail so (turning it on too, but for `not_found`).
 // Like the backend, it locks itself after the auto-lock time without activity
 // and announces every lock (see `MOCK_LOCKED_EVENT` in features/passwords).
 
@@ -396,11 +396,14 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
       return fail('not_found', 'the device key is gone');
     }
     if (DEVICE_FAILS === 'unsupported') return fail('unsupported', 'not an active local session');
+    if (DEVICE_FAILS === 'permission_denied') return fail('permission_denied', 'not authorized');
     unlocked = true;
     lastActivity = Date.now();
   },
   vault_enable_device: ({ master: typed }) => {
     if (typed !== master) return fail('wrong_passphrase', 'wrong passphrase');
+    if (DEVICE_FAILS === 'unsupported') return fail('unsupported', 'no authentication agent');
+    if (DEVICE_FAILS === 'permission_denied') return fail('permission_denied', 'not authorized');
     deviceEnabled = true;
   },
   vault_disable_device: () => {

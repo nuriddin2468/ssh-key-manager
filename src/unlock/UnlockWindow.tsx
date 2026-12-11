@@ -2,7 +2,6 @@ import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { type FormEvent, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { errorMessage } from '@/api/useAppMutation';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
@@ -28,7 +27,7 @@ const fromTray = new URLSearchParams(window.location.search).get('for') === 'tra
  */
 export function UnlockWindow() {
   const { t } = useTranslation();
-  const { status, device, master, password, wrong, failure, via, busy, ...vault } = useVaultUnlock({
+  const { status, device, master, password, wrong, problem, via, busy, ...vault } = useVaultUnlock({
     onUnlocked: close,
     inline: true,
   });
@@ -46,11 +45,6 @@ export function UnlockWindow() {
     event.preventDefault();
     vault.unlockWithMaster();
   };
-  const problem = wrong
-    ? t('passwords.wrongMaster')
-    : failure
-      ? errorMessage(t, failure)
-      : undefined;
 
   return (
     <main data-section="passwords" className="flex h-full flex-col gap-4 px-5 pt-4 pb-5">
@@ -70,19 +64,24 @@ export function UnlockWindow() {
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col gap-3">
           {master ? (
             <TextField
+              ref={vault.masterField}
               label={t('passwords.masterPassword')}
               type="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => vault.setPassword(event.target.value)}
-              error={problem}
+              error={wrong ? t('passwords.wrongMaster') : undefined}
               autoFocus
             />
-          ) : (
-            <p className="text-[12.5px] text-muted" role={failure ? 'alert' : undefined}>
-              {problem ?? (device ? null : t('browser.unlockInApp'))}
+          ) : null}
+          {/* Not the field's error: the password may not be what went wrong. */}
+          {problem ? (
+            <p role="alert" className="text-pretty text-[12.5px] text-warning">
+              {problem}
             </p>
-          )}
+          ) : !master && !device ? (
+            <p className="text-[12.5px] text-muted">{t('browser.unlockInApp')}</p>
+          ) : null}
           <div className="mt-auto flex items-center gap-2">
             {device ? (
               <Button

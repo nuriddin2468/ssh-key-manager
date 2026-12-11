@@ -2648,6 +2648,8 @@ const en = {
     deviceGone:
       '{{method}} is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
     deviceUnavailable: '{{method}} isn’t available right now. Use the master password.',
+    deviceNotNow: '{{method}} isn’t available right now. Try again later.',
+    deviceFailed: '{{method}} didn’t confirm it’s you. Try again.',
     deviceHint:
       'Keeps out someone at your computer, but guards less than the master password against malware running as you.',
     deviceEnableTitle: 'Turn on {{method}}',
@@ -2688,6 +2690,8 @@ const en = {
         fingerprint:
           'Unlocking with your fingerprint isn’t available right now. Use the master password.',
       },
+      notNow: 'The system dialog isn’t available right now. Try again later.',
+      failed: 'The system dialog didn’t confirm it’s you. Try again.',
       blocked: {
         needsPackage:
           'The AppImage can’t add the system dialog. Install the .deb or .rpm package instead; your vault and settings stay as they are.',

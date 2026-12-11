@@ -115,9 +115,8 @@ struct WaysIn {
 
 fn ways_in(state: &AppState) -> Option<WaysIn> {
     let files = vault::probe(&state.vault.paths()).ok()?;
-    let link = device_unlock::load_link(state.vault.data_dir());
-    let device = device_unlock::status(
-        link.as_ref(),
+    let device = device_unlock::current(
+        state.vault.data_dir(),
         files.vault_id.as_deref(),
         &files.device_slots,
     );

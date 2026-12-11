@@ -244,17 +244,12 @@ function UnlockForm({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
-  const { device, master, password, wrong, failure, via, busy } = vault;
+  const { device, master, password, wrong, problem, via, busy } = vault;
   const deviceWords = useDeviceWords(device);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     vault.unlockWithMaster();
   };
-  const problem = wrong
-    ? t('passwords.wrongMaster')
-    : failure
-      ? errorMessage(t, failure)
-      : undefined;
 
   return (
     <div data-section="passwords" className="flex min-h-0 flex-1 flex-col">
@@ -276,19 +271,22 @@ function UnlockForm({
         </div>
         {master ? (
           <TextField
+            ref={vault.masterField}
             label={t('passwords.masterPassword')}
             type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => vault.setPassword(event.target.value)}
-            error={problem}
+            error={wrong ? t('passwords.wrongMaster') : undefined}
             autoFocus
           />
-        ) : (
-          <p className="text-[12.5px] text-muted" role={failure ? 'alert' : undefined}>
+        ) : null}
+        {/* Not the field's error: the password may not be what went wrong. */}
+        {problem ? (
+          <p role="alert" className="text-pretty text-[12.5px] text-warning">
             {problem}
           </p>
-        )}
+        ) : null}
         <div className="mt-auto flex items-center gap-2">
           {device ? (
             <Button

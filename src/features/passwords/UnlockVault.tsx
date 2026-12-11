@@ -9,7 +9,7 @@ import type { VaultFiles } from '@/bindings/VaultFiles';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { cn } from '@/lib/cn';
-import { DeviceIcon, useDeviceWords } from './device';
+import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { VaultCard } from './VaultCard';
 import { requestSearchFocus, takeSearchFocusRequest, useVaultMutation } from './vault';
@@ -47,11 +47,11 @@ function UnlockForm({
   // Kept here, not in the device button: when unlocking finds device unlock
   // gone, the button goes and the message stays, and the master password
   // field takes the focus.
-  const [deviceProblem, setDeviceProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const masterField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!deviceKind && deviceProblem) masterField.current?.focus();
-  }, [deviceKind, deviceProblem]);
+    if (!deviceKind && problem) masterField.current?.focus();
+  }, [deviceKind, problem]);
 
   const unlock = useVaultMutation(api.vaultUnlock, {
     onError: (error) => {
@@ -75,11 +75,14 @@ function UnlockForm({
       title={t('passwords.lockedTitle')}
       text={t('passwords.lockedText')}
     >
-      {deviceKind ? <DeviceUnlock kind={deviceKind} onProblem={setDeviceProblem} /> : null}
-      {deviceProblem ? (
+      {deviceKind ? <DeviceUnlock kind={deviceKind} onProblem={setProblem} /> : null}
+      {problem ? (
         // Close under the button while it is there.
-        <p role="alert" className={cn('text-[12.5px] text-warning', deviceKind && '-mt-2')}>
-          {deviceProblem}
+        <p
+          role="alert"
+          className={cn('text-pretty text-[12.5px] text-warning', deviceKind && '-mt-2')}
+        >
+          {problem}
         </p>
       ) : null}
       {deviceKind ? (
@@ -139,16 +142,12 @@ function DeviceUnlock({
       takeSearchFocusRequest();
       // Dismissing the system prompt is a choice, not an error.
       if (error.code === 'cancelled') return true;
-      if (error.code === 'not_found') {
-        setProblem(words.gone);
-        void invalidateAll();
-        return true;
-      }
-      if (error.code === 'unsupported') {
-        setProblem(words.unavailable);
-        return true;
-      }
-      return false;
+      const problem = deviceProblem(words, error);
+      if (problem === null) return false;
+      setProblem(problem);
+      // Set up no more: the button goes, the message stays.
+      if (error.code === 'not_found') void invalidateAll();
+      return true;
     },
   });
 

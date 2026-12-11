@@ -1,7 +1,8 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
-import { useVaultStatus } from '@/api/queries';
+import { invalidateAll, useVaultStatus } from '@/api/queries';
+import { errorMessage } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import { Button } from '@/components/ui/Button';
 import {
@@ -14,8 +15,9 @@ import {
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { VaultIcon } from '@/features/keys/VaultControls';
+import { cn } from '@/lib/cn';
 import type { AppError } from '@/lib/ipc';
-import { DeviceIcon, useDeviceWords } from './device';
+import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
 import { useVaultMutation } from './vault';
 
 interface VaultUnlockFormProps {
@@ -31,10 +33,13 @@ interface VaultUnlockFormProps {
 
 /**
  * The ways into the vault this computer offers, and unlocking with each:
- * Touch ID or Windows Hello where it is set up, the master password where
- * this computer has one. A wrong password shows in `wrong`; dismissing the
- * system prompt is a choice, not an error. Other failures are toasts, or
- * with `inline` kept in `failure` for a window without toasts.
+ * device unlock (Touch ID, Windows Hello, the system password) where it is
+ * set up, the master password where this computer has one. A wrong password
+ * shows in `wrong`; dismissing the system prompt is a choice, not an error.
+ * Device unlock's own failures are kept in `problem` (set up no more: the
+ * device button goes, the message stays, and `masterField` gets the focus);
+ * other failures are toasts, or with `inline` kept in `problem` too, for a
+ * window without toasts.
  */
 export function useVaultUnlock({
   onUnlocked,
@@ -43,18 +48,27 @@ export function useVaultUnlock({
   onUnlocked: () => void;
   inline?: boolean;
 }) {
+  const { t } = useTranslation();
   const status = useVaultStatus().data;
   const device = status?.device.enabled ? status.device.kind : null;
+  const deviceWords = useDeviceWords(device);
   const master = Boolean(status?.files.hasMasterPassword);
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState(false);
-  const [failure, setFailure] = useState<AppError | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   // Which way in is busy, for its button's spinner.
   const [via, setVia] = useState<'device' | 'master'>('master');
+  const masterField = useRef<HTMLInputElement>(null);
+
+  // The device button went with its message on screen: the master password
+  // is the way in now.
+  useEffect(() => {
+    if (!device && problem) masterField.current?.focus();
+  }, [device, problem]);
 
   const keep = (error: AppError) => {
     if (!inline) return false;
-    setFailure(error);
+    setProblem(errorMessage(t, error));
     return true;
   };
   const unlock = useVaultMutation(api.vaultUnlock, {
@@ -67,7 +81,14 @@ export function useVaultUnlock({
   });
   const unlockDevice = useVaultMutation(api.vaultUnlockDevice, {
     onSuccess: onUnlocked,
-    onError: (error) => error.code === 'cancelled' || keep(error),
+    onError: (error) => {
+      if (error.code === 'cancelled') return true;
+      const text = deviceWords && deviceProblem(deviceWords, error);
+      if (!text) return keep(error);
+      setProblem(text);
+      if (error.code === 'not_found') void invalidateAll();
+      return true;
+    },
   });
   const busy = unlock.isPending || unlockDevice.isPending;
 
@@ -77,24 +98,25 @@ export function useVaultUnlock({
     master,
     password,
     wrong,
-    failure,
+    problem,
+    masterField,
     via,
     busy,
     setPassword: (value: string) => {
       setPassword(value);
       setWrong(false);
-      setFailure(null);
+      setProblem(null);
     },
     unlockWithMaster: () => {
       if (!password || busy) return;
       setVia('master');
-      setFailure(null);
+      setProblem(null);
       unlock.mutate(password);
     },
     unlockWithDevice: () => {
       if (busy) return;
       setVia('device');
-      setFailure(null);
+      setProblem(null);
       unlockDevice.mutate();
     },
   };
@@ -114,7 +136,9 @@ export function VaultUnlockForm({
   extra,
 }: VaultUnlockFormProps) {
   const { t } = useTranslation();
-  const { device, master, password, wrong, via, ...vault } = useVaultUnlock({ onUnlocked });
+  const { device, master, password, wrong, problem, via, ...vault } = useVaultUnlock({
+    onUnlocked,
+  });
   const deviceWords = useDeviceWords(device);
   const busy = vault.busy || pending;
 
@@ -151,8 +175,18 @@ export function VaultUnlockForm({
             {deviceWords?.unlockWith}
           </Button>
         ) : null}
+        {problem ? (
+          // Close under the device button while it is there, as on the lock screen.
+          <p
+            role="alert"
+            className={cn('text-pretty text-[12.5px] text-warning', device && '-mt-2')}
+          >
+            {problem}
+          </p>
+        ) : null}
         {master ? (
           <TextField
+            ref={vault.masterField}
             label={device ? t('passwords.orMaster') : t('passwords.masterPassword')}
             type="password"
             autoComplete="current-password"

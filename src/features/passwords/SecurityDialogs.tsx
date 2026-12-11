@@ -10,7 +10,7 @@ import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
-import { DeviceIcon, useDeviceWords } from './device';
+import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import {
@@ -109,14 +109,24 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
   const words = useDeviceWords(kind);
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const enable = useVaultMutation((master: string) => api.vaultEnableDevice(master), {
     success: () => words.on,
     onSuccess: onDone,
     onError: (error) => {
       if (error.code === 'cancelled') return true;
-      if (error.code !== 'wrong_passphrase') return false;
-      setWrong(true);
+      if (error.code === 'wrong_passphrase') {
+        setWrong(true);
+        return true;
+      }
+      // Here the master password is already given: "not now" rather than
+      // "use the master password".
+      const text = error.code === 'unsupported' ? words.notNow : deviceProblem(words, error);
+      if (text === null) return false;
+      setProblem(text);
+      // Settings then say why, where it is a rule or a missing piece.
+      if (error.code === 'unsupported') void invalidateAll();
       return true;
     },
   });
@@ -124,6 +134,7 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!master || enable.isPending) return;
+    setProblem(null);
     enable.mutate(master);
   };
 
@@ -153,6 +164,11 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
             autoFocus
           />
           <p className="text-[12.5px] text-muted">{words.hint}</p>
+          {problem ? (
+            <p role="alert" className="text-pretty text-[12.5px] text-warning">
+              {problem}
+            </p>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={onDone}>

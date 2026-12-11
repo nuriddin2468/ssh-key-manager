@@ -20,7 +20,7 @@ use super::{Shared, blocking};
 use crate::confirm::{self, Localized};
 use crate::device_unlock;
 use crate::error::{AppError, AppResult};
-use crate::types::{CopyField, CopyResult, OtpCode, VaultState, VaultStatus};
+use crate::types::{BiometricKind, CopyField, CopyResult, OtpCode, VaultState, VaultStatus};
 use crate::vault::{LockReason, VaultSettings, Weakening};
 
 #[tauri::command]
@@ -38,9 +38,8 @@ fn status(state: &crate::state::AppState) -> AppResult<VaultStatus> {
     } else {
         VaultState::Missing
     };
-    let link = device_unlock::load_link(state.vault.data_dir());
-    let device = device_unlock::status(
-        link.as_ref(),
+    let device = device_unlock::current(
+        state.vault.data_dir(),
         files.vault_id.as_deref(),
         &files.device_slots,
     );
@@ -73,7 +72,7 @@ pub async fn vault_create(state: State<'_, Shared>, master: SecretString) -> App
 pub async fn vault_unlock(state: State<'_, Shared>, master: SecretString) -> AppResult<()> {
     blocking(&state, move |state| {
         let mut vault = Vault::unlock(&state.vault.paths(), &master)?;
-        device_unlock::retire_stored_key(state.vault.data_dir(), &mut vault);
+        device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
         state.vault.set_unlocked(vault);
         Ok(())
     })
@@ -111,8 +110,9 @@ pub async fn vault_enable_device(
     .await
 }
 
-/// Turns off Touch ID / Windows Hello for this vault on this computer, once
-/// the user confirms in a native dialog.
+/// Turns off device unlock (Touch ID, Windows Hello, the system password)
+/// for this vault on this computer, once the user confirms in a native
+/// dialog. A link that already turned itself off only loses its slot.
 #[tauri::command]
 pub async fn vault_disable_device(app: AppHandle, state: State<'_, Shared>) -> AppResult<()> {
     blocking(&state, move |state| {
@@ -120,15 +120,38 @@ pub async fn vault_disable_device(app: AppHandle, state: State<'_, Shared>) -> A
         let Some(link) = device_unlock::load_link(&data_dir) else {
             return Ok(());
         };
-        let method = device_method();
-        confirm::require(
-            &app,
-            &Localized::new(
+        if !link.retired {
+            let (title, text) = turn_off_words(device_unlock::kind());
+            confirm::require(
+                &app,
+                &title,
+                &text,
+                &Localized::new("Turn off", "Выключить", "Oʻchirish"),
+            )?;
+        }
+        state.vault.with(&app, |vault| {
+            if link.vault_id == vault.vault_id() {
+                vault.disable_device_unlock(&link.slot_id)?;
+            }
+            Ok(())
+        })?;
+        device_unlock::disable(&data_dir, &link)
+    })
+    .await
+}
+
+/// The turn-off question and what it means, naming the method as the
+/// settings do. Linux's system password also when the dialog can't be
+/// shown now.
+fn turn_off_words(kind: Option<BiometricKind>) -> (Localized, Localized) {
+    let named = |method: &str| {
+        (
+            Localized::new(
                 format!("Turn off {method}?"),
                 format!("Выключить {method}?"),
                 format!("{method} oʻchirilsinmi?"),
             ),
-            &Localized::new(
+            Localized::new(
                 format!(
                     "This computer will no longer open the password vault with {method}. \
                      You can turn it on again with the master password."
@@ -142,25 +165,48 @@ pub async fn vault_disable_device(app: AppHandle, state: State<'_, Shared>) -> A
                      Uni asosiy parol bilan qayta yoqish mumkin."
                 ),
             ),
-            &Localized::new("Turn off", "Выключить", "Oʻchirish"),
-        )?;
-        state.vault.with(&app, |vault| {
-            if link.vault_id == vault.vault_id() {
-                vault.disable_device_unlock(&link.slot_id)?;
-            }
-            Ok(())
-        })?;
-        device_unlock::disable(&data_dir, &link)
-    })
-    .await
-}
-
-/// The name of this system's device unlock, the same in every language.
-fn device_method() -> &'static str {
-    if cfg!(windows) {
-        "Windows Hello"
+        )
+    };
+    let kind = kind.unwrap_or(if cfg!(target_os = "linux") {
+        BiometricKind::SystemPassword
+    } else if cfg!(windows) {
+        BiometricKind::WindowsHello
     } else {
-        "Touch ID"
+        BiometricKind::TouchId
+    });
+    match kind {
+        BiometricKind::TouchId => named("Touch ID"),
+        BiometricKind::WindowsHello => named("Windows Hello"),
+        BiometricKind::Fingerprint => (
+            Localized::new(
+                "Turn off unlocking with your fingerprint?",
+                "Выключить разблокировку отпечатком пальца?",
+                "Barmoq izi bilan ochish oʻchirilsinmi?",
+            ),
+            Localized::new(
+                "This computer will no longer open the password vault with your fingerprint. \
+                 You can turn it on again with the master password.",
+                "Этот компьютер больше не будет открывать хранилище паролей отпечатком пальца. \
+                 Её можно снова включить, введя мастер-пароль.",
+                "Bu kompyuter parollar omborini endi barmoq izi bilan ochmaydi. \
+                 Uni asosiy parol bilan qayta yoqish mumkin.",
+            ),
+        ),
+        BiometricKind::SystemPassword => (
+            Localized::new(
+                "Turn off unlocking with the system password?",
+                "Выключить разблокировку системным паролем?",
+                "Tizim paroli bilan ochish oʻchirilsinmi?",
+            ),
+            Localized::new(
+                "This computer will no longer open the password vault with the system password. \
+                 You can turn it on again with the master password.",
+                "Этот компьютер больше не будет открывать хранилище паролей системным паролем. \
+                 Её можно снова включить, введя мастер-пароль.",
+                "Bu kompyuter parollar omborini endi tizim paroli bilan ochmaydi. \
+                 Uni asosiy parol bilan qayta yoqish mumkin.",
+            ),
+        ),
     }
 }
 
@@ -178,7 +224,7 @@ pub async fn vault_recover(
         if let Err(error) = state.vault.recovery_key_saved() {
             log::warn!("vault: the note of an unsaved recovery key stays: {error}");
         }
-        device_unlock::retire_stored_key(state.vault.data_dir(), &mut vault);
+        device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
         state.vault.set_unlocked(vault);
         Ok(())
     })

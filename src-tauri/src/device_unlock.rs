@@ -65,6 +65,11 @@ pub struct DeviceLink {
     /// turned on. Another value means fingerprints were added or removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enrollment: Option<String>,
+    /// Device unlock turned itself off here while the vault was locked (its
+    /// key gone, a rule that skips the system dialog): nothing opens the
+    /// slot any more, and it is removed when the vault is next open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
 }
 
 /// Where a device slot's key comes from.
@@ -110,6 +115,47 @@ pub fn save_link(data_dir: &Path, link: Option<&DeviceLink>) -> AppResult<()> {
     Ok(())
 }
 
+/// [`status`] on this computer now. Where a rule lets the system dialog be
+/// skipped (Linux), device unlock turns itself off: the keyring's half goes
+/// at once, since it is then all that stands between any program of the
+/// user and the vault, and the slot when the vault is next open.
+pub fn current(data_dir: &Path, vault_id: Option<&str>, slots: &[String]) -> DeviceUnlockStatus {
+    let link = load_link(data_dir);
+    settle(
+        data_dir,
+        link.as_ref(),
+        status(link.as_ref(), vault_id, slots),
+    )
+}
+
+fn settle(
+    data_dir: &Path,
+    link: Option<&DeviceLink>,
+    status: DeviceUnlockStatus,
+) -> DeviceUnlockStatus {
+    match link {
+        Some(link) if turns_itself_off(&status) => {
+            log::warn!("device unlock turned off: a polkit rule lets it run without a password");
+            retire(data_dir, link);
+            DeviceUnlockStatus {
+                enabled: false,
+                ..status
+            }
+        }
+        _ => status,
+    }
+}
+
+/// On, and a rule now lets the system dialog be skipped.
+fn turns_itself_off(status: &DeviceUnlockStatus) -> bool {
+    status.enabled && status.blocker == Some(DeviceBlocker::PasswordlessRule)
+}
+
+/// The method this computer offers now, if any.
+pub fn kind() -> Option<BiometricKind> {
+    availability().kind
+}
+
 /// Whether device unlock can be used here and is set up for this vault.
 pub fn status(
     link: Option<&DeviceLink>,
@@ -122,7 +168,7 @@ pub fn status(
         blocker,
     } = availability();
     let enabled = link.is_some_and(|link| {
-        Some(link.vault_id.as_str()) == vault_id && slots.contains(&link.slot_id)
+        !link.retired && Some(link.vault_id.as_str()) == vault_id && slots.contains(&link.slot_id)
     });
     DeviceUnlockStatus {
         kind,
@@ -195,7 +241,7 @@ fn offer(availability: Availability) -> Offer {
 pub fn unlock(data_dir: &Path, paths: &VaultPaths) -> AppResult<Vault> {
     let files = vault::probe(paths)?;
     let link = load_link(data_dir)
-        .filter(|link| files.vault_id.as_deref() == Some(link.vault_id.as_str()))
+        .filter(|link| !link.retired && files.vault_id.as_deref() == Some(link.vault_id.as_str()))
         .ok_or_else(|| AppError::not_found("device unlock is not set up here"))?;
     match link.scheme {
         Scheme::Bound => unlock_bound(data_dir, paths, &link),
@@ -261,20 +307,34 @@ fn upgrade_to_hello(data_dir: &Path, paths: &VaultPaths, link: &DeviceLink) -> A
     Ok(vault)
 }
 
-/// Windows: after the vault was opened another way (master password,
-/// recovery key), a link from before device unlock was bound to Windows
-/// Hello is retired, since any program of the user can read its stored key.
-/// The slot and the key go, and device unlock must be turned on again. It
-/// can't be upgraded here, which would show a Windows Hello prompt nobody
-/// asked for.
-pub fn retire_stored_key(data_dir: &Path, vault: &mut Vault) {
-    if !biometrics::BOUND_KEYS {
-        return;
-    }
+/// After the vault was opened another way (master password, recovery key):
+///
+/// - The slot of a link that was retired while the vault was locked goes,
+///   and the link with it.
+/// - Windows: a link from before device unlock was bound to Windows Hello is
+///   retired, since any program of the user can read its stored key. The
+///   slot and the key go, and device unlock must be turned on again. It
+///   can't be upgraded here, which would show a Windows Hello prompt nobody
+///   asked for.
+pub fn after_other_unlock(data_dir: &Path, vault: &mut Vault) {
     let Some(link) = load_link(data_dir) else {
         return;
     };
-    if link.scheme != Scheme::Store || link.vault_id != vault.vault_id() {
+    if link.vault_id != vault.vault_id() {
+        return;
+    }
+    if link.retired {
+        match vault.disable_device_unlock(&link.slot_id) {
+            Ok(()) => {
+                if let Err(error) = save_link(data_dir, None) {
+                    log::warn!("device unlock's retired link stays: {error}");
+                }
+            }
+            Err(error) => log::warn!("device unlock's old slot stays for now: {error}"),
+        }
+        return;
+    }
+    if !biometrics::BOUND_KEYS || link.scheme != Scheme::Store {
         return;
     }
     let _ = delete_store_item(&link);
@@ -395,6 +455,7 @@ pub fn enable(data_dir: &Path, vault: &mut Vault) -> AppResult<()> {
             vault_id,
             scheme: Scheme::Bound,
             enrollment: None,
+            retired: false,
         }
     } else {
         let device_key = vault.enable_device_unlock()?;
@@ -403,6 +464,7 @@ pub fn enable(data_dir: &Path, vault: &mut Vault) -> AppResult<()> {
             slot_id: device_key.slot_id.clone(),
             scheme: Scheme::Store,
             enrollment: enrollment(),
+            retired: false,
         };
         if let Err(error) = store_key(&link, &device_key.key) {
             vault.disable_device_unlock(&link.slot_id)?;
@@ -425,10 +487,28 @@ pub fn disable(data_dir: &Path, link: &DeviceLink) -> AppResult<()> {
     save_link(data_dir, None)
 }
 
-/// [`disable`] after something went wrong, as the error to report.
+/// [`retire`] after something went wrong, as the error to report.
 fn forget(data_dir: &Path, link: &DeviceLink, message: &str) -> AppError {
-    let _ = disable(data_dir, link);
+    retire(data_dir, link);
     AppError::not_found(message)
+}
+
+/// Turns device unlock off here while the vault may be locked: the key
+/// material goes now, the link stays marked [`DeviceLink::retired`] until
+/// [`after_other_unlock`] or [`enable`] removes its slot.
+fn retire(data_dir: &Path, link: &DeviceLink) {
+    delete_key_material(link);
+    mark_retired(data_dir, link);
+}
+
+fn mark_retired(data_dir: &Path, link: &DeviceLink) {
+    let retired = DeviceLink {
+        retired: true,
+        ..link.clone()
+    };
+    if let Err(error) = save_link(data_dir, Some(&retired)) {
+        log::warn!("device unlock's link not marked retired: {error}");
+    }
 }
 
 fn delete_key_material(link: &DeviceLink) {
@@ -566,6 +646,7 @@ mod tests {
             slot_id: slot_id.into(),
             scheme: Scheme::Bound,
             enrollment: None,
+            retired: false,
         }
     }
 
@@ -643,6 +724,83 @@ mod tests {
         // the row doesn't show.
         let remote = offer(Availability::Unavailable("not active".into()));
         assert_eq!((remote.kind, remote.blocker), (None, None));
+    }
+
+    /// A link that turned itself off while the vault was locked: off, no
+    /// unlock with it, and its slot goes at the next unlock another way.
+    #[test]
+    fn a_retired_link_is_off_until_its_slot_goes() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("m")).unwrap();
+        let id = vault.vault_id().to_owned();
+        let link = DeviceLink {
+            slot_id: vault.enable_device_unlock_with(&[5u8; 32]).unwrap(),
+            ..link(&id, "")
+        };
+        mark_retired(&data, &link);
+        let retired = load_link(&data).unwrap();
+        assert!(retired.retired);
+        let slots = vault::probe(&paths).unwrap().device_slots;
+        assert!(slots.contains(&link.slot_id));
+        assert!(!status(Some(&retired), Some(&id), &slots).enabled);
+        assert_eq!(
+            unlock(&data, &paths).unwrap_err().code(),
+            ErrorCode::NotFound
+        );
+
+        after_other_unlock(&data, &mut vault);
+        assert!(load_link(&data).is_none());
+        assert!(
+            !vault::probe(&paths)
+                .unwrap()
+                .device_slots
+                .contains(&link.slot_id)
+        );
+    }
+
+    /// A link in use stays when the vault is opened with the master password.
+    #[test]
+    fn a_bound_link_in_use_stays_after_another_unlock() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("m")).unwrap();
+        let id = vault.vault_id().to_owned();
+        let link = DeviceLink {
+            slot_id: vault.enable_device_unlock_with(&[5u8; 32]).unwrap(),
+            ..link(&id, "")
+        };
+        save_link(dir.path(), Some(&link)).unwrap();
+        after_other_unlock(dir.path(), &mut vault);
+        assert_eq!(load_link(dir.path()), Some(link.clone()));
+        assert!(
+            vault::probe(&paths)
+                .unwrap()
+                .device_slots
+                .contains(&link.slot_id)
+        );
+    }
+
+    #[test]
+    fn a_passwordless_rule_turns_it_off_once_on() {
+        let on = DeviceUnlockStatus {
+            kind: None,
+            unavailable_reason: Some("a rule".into()),
+            blocker: Some(DeviceBlocker::PasswordlessRule),
+            confirms: false,
+            enabled: true,
+        };
+        assert!(turns_itself_off(&on));
+        assert!(!turns_itself_off(&DeviceUnlockStatus {
+            enabled: false,
+            ..on.clone()
+        }));
+        assert!(!turns_itself_off(&DeviceUnlockStatus {
+            blocker: Some(DeviceBlocker::NeedsKeyring),
+            ..on
+        }));
     }
 
     #[test]

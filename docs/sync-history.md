@@ -14,7 +14,9 @@ by their hashes before the sync, new ids derived from the record so a second Und
 nothing back twice, more cases that are the user's choice (a later sync, a move or the bin
 since, an added host given this computer's options), one lock over the history's files, a
 record naming only the files a sync really wrote, and a server key's own line alone taken
-out.
+out. The app PR (desktop screens) then settled the wording and placement below: the
+summary's Undo sits under what changed here, not in the footer, and a record names its
+device once ("Started on that device").
 
 ## In one paragraph
 
@@ -33,11 +35,13 @@ carries it there instead of bringing the old values back.
 
 ## What the user sees
 
-- **After a sync**, the summary (`Synced` in `SyncDialog.tsx`) gets "Undo this sync" when
-  something changed here.
+- **After a sync**, the summary (`Summary` in `SyncDialog.tsx`) gets "Undo this sync…"
+  under what changed here, when the sync was kept as a record.
 - **My devices** gets "Sync history": the records, newest first. Each says when, with which
-  device, who started it ("Started here" / "Started on {{device}}"), what changed here by
-  kind ("Passwords: 1 added, 2 changed"), and what the other device said it changed there.
+  device, who started it ("Started here" / "Started on that device"), and what changed here
+  by kind ("Passwords: 1 added, 2 changed"), in two lines at most. A record that can't be
+  read is listed, with why, and can't be opened. Opened, a record also says what the other
+  device said it changed there.
   A record opens to its items by kind, each with what happened ("Changed: Password, URL",
   "Moved to the recycle bin"), the conflicts and how they were settled, what waits, and
   "Undo this sync".
@@ -46,8 +50,10 @@ carries it there instead of bringing the old values back.
   "Undone. Your other devices get this with their next sync." The record says when it was
   undone.
 
-The screens, their copy in en, ru and uz, and the design skills' passes come with the app
-PR; this note settles what they show.
+A failure in any part is said apart from what was left as it is: "Couldn't be put back"
+(an item Undo failed to write) is not "Changed while you looked, so left as it is" (an item
+the user changed between the preview and the Undo). A part that couldn't be written at all
+(`~/.ssh/config` or `known_hosts` changed meanwhile) says so, and the rest still goes.
 
 ## A record
 
@@ -328,14 +334,25 @@ hasher)` runs `plan_sync`'s rules with the copy as the other side, the record's 
 
 App (`src-tauri`, `src`):
 
-- `nearby/history.rs`: `sync_history()`, `sync_history_record(id)` (the items named, the
-  copy opened for this one record), `sync_undo_plan(id)`, `sync_undo(id, choices)`; refused
-  while a conversation runs; `sync-history-changed`, then the vault's and projects' events
-  and the `.env` files round, as after a sync. Registered in `build.rs` and `lib.rs`, mocked
-  in `src/mocks/nearby.ts`.
-- `AppSide::keep_record`.
-- UI: `SyncDialog.tsx` (Undo in the summary), `MyDevices.tsx` ("Sync history"), a new
-  `SyncHistory.tsx` (the list, a record, the Undo preview), `model.ts`, locales.
+- `nearby/history.rs`: the commands `nearby_history`, `nearby_history_record(id)` (the
+  items named, the copy opened for this one record), `nearby_undo_preview(id)`,
+  `nearby_undo_close` and `nearby_undo(id, choices)`. The preview is planned after
+  `Vault::refresh` and with the files' revisions read, passes `touched_later` to
+  `vault_undo` and `undo_hosts`, and is kept in the app: the Undo does what was shown, and
+  a file changed since leaves that part as it is (`hostsLeft`, `keysLeft`). Then
+  `sync-history-changed`, the vault's and projects' events, `EnvFiles::renew` for entries
+  back under a new id, and the `.env` files round, as after a sync. Registered in
+  `build.rs` and `lib.rs`, mocked in `src/mocks/syncHistory.ts`.
+- `nearby/mod.rs`: `Nearby::hold(Busy)` takes the conversation slot's place for an Undo or a
+  new recovery key: a sync, another Undo or a new recovery key is refused until it ends
+  (`claim_with` refuses too). `vault_new_recovery_key` holds it and passes the data folder
+  to `new_recovery_key_with`, so the history's copies are re-encrypted with the backups.
+- `AppSide::keep_record` (the derived key, then `sync-history-changed`) and
+  `AppSide::undone_keys`.
+- UI: `SyncHistoryDialog.tsx` (the list, a record, the Undo preview, the result; opened by
+  `syncHistory.ts`), `SyncItems.tsx` (item titles and the host conflict table, shared with
+  `SyncDialog.tsx`), `components/ui/Notice.tsx`, `SyncDialog.tsx` (Undo in the summary),
+  `MyDevices.tsx` ("Sync history"), `model.ts`, locales.
 - Docs: `architecture.md`, `SECURITY.md` (Nearby: the history, the copy, the seal),
   `PRIVACY.md` (what is kept on the device and for how long). A changelog note.
 

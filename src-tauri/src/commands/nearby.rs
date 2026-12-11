@@ -12,6 +12,7 @@ use tauri::{AppHandle, State};
 
 use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
+use crate::nearby::history::{HistoryItem, RecordView, UndoChoices, UndoDone, UndoPreview};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
 use crate::nearby::{GetApp, InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
 
@@ -274,6 +275,49 @@ pub async fn nearby_vault_cloud(
     nearby: State<'_, SharedNearby>,
 ) -> AppResult<Option<CloudService>> {
     on_nearby(&nearby, |nearby| nearby.vault_cloud()).await
+}
+
+/// The sync history on this computer, newest first.
+#[tauri::command]
+pub async fn nearby_history(nearby: State<'_, SharedNearby>) -> AppResult<Vec<HistoryItem>> {
+    on_nearby(&nearby, |nearby| nearby.history()).await
+}
+
+/// One sync of the history, item by item.
+#[tauri::command]
+pub async fn nearby_history_record(
+    nearby: State<'_, SharedNearby>,
+    id: String,
+) -> AppResult<RecordView> {
+    on_nearby(&nearby, move |nearby| nearby.history_record(&id)).await
+}
+
+/// What undoing the sync `id` would do now, for the user to look at
+/// before [`nearby_undo`].
+#[tauri::command]
+pub async fn nearby_undo_preview(
+    nearby: State<'_, SharedNearby>,
+    id: String,
+) -> AppResult<UndoPreview> {
+    on_nearby(&nearby, move |nearby| nearby.undo_preview(&id)).await
+}
+
+/// Forgets the Undo previewed: the user closed it.
+#[tauri::command]
+pub async fn nearby_undo_close(nearby: State<'_, SharedNearby>) -> AppResult<()> {
+    nearby.undo_close();
+    Ok(())
+}
+
+/// Undoes the sync `id` as previewed, with the conflicts in `choices` put
+/// back as before it.
+#[tauri::command]
+pub async fn nearby_undo(
+    nearby: State<'_, SharedNearby>,
+    id: String,
+    choices: UndoChoices,
+) -> AppResult<UndoDone> {
+    on_nearby(&nearby, move |nearby| nearby.undo(&id, &choices)).await
 }
 
 /// Cancels a pairing, or forgets one that is over.

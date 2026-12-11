@@ -172,6 +172,11 @@ pub enum Settled {
 /// What a sync counted, here and there.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export, export_to = crate::TS_DIR, rename = "SyncRecordCounts")
+)]
 pub struct RecordCounts {
     pub hosts: Counts,
     pub keys_added: u32,

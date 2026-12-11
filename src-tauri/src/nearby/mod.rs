@@ -35,6 +35,7 @@
 
 pub mod chat;
 mod get_app;
+pub mod history;
 mod invite;
 pub mod items;
 mod phone_keys;
@@ -73,7 +74,8 @@ use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState,
 use sshkm_core::p2p::{self, Identity, Message, PeerKey, Session};
 use sshkm_core::paths::home_dir;
 use sshkm_core::sync::Hasher;
-use sshkm_core::sync::host_keys;
+use sshkm_core::sync::history::SyncRecord;
+use sshkm_core::sync::host_keys::{self, ServerKey};
 use sshkm_core::vault::envs::files::{CloudRoots, CloudService};
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
@@ -326,6 +328,10 @@ struct Inner {
     /// Conversations broken off since this computer was made visible (see
     /// [`MAX_BROKEN_OFF`]).
     broken_off: u32,
+    /// What holds conversations off now ([`Nearby::hold`]).
+    busy: Option<Busy>,
+    /// The Undo of a sync the user looks at, as previewed.
+    undo: Option<history::PendingUndo>,
     /// Visibility ended because of them.
     hidden_after_attempts: bool,
 }
@@ -501,11 +507,32 @@ impl Nearby {
         Arc::clone(self).watch_chats();
     }
 
-    /// Drops the other device's copy of the vault, if a sync holds one.
+    /// Drops the other device's copy of the vault, if a sync holds one,
+    /// and the copy an Undo's preview opened.
     fn forget_peer_vault(&self) {
-        if let Some(slot) = self.lock().pairing.as_mut() {
+        let mut inner = self.lock();
+        if let Some(slot) = inner.pairing.as_mut() {
             slot.peer_vault = None;
         }
+        inner.undo = None;
+    }
+
+    /// Holds conversations off while `busy` goes on: none starts, from
+    /// either side, until the hold is dropped. Refused while one runs, or
+    /// while something else holds them off.
+    pub fn hold(&self, busy: Busy) -> AppResult<Hold<'_>> {
+        let mut inner = self.lock();
+        if inner.pairing.as_ref().is_some_and(Slot::active) {
+            return Err(AppError::new(
+                ErrorCode::Conflict,
+                "wait for the sync with your device to end",
+            ));
+        }
+        if let Some(other) = inner.busy {
+            return Err(AppError::new(ErrorCode::Conflict, other.going_on()));
+        }
+        inner.busy = Some(busy);
+        Ok(Hold { nearby: self })
     }
 
     pub fn status(&self) -> NearbyStatus {
@@ -1428,6 +1455,9 @@ impl Nearby {
                 "another pairing is going on",
             ));
         }
+        if let Some(busy) = inner.busy {
+            return Err(AppError::new(ErrorCode::Conflict, busy.going_on()));
+        }
         if !admit() {
             return Err(AppError::new(ErrorCode::Conflict, "not admitted"));
         }
@@ -1937,6 +1967,37 @@ fn handshake_within<T>(
 }
 
 /// The pairing slot while it holds one pairing; empty for any other.
+/// What holds conversations off: one at a time, and none meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Busy {
+    /// An Undo of a sync, previewed or made.
+    Undo,
+    /// A new recovery key, which re-encrypts the history's copies: a
+    /// sync's copy made under the old secret and kept after would stay
+    /// readable with it.
+    RecoveryKey,
+}
+
+impl Busy {
+    fn going_on(self) -> &'static str {
+        match self {
+            Self::Undo => "wait for the Undo of a sync to end",
+            Self::RecoveryKey => "wait for the new recovery key to be made",
+        }
+    }
+}
+
+/// Conversations held off ([`Nearby::hold`]) until this is dropped.
+pub struct Hold<'a> {
+    nearby: &'a Nearby,
+}
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        self.nearby.lock().busy = None;
+    }
+}
+
 struct SlotGuard<'a> {
     inner: MutexGuard<'a, Inner>,
     id: u32,
@@ -2394,6 +2455,29 @@ impl SyncStore for AppSide<'_> {
 
     fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
         store::load_unasked(&self.nearby.data_dir).ok_or(PairingFailure::NotSaved)
+    }
+
+    fn keep_record(&self, record: &SyncRecord, copy: Option<&[u8]>) -> bool {
+        let Ok(identity) = self.nearby.identity() else {
+            return false;
+        };
+        let key = identity.derive_key(sshkm_core::sync::history::HISTORY_LABEL);
+        match sshkm_core::sync::history::keep(&self.nearby.data_dir, &key, record, copy) {
+            Ok(()) => {
+                if let Some(app) = self.nearby.app.get() {
+                    let _ = app.emit(history::HISTORY_EVENT, ());
+                }
+                true
+            }
+            Err(error) => {
+                log::warn!("nearby: a sync's record was not kept: {error}");
+                false
+            }
+        }
+    }
+
+    fn undone_keys(&self, known: &KnownHosts) -> Vec<ServerKey> {
+        sshkm_core::sync::history::settle_undone_keys(&self.nearby.data_dir, known)
     }
 
     fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {

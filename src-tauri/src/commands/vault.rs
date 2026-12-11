@@ -439,11 +439,21 @@ pub async fn vault_change_master(
 pub async fn vault_new_recovery_key(
     app: AppHandle,
     state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
     master: SecretString,
 ) -> AppResult<String> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
+        // No sync meanwhile: a copy it made for the sync history under
+        // the old secret and kept after would stay readable with it.
+        let _hold = nearby.hold(crate::nearby::Busy::RecoveryKey)?;
         let key = state.vault.with(&app, |vault| {
-            let key = vault.new_recovery_key(&master, &state.backup_dir)?;
+            // The sync history's copies are re-encrypted too.
+            let key = vault.new_recovery_key_with(
+                &master,
+                &state.backup_dir,
+                Some(state.vault.data_dir()),
+            )?;
             state.vault.recovery_key_unsaved(vault);
             Ok(key)
         })?;

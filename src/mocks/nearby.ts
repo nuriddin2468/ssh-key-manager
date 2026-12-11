@@ -64,6 +64,7 @@ import {
   PHONE_KEY,
   phoneKeyInstalled,
 } from './phoneKey';
+import { historyHandlers, keepSyncRecord } from './syncHistory';
 import { vaultHandlers } from './vault';
 
 const FOUND: NearbyDevice[] = [
@@ -582,19 +583,21 @@ function syncSummary(decisions: SyncDecisions | null): SyncSummary {
               folders: { added: 0, changed: 0, removed: 0 },
             },
           },
-    // The sync history's record: Undo comes with the app's history screen.
     record: null,
   };
 }
 
 function synced(id: number, decisions: SyncDecisions | null) {
-  update(id, { phase: { type: 'synced', summary: syncSummary(decisions) } });
+  const summary = syncSummary(decisions);
+  summary.record = keepSyncRecord(pairing?.peer ?? 'iMac at home', summary);
+  update(id, { phase: { type: 'synced', summary } });
   const imac = mine.find((device) => device.key === IMAC);
   if (imac) imac.lastSync = new Date().toISOString();
   window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
 }
 
 export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
+  ...historyHandlers(active),
   nearby_status: status,
   nearby_set_name: ({ name: next }) => {
     const clean = String(next).trim().replace(/\s+/g, ' ').slice(0, 64);

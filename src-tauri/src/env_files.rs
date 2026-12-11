@@ -34,7 +34,7 @@
 //! The watcher takes no notice of the app's own pipes: answering a reader
 //! touches a pipe's times, which isn't an edit.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -180,6 +180,21 @@ impl EnvFiles {
     pub fn request(&self) {
         if let Some(signal) = lock(&self.signal).as_ref() {
             let _ = signal.send(());
+        }
+    }
+
+    /// Moves where each environment's files stand from its old id to its
+    /// new one: environments an Undo of a sync brought back under a new id
+    /// (old id, new id), so their files aren't taken for conflicts or
+    /// written anew.
+    pub fn renew(&self, renewed: &BTreeMap<String, String>) {
+        let mut state = lock(&self.state);
+        let mut moved = false;
+        for (old, new) in renewed {
+            moved |= state.renew(old, new);
+        }
+        if moved && let Err(error) = state.save(&self.state_path) {
+            log::warn!("env files: the revisions were not kept: {error}");
         }
     }
 

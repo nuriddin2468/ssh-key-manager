@@ -1,5 +1,6 @@
 import {
   Cloud,
+  History,
   KeyRound,
   Laptop,
   MessageSquare,
@@ -32,6 +33,7 @@ import { isActive } from './model';
 import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { PhoneNotices } from './PhoneNotices';
 import { nearbyKeys, setStatus, useMyDevices, useVaultCloud } from './queries';
+import { openSyncHistory } from './syncHistory';
 
 /**
  * The user's own computers and phones: they share the vault and sync hosts.
@@ -92,6 +94,16 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         >
           {t('nearby.phone.add')}
         </Button>
+        {others.length > 0 ? (
+          <Button
+            size="sm"
+            variant="soft"
+            icon={<History aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+            onClick={() => openSyncHistory()}
+          >
+            {t('nearby.history.open')}
+          </Button>
+        ) : null}
         {others.length > 0 ? (
           <Button
             size="sm"

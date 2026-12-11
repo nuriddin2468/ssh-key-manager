@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Pairing } from '@/bindings/Pairing';
 import type { Review } from '@/bindings/Review';
 import type { SyncSummary } from '@/bindings/SyncSummary';
+import type { SyncUndone } from '@/bindings/SyncUndone';
+import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
 import {
   canRetry,
@@ -15,13 +17,18 @@ import {
   hereLines,
   isActive,
   isAddress,
+  isBusy,
   mayShow,
   percent,
+  recordLines,
   secondsLeft,
   serverAddress,
   summaryLine,
   summaryLines,
   thereLines,
+  touchText,
+  undoneLines,
+  undoText,
 } from './model';
 
 describe('secondsLeft', () => {
@@ -294,5 +301,75 @@ describe('hereLines and thereLines', () => {
     expect(thereLines(t, { hosts: { ...none, changed: 2 }, keysAdded: 1, vault })).toEqual([
       'nearby.sync.changed:2, nearby.sync.keysAdded:1',
     ]);
+  });
+});
+
+describe('the sync history', () => {
+  const t = ((key: string, options?: { count?: number; fields?: string }) =>
+    options?.fields !== undefined
+      ? `${key}:${options.fields}`
+      : options?.count !== undefined
+        ? `${key}:${options.count}`
+        : key) as unknown as TFunction;
+  const none = { added: 0, changed: 0, removed: 0 };
+  const vault = { logins: none, environments: none, shared: none, folders: none };
+  const change = (over: Partial<VaultChange>): VaultChange => ({
+    id: 'x',
+    kind: 'login',
+    label: 'X',
+    op: 'update',
+    fields: [],
+    removal: false,
+    fromBin: false,
+    risky: [],
+    version: '',
+    ...over,
+  });
+
+  it('tells a sync or an Undo under way from a file changed meanwhile', () => {
+    expect(isBusy({ code: 'conflict', message: 'wait for the Undo of a sync to end' })).toBe(true);
+    expect(isBusy({ code: 'conflict', message: 'the vault changed on disk' })).toBe(false);
+    expect(isBusy({ code: 'io', message: 'wait for nothing' })).toBe(false);
+  });
+
+  it('says what Undo does to an item: entries go to the recycle bin, folders are deleted', () => {
+    expect(undoText(t, change({ op: 'add' }))).toBe('nearby.history.preview.does.add');
+    expect(undoText(t, change({ op: 'delete', removal: true }))).toBe(
+      'nearby.history.preview.does.bin',
+    );
+    expect(undoText(t, change({ op: 'delete', kind: 'folder' }))).toBe(
+      'nearby.history.preview.does.delete',
+    );
+    expect(undoText(t, change({ removal: true }))).toBe('nearby.history.preview.does.bin');
+    expect(undoText(t, change({ fromBin: true }))).toBe('nearby.history.preview.does.fromBin');
+    expect(undoText(t, change({}))).toBe('nearby.history.preview.does.update');
+  });
+
+  it('names the fields a sync changed, when it knows them', () => {
+    expect(touchText(t, 'changed', ['Password', 'URL'])).toBe(
+      'nearby.history.op.changed:Password, URL',
+    );
+    expect(touchText(t, 'changed', [])).toBe('nearby.history.op.changedPlain');
+    expect(touchText(t, 'binned', [])).toBe('nearby.history.op.binned');
+  });
+
+  it('counts what an Undo changed, server keys after hosts, nothing when nothing', () => {
+    const done: SyncUndone = {
+      hosts: { ...none, removed: 1 },
+      keysRemoved: 2,
+      vault: { ...vault, logins: { ...none, changed: 1 } },
+      skipped: [],
+      failed: [],
+      kept: 0,
+      notBack: [],
+      hostsLeft: false,
+      keysLeft: false,
+    };
+    expect(undoneLines(t, done)).toEqual([
+      'nearby.sync.removed:1, nearby.history.done.keysRemoved:2',
+      'nearby.sync.vault.line',
+    ]);
+    expect(undoneLines(t, { ...done, hosts: none, keysRemoved: 0, vault })).toEqual([]);
+    expect(recordLines(t, { hosts: none, keysAdded: 0, vault, devicesAdded: [] })).toEqual([]);
   });
 });

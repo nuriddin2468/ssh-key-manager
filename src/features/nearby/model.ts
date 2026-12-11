@@ -7,15 +7,20 @@ import type { Pairing } from '@/bindings/Pairing';
 import type { PairingFailure } from '@/bindings/PairingFailure';
 import type { Review } from '@/bindings/Review';
 import type { Server } from '@/bindings/Server';
+import type { SyncChangeOp } from '@/bindings/SyncChangeOp';
 import type { SyncCounts } from '@/bindings/SyncCounts';
 import type { SyncItemKind } from '@/bindings/SyncItemKind';
+import type { SyncRecordCounts } from '@/bindings/SyncRecordCounts';
 import type { SyncSummary } from '@/bindings/SyncSummary';
+import type { SyncTouchOp } from '@/bindings/SyncTouchOp';
+import type { SyncUndone } from '@/bindings/SyncUndone';
 import type { Took } from '@/bindings/Took';
 import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
 import type { VaultCounts } from '@/bindings/VaultCounts';
 import type { VaultOff } from '@/bindings/VaultOff';
 import { cloudName } from '@/features/envs/files/model';
+import { AppError } from '@/lib/ipc';
 
 /** Seconds left until `until` (RFC 3339), never below zero; `null` without one. */
 export function secondsLeft(until: string | null, now: number = Date.now()): number | null {
@@ -108,6 +113,22 @@ export function vaultLines(t: TFunction, counts: VaultCounts): string[] {
   });
 }
 
+/** What happened to the hosts, then to server keys (`keys`), in one line; then the vault by kind. */
+function countLines(
+  t: TFunction,
+  hosts: SyncCounts,
+  keys: string | null,
+  vault: VaultCounts,
+): string[] {
+  const parts = [
+    hosts.added ? t('nearby.sync.added', { count: hosts.added }) : null,
+    hosts.changed ? t('nearby.sync.changed', { count: hosts.changed }) : null,
+    hosts.removed ? t('nearby.sync.removed', { count: hosts.removed }) : null,
+    keys,
+  ].filter((part) => part !== null);
+  return [...(parts.length > 0 ? [parts.join(', ')] : []), ...vaultLines(t, vault)];
+}
+
 /** The lines of what one side changed: hosts and server keys, then the vault by kind. */
 function changeLines(
   t: TFunction,
@@ -115,23 +136,73 @@ function changeLines(
   keysAdded: number,
   vault: VaultCounts,
 ): string[] {
-  const parts = [
-    hosts.added ? t('nearby.sync.added', { count: hosts.added }) : null,
-    hosts.changed ? t('nearby.sync.changed', { count: hosts.changed }) : null,
-    hosts.removed ? t('nearby.sync.removed', { count: hosts.removed }) : null,
-    keysAdded ? t('nearby.sync.keysAdded', { count: keysAdded }) : null,
-  ].filter((part) => part !== null);
-  return [...(parts.length > 0 ? [parts.join(', ')] : []), ...vaultLines(t, vault)];
+  const keys = keysAdded ? t('nearby.sync.keysAdded', { count: keysAdded }) : null;
+  return countLines(t, hosts, keys, vault);
 }
 
 /** What a sync changed here, and the devices it made the user's, which are always named. */
 function hereChanges(t: TFunction, summary: SyncSummary): string[] {
+  return recordLines(t, { ...summary, hosts: summary });
+}
+
+/** What a sync of the history changed here; none when it changed nothing. */
+export function recordLines(
+  t: TFunction,
+  counts: Pick<SyncRecordCounts, 'hosts' | 'keysAdded' | 'vault' | 'devicesAdded'>,
+): string[] {
   return [
-    ...changeLines(t, summary, summary.keysAdded, summary.vault),
-    ...(summary.devicesAdded.length > 0
-      ? [t('nearby.sync.devicesAdded', { names: summary.devicesAdded.join(', ') })]
+    ...changeLines(t, counts.hosts, counts.keysAdded, counts.vault),
+    ...(counts.devicesAdded.length > 0
+      ? [t('nearby.sync.devicesAdded', { names: counts.devicesAdded.join(', ') })]
       : []),
   ];
+}
+
+/** What an Undo changed: hosts, then server keys, then the vault by kind; none when nothing. */
+export function undoneLines(t: TFunction, done: SyncUndone): string[] {
+  const keys = done.keysRemoved
+    ? t('nearby.history.done.keysRemoved', { count: done.keysRemoved })
+    : null;
+  return countLines(t, done.hosts, keys, done.vault);
+}
+
+/**
+ * Whether a command was refused because a sync, an Undo or a new recovery
+ * key is under way (`Nearby::hold` and `Busy::going_on` in
+ * `src-tauri/src/nearby/mod.rs`): a `conflict` the user waits out.
+ */
+export function isBusy(error: unknown): boolean {
+  const appError = AppError.from(error);
+  return appError.code === 'conflict' && appError.message.startsWith('wait for ');
+}
+
+/** What a sync did to an item, for the sync history: "Changed: Password, URL". */
+export function touchText(t: TFunction, op: SyncTouchOp, fields: string[]): string {
+  if (op === 'changed') {
+    return fields.length > 0
+      ? t('nearby.history.op.changed', { fields: fields.join(', ') })
+      : t('nearby.history.op.changedPlain');
+  }
+  return t(`nearby.history.op.${op}`);
+}
+
+/** What an Undo does to one of the vault's items: entries go to the recycle bin, never deleted. */
+export function undoText(t: TFunction, change: VaultChange): string {
+  if (change.op === 'add') return t('nearby.history.preview.does.add');
+  if (change.op === 'delete') {
+    return change.kind === 'folder'
+      ? t('nearby.history.preview.does.delete')
+      : t('nearby.history.preview.does.bin');
+  }
+  if (change.removal) return t('nearby.history.preview.does.bin');
+  if (change.fromBin) return t('nearby.history.preview.does.fromBin');
+  return t('nearby.history.preview.does.update');
+}
+
+/** What an Undo does to a host. */
+export function hostUndoText(t: TFunction, op: SyncChangeOp): string {
+  const keys = { add: 'add', update: 'update', delete: 'delete' } as const;
+  return t(`nearby.history.preview.does.${keys[op]}`);
 }
 
 /** The lines of what a sync changed here: hosts and server keys, then the vault by kind. */

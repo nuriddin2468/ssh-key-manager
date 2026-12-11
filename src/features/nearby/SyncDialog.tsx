@@ -1,17 +1,4 @@
-import {
-  AlertTriangle,
-  Braces,
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Folder,
-  Info,
-  KeyRound,
-  Link2,
-  RefreshCw,
-  Server,
-  XCircle,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, RefreshCw, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -20,7 +7,6 @@ import { useRouter } from '@/app/router';
 import type { Pairing } from '@/bindings/Pairing';
 import type { Review } from '@/bindings/Review';
 import type { SyncDecisions } from '@/bindings/SyncDecisions';
-import type { SyncItemKind } from '@/bindings/SyncItemKind';
 import type { SyncSummary } from '@/bindings/SyncSummary';
 import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
@@ -35,12 +21,12 @@ import {
   DialogFooter,
   DialogHeader,
 } from '@/components/ui/Dialog';
+import { Notice } from '@/components/ui/Notice';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { shortFingerprint } from '@/lib/format';
 import {
   canShow,
-  conflictRows,
   conflictStory,
   deletionGroups,
   fieldLabel,
@@ -52,6 +38,8 @@ import {
 } from './model';
 import { FAILURES } from './PairingDialog';
 import { useNearby } from './queries';
+import { HostConflictTable, HostTitle, ItemTitle, KindIcon } from './SyncItems';
+import { openSyncHistory } from './syncHistory';
 
 /**
  * App-wide: a sync this computer started with one of the user's devices.
@@ -112,21 +100,20 @@ export function SyncDialog() {
                     {t('nearby.sync.syncing')}
                   </p>
                 ) : null}
-                {phase.type === 'synced' ? <Summary peer={peer} summary={phase.summary} /> : null}
+                {phase.type === 'synced' ? (
+                  <Summary
+                    peer={peer}
+                    summary={phase.summary}
+                    onUndo={(record) => {
+                      close(current.id);
+                      openSyncHistory({ record, undo: true });
+                    }}
+                  />
+                ) : null}
                 {phase.type === 'failed' ? (
-                  <p className="flex gap-2.5 rounded-xl border border-critical-solid/30 bg-critical-solid/10 px-3 py-2.5">
-                    <XCircle
-                      aria-hidden="true"
-                      className="mt-0.5 size-4 shrink-0 text-critical"
-                      strokeWidth={2}
-                    />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-medium">{t('nearby.pairing.failed')}</span>
-                      <span className="text-[12.5px] leading-[18px] text-muted">
-                        {t(FAILURES[phase.reason])}
-                      </span>
-                    </span>
-                  </p>
+                  <Notice tone="critical" title={t('nearby.pairing.failed')}>
+                    {t(FAILURES[phase.reason])}
+                  </Notice>
                 ) : null}
               </div>
             </DialogBody>
@@ -223,50 +210,11 @@ function Decide({
             {review.conflicts.map((conflict) => (
               <div key={conflict.id} className="glass flex flex-col gap-2.5 rounded-xl p-3">
                 <HostTitle id={conflict.id} />
-                <table aria-label={conflict.id} className="w-full table-fixed text-[12px]">
-                  <thead>
-                    <tr className="text-left text-subtle">
-                      <th scope="col" className="w-[34%] pb-1 font-medium" />
-                      <th scope="col" className="pb-1 font-medium">
-                        {t('nearby.sync.here')}
-                      </th>
-                      <th scope="col" className="pb-1 font-medium">
-                        {peer}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {conflict.mine === null || conflict.theirs === null ? (
-                      <tr>
-                        <td />
-                        <td className="text-fg-2">
-                          {conflict.mine === null ? t('nearby.sync.deleted') : '—'}
-                        </td>
-                        <td className="text-fg-2">
-                          {conflict.theirs === null ? t('nearby.sync.deleted') : '—'}
-                        </td>
-                      </tr>
-                    ) : null}
-                    {conflictRows(conflict)
-                      .filter((row) => row.differs)
-                      .map((row) => (
-                        <tr key={row.key} className="align-top">
-                          <th
-                            scope="row"
-                            className="py-0.5 pr-2 text-left font-mono font-normal text-subtle"
-                          >
-                            {row.key}
-                          </th>
-                          <td className="selectable py-0.5 pr-2 font-mono break-all text-fg-2">
-                            {row.mine ?? '—'}
-                          </td>
-                          <td className="selectable py-0.5 font-mono break-all text-fg-2">
-                            {row.theirs ?? '—'}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+                <HostConflictTable
+                  conflict={conflict}
+                  mineLabel={t('nearby.sync.here')}
+                  theirsLabel={peer}
+                />
                 <ChoiceCards<Version>
                   legend={conflict.id}
                   legendHidden
@@ -401,7 +349,16 @@ function Decide({
 }
 
 /** How a sync went on this computer. */
-function Summary({ peer, summary }: { peer: string; summary: SyncSummary }) {
+function Summary({
+  peer,
+  summary,
+  onUndo,
+}: {
+  peer: string;
+  summary: SyncSummary;
+  /** Opens what undoing this sync would do: there is a record of it. */
+  onUndo: (record: string) => void;
+}) {
   const { t } = useTranslation();
   const notes = [
     summary.deferred ? t('nearby.sync.deferred', { count: summary.deferred }) : null,
@@ -440,11 +397,19 @@ function Summary({ peer, summary }: { peer: string; summary: SyncSummary }) {
           </li>
         </ul>
       </div>
+      {summary.record ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-mt-1 self-start"
+          icon={<Undo2 aria-hidden="true" className="size-3.5" strokeWidth={2} />}
+          onClick={() => summary.record && onUndo(summary.record)}
+        >
+          {t('nearby.history.undo')}
+        </Button>
+      ) : null}
       {summary.vaultOff ? (
-        <p className="flex gap-2.5 rounded-xl border border-info-solid/30 bg-info-solid/10 px-3 py-2.5 text-[12.5px] leading-[18px] text-fg-2">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" strokeWidth={2} />
-          {vaultOffText(t, summary.vaultOff, peer)}
-        </p>
+        <Notice tone="info">{vaultOffText(t, summary.vaultOff, peer)}</Notice>
       ) : null}
       {notes.length > 0 ? (
         <ul className="flex flex-col gap-1 text-[12.5px] leading-[18px] text-fg-2">
@@ -484,40 +449,6 @@ function Summary({ peer, summary }: { peer: string; summary: SyncSummary }) {
         </div>
       ) : null}
     </>
-  );
-}
-
-/** The icon of a kind of the vault's items. */
-function KindIcon({ kind }: { kind: SyncItemKind }) {
-  const icons = { login: KeyRound, environment: Braces, shared: Link2, folder: Folder };
-  const Icon = icons[kind];
-  return (
-    <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-subtle" strokeWidth={2} />
-  );
-}
-
-/** A host's alias as a conflict or a risky change shows it, with the icon items have. */
-function HostTitle({ id }: { id: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-start gap-2">
-      <Server aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-subtle" strokeWidth={2} />
-      <span className="selectable font-mono text-[13px] font-medium break-all">
-        <span className="sr-only">{t('nearby.sync.vault.kind.host')}: </span>
-        {id}
-      </span>
-    </div>
-  );
-}
-
-/** An item's title, with its kind for screen readers (sighted users have the icon). */
-function ItemTitle({ kind, title }: { kind: SyncItemKind; title: string }) {
-  const { t } = useTranslation();
-  return (
-    <span className="selectable text-[13px] font-medium break-words">
-      <span className="sr-only">{t(`nearby.sync.vault.kind.${kind}`)}: </span>
-      {title}
-    </span>
   );
 }
 

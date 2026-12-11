@@ -19,6 +19,7 @@ import { NearbyPage } from '@/features/nearby/NearbyPage';
 import { PairingDialog } from '@/features/nearby/PairingDialog';
 import { useNearbyEvents } from '@/features/nearby/queries';
 import { SyncDialog } from '@/features/nearby/SyncDialog';
+import { SyncHistoryDialog } from '@/features/nearby/SyncHistoryDialog';
 import { CommandPalette } from '@/features/palette/CommandPalette';
 import { useVaultFileEvents } from '@/features/passwords/files';
 import { PasswordsPage } from '@/features/passwords/PasswordsPage';
@@ -128,6 +129,7 @@ function Shell() {
       <BrowserPairing />
       <PairingDialog />
       <SyncDialog />
+      <SyncHistoryDialog />
       <CommandPalette />
       <ReleaseNotesDialog />
     </div>

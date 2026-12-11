@@ -765,6 +765,18 @@ impl Vault {
         master: &SecretString,
         backup_dir: &Path,
     ) -> Result<SecretString> {
+        self.new_recovery_key_with(master, backup_dir, &[])
+    }
+
+    /// [`Self::new_recovery_key`], re-encrypting `also` with the backups:
+    /// the sync history's copies of the vault ([`crate::sync::history::copies`]).
+    /// One that can't be rewritten is deleted, as a backup is.
+    pub fn new_recovery_key_with(
+        &mut self,
+        master: &SecretString,
+        backup_dir: &Path,
+        also: &[PathBuf],
+    ) -> Result<SecretString> {
         self.refresh()?;
         self.verify_master_password(master)?;
         let secret = recovery::generate();
@@ -780,7 +792,7 @@ impl Vault {
         self.write_database(&bytes, backup_dir, true)?;
         self.db = db;
         let old = std::mem::replace(&mut self.secret, duplicate(&secret));
-        reencrypt_copies(&self.paths, backup_dir, &old, &secret);
+        reencrypt_copies(&self.paths, backup_dir, also, &old, &secret);
         Ok(secret)
     }
 
@@ -1259,6 +1271,7 @@ fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
 fn reencrypt_copies(
     paths: &VaultPaths,
     backup_dir: &Path,
+    also: &[PathBuf],
     old: &SecretString,
     new: &SecretString,
 ) -> usize {
@@ -1274,6 +1287,7 @@ fn reencrypt_copies(
     let mut copies: Vec<(PathBuf, bool)> = fsutil::list_backups(backup_dir, name)
         .into_iter()
         .chain(fsutil::list_kept_backups(backup_dir, name))
+        .chain(also.iter().cloned())
         .map(|path| (path, false))
         .collect();
     if let Ok(entries) = std::fs::read_dir(backup_dir) {

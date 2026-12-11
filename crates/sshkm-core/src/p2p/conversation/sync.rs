@@ -52,7 +52,8 @@ use crate::known_hosts::KnownHosts;
 use crate::p2p::connection::Connection;
 use crate::p2p::protocol::{EntrySync, VaultDecisions};
 use crate::p2p::{Message, PeerKey, Session};
-use crate::sync::host_keys::{self, KeysDiffer};
+use crate::sync::history::{self, Settled, SettledConflict, SyncRecord};
+use crate::sync::host_keys::{self, KeysDiffer, ServerKey};
 use crate::sync::hosts::{self, RiskyLine};
 use crate::sync::{
     Base, Change, Conflict, Hasher, MAX_MANIFEST, Manifest, agree, agree_hashed, digest, digests,
@@ -328,6 +329,9 @@ pub struct SyncSummary {
     /// What the other side changed on its side, as it said; `None` when it
     /// didn't (a version before it, or its writes failed): not known.
     pub there: Option<Took>,
+    /// The sync history's record of this sync, when this side keeps one
+    /// and the sync changed something here that Undo can put back.
+    pub record: Option<String>,
 }
 
 /// Why the vault's entries didn't sync.
@@ -437,13 +441,79 @@ fn talk(
         within,
         decisions: &decisions,
     };
-    let vault_choices = choose_vault(&choice, &sorted.vault, &mut state, &mut summary);
+    let mut settled = Vec::new();
+    let vault_choices = choose_vault(
+        &choice,
+        &sorted.vault,
+        &mut state,
+        &mut summary,
+        &mut settled,
+    );
     if state.note_unasked(now, unasked) {
         // Kept before anything changes: a sync that ends early counts too.
         side.sync_unasked(&state.unasked)?;
     }
-    let changes = choose(&choice, &local.config, sorted, &mut state, &mut summary);
-    let (config, known) = apply_hosts(&local, &changes, &theirs, &mut summary);
+    let changes = choose(
+        &choice,
+        &local.config,
+        sorted,
+        &mut state,
+        &mut summary,
+        &mut settled,
+    );
+    write(
+        session,
+        side,
+        peer,
+        Chosen {
+            initiator,
+            local,
+            theirs,
+            vault,
+            vault_choices,
+            changes,
+            state,
+            summary,
+            settled,
+        },
+    )
+}
+
+/// What a sync chose to change here, for [`write`].
+struct Chosen {
+    initiator: bool,
+    local: SyncLocal,
+    theirs: Manifest,
+    vault: Option<VaultPlan>,
+    vault_choices: VaultChoices,
+    changes: Vec<Change>,
+    state: SyncState,
+    summary: SyncSummary,
+    settled: Vec<SettledConflict>,
+}
+
+/// Writes what a sync chose, keeps its record in the sync history, and
+/// agrees with the other side on what each now has.
+fn write(
+    session: &mut Session<impl Connection>,
+    side: &impl Side,
+    peer: PeerKey,
+    chosen: Chosen,
+) -> Result<PairingPhase, PairingFailure> {
+    let Chosen {
+        initiator,
+        local,
+        theirs,
+        vault,
+        vault_choices,
+        changes,
+        mut state,
+        mut summary,
+        settled,
+    } = chosen;
+    let undone_keys = side.undone_keys(&local.known);
+    let (config, known, keys_added) =
+        apply_hosts(&local, &changes, &theirs, &undone_keys, &mut summary);
     let learned = learned_devices(&local.devices, &theirs.devices);
     let written = side.sync_write(
         peer,
@@ -459,9 +529,31 @@ fn talk(
         },
     );
     let vault_written = vault.as_ref().map(|plan| {
-        side.vault_apply(plan, &vault_choices)
-            .map(|applied| summary.vault = applied.counts)
+        side.vault_apply(plan, &vault_choices).map(|applied| {
+            summary.vault = applied.counts;
+            applied.history
+        })
     });
+    // The record, kept before the last message: a sync that breaks off
+    // after writing has one too.
+    let mut record = SyncRecord::new(
+        peer.to_string(),
+        side.knows(peer).ok().flatten().unwrap_or_default(),
+        initiator,
+    );
+    if written.is_ok() {
+        record.hosts = history::touched_hosts(&local.config, &config);
+        record.keys = keys_added;
+        record.counts.devices_added = learned.iter().map(|device| device.name.clone()).collect();
+    }
+    let copy = vault_written
+        .as_ref()
+        .and_then(|written| written.as_ref().ok())
+        .and_then(|applied| record.took_vault(applied));
+    record.count(&summary, written.is_ok(), settled);
+    let mut kept =
+        record.worth_keeping() && side.keep_record(&record, copy.as_deref().map(Vec::as_slice));
+    drop(copy);
     let vault_now = match &vault {
         Some(plan) => Some(side.vault_items(&plan.pairs)?),
         None => None,
@@ -487,11 +579,18 @@ fn talk(
             took: wrote.then(|| Took::of(&summary)),
         },
     )?;
+    record.counts.deferred_there = there.deferred;
+    record.counts.there = there.took;
+    if kept || record.worth_keeping() {
+        // What the other side said it changed; the copy is kept already.
+        kept |= side.keep_record(&record, None);
+    }
     written?;
     summary.devices_added = learned.into_iter().map(|device| device.name).collect();
     vault_written.transpose()?;
     summary.deferred_there = there.deferred;
     summary.there = there.took;
+    summary.record = (kept && record.undoable()).then(|| record.id.clone());
 
     state.base = agree(&local.state.base, &local.hasher, &after, &there.hashes);
     if let (Some(plan), Some(now)) = (&vault, &vault_now) {
@@ -575,8 +674,9 @@ fn apply_hosts(
     local: &SyncLocal,
     changes: &[Change],
     theirs: &Manifest,
+    undone: &[ServerKey],
     summary: &mut SyncSummary,
-) -> (SshConfig, KnownHosts) {
+) -> (SshConfig, KnownHosts, Vec<ServerKey>) {
     let mut config = local.config.clone();
     for change in changes {
         match (hosts::apply(&mut config, change), change) {
@@ -587,10 +687,10 @@ fn apply_hosts(
         }
     }
     let mut known = local.known.clone();
-    let keys = host_keys::merge(&mut known, &theirs.host_keys);
+    let keys = host_keys::merge(&mut known, &theirs.host_keys, undone);
     summary.keys_added = keys.added;
     summary.keys_differ = keys.differ;
-    (config, known)
+    (config, known, keys.keys)
 }
 
 /// The vault's snapshot for next time: what both have alike, with the
@@ -839,13 +939,15 @@ fn decided_deletions(sorted: &Sorted, decisions: &SyncDecisions) -> usize {
 }
 
 /// The changes to make here after the decisions, counting what waits in
-/// `summary` and remembering what the user turned down in `state`.
+/// `summary`, remembering what the user turned down in `state`, and how
+/// each conflict was settled in `settled`.
 fn choose(
     choice: &Choice<'_>,
     config: &SshConfig,
     sorted: Sorted,
     state: &mut SyncState,
     summary: &mut SyncSummary,
+    settled: &mut Vec<SettledConflict>,
 ) -> Vec<Change> {
     let Choice {
         initiator,
@@ -875,18 +977,41 @@ fn choose(
         summary.deferred += count(sorted.risky.len() + sorted.deletions.len());
     }
     for conflict in &sorted.conflicts {
-        if decisions.theirs.contains(&conflict.id) {
+        let how = if decisions.theirs.contains(&conflict.id) {
             let change = conflict.take_theirs();
             let risky = !hosts::risky(config, &change).unwrap_or_default().is_empty();
             let past_limit = !within && matches!(change, Change::Delete(_));
             if !initiator && (risky || past_limit) {
                 summary.deferred += 1;
+                Settled::Waits
             } else {
                 changes.push(change);
+                Settled::Theirs
             }
-        } else if !decisions.mine.contains(&conflict.id) {
+        } else if decisions.mine.contains(&conflict.id) {
+            Settled::Mine
+        } else {
             summary.conflicts += 1;
-        }
+            Settled::Later
+        };
+        let party = |item: &Option<crate::sync::Item>| {
+            if item.is_some() {
+                Party::Changed
+            } else {
+                Party::Deleted
+            }
+        };
+        settled.push(SettledConflict {
+            id: conflict.id.clone(),
+            kind: None,
+            here: party(&conflict.mine),
+            there: party(&conflict.theirs),
+            fields: match (&conflict.mine, &conflict.theirs) {
+                (Some(mine), Some(theirs)) => history::changed_options(mine, theirs),
+                _ => Vec::new(),
+            },
+            settled: how,
+        });
     }
     changes
 }
@@ -898,6 +1023,7 @@ fn choose_vault(
     sorted: &VaultSorted,
     state: &mut SyncState,
     summary: &mut SyncSummary,
+    settled: &mut Vec<SettledConflict>,
 ) -> VaultChoices {
     let Choice {
         initiator,
@@ -927,19 +1053,31 @@ fn choose_vault(
     }
     let (mut theirs, mut kept) = (BTreeSet::new(), BTreeSet::new());
     for conflict in &sorted.conflicts {
-        if decisions.vault_theirs.contains(&conflict.id) {
+        let how = if decisions.vault_theirs.contains(&conflict.id) {
             let past_limit = !within && removes(conflict);
             if !initiator && (!conflict.risky.is_empty() || past_limit) {
                 summary.deferred += 1;
+                Settled::Waits
             } else {
                 theirs.insert(conflict.id.clone());
+                Settled::Theirs
             }
         } else if decisions.vault_mine.contains(&conflict.id) {
             // The other side's version goes among the entry's earlier ones.
             kept.insert(conflict.id.clone());
+            Settled::Mine
         } else {
             summary.conflicts += 1;
-        }
+            Settled::Later
+        };
+        settled.push(SettledConflict {
+            id: conflict.id.clone(),
+            kind: Some(conflict.kind),
+            here: conflict.here,
+            there: conflict.there,
+            fields: conflict.fields.clone(),
+            settled: how,
+        });
     }
     VaultChoices { make, theirs, kept }
 }
@@ -1893,5 +2031,146 @@ mod tests {
         }
         assert!(!review.may_show("gone", "s:Password"), "deleted there");
         assert!(!review.may_show("elsewhere", "s:Password"), "no conflict");
+    }
+
+    fn records(side: &Script) -> Vec<SyncRecord> {
+        side.records.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_sync_keeps_a_record_of_what_it_did_here_and_what_the_other_did() {
+        let ((left_sum, left), (right_sum, right)) = sync(
+            Script::own("alice", "s", LEFT),
+            Script::own("bob", "s", RIGHT),
+        );
+        let [record] = records(&left).try_into().unwrap();
+        assert_eq!(left_sum.record.as_deref(), Some(record.id.as_str()));
+        assert!(record.initiator);
+        assert_eq!(record.hosts.len(), 1);
+        assert_eq!(record.hosts[0].id, "b");
+        assert_eq!(record.hosts[0].op, crate::vault::sync::TouchOp::Added);
+        assert_eq!(record.counts.hosts.added, 1);
+        // What the other side said, added after its `Applied`.
+        assert_eq!(record.counts.there, Some(Took::of(&right_sum)));
+        let [theirs] = records(&right).try_into().unwrap();
+        assert!(!theirs.initiator);
+        assert_eq!(theirs.hosts[0].id, "a");
+        assert!(theirs.vault.is_empty() && theirs.copy.is_none());
+
+        // A sync that changes nothing on either side keeps none.
+        let ((left_sum, left), (_, right)) = sync(left, right);
+        assert_eq!(left_sum.record, None);
+        assert_eq!(records(&left).len(), 1);
+        // One that changes something only there is kept, without Undo.
+        set(&right, &right.config_text().replace("10.0.0.2", "10.9.9.9"));
+        let ((_, _), (right_sum, right)) = sync(left, right);
+        assert_eq!(right_sum.record, None);
+        assert_eq!(records(&right).len(), 2);
+        assert_eq!(records(&right)[1].counts.there.unwrap().hosts.changed, 1);
+    }
+
+    #[test]
+    fn a_record_says_how_each_conflict_was_settled() {
+        let ((_, left), (_, right)) = sync(
+            Script::own("alice", "s", LEFT),
+            Script::own("bob", "s", RIGHT),
+        );
+        set(&left, &left.config_text().replace("10.0.0.2", "10.1.1.1"));
+        set(&right, &right.config_text().replace("10.0.0.2", "10.2.2.2"));
+        let ((_, mut left), (_, right)) = sync(left, right);
+        let later = records(&left).pop().unwrap();
+        assert_eq!(later.conflicts.len(), 1);
+        assert_eq!(later.conflicts[0].settled, Settled::Later);
+        assert_eq!(later.conflicts[0].fields, ["hostname"]);
+        assert_eq!(later.conflicts[0].kind, None);
+        left.decisions.theirs = vec!["b".into()];
+        let ((_, left), (_, right)) = sync(left, right);
+        assert_eq!(
+            records(&left).pop().unwrap().conflicts[0].settled,
+            Settled::Theirs
+        );
+        assert_eq!(
+            records(&right).pop().unwrap().conflicts[0].settled,
+            Settled::Mine
+        );
+    }
+
+    #[test]
+    fn server_keys_added_are_recorded_and_undone_ones_not_added_again() {
+        const KEY: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+        let right = Script::own("bob", "s", RIGHT);
+        *right.known.lock().unwrap() = KnownHosts::parse(&format!("10.0.0.2 ssh-ed25519 {KEY}\n"));
+        let ((left_sum, mut left), (_, right)) = sync(Script::own("alice", "s", LEFT), right);
+        assert_eq!(left_sum.keys_added, 1);
+        let [record] = records(&left).try_into().unwrap();
+        let key = ServerKey {
+            host: "10.0.0.2".into(),
+            port: 22,
+            key_type: "ssh-ed25519".into(),
+            key: KEY.into(),
+        };
+        assert_eq!(record.keys, std::slice::from_ref(&key));
+        // Undone here: taken out, and not added by the next sync.
+        history::remove_keys(&mut left.known.lock().unwrap(), &record.keys);
+        left.undone_keys = vec![key];
+        let ((left_sum, left), _) = sync(left, right);
+        assert_eq!(left_sum.keys_added, 0);
+        assert_eq!(
+            left.known.lock().unwrap().keys_for("10.0.0.2", 22),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn a_record_is_kept_when_the_other_side_hangs_up_after_the_writes() {
+        let (_dir, left, right, _) = vault_pair();
+        let ((_, left), (_, mut right)) = sync(left, right);
+        let added = add_login(&right, "Added there");
+        right.hangs_up = true;
+        let ((left_end, left), _) = talk(left, right, Purpose::Sync);
+        assert!(
+            matches!(left_end, PairingPhase::Failed { .. }),
+            "{left_end:?}"
+        );
+        let record = records(&left).pop().unwrap();
+        assert!(record.vault.iter().any(|item| item.id == added));
+        assert_eq!(record.counts.there, None);
+        assert_eq!(
+            record.vault_root.as_deref(),
+            Some(left.real_vault().sync_root().as_str())
+        );
+    }
+
+    #[test]
+    fn a_vault_change_keeps_its_copy_with_the_record() {
+        let (_dir, left, right, mail) = vault_pair();
+        let ((_, left), (_, right)) = sync(left, right);
+        right
+            .real_vault()
+            .update_entry(
+                &mail,
+                &crate::vault::EntryInput {
+                    title: "Mail".into(),
+                    password: Some(crate::SecretString::from("p2")),
+                    ..crate::vault::EntryInput::default()
+                },
+            )
+            .unwrap();
+        let ((left_sum, left), _) = sync(left, right);
+        let record = records(&left).pop().unwrap();
+        assert_eq!(left_sum.record.as_deref(), Some(record.id.as_str()));
+        assert_eq!(
+            record.copy.as_deref(),
+            Some(format!("{}.kdbx", record.id).as_str())
+        );
+        let copies = left.record_copies.lock().unwrap();
+        assert!(
+            left.real_vault()
+                .open_undo_copy(&copies[&record.id])
+                .is_ok()
+        );
+        // No value of the vault in the record.
+        let json = serde_json::to_string(&record).unwrap();
+        assert!(!json.contains("\"p1\"") && !json.contains("\"p2\"") && !json.contains("Mail"));
     }
 }

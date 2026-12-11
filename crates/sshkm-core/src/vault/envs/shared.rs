@@ -140,6 +140,43 @@ impl Vault {
             .collect()
     }
 
+    /// Points the variables that refer to the shared value `old` at `new`,
+    /// keeping whether each is secret: for a shared value an Undo brought
+    /// back under a new id. Returns how many environments changed.
+    pub(in crate::vault) fn repoint_shared(&mut self, old: Uuid, new: Uuid) -> usize {
+        let users: Vec<(EntryId, Vec<String>)> = self
+            .db
+            .iter_all_entries()
+            .filter(is_environment)
+            .filter_map(|entry| {
+                let names: Vec<String> = entry
+                    .fields
+                    .iter()
+                    .filter(|(_, value)| referenced(value.get()) == Some(old))
+                    .map(|(name, _)| name.clone())
+                    .collect();
+                (!names.is_empty()).then(|| (entry.id(), names))
+            })
+            .collect();
+        let pointer = reference(new);
+        for (id, names) in &users {
+            let Some(mut entry) = self.db.entry_mut(*id) else {
+                continue;
+            };
+            for name in names {
+                let secret = entry.fields.get(name).is_some_and(Value::is_protected);
+                let value = if secret {
+                    Value::protected(pointer.as_str())
+                } else {
+                    Value::unprotected(pointer.as_str())
+                };
+                entry.set(name.clone(), value);
+            }
+            entry.times.last_modification = Some(Times::now());
+        }
+        users.len()
+    }
+
     /// The shared value a variable's own field refers to, if it is one.
     pub(super) fn shared_of(&self, raw_value: &str) -> Option<Uuid> {
         let id = referenced(raw_value)?;

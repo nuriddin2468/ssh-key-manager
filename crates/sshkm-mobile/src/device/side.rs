@@ -30,6 +30,8 @@ use sshkm_core::p2p::conversation::{
 };
 use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState};
 use sshkm_core::sync::Hasher;
+use sshkm_core::sync::history::{self, SyncRecord};
+use sshkm_core::sync::host_keys::ServerKey;
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
@@ -503,6 +505,17 @@ impl SyncStore for PhoneSide<'_> {
                 Ok((applied, changed))
             })
             .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn keep_record(&self, record: &SyncRecord, copy: Option<&[u8]>) -> bool {
+        // In `noBackupFilesDir`, beside the sync's snapshots: never in a
+        // backup of the phone, never sent.
+        let key = self.device.identity.derive_key(history::HISTORY_LABEL);
+        history::keep(&self.device.folder, &key, record, copy).is_ok()
+    }
+
+    fn undone_keys(&self, known: &KnownHosts) -> Vec<ServerKey> {
+        history::settle_undone_keys(&self.device.folder, known)
     }
 
     fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {

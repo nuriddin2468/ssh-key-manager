@@ -1403,3 +1403,35 @@ fn the_phone_s_ssh_key_reaches_the_computer_with_its_record() {
     let (_dir, other) = with_the_vault_only(&pair);
     assert!(!other.put_ssh_key(KEY).unwrap());
 }
+
+#[test]
+fn each_side_keeps_a_record_of_a_sync_sealed_with_its_own_key() {
+    use sshkm_core::sync::history::{self, HISTORY_LABEL, Listed};
+    use sshkm_core::vault::sync::TouchOp;
+
+    let pair = paired();
+    add_login(&pair.computer, "Bank", "b1");
+    sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
+    for device in [&pair.phone, &pair.computer] {
+        let key = device.identity.derive_key(HISTORY_LABEL);
+        assert_eq!(history::list(&device.folder, &key).len(), 1);
+    }
+    let key = pair.phone.identity.derive_key(HISTORY_LABEL);
+    let listed = history::list(&pair.phone.folder, &key);
+    let Listed::Record(record) = &listed[0] else {
+        panic!("not readable: {listed:?}");
+    };
+    assert!(record.vault.iter().any(|item| item.op == TouchOp::Added));
+    // In the phone's own folder, beside the sync's snapshots; sealed with
+    // its key, so the other device's doesn't read it.
+    assert!(
+        history::dir(&pair.phone.folder)
+            .join(format!("{}.json", record.id))
+            .exists()
+    );
+    let other = pair.computer.identity.derive_key(HISTORY_LABEL);
+    assert!(history::load(&pair.phone.folder, &other, &record.id).is_err());
+    // A sync that changes nothing keeps none.
+    sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
+    assert_eq!(history::list(&pair.phone.folder, &key).len(), 1);
+}

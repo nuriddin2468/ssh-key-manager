@@ -270,6 +270,28 @@ impl KnownHosts {
         Ok(true)
     }
 
+    /// Removes the plain (unmarked) entries that trust `key` (standard
+    /// base64 of a `key_type` key) for `host`/`port`, hashed or not: a key
+    /// a sync added, undone. Returns the number of removed lines.
+    pub fn remove_key(&mut self, host: &str, port: u16, key_type: &str, key: &str) -> usize {
+        let name = lookup_name(host, port);
+        let doomed: HashSet<usize> = self
+            .parsed()
+            .filter_map(|(i, p)| match p {
+                Parsed::Entry(parts)
+                    if parts.marker == HostMarker::None
+                        && parts.hosts.matches(&name)
+                        && parts.key_type == key_type
+                        && Base64::encode_string(&parts.blob) == key =>
+                {
+                    Some(i)
+                }
+                _ => None,
+            })
+            .collect();
+        text::remove_indices(&mut self.lines, &doomed)
+    }
+
     /// Removes every plain (unmarked) entry for `host`/`port`, hashed or not,
     /// like `ssh-keygen -R`. `@cert-authority` and `@revoked` lines are kept.
     /// Returns the number of removed lines.

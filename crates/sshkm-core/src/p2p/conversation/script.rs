@@ -3,7 +3,7 @@
 //! [`transfer`](super::transfer), [`own`](super::own) and
 //! [`sync`](super::sync).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread;
@@ -140,6 +140,11 @@ pub struct Script {
     pub sends_compressed: bool,
     /// The folder of a real vault made for the script, kept as long as it.
     pub folder: Option<tempfile::TempDir>,
+    /// The sync history's records this side kept, and their copies by id.
+    pub records: Mutex<Vec<crate::sync::history::SyncRecord>>,
+    pub record_copies: Mutex<BTreeMap<String, Vec<u8>>>,
+    /// Server keys undone here.
+    pub undone_keys: Vec<crate::sync::host_keys::ServerKey>,
 }
 
 impl Script {
@@ -196,6 +201,9 @@ impl Script {
             unasked_unreadable: false,
             sends_compressed: false,
             folder: None,
+            records: Mutex::default(),
+            record_copies: Mutex::default(),
+            undone_keys: Vec::new(),
         }
     }
 
@@ -552,6 +560,27 @@ impl SyncStore for Script {
             vault.save(backups).map_err(|_| PairingFailure::NotSaved)?;
         }
         Ok(applied)
+    }
+
+    fn keep_record(&self, record: &crate::sync::history::SyncRecord, copy: Option<&[u8]>) -> bool {
+        let mut records = self.records.lock().unwrap();
+        records.retain(|kept| kept.id != record.id);
+        records.push(record.clone());
+        if let Some(copy) = copy {
+            self.record_copies
+                .lock()
+                .unwrap()
+                .insert(record.id.clone(), copy.to_vec());
+        }
+        true
+    }
+
+    fn undone_keys(&self, known: &KnownHosts) -> Vec<crate::sync::host_keys::ServerKey> {
+        self.undone_keys
+            .iter()
+            .filter(|key| !key.is_in(known))
+            .cloned()
+            .collect()
     }
 
     fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {

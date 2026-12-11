@@ -50,7 +50,7 @@ carries it there instead of bringing the old values back.
   "Undone. Your other devices get this with their next sync.", or "Partly undone. …" when a
   part was left. The record says when it was undone, or that part of it was and the rest can
   still be ("Partly undone" in the list). The result, the list and the record follow one
-  rule (below, *a part is done*). A preview that finds nothing left to write or to choose
+  rule (below, _a part is done_). A preview that finds nothing left to write or to choose
   marks the record undone and says so.
 
 A failure in any part is said apart from what was left as it is: "Couldn't be put back"
@@ -64,7 +64,7 @@ it.
 
 | Part        | What it holds                                                                                                                                                                                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Head        | format version (`2`; `1` had no parts undone on their own), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                                                         |
+| Head        | format version (`2`; `1` had no parts undone on their own), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                   |
 | Hosts       | per host the sync added, changed or deleted here: its alias, the names of the options that changed, the block before (for a deleted host the whole block as it stood in `~/.ssh/config`, this computer's own options included) and after                                                                                      |
 | Server keys | each key the sync added to `known_hosts`: host, port, type and the public key                                                                                                                                                                                                                                                 |
 | Vault items | per entry or folder the sync added, changed, moved to the recycle bin, took out of it or deleted for good: its UUID, kind (login, environment, shared value, folder), what happened, the names of the fields that changed (`s:Password`, `s:DB_URL`, `group`), and its fields' keyed hashes before the sync and as it left it |

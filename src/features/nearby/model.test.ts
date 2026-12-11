@@ -327,8 +327,9 @@ describe('the sync history', () => {
   });
 
   it('tells a sync or an Undo under way from a file changed meanwhile', () => {
-    expect(isBusy({ code: 'conflict', message: 'wait for the Undo of a sync to end' })).toBe(true);
-    expect(isBusy({ code: 'conflict', message: 'the vault changed on disk' })).toBe(false);
+    expect(isBusy({ code: 'busy', message: 'wait for the Undo of a sync to end' })).toBe(true);
+    // By its code, whatever the words.
+    expect(isBusy({ code: 'conflict', message: 'wait for the Undo of a sync to end' })).toBe(false);
     expect(isBusy({ code: 'io', message: 'wait for nothing' })).toBe(false);
   });
 
@@ -364,6 +365,7 @@ describe('the sync history', () => {
       notBack: [],
       hostsLeft: false,
       keysLeft: false,
+      vaultLeft: false,
     };
     expect(undoneLines(t, done)).toEqual([
       'nearby.sync.removed:1, nearby.history.done.keysRemoved:2',

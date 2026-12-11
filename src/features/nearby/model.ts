@@ -167,13 +167,12 @@ export function undoneLines(t: TFunction, done: SyncUndone): string[] {
 }
 
 /**
- * Whether a command was refused because a sync, an Undo or a new recovery
- * key is under way (`Nearby::hold` and `Busy::going_on` in
- * `src-tauri/src/nearby/mod.rs`): a `conflict` the user waits out.
+ * Whether a command was refused because a sync with one of the user's devices,
+ * an Undo of one or a new recovery key is under way (`ErrorCode::Busy`): one the
+ * user waits out.
  */
 export function isBusy(error: unknown): boolean {
-  const appError = AppError.from(error);
-  return appError.code === 'conflict' && appError.message.startsWith('wait for ');
+  return AppError.from(error).code === 'busy';
 }
 
 /** What a sync did to an item, for the sync history: "Changed: Password, URL". */

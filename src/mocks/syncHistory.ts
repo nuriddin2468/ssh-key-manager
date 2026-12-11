@@ -78,6 +78,7 @@ const records: SyncHistoryRecord[] = [
     peerName: 'iMac at home',
     initiator: true,
     undone: null,
+    undoneInPart: null,
     undoable: true,
     hosts: [
       { id: 'staging-web', op: 'added', fields: [] },
@@ -145,6 +146,7 @@ const records: SyncHistoryRecord[] = [
     peerName: 'Pixel 9',
     initiator: false,
     undone: new Date(now - 25 * HOUR).toISOString(),
+    undoneInPart: null,
     undoable: false,
     hosts: [],
     keys: [],
@@ -158,6 +160,7 @@ const records: SyncHistoryRecord[] = [
     peerName: 'iMac at home',
     initiator: false,
     undone: null,
+    undoneInPart: null,
     undoable: false,
     hosts: [],
     keys: [],
@@ -174,11 +177,15 @@ const unreadable: SyncHistoryItem = {
   initiator: false,
   unreadable: true,
   undone: null,
+  undoneInPart: null,
   undoable: false,
   counts: null,
 };
 
 let previewed: string | null = null;
+
+/** The parts of each sync an Undo did: a later one does only the rest, as the app's. */
+const partsDone = new Map<string, Set<'hosts' | 'keys' | 'vault'>>();
 
 const fail = (code: string, message: string) => Promise.reject({ code, message });
 
@@ -201,6 +208,7 @@ export function keepSyncRecord(peerName: string, summary: SyncSummary): string {
     initiator: true,
     unreadable: false,
     undone: null,
+    undoneInPart: null,
     undoable: true,
     counts: {
       hosts: { added: summary.added, changed: summary.changed, removed: summary.removed },
@@ -243,6 +251,22 @@ function undoChange(touched: SyncHistoryVaultItem): VaultChange {
 }
 
 function preview(record: SyncHistoryRecord): SyncUndoPreview {
+  const done = partsDone.get(record.id) ?? new Set();
+  const full = preview_(record);
+  return {
+    ...full,
+    hosts: done.has('hosts') ? [] : full.hosts,
+    hostConflicts: done.has('hosts') ? [] : full.hostConflicts,
+    keys: done.has('keys') ? [] : full.keys,
+    vault: done.has('vault') ? [] : full.vault,
+    vaultConflicts: done.has('vault') ? [] : full.vaultConflicts,
+    unavailable: done.has('vault') ? [] : full.unavailable,
+    returns: done.has('vault') ? [] : full.returns,
+    vaultOff: done.has('vault') ? 'undone' : full.vaultOff,
+  };
+}
+
+function preview_(record: SyncHistoryRecord): SyncUndoPreview {
   const [first, ...rest] = record.items;
   const asked = first?.op === 'changed' ? first : null;
   const vault = (asked ? rest : record.items).map(undoChange);
@@ -335,18 +359,21 @@ function undone(plan: SyncUndoPreview, choices: SyncUndoChoices): SyncUndone {
     else hosts.removed += 1;
   }
   hosts.changed += choices.hosts.length;
-  const notes = SWITCH === 'undo';
+  // Every note, the first time: a second Undo of the sync does what was left.
+  const notes = SWITCH === 'undo' && !partsDone.has(plan.id);
+  const keysLeft = notes && plan.keys.length > 0;
   return {
     hosts,
-    // known_hosts couldn't be written with the notes: none of its keys went.
-    keysRemoved: notes ? 0 : plan.keys.length,
+    // known_hosts changed meanwhile with the notes: none of its keys went.
+    keysRemoved: keysLeft ? 0 : plan.keys.length,
     vault,
     skipped: notes ? ['GitHub'] : [],
     failed: notes ? ['Stripe key'] : [],
     kept: notes ? 1 : 0,
     notBack: notes ? [{ item: 'Stripe key', project: 'Billing' }] : [],
     hostsLeft: false,
-    keysLeft: notes,
+    keysLeft,
+    vaultLeft: false,
   };
 }
 
@@ -360,10 +387,10 @@ export function historyHandlers(
     nearby_history_record: ({ id }) =>
       find(id) ?? fail('not_found', "that sync isn't in the history"),
     nearby_undo_preview: ({ id }) => {
-      if (busy()) return fail('conflict', 'wait for the sync with your device to end');
+      if (busy()) return fail('busy', 'wait for the sync with your device to end');
       const kept = find(id);
       if (!kept) return fail('not_found', "that sync isn't in the history");
-      if (kept.undone) return fail('conflict', 'that sync was undone already');
+      if (kept.undone) return fail('already_exists', 'that sync was undone already');
       previewed = kept.id;
       return new Promise((resolve) => window.setTimeout(() => resolve(preview(kept)), 400));
     },
@@ -371,13 +398,24 @@ export function historyHandlers(
       previewed = null;
     },
     nearby_undo: ({ id, choices }) => {
-      if (busy()) return fail('conflict', 'wait for the sync with your device to end');
+      if (busy()) return fail('busy', 'wait for the sync with your device to end');
       const kept = find(id);
       if (!kept || previewed !== id) return fail('conflict', 'look at what Undo does again');
       previewed = null;
       const done = undone(preview(kept), choices as SyncUndoChoices);
-      kept.undone = new Date().toISOString();
-      kept.undoable = false;
+      // The parts written are marked; one left (known_hosts changed) stays to undo.
+      const parts = partsDone.get(kept.id) ?? new Set();
+      parts.add('hosts').add('vault');
+      if (!done.keysLeft) parts.add('keys');
+      partsDone.set(kept.id, parts);
+      const now = new Date().toISOString();
+      if (parts.size === 3) {
+        kept.undone = now;
+        kept.undoneInPart = null;
+        kept.undoable = false;
+      } else {
+        kept.undoneInPart = now;
+      }
       changed();
       return new Promise((resolve) => window.setTimeout(() => resolve(done), 600));
     },

@@ -107,9 +107,53 @@ pub struct SyncRecord {
     /// one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
-    /// When it was undone: RFC 3339, UTC.
+    /// When it was undone, every part of it: RFC 3339, UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undone: Option<String>,
+    /// The parts an Undo settled so far, each when: a later Undo of the
+    /// record does only the rest.
+    #[serde(default, skip_serializing_if = "UndoneParts::is_empty")]
+    pub undone_parts: UndoneParts,
+}
+
+/// When each part of a record was undone: RFC 3339, UTC.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoneParts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hosts: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<String>,
+}
+
+impl UndoneParts {
+    pub fn is_empty(&self) -> bool {
+        self.hosts.is_none() && self.keys.is_none() && self.vault.is_none()
+    }
+
+    /// When the last part was undone.
+    pub fn last(&self) -> Option<&str> {
+        [&self.hosts, &self.keys, &self.vault]
+            .into_iter()
+            .filter_map(Option::as_deref)
+            .max()
+    }
+}
+
+/// The parts of a record an Undo settled ([`mark_undone`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Parts {
+    pub hosts: bool,
+    pub keys: bool,
+    pub vault: bool,
+}
+
+impl Parts {
+    pub fn any(self) -> bool {
+        self.hosts || self.keys || self.vault
+    }
 }
 
 /// A host a sync added, changed or deleted here.
@@ -263,9 +307,26 @@ impl SyncRecord {
     }
 
     /// Whether Undo has something to put back here: hosts, server keys or
-    /// the vault's items.
+    /// the vault's items, of a part not undone yet.
     pub fn undoable(&self) -> bool {
-        !self.hosts.is_empty() || !self.keys.is_empty() || !self.vault.is_empty()
+        (!self.hosts.is_empty() && !self.hosts_undone())
+            || (!self.keys.is_empty() && !self.keys_undone())
+            || (!self.vault.is_empty() && !self.vault_undone())
+    }
+
+    /// Whether its hosts were undone.
+    pub fn hosts_undone(&self) -> bool {
+        self.undone.is_some() || self.undone_parts.hosts.is_some()
+    }
+
+    /// Whether its server keys were undone.
+    pub fn keys_undone(&self) -> bool {
+        self.undone.is_some() || self.undone_parts.keys.is_some()
+    }
+
+    /// Whether the vault's part was undone.
+    pub fn vault_undone(&self) -> bool {
+        self.undone.is_some() || self.undone_parts.vault.is_some()
     }
 
     /// Whether it is worth keeping: something changed on either side, or
@@ -507,11 +568,30 @@ fn copies(data_dir: &Path) -> Vec<PathBuf> {
     copies
 }
 
-/// Marks the record `id` undone at `at`.
-pub fn mark_undone(data_dir: &Path, key: &[u8; 32], id: &str, at: &str) -> Result<()> {
+/// Marks the `parts` of the record `id` undone at `at`, and the record
+/// once no part is left to undo. A part marked already keeps its time.
+pub fn mark_undone(
+    data_dir: &Path,
+    key: &[u8; 32],
+    id: &str,
+    at: &str,
+    parts: Parts,
+) -> Result<()> {
     let _store = lock();
     let mut record = load_locked(data_dir, key, id)?;
-    record.undone = Some(at.to_owned());
+    let done = &mut record.undone_parts;
+    for (slot, on) in [
+        (&mut done.hosts, parts.hosts),
+        (&mut done.keys, parts.keys),
+        (&mut done.vault, parts.vault),
+    ] {
+        if on && slot.is_none() {
+            *slot = Some(at.to_owned());
+        }
+    }
+    if record.undone.is_none() && !record.undoable() {
+        record.undone = Some(at.to_owned());
+    }
     fsutil::atomic_write(&record_path(data_dir, id), &seal(key, &record)?, 0o600)
 }
 
@@ -726,10 +806,10 @@ pub fn touched_later(listed: &[Listed], record: &SyncRecord) -> Later {
 /// changed since in other options is merged, and the rest is a conflict
 /// for the user: so is a host a `later` sync touched, and one the sync
 /// added that has options of this computer's own now. A deleted host comes
-/// back whole, this computer's own options included. Nothing for a record
-/// undone already.
+/// back whole, this computer's own options included. Nothing once its hosts
+/// were undone.
 pub fn undo_hosts(record: &SyncRecord, config: &SshConfig, later: &BTreeSet<String>) -> Plan {
-    if record.undone.is_some() {
+    if record.hosts_undone() {
         return Plan::default();
     }
     // Nothing hashed here is kept: any key does.
@@ -809,7 +889,7 @@ pub fn undo_hosts(record: &SyncRecord, config: &SshConfig, later: &BTreeSet<Stri
 /// The server keys `record` added that `known` still trusts: what its Undo
 /// takes out (and notes as undone, [`note_undone_keys`]).
 pub fn undo_keys(record: &SyncRecord, known: &KnownHosts) -> Vec<ServerKey> {
-    if record.undone.is_some() {
+    if record.keys_undone() {
         return Vec::new();
     }
     record
@@ -840,7 +920,7 @@ pub fn remove_keys(known: &mut KnownHosts, keys: &[ServerKey]) -> usize {
     ts(export, export_to = crate::TS_DIR, rename = "SyncUndoVaultOff")
 )]
 pub enum VaultUndoOff {
-    /// The record was undone already: nothing of it is undone again.
+    /// The vault's part was undone already: nothing of it is undone again.
     Undone,
     /// The record is of another vault: nothing of it is undone.
     OtherVault,
@@ -863,7 +943,7 @@ pub fn vault_undo(
     if record.vault.is_empty() {
         return (None, VaultUndoPlan::default(), None);
     }
-    let off = if record.undone.is_some() {
+    let off = if record.vault_undone() {
         Some(VaultUndoOff::Undone)
     } else if record.vault_root.as_deref() != Some(vault.sync_root().as_str()) {
         Some(VaultUndoOff::OtherVault)

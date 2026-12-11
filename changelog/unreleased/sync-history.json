@@ -1,6 +1,6 @@
 {
   "kind": "new",
   "en": "Nearby → My devices has a Sync history: see what each sync with your devices changed on this computer in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.",
-  "ru": "В «Рядом» → «Мои устройства» появилась история синхронизаций: видно, что каждая синхронизация с вашими устройствами изменила на этом компьютере за последние 30 дней, и любую можно отменить. Отмена сначала показывает, что сделает, и позволяет оставить изменённое после неё; другие устройства получат её при следующей синхронизации.",
+  "ru": "В «Рядом» → «Мои устройства» появилась история синхронизаций: видно, что каждая синхронизация с вашими устройствами изменила на этом компьютере за последние 30 дней, и любую можно отменить. Отмена сначала показывает, что сделает, и позволяет оставить то, что вы изменили после синхронизации; другие устройства получат её при следующей синхронизации.",
   "uz": "«Yaqin atrofda» → «Mening qurilmalarim»da sinxronlash tarixi paydo boʻldi: qurilmalaringiz bilan har bir sinxronlash oxirgi 30 kunda bu kompyuterda nimani oʻzgartirganini koʻring va birini bekor qiling. Bekor qilish avval nima qilishini koʻrsatadi va keyin oʻzgartirganingizni qoldirishga imkon beradi; boshqa qurilmalar uni keyingi sinxronlashda oladi."
 }

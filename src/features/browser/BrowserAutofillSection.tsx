@@ -9,10 +9,10 @@ import { useDialogs } from '@/app/dialogs';
 import type { PairedBrowser } from '@/bindings/PairedBrowser';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Switch } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
-import { Callout } from '@/features/passwords/files/Callout';
 import { formatDate } from '@/lib/format';
 import { useBrowserStatus } from './queries';
 

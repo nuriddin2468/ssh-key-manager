@@ -196,8 +196,10 @@ themselves, in the same folder.
 After each sync with one of your computers, the app keeps a record of it in
 `sync/history/` in its data folder, for **Nearby → My devices → Sync history** and its
 **Undo**: when, with which of your computers, which one started it, and what changed on
-this computer, by ids, names, the names of the fields and keyed hashes, never the values.
-Next to it, the vault's items the sync changed or removed are kept as they were before it,
+this computer, by ids, names, the names of the fields and keyed hashes. Passwords and other
+values of your vault are never in it. It does hold, in plain text, the blocks of the hosts
+the sync changed in `~/.ssh/config`, before and after (their address, user name and key
+file, say), and the server keys it trusted, which are public. Next to it, the vault's items the sync changed or removed are kept as they were before it,
 encrypted with the vault's secret as its backups are. Records are kept for 30 days, 100 at
 most, and go with their copies; they never leave the computer and are never synced. On the
 Android app they are kept the same way, in the app's own storage.

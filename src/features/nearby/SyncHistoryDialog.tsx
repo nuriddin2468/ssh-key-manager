@@ -17,6 +17,7 @@ import type { SyncUndone } from '@/bindings/SyncUndone';
 import type { SyncUndoPreview } from '@/bindings/SyncUndoPreview';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { ChoiceCards } from '@/components/ui/ChoiceCards';
 import {
   Dialog,
@@ -27,7 +28,6 @@ import {
   useDialogErrors,
 } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { Notice } from '@/components/ui/Notice';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { formatDateTime, formatRelative, shortFingerprint } from '@/lib/format';
@@ -56,11 +56,25 @@ type View =
 
 type Choice = 'keep' | 'putBack' | '';
 
-/** A failed history command in words: a sync or Undo under way, a preview gone stale, or else. */
+/**
+ * A failed history command in words: a sync or Undo under way, the sync undone
+ * already, a preview gone stale, or else.
+ */
 function failureText(t: TFunction, error: unknown): string {
   if (isBusy(error)) return t('nearby.history.busy');
+  if (undoneAlready(error)) return t('nearby.history.undoneAlready');
   if (AppError.from(error).code === 'conflict') return t('nearby.history.stale');
   return errorMessage(t, error);
+}
+
+/** Refused because the whole sync was undone already: trying again can't help. */
+function undoneAlready(error: unknown): boolean {
+  return AppError.from(error).code === 'already_exists';
+}
+
+/** Where the focus goes on close when what opened the dialog is gone (a sync's summary). */
+function opener(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-sync-history-opener]');
 }
 
 /** Mounted once in the shell; opened by `openSyncHistory`. */
@@ -99,9 +113,22 @@ function Views({ target }: { target: SyncHistoryTarget }) {
     void api.nearbyUndoClose().catch(() => undefined);
     setView(next);
   };
+  // Escape goes back a step; in the list and after an Undo it closes.
+  const back =
+    view.type === 'record'
+      ? () => setView({ type: 'list' })
+      : view.type === 'preview'
+        ? () => leavePreview({ type: 'record', id: view.id })
+        : undefined;
 
   return (
-    <DialogContent section="nearby" className="max-w-[600px]" dismissible={!undoing}>
+    <DialogContent
+      section="nearby"
+      className="max-w-[600px]"
+      dismissible={!undoing}
+      onBack={back}
+      returnTo={opener}
+    >
       {view.type === 'list' ? (
         <List
           from={from.current}
@@ -130,9 +157,18 @@ function Views({ target }: { target: SyncHistoryTarget }) {
   );
 }
 
-function Header({ title, description }: { title: string; description?: ReactNode }) {
+function Header({
+  title,
+  description,
+  closable = true,
+}: {
+  title: string;
+  description?: ReactNode;
+  closable?: boolean;
+}) {
   return (
     <DialogHeader
+      closable={closable}
       icon={
         <Tile tone="orange" size={44} glow>
           <History className="size-5" strokeWidth={2} />
@@ -184,11 +220,11 @@ function List({ from, onOpen }: { from: string | null; onOpen: (id: string) => v
       <Header title={t('nearby.history.title')} description={t('nearby.history.description')} />
       <DialogBody>
         {history.isPending ? (
-          <Loading />
+          <Loading label={t('common.loading')} />
         ) : history.isError ? (
-          <Notice tone="critical" role="alert">
+          <Callout tone="critical" role="alert">
             {failureText(t, history.error)}
-          </Notice>
+          </Callout>
         ) : items.length === 0 ? (
           <EmptyState
             icon={<History aria-hidden="true" className="size-6 text-subtle" strokeWidth={1.75} />}
@@ -219,6 +255,9 @@ function List({ from, onOpen }: { from: string | null; onOpen: (id: string) => v
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="truncate font-medium">{item.peerName}</span>
                         {item.undone ? <Badge>{t('nearby.history.undone')}</Badge> : null}
+                        {item.undoneInPart ? (
+                          <Badge>{t('nearby.history.undoneInPart')}</Badge>
+                        ) : null}
                       </span>
                       <span className="text-[12px] text-subtle">
                         {when(t, item, i18n.language)}
@@ -292,11 +331,20 @@ function Record({ id, onBack, onUndo }: { id: string; onBack: () => void; onUndo
         {record.isPending ? (
           <Loading />
         ) : record.isError ? (
-          <Notice tone="critical" role="alert">
+          <Callout tone="critical" role="alert">
             {failureText(t, record.error)}
-          </Notice>
+          </Callout>
         ) : (
-          <RecordBody record={record.data} />
+          <div className="flex flex-col gap-4">
+            {record.data.undoneInPart ? (
+              <Callout tone="info">
+                {t('nearby.history.undoneInPartText', {
+                  time: formatRelative(new Date(record.data.undoneInPart), i18n.language),
+                })}
+              </Callout>
+            ) : null}
+            <RecordBody record={record.data} />
+          </div>
         )}
       </DialogBody>
       <DialogFooter>
@@ -501,9 +549,10 @@ function Preview({
   const [submitting, setSubmitting] = useState(false);
   const [hostChoices, setHostChoices] = useState<Record<string, Choice>>({});
   const [vaultChoices, setVaultChoices] = useState<Record<string, Choice>>({});
-  // The backend keeps the preview for the Undo: it is fetched once, and again only when asked.
+  // The backend keeps the preview for the Undo: it is fetched once, and again only when
+  // asked (after an Undo refused because things changed). History events leave it be.
   const preview = useQuery({
-    queryKey: [...nearbyKeys.history, 'undo', id],
+    queryKey: nearbyKeys.undo(id),
     queryFn: () => api.nearbyUndoPreview(id),
     enabled: !submitting,
     staleTime: Number.POSITIVE_INFINITY,
@@ -511,6 +560,17 @@ function Preview({
     retry: false,
     refetchOnWindowFocus: false,
   });
+  // A new plan has new items and values: choices made on the last one don't carry over.
+  const [planned, setPlanned] = useState(preview.dataUpdatedAt);
+  if (preview.dataUpdatedAt !== planned) {
+    setPlanned(preview.dataUpdatedAt);
+    setHostChoices({});
+    setVaultChoices({});
+  }
+  // What an Undo failed with goes with this step.
+  const errorsRef = useRef(errors);
+  errorsRef.current = errors;
+  useEffect(() => () => errorsRef.current?.clear(), []);
   const ready = preview.data !== undefined || preview.isError;
   const first = useFocusFirst<HTMLParagraphElement>(ready);
   const data = preview.data;
@@ -542,9 +602,16 @@ function Preview({
     }
   };
 
+  // Why the Undo button is off, for its description.
+  const why = preview.isError ? 'undo-error' : data && !hasWork(data) ? 'undo-nothing' : undefined;
+
   return (
     <>
-      <Header title={title} description={t('nearby.history.preview.intro')} />
+      <Header
+        title={title}
+        description={t('nearby.history.preview.intro')}
+        closable={!submitting}
+      />
       <DialogBody>
         <p key={String(ready)} ref={first} tabIndex={-1} className="sr-only">
           {ready ? title : t('nearby.history.opening')}
@@ -553,12 +620,14 @@ function Preview({
           <Loading label={t('nearby.history.opening')} />
         ) : preview.isError ? (
           <div className="flex flex-col items-start gap-2">
-            <Notice tone="critical" role="alert" className="self-stretch">
+            <Callout id="undo-error" tone="critical" role="alert" className="self-stretch">
               {failureText(t, preview.error)}
-            </Notice>
-            <Button size="sm" onClick={() => void preview.refetch()}>
-              {t('common.retry')}
-            </Button>
+            </Callout>
+            {undoneAlready(preview.error) ? null : (
+              <Button size="sm" onClick={() => void preview.refetch()}>
+                {t('common.retry')}
+              </Button>
+            )}
           </div>
         ) : data ? (
           <PreviewBody
@@ -577,7 +646,8 @@ function Preview({
         <Button
           size="lg"
           variant="primary"
-          disabled={!data || !hasWork(data)}
+          disabled={!data || !hasWork(data) || preview.isError || preview.isFetching}
+          aria-describedby={why}
           loading={submitting}
           icon={<Undo2 aria-hidden="true" className="size-4" strokeWidth={2} />}
           onClick={() => void undo()}
@@ -625,10 +695,12 @@ function PreviewBody({
   return (
     <div className="flex flex-col gap-4">
       {preview.vaultOff ? (
-        <Notice tone="info">{t(`nearby.history.preview.off.${preview.vaultOff}`)}</Notice>
+        <Callout tone="info">{t(`nearby.history.preview.off.${preview.vaultOff}`)}</Callout>
       ) : null}
       {!hasWork(preview) ? (
-        <Notice tone="info">{t('nearby.history.preview.nothing')}</Notice>
+        <Callout id="undo-nothing" tone="info">
+          {t('nearby.history.preview.nothing')}
+        </Callout>
       ) : null}
 
       {goesBack ? (
@@ -748,10 +820,11 @@ function PreviewBody({
       ) : null}
 
       {preview.unavailable.length > 0 ? (
-        <Section id="undo-cant" title={t('nearby.history.preview.cant')}>
-          <li className="border-b border-line-soft px-3 py-2 text-[12px] text-subtle">
-            {t('nearby.history.preview.unavailable')}
-          </li>
+        <Section
+          id="undo-cant"
+          title={t('nearby.history.preview.cant')}
+          hint={t('nearby.history.preview.unavailable')}
+        >
           {preview.unavailable.map((item) => (
             <VaultRow key={item.id} item={item}>
               {touchText(t, item.op, fieldLabels(t, item.fields, item.kind))}
@@ -770,47 +843,61 @@ function Done({ peer, done, onList }: { peer: string; done: SyncUndone; onList: 
   useEffect(() => void invalidateAll(), []);
   const lines = undoneLines(t, done);
   const names = (list: string[]) => list.map((name) => label(t, name)).join(', ');
+  // "Nothing was changed" only when nothing failed or was left either: those say why.
+  // A part left (the vault, ~/.ssh/config or known_hosts) waits for a later Undo, as the list says.
+  const partly = done.vaultLeft || done.hostsLeft || done.keysLeft;
+  const left =
+    done.failed.length + done.skipped.length > 0 ||
+    done.vaultLeft ||
+    done.hostsLeft ||
+    done.keysLeft;
   return (
     <>
       <Header title={t('nearby.history.preview.title', { peer })} />
       <DialogBody>
         <div ref={first} tabIndex={-1} role="status" className="flex flex-col gap-2.5 outline-none">
           {lines.length > 0 ? (
-            <Notice tone="ok" title={t('nearby.history.done.text')}>
+            <Callout
+              tone="ok"
+              title={t(partly ? 'nearby.history.done.partly' : 'nearby.history.done.text')}
+            >
               {lines.map((line) => (
                 <span key={line} className="block">
                   {line}
                 </span>
               ))}
-            </Notice>
-          ) : (
-            <Notice tone="info">{t('nearby.history.done.nothing')}</Notice>
+            </Callout>
+          ) : left ? null : (
+            <Callout tone="info">{t('nearby.history.done.nothing')}</Callout>
           )}
+          {done.vaultLeft ? (
+            <Callout tone="critical">{t('nearby.history.done.vaultLeft')}</Callout>
+          ) : null}
           {done.failed.length > 0 ? (
-            <Notice tone="critical">
+            <Callout tone="critical">
               {t('nearby.history.done.failed', { names: names(done.failed) })}
-            </Notice>
+            </Callout>
           ) : null}
           {done.skipped.length > 0 ? (
-            <Notice tone="warning">
+            <Callout tone="warning">
               {t('nearby.history.done.skipped', { names: names(done.skipped) })}
-            </Notice>
+            </Callout>
           ) : null}
           {done.hostsLeft ? (
-            <Notice tone="warning">{t('nearby.history.done.hostsLeft')}</Notice>
+            <Callout tone="warning">{t('nearby.history.done.hostsLeft')}</Callout>
           ) : null}
           {done.keysLeft ? (
-            <Notice tone="warning">{t('nearby.history.done.keysLeft')}</Notice>
+            <Callout tone="warning">{t('nearby.history.done.keysLeft')}</Callout>
           ) : null}
           {done.notBack.map((back) => (
-            <Notice key={`${back.item}:${back.project}`} tone="info">
+            <Callout key={`${back.item}:${back.project}`} tone="info">
               {t('nearby.history.done.notBack', {
                 item: label(t, back.item),
                 project: back.project,
               })}
-            </Notice>
+            </Callout>
           ))}
-          {done.kept > 0 ? <Notice tone="info">{t('nearby.history.done.kept')}</Notice> : null}
+          {done.kept > 0 ? <Callout tone="info">{t('nearby.history.done.kept')}</Callout> : null}
         </div>
       </DialogBody>
       <DialogFooter>

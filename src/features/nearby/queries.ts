@@ -35,6 +35,11 @@ export const nearbyKeys = {
   vaultCloud: ['nearby', 'vaultCloud'] as const,
   history: ['nearby', 'history'] as const,
   record: (id: string) => ['nearby', 'history', id] as const,
+  /**
+   * An Undo's preview. Not under `history`, and left out of `invalidateAll`: the
+   * backend keeps the preview for the Undo, and fetching it again plans anew.
+   */
+  undo: (id: string) => ['nearby', 'undo', id] as const,
 };
 
 export const useNearby = () => useQuery({ queryKey: nearbyKeys.status, queryFn: api.nearbyStatus });

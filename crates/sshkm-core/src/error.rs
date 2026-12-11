@@ -47,6 +47,10 @@ pub enum ErrorCode {
     /// Several wrong master passwords in a row: the next attempt waits a
     /// little.
     TooManyAttempts,
+    /// Something that runs one at a time is going on (a sync with one of
+    /// the user's devices, an Undo of one, a new recovery key): try again
+    /// once it ends.
+    Busy,
 }
 
 impl ErrorCode {
@@ -68,6 +72,7 @@ impl ErrorCode {
             Self::VaultLocked => "vault_locked",
             Self::Cancelled => "cancelled",
             Self::TooManyAttempts => "too_many_attempts",
+            Self::Busy => "busy",
         }
     }
 }

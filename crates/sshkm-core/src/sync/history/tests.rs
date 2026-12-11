@@ -69,7 +69,14 @@ fn a_record_is_kept_listed_loaded_and_marked_undone() {
     // Kept again (with what the other side said): the copy stays.
     keep(dir.path(), &KEY, &record, None).unwrap();
     assert!(read_copy(dir.path(), &record).is_some());
-    mark_undone(dir.path(), &KEY, &record.id, "2026-12-11T12:00:00Z").unwrap();
+    mark_undone(
+        dir.path(),
+        &KEY,
+        &record.id,
+        "2026-12-11T12:00:00Z",
+        Parts::default(),
+    )
+    .unwrap();
     let undone = load(dir.path(), &KEY, &record.id).unwrap();
     assert_eq!(undone.undone.as_deref(), Some("2026-12-11T12:00:00Z"));
     // An undone record stays until it ages out.
@@ -456,6 +463,54 @@ fn a_record_undone_undoes_nothing_again() {
     );
     let known = KnownHosts::parse(&format!("a ssh-ed25519 {KEY_A}\n"));
     assert_eq!(undo_keys(&record, &known), []);
+}
+
+#[test]
+fn an_undo_in_part_leaves_the_rest_to_a_later_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, after, mut record) = synced_hosts();
+    record.keys = vec![server_key("a")];
+    record.vault = vec![Touched {
+        id: "entry".into(),
+        kind: ItemKind::Login,
+        op: TouchOp::Added,
+        fields: Vec::new(),
+        before: None,
+        after: Some(BTreeMap::new()),
+        in_bin: false,
+    }];
+    keep(dir.path(), &KEY, &record, None).unwrap();
+    let known = KnownHosts::parse(&format!("a ssh-ed25519 {KEY_A}\n"));
+    let none = BTreeSet::new();
+    // The vault's part and the server keys written; the hosts left, their
+    // file changed while the preview was open.
+    let (first, second) = ("2026-12-11T12:00:00Z", "2026-12-11T13:00:00Z");
+    let vault_and_keys = Parts {
+        vault: true,
+        keys: true,
+        ..Parts::default()
+    };
+    mark_undone(dir.path(), &KEY, &record.id, first, vault_and_keys).unwrap();
+    let partly = load(dir.path(), &KEY, &record.id).unwrap();
+    assert_eq!(partly.undone, None);
+    assert!(partly.vault_undone() && partly.keys_undone() && !partly.hosts_undone());
+    assert!(partly.undoable());
+    assert_eq!(partly.undone_parts.last(), Some(first));
+    assert_eq!(undo_keys(&partly, &known), []);
+    let hosts = undo_hosts(&partly, &after, &none);
+    assert_eq!(hosts.changes.len(), 3);
+    // A later Undo does the hosts: the record is undone, and the parts
+    // done before keep their time.
+    let only_hosts = Parts {
+        hosts: true,
+        ..Parts::default()
+    };
+    mark_undone(dir.path(), &KEY, &record.id, second, only_hosts).unwrap();
+    let undone = load(dir.path(), &KEY, &record.id).unwrap();
+    assert_eq!(undone.undone.as_deref(), Some(second));
+    assert_eq!(undone.undone_parts.vault.as_deref(), Some(first));
+    assert!(!undone.undoable());
+    assert_eq!(undo_hosts(&undone, &after, &none), Plan::default());
 }
 
 #[test]

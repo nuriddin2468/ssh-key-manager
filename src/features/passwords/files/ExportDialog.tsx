@@ -6,11 +6,11 @@ import { useVaultStatus } from '@/api/queries';
 import { useAppMutation } from '@/api/useAppMutation';
 import type { Exported } from '@/bindings/Exported';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { ChoiceCards } from '@/components/ui/ChoiceCards';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile, type Tone } from '@/components/ui/Tile';
-import { Callout } from './Callout';
 import { showFileError } from './errors';
 import { baseName } from './pickers';
 

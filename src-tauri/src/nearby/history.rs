@@ -4,18 +4,22 @@
 //! holds conversations off ([`Nearby::hold`]) as a new recovery key does.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::{self, KnownHosts};
 use sshkm_core::p2p::conversation;
-use sshkm_core::sync::history::{self, Listed, RecordCounts, Settled, SyncRecord, VaultUndoOff};
+use sshkm_core::sync::history::{
+    self, Listed, Parts, RecordCounts, Settled, SyncRecord, VaultUndoOff,
+};
 use sshkm_core::sync::host_keys::ServerKey;
 use sshkm_core::sync::{Change, Conflict, Hasher, Plan, hosts};
+use sshkm_core::vault::Vault;
 use sshkm_core::vault::sync::{
-    ChangeOp, Counts, ItemKind, Party, PeerVault, Return, TouchOp, VaultChange, VaultChoices,
-    VaultConflict, VaultCounts, VaultUndoPlan,
+    ChangeOp, Counts, ItemKind, Party, PeerVault, Return, TouchOp, Touched, VaultChange,
+    VaultChoices, VaultConflict, VaultCounts, VaultUndoPlan, VaultUndone,
 };
 use sshkm_core::{ErrorCode, fsutil};
 use tauri::{Emitter, Manager};
@@ -46,9 +50,11 @@ pub struct HistoryItem {
     pub initiator: bool,
     /// It doesn't read or doesn't verify: it can't be opened or undone.
     pub unreadable: bool,
-    /// When it was undone: RFC 3339, UTC.
+    /// When it was undone, every part of it: RFC 3339, UTC.
     pub undone: Option<String>,
-    /// Undo has something to put back here.
+    /// When part of it was undone, while the rest can still be.
+    pub undone_in_part: Option<String>,
+    /// Undo has something to put back here, of a part not undone yet.
     pub undoable: bool,
     /// What it changed, here and there; `None` for one that can't be read.
     pub counts: Option<RecordCounts>,
@@ -231,6 +237,9 @@ pub struct UndoDone {
     pub hosts_left: bool,
     /// The same for `known_hosts` and the server keys.
     pub keys_left: bool,
+    /// The vault's part couldn't be made or saved: none of its items were
+    /// undone.
+    pub vault_left: bool,
 }
 
 /// An entry back in Personal, not in a project that held it.
@@ -278,20 +287,21 @@ impl Nearby {
             .collect())
     }
 
-    /// The record `id`, its vault items named from the vault or the copy.
+    /// The record `id`, its vault items and conflicts named from the vault
+    /// or the copy.
     pub fn history_record(&self, id: &str) -> AppResult<RecordView> {
         let key = self.history_key()?;
         let hasher = self.vault_key()?;
         let record = history::load(&self.data_dir, &key, id)?;
-        let copy = history::read_copy(&self.data_dir, &record);
-        let (state, app) = (self.state()?, self.app()?);
-        let ids: Vec<&str> = record.vault.iter().map(|item| item.id.as_str()).collect();
+        let ids = named_ids(&record);
         let labels = if ids.is_empty() {
             BTreeMap::new()
         } else {
+            let copy = history::read_copy(&self.data_dir, &record);
+            let (state, app) = (self.state()?, self.app()?);
             state.vault.with(app, |vault| {
                 let copy = copy.and_then(|bytes| vault.open_undo_copy(bytes.as_slice()).ok());
-                Ok(vault.history_labels(copy.as_ref(), &ids, &hasher))
+                Ok(vault.history_labels(copy.as_ref(), &record.vault, &ids, &hasher))
             })?
         };
         Ok(record_view(&record, &labels))
@@ -312,10 +322,7 @@ impl Nearby {
             })
             .ok_or_else(|| AppError::not_found("that sync isn't in the history"))?;
         if record.undone.is_some() {
-            return Err(AppError::new(
-                ErrorCode::Conflict,
-                "that sync was undone already",
-            ));
+            return Err(undone_already());
         }
         let later = history::touched_later(&listed, &record);
         let config = SshConfig::load(&state.paths.config)?;
@@ -334,7 +341,7 @@ impl Nearby {
                 &hasher,
             );
             let ids: Vec<&str> = plan.unavailable.iter().map(String::as_str).collect();
-            let labels = vault.history_labels(peer.as_ref(), &ids, &hasher);
+            let labels = vault.history_labels(peer.as_ref(), &record.vault, &ids, &hasher);
             Ok((peer, plan, off, labels))
         })?;
         let preview = preview_of(&record, &hosts_plan, &keys, &plan, off, &labels);
@@ -347,6 +354,13 @@ impl Nearby {
             config_revision: config.revision(),
             known_revision: known.revision(),
         });
+        // The vault locked while this was worked out: the copy it opened
+        // goes, as the lock drops a preview kept before. (The lock's event
+        // comes after the vault is gone, so one of the two drops it.)
+        if !state.vault.is_unlocked() {
+            self.undo_close();
+            return Err(AppError::new(ErrorCode::VaultLocked, "the vault is locked"));
+        }
         Ok(preview)
     }
 
@@ -356,77 +370,45 @@ impl Nearby {
     }
 
     /// Undoes the record `id` as its preview showed, with the conflicts in
-    /// `choices` put back as before the sync. Each file is written only if
-    /// it is as the preview read it; the record is marked undone once
-    /// something was written.
+    /// `choices` put back as before the sync ([`undo_parts`]). A preview of
+    /// another record stays.
     pub fn undo(&self, id: &str, choices: &UndoChoices) -> AppResult<UndoDone> {
         let _hold = self.hold(Busy::Undo)?;
         let pending = self
             .lock()
             .undo
-            .take()
-            .filter(|pending| pending.id == id)
+            .take_if(|pending| pending.id == id)
             .ok_or_else(|| AppError::new(ErrorCode::Conflict, "look at what Undo does again"))?;
         let key = self.history_key()?;
         let hasher = self.vault_key()?;
         let (state, app) = (self.state()?, self.app()?);
         let record = history::load(&self.data_dir, &key, id)?;
         if record.undone.is_some() {
-            return Err(AppError::new(
-                ErrorCode::Conflict,
-                "that sync was undone already",
-            ));
+            return Err(undone_already());
         }
-        let mut done = UndoDone::default();
-        let mut wrote = self.undo_vault(&pending, choices, &hasher, &mut done)?;
-
-        let changes = host_changes(&pending.hosts, &choices.hosts);
-        if !changes.is_empty() {
-            match write_config(&state.paths.config, &state.backup_dir, &pending, &changes) {
-                Ok(()) => {
-                    done.hosts = host_counts(&changes);
-                    wrote = true;
-                }
-                Err(error) => {
-                    log::warn!("sync history: an Undo's hosts weren't written: {error}");
-                    done.hosts_left = true;
-                }
-            }
-        }
-        if !pending.keys.is_empty() {
-            match self.write_known(&state.paths.known_hosts, &state.backup_dir, &pending) {
-                Ok(removed) => {
-                    done.keys_removed = removed;
-                    wrote = true;
-                }
-                Err(error) => {
-                    log::warn!("sync history: an Undo's server keys weren't taken out: {error}");
-                    done.keys_left = true;
-                }
-            }
-        }
-        if wrote {
-            let now = OffsetDateTime::now_utc()
-                .format(&Rfc3339)
-                .unwrap_or_default();
-            // What was written stays written: a record left unmarked undoes
-            // nothing twice (ids derived, hashes compared), so this is only said.
-            if let Err(error) = history::mark_undone(&self.data_dir, &key, id, &now) {
-                log::warn!("sync history: an Undo wasn't marked on its record: {error}");
-            }
-        }
+        let files = Files {
+            data_dir: &self.data_dir,
+            key: &key,
+            config: &state.paths.config,
+            known: &state.paths.known_hosts,
+            backup_dir: &state.backup_dir,
+        };
+        let done = undo_parts(&files, &pending, choices, |done| {
+            self.undo_vault(&pending, &record.vault, choices, &hasher, done)
+        });
         let _ = app.emit(HISTORY_EVENT, ());
         Ok(done)
     }
 
-    /// The vault's part of [`Self::undo`]: whether it changed the vault.
+    /// The vault's part of [`Self::undo`]: how it ended.
     fn undo_vault(
         &self,
         pending: &PendingUndo,
+        touched: &[Touched],
         choices: &UndoChoices,
         hasher: &Hasher,
         done: &mut UndoDone,
-    ) -> AppResult<bool> {
+    ) -> AppResult<Part> {
         let plan = &pending.vault;
         let put_back: BTreeSet<String> = choices
             .vault
@@ -435,7 +417,11 @@ impl Nearby {
             .cloned()
             .collect();
         if plan.plan.changes.is_empty() && put_back.is_empty() {
-            return Ok(false);
+            return Ok(if plan.plan.conflicts.is_empty() {
+                Part::Nothing
+            } else {
+                Part::Open
+            });
         }
         let (state, app) = (self.state()?, self.app()?);
         // The vault as it was before outlives the rotation of backups when
@@ -450,28 +436,38 @@ impl Nearby {
             fsutil::keep_backup(&database, &state.backup_dir)?;
         }
         let copy = pending.copy.as_deref();
-        let (undone, labels) = state.vault.with(app, |vault| {
-            let undone = vault.undo_sync(copy, plan, hasher, &put_back)?;
-            if undone.changed() {
-                if let Err(error) = vault.save(&state.backup_dir) {
-                    // Nothing of an Undo that wasn't saved stays.
-                    let _ = vault.refresh();
-                    return Err(error.into());
+        let work = || {
+            state.vault.with(app, |vault| {
+                let undone =
+                    undo_in_vault(vault, &state.backup_dir, copy, plan, hasher, &put_back)?;
+                if undone.changed() {
+                    state.vault.remember_projects(vault);
                 }
-                state.vault.remember_projects(vault);
-            }
-            let labels = {
-                let ids: Vec<&str> = undone
-                    .skipped
-                    .iter()
-                    .chain(&undone.failed)
-                    .map(String::as_str)
-                    .chain(undone.not_back.iter().map(|(id, _)| id.as_str()))
-                    .collect();
-                vault.history_labels(copy, &ids, hasher)
-            };
-            Ok((undone, labels))
-        })?;
+                let labels = {
+                    let ids: Vec<&str> = undone
+                        .skipped
+                        .iter()
+                        .chain(&undone.failed)
+                        .map(String::as_str)
+                        .chain(undone.not_back.iter().map(|(id, _)| id.as_str()))
+                        .collect();
+                    vault.history_labels(copy, touched, &ids, hasher)
+                };
+                Ok((undone, labels))
+            })
+        };
+        // What refers to an entry back under a new id follows it: where the
+        // environments' files stand moves in the same step, before a round
+        // of them could take the new id for a new environment.
+        let env_files = app.try_state::<Arc<crate::env_files::EnvFiles>>();
+        let (undone, labels) = match &env_files {
+            Some(files) => files.renewing(|| {
+                let (undone, labels) = work()?;
+                let renewed = undone.renewed.clone();
+                Ok(((undone, labels), renewed))
+            })?,
+            None => work()?,
+        };
         let named = |id: &String| labels.get(id).cloned().unwrap_or_else(|| id.clone());
         done.vault = undone.counts;
         done.skipped = undone.skipped.iter().map(named).collect();
@@ -486,47 +482,191 @@ impl Nearby {
             })
             .collect();
         if !undone.changed() {
-            return Ok(false);
+            return Ok(Part::Open);
         }
-        // What refers to an entry back under a new id follows it: the
-        // environments' files too, before their next round.
-        if let Some(files) = app.try_state::<Arc<crate::env_files::EnvFiles>>() {
-            files.renew(&undone.renewed);
+        if let Some(files) = env_files {
             files.request();
         }
         let _ = app.emit(crate::vault_watcher::EVENT, ());
         let _ = app.emit(crate::commands::projects::CHANGED_EVENT, ());
-        Ok(true)
+        Ok(Part::Wrote)
     }
+}
 
-    /// Takes the record's server keys out of `known_hosts`, and notes them
-    /// undone so no sync adds them here again; the lines taken out.
-    fn write_known(
-        &self,
-        path: &std::path::Path,
-        backup_dir: &std::path::Path,
-        pending: &PendingUndo,
-    ) -> AppResult<u32> {
-        let mut known = KnownHosts::load(path)?;
-        fsutil::ensure_revision(path, &known.revision(), &pending.known_revision)?;
-        let removed = history::remove_keys(&mut known, &pending.keys);
-        if removed > 0 {
-            known.save(path, backup_dir)?;
-        }
-        // The lines are out: a note that wasn't written lets a later sync add
-        // them back, which is said, not taken for a failed Undo.
-        if let Err(error) = history::note_undone_keys(&self.data_dir, &pending.keys) {
-            log::warn!("sync history: undone server keys weren't noted: {error}");
-        }
-        Ok(u32::try_from(removed).unwrap_or(u32::MAX))
+/// Refused: the record was undone, every part of it.
+fn undone_already() -> AppError {
+    AppError::new(ErrorCode::AlreadyExists, "that sync was undone already")
+}
+
+/// The vault's items a record names: those it touched, and those of its
+/// conflicts.
+fn named_ids(record: &SyncRecord) -> Vec<&str> {
+    let mut ids: Vec<&str> = record
+        .vault
+        .iter()
+        .map(|item| item.id.as_str())
+        .chain(
+            record
+                .conflicts
+                .iter()
+                .filter(|conflict| conflict.kind.is_some())
+                .map(|conflict| conflict.id.as_str()),
+        )
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// The vault's part of an Undo made on `vault` and saved. Nothing of it
+/// stays in memory when it isn't saved: a save that fails without touching
+/// the file (a backup folder that can't be written, a full disk) would
+/// otherwise leave it for the next ordinary save to write.
+fn undo_in_vault(
+    vault: &mut Vault,
+    backup_dir: &Path,
+    copy: Option<&PeerVault>,
+    plan: &VaultUndoPlan,
+    hasher: &Hasher,
+    put_back: &BTreeSet<String>,
+) -> AppResult<VaultUndone> {
+    let before = vault.snapshot();
+    let undone = vault.undo_sync(copy, plan, hasher, put_back)?;
+    if undone.changed()
+        && let Err(error) = vault.save(backup_dir)
+    {
+        vault.restore(before);
+        // The file itself, if it changed after all.
+        let _ = vault.refresh();
+        return Err(error.into());
     }
+    Ok(undone)
+}
+
+/// Where an Undo writes, besides the vault, and keeps its record.
+struct Files<'a> {
+    data_dir: &'a Path,
+    key: &'a [u8; 32],
+    config: &'a Path,
+    known: &'a Path,
+    backup_dir: &'a Path,
+}
+
+/// How a part of an Undo ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// Something of it was written.
+    Wrote,
+    /// Nothing of it is left to undo.
+    Nothing,
+    /// It stays to undo: it wasn't written, or the user kept what changed
+    /// since.
+    Open,
+}
+
+/// An Undo as previewed in `pending`: the vault's part (by `vault`), then
+/// the hosts and the server keys, each written only if its file is as the
+/// preview read it. A part that fails leaves the others to go, and says so
+/// in what comes back. Once something was written, the record is marked
+/// for the parts written and those with nothing left, so a later Undo of
+/// it does only the rest.
+fn undo_parts(
+    files: &Files<'_>,
+    pending: &PendingUndo,
+    choices: &UndoChoices,
+    vault: impl FnOnce(&mut UndoDone) -> AppResult<Part>,
+) -> UndoDone {
+    let mut done = UndoDone::default();
+    let vault = match vault(&mut done) {
+        Ok(part) => part,
+        Err(error) => {
+            log::warn!("sync history: an Undo's vault part wasn't written: {error}");
+            done.vault_left = true;
+            Part::Open
+        }
+    };
+    let changes = host_changes(&pending.hosts, &choices.hosts);
+    let hosts = if changes.is_empty() {
+        if pending.hosts.conflicts.is_empty() {
+            Part::Nothing
+        } else {
+            Part::Open
+        }
+    } else {
+        match write_config(files.config, files.backup_dir, pending, &changes) {
+            Ok(()) => {
+                done.hosts = host_counts(&changes);
+                Part::Wrote
+            }
+            Err(error) => {
+                log::warn!("sync history: an Undo's hosts weren't written: {error}");
+                done.hosts_left = true;
+                Part::Open
+            }
+        }
+    };
+    let keys = if pending.keys.is_empty() {
+        Part::Nothing
+    } else {
+        match write_known(files, pending) {
+            Ok(removed) => {
+                done.keys_removed = removed;
+                Part::Wrote
+            }
+            Err(error) => {
+                log::warn!("sync history: an Undo's server keys weren't taken out: {error}");
+                done.keys_left = true;
+                Part::Open
+            }
+        }
+    };
+    if [vault, hosts, keys].contains(&Part::Wrote) {
+        let settled = |part: Part| part != Part::Open;
+        let parts = Parts {
+            hosts: settled(hosts),
+            keys: settled(keys),
+            vault: settled(vault),
+        };
+        let now = OffsetDateTime::now_utc()
+            .format(&Rfc3339)
+            .unwrap_or_default();
+        // What was written stays written: a part left unmarked undoes
+        // nothing twice (ids derived, hashes compared), so this is only
+        // said.
+        if let Err(error) =
+            history::mark_undone(files.data_dir, files.key, &pending.id, &now, parts)
+        {
+            log::warn!("sync history: an Undo wasn't marked on its record: {error}");
+        }
+    }
+    done
+}
+
+/// Takes the record's server keys out of `known_hosts`, if it is as the
+/// preview read it, after a kept backup; notes them undone so no sync adds
+/// them here again. The lines taken out.
+fn write_known(files: &Files<'_>, pending: &PendingUndo) -> AppResult<u32> {
+    let mut known = KnownHosts::load(files.known)?;
+    fsutil::ensure_revision(files.known, &known.revision(), &pending.known_revision)?;
+    let removed = history::remove_keys(&mut known, &pending.keys);
+    if removed > 0 {
+        // The file as it was outlives the rotation of backups.
+        fsutil::keep_backup(files.known, files.backup_dir)?;
+        known.save(files.known, files.backup_dir)?;
+    }
+    // The lines are out: a note that wasn't written lets a later sync add
+    // them back, which is said, not taken for a failed Undo.
+    if let Err(error) = history::note_undone_keys(files.data_dir, &pending.keys) {
+        log::warn!("sync history: undone server keys weren't noted: {error}");
+    }
+    Ok(u32::try_from(removed).unwrap_or(u32::MAX))
 }
 
 /// Writes the hosts' part of an Undo to `~/.ssh/config`, if it is as the
 /// preview read it; a kept backup first when a host goes.
 fn write_config(
-    path: &std::path::Path,
-    backup_dir: &std::path::Path,
+    path: &Path,
+    backup_dir: &Path,
     pending: &PendingUndo,
     changes: &[Change],
 ) -> AppResult<()> {
@@ -591,6 +731,11 @@ fn item_of(listed: &Listed) -> HistoryItem {
             initiator: record.initiator,
             unreadable: false,
             undone: record.undone.clone(),
+            undone_in_part: record
+                .undone
+                .is_none()
+                .then(|| record.undone_parts.last().map(str::to_owned))
+                .flatten(),
             undoable: record.undoable(),
             counts: Some(record.counts.clone()),
         },
@@ -601,6 +746,7 @@ fn item_of(listed: &Listed) -> HistoryItem {
             initiator: false,
             unreadable: true,
             undone: None,
+            undone_in_part: None,
             undoable: false,
             counts: None,
         },
@@ -707,9 +853,238 @@ fn preview_of(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use sshkm_core::SecretString;
     use sshkm_core::sync::Item;
+    use sshkm_core::sync::history::UndoneParts;
+    use sshkm_core::vault::sync::UndoOf;
+    use sshkm_core::vault::{EntryInput, VaultPaths};
 
     use super::*;
+
+    const KEY: [u8; 32] = [9; 32];
+    const SERVER_KEY: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+    /// A sync kept in a data folder, and the files as it left them: it
+    /// changed the host `web`, trusted a server key for `db`, and added an
+    /// entry.
+    struct Synced {
+        dir: tempfile::TempDir,
+        id: String,
+        config: PathBuf,
+        known: PathBuf,
+        backups: PathBuf,
+    }
+
+    fn synced() -> Synced {
+        let dir = tempfile::tempdir().unwrap();
+        let after = "Host web\n  HostName 10.0.0.2\n";
+        let mut record = SyncRecord::new("peer".into(), "MacBook".into(), true);
+        record.hosts = history::touched_hosts(
+            &SshConfig::parse("Host web\n  HostName 10.0.0.1\n"),
+            &SshConfig::parse(after),
+        );
+        record.keys = vec![ServerKey {
+            host: "db".into(),
+            port: 22,
+            key_type: "ssh-ed25519".into(),
+            key: SERVER_KEY.into(),
+        }];
+        record.vault = vec![Touched {
+            id: "entry".into(),
+            kind: ItemKind::Login,
+            op: TouchOp::Added,
+            fields: Vec::new(),
+            before: None,
+            after: Some(BTreeMap::new()),
+            in_bin: false,
+        }];
+        history::keep(dir.path(), &KEY, &record, None).unwrap();
+        let (config, known) = (dir.path().join("config"), dir.path().join("known_hosts"));
+        std::fs::write(&config, after).unwrap();
+        std::fs::write(&known, format!("db ssh-ed25519 {SERVER_KEY}\n")).unwrap();
+        Synced {
+            id: record.id,
+            backups: dir.path().join("backups"),
+            dir,
+            config,
+            known,
+        }
+    }
+
+    impl Synced {
+        fn files(&self) -> Files<'_> {
+            Files {
+                data_dir: self.dir.path(),
+                key: &KEY,
+                config: &self.config,
+                known: &self.known,
+                backup_dir: &self.backups,
+            }
+        }
+
+        fn record(&self) -> SyncRecord {
+            history::load(self.dir.path(), &KEY, &self.id).unwrap()
+        }
+
+        /// Its Undo's preview as `undo_preview` keeps it, the vault's part
+        /// aside.
+        fn preview(&self) -> PendingUndo {
+            let record = self.record();
+            let config = SshConfig::load(&self.config).unwrap();
+            let known = KnownHosts::load(&self.known).unwrap();
+            PendingUndo {
+                id: record.id.clone(),
+                vault: VaultUndoPlan::default(),
+                copy: None,
+                hosts: history::undo_hosts(&record, &config, &BTreeSet::new()),
+                keys: history::undo_keys(&record, &known),
+                config_revision: config.revision(),
+                known_revision: known.revision(),
+            }
+        }
+    }
+
+    fn append(path: &Path, text: &str) {
+        let mut all = std::fs::read_to_string(path).unwrap();
+        all.push_str(text);
+        std::fs::write(path, all).unwrap();
+    }
+
+    #[test]
+    fn an_undo_is_marked_only_after_a_write_and_a_later_one_does_the_rest() {
+        let synced = synced();
+        let none = UndoChoices::default();
+        // Both files changed while the preview was open, and the vault had
+        // nothing written: nothing is undone, nothing marked.
+        let pending = synced.preview();
+        append(&synced.config, "# edited\n");
+        append(&synced.known, "# edited\n");
+        let done = undo_parts(&synced.files(), &pending, &none, |_| Ok(Part::Open));
+        assert!(done.hosts_left && done.keys_left);
+        assert_eq!(synced.record().undone_parts, UndoneParts::default());
+        // The vault's part written, the server key taken out, the hosts
+        // left: their file changed again.
+        let pending = synced.preview();
+        append(&synced.config, "# again\n");
+        let done = undo_parts(&synced.files(), &pending, &none, |_| Ok(Part::Wrote));
+        assert!(done.hosts_left && !done.keys_left);
+        assert_eq!(done.keys_removed, 1);
+        assert!(
+            !std::fs::read_to_string(&synced.known)
+                .unwrap()
+                .contains(SERVER_KEY)
+        );
+        let record = synced.record();
+        assert!(record.vault_undone() && record.keys_undone() && !record.hosts_undone());
+        let item = item_of(&Listed::Record(Box::new(record)));
+        assert!(item.undoable && item.undone.is_none() && item.undone_in_part.is_some());
+        // A later Undo does only what is left: the hosts.
+        let pending = synced.preview();
+        assert_eq!(pending.keys, []);
+        let done = undo_parts(&synced.files(), &pending, &none, |_| Ok(Part::Nothing));
+        assert_eq!(done.hosts.changed, 1);
+        assert!(
+            std::fs::read_to_string(&synced.config)
+                .unwrap()
+                .contains("10.0.0.1")
+        );
+        let item = item_of(&Listed::Record(Box::new(synced.record())));
+        assert!(!item.undoable && item.undone.is_some() && item.undone_in_part.is_none());
+    }
+
+    #[test]
+    fn a_vault_part_that_fails_lets_the_rest_go_and_stays_to_undo() {
+        let synced = synced();
+        let pending = synced.preview();
+        let done = undo_parts(&synced.files(), &pending, &UndoChoices::default(), |_| {
+            Err(AppError::new(ErrorCode::Io, "the disk is full"))
+        });
+        assert!(done.vault_left && !done.hosts_left && !done.keys_left);
+        assert_eq!((done.hosts.changed, done.keys_removed), (1, 1));
+        let record = synced.record();
+        assert!(record.hosts_undone() && record.keys_undone() && !record.vault_undone());
+        assert!(record.undoable());
+    }
+
+    #[test]
+    fn an_undo_waits_for_the_hold_and_leaves_another_syncs_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let nearby = Nearby::new(dir.path().to_path_buf());
+        let hold = nearby.hold(Busy::RecoveryKey).unwrap();
+        let none = UndoChoices::default();
+        for error in [
+            nearby.undo_preview("a").unwrap_err(),
+            nearby.undo("a", &none).unwrap_err(),
+            nearby.hold(Busy::Undo).err().unwrap(),
+        ] {
+            assert_eq!(error.code(), ErrorCode::Busy, "{error}");
+        }
+        drop(hold);
+        let synced = synced();
+        nearby.lock().undo = Some(synced.preview());
+        let error = nearby.undo("another", &none).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Conflict);
+        assert!(nearby.lock().undo.is_some(), "the preview stays");
+        nearby.undo_close();
+        assert!(nearby.lock().undo.is_none());
+    }
+
+    #[test]
+    fn an_undo_the_vault_couldnt_save_leaves_nothing_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("m")).unwrap();
+        let backups = dir.path().join("backups");
+        let input = EntryInput {
+            title: "Added by a sync".into(),
+            ..EntryInput::default()
+        };
+        let id = vault.add_entry(&input).unwrap();
+        vault.save(&backups).unwrap();
+        let hasher = Hasher::new(zeroize::Zeroizing::new([3; 32]));
+        let after = vault
+            .sync_items(&BTreeMap::new(), &hasher)
+            .remove(&id)
+            .expect("the entry");
+        let touched = [Touched {
+            id: id.clone(),
+            kind: ItemKind::Login,
+            op: TouchOp::Added,
+            fields: Vec::new(),
+            before: None,
+            after: Some(after),
+            in_bin: false,
+        }];
+        let later = BTreeSet::new();
+        let undo = UndoOf {
+            record: "record",
+            touched: &touched,
+            later: &later,
+        };
+        let plan = vault.undo_plan(None, &undo, &hasher);
+        assert_eq!(plan.plan.changes.len(), 1);
+        let in_bin = |vault: &Vault| {
+            vault
+                .entries()
+                .iter()
+                .any(|entry| entry.id == id && entry.in_trash)
+        };
+        // A backup folder that can't be made: the save fails before the
+        // file is touched, and the entry stays where it is, in memory too,
+        // so the next ordinary save doesn't write the Undo.
+        let blocked = dir.path().join("blocked");
+        std::fs::write(&blocked, "a file, not a folder").unwrap();
+        assert!(
+            undo_in_vault(&mut vault, &blocked, None, &plan, &hasher, &BTreeSet::new()).is_err()
+        );
+        assert!(!in_bin(&vault));
+        // Saved, it goes to the bin.
+        let undone = undo_in_vault(&mut vault, &backups, None, &plan, &hasher, &BTreeSet::new());
+        assert!(undone.unwrap().changed());
+        assert!(in_bin(&vault));
+    }
 
     fn host(id: &str) -> Item {
         Item {

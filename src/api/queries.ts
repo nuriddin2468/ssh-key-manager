@@ -34,8 +34,10 @@ export function invalidateAll(): Promise<void> {
     // when the projects change (src/features/projects). The managed files'
     // reports run Git and look through project folders: they are fetched
     // again when files are bound or the user asks (src/features/envs/files).
+    // An Undo's preview is planned once, for the Undo (src/features/nearby).
     predicate: (query) =>
       query.queryKey[0] !== 'environment' &&
+      !(query.queryKey[0] === 'nearby' && query.queryKey[1] === 'undo') &&
       !(
         query.queryKey[0] === 'vault' &&
         (query.queryKey[1] === 'project-suggestions' ||

@@ -183,19 +183,26 @@ impl EnvFiles {
         }
     }
 
-    /// Moves where each environment's files stand from its old id to its
-    /// new one: environments an Undo of a sync brought back under a new id
-    /// (old id, new id), so their files aren't taken for conflicts or
-    /// written anew.
-    pub fn renew(&self, renewed: &BTreeMap<String, String>) {
+    /// Runs `work`, which writes the vault, while no round runs, then moves
+    /// where each environment's files stand from its old id to its new one,
+    /// as `work` gives them (old id, new id): environments an Undo of a sync
+    /// brought back under a new id, so no round takes their files for
+    /// conflicts or writes them anew. A round takes these revisions before
+    /// the vault, as this does.
+    pub fn renewing<T>(
+        &self,
+        work: impl FnOnce() -> AppResult<(T, BTreeMap<String, String>)>,
+    ) -> AppResult<T> {
         let mut state = lock(&self.state);
+        let (out, renewed) = work()?;
         let mut moved = false;
-        for (old, new) in renewed {
+        for (old, new) in &renewed {
             moved |= state.renew(old, new);
         }
         if moved && let Err(error) = state.save(&self.state_path) {
             log::warn!("env files: the revisions were not kept: {error}");
         }
+        Ok(out)
     }
 
     /// The revisions kept, for a view of the files.

@@ -37,4 +37,9 @@ hostsLeft: boolean,
 /**
  * The same for `known_hosts` and the server keys.
  */
-keysLeft: boolean, };
+keysLeft: boolean, 
+/**
+ * The vault's part couldn't be made or saved: none of its items were
+ * undone.
+ */
+vaultLeft: boolean, };

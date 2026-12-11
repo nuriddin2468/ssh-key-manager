@@ -443,14 +443,20 @@ impl Vault {
     }
 
     /// The items `ids` as the sync history names them: from the vault now,
-    /// else from `copy` (as they were before the sync); one in neither is
-    /// left out.
+    /// else from `copy` (as they were before the sync), where the copy's
+    /// item has the hashes `touched` says it had before (the copy isn't
+    /// sealed, the record is); one in neither is left out.
     pub fn history_labels(
         &self,
         copy: Option<&PeerVault>,
+        touched: &[Touched],
         ids: &[&str],
         hasher: &Hasher,
     ) -> BTreeMap<String, String> {
+        let before: BTreeMap<&str, &BTreeMap<String, String>> = touched
+            .iter()
+            .filter_map(|item| Some((item.id.as_str(), item.before.as_ref()?)))
+            .collect();
         let none = HashSet::new();
         let pairs = Pairs::default();
         let mine = Side::new(&self.db, &pairs, true, &none);
@@ -465,7 +471,11 @@ impl Vault {
             .filter_map(|&id| {
                 let label = match (m_items.get(id), t_items.get(id), &theirs) {
                     (Some(m), ..) => labels.of(&self.db, &mine, m),
-                    (None, Some(t), Some((copy, side))) => labels.of(&copy.db, side, t),
+                    (None, Some(t), Some((copy, side)))
+                        if before.get(id).is_some_and(|before| **before == t.hashes) =>
+                    {
+                        labels.of(&copy.db, side, t)
+                    }
                     _ => return None,
                 };
                 Some((id.to_owned(), label))

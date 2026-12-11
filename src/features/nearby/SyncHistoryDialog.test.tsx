@@ -46,6 +46,7 @@ const kept: SyncHistoryRecord = {
   initiator: true,
   unreadable: false,
   undone: null,
+  undoneInPart: null,
   undoable: true,
   counts,
   hosts: [{ id: 'staging', op: 'added', fields: [] }],
@@ -73,6 +74,7 @@ const fromPhone: SyncHistoryItem = {
   initiator: false,
   unreadable: false,
   undone: '2025-12-10T10:00:00Z',
+  undoneInPart: null,
   undoable: false,
   counts,
 };
@@ -84,6 +86,7 @@ const unreadable: SyncHistoryItem = {
   initiator: false,
   unreadable: true,
   undone: null,
+  undoneInPart: null,
   undoable: false,
   counts: null,
 };
@@ -135,9 +138,18 @@ const done: SyncUndone = {
   notBack: [],
   hostsLeft: false,
   keysLeft: true,
+  vaultLeft: false,
 };
 
-function show() {
+const nothingDone: SyncUndone = {
+  ...done,
+  hosts: { added: 0, changed: 0, removed: 0 },
+  vault: noVault,
+  skipped: [],
+  failed: [],
+};
+
+function show(): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -146,6 +158,7 @@ function show() {
       </TooltipProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 describe('SyncHistoryDialog', () => {
@@ -208,14 +221,19 @@ describe('SyncHistoryDialog', () => {
     act(() => openSyncHistory({ record: kept.id, undo: true }));
     const back = await screen.findByRole('region', { name: 'Goes back' });
     expect(within(back).getByText('Deleted')).toBeInTheDocument();
-    expect(within(back).getByText(/In Personal: Billing was deleted/)).toBeInTheDocument();
+    expect(within(back).getByText(/To Personal \(deleted projects: Billing\)/)).toBeInTheDocument();
     const cant = screen.getByRole('region', { name: 'Can’t be undone' });
     expect(cant).toHaveTextContent('Jenkins');
+    // The reason is the section's, not an item of its list.
+    expect(within(within(cant).getByRole('list')).getAllByRole('listitem')).toHaveLength(1);
     await user.click(screen.getByRole('radio', { name: 'Put back as before the sync' }));
     await user.click(screen.getByRole('button', { name: 'Undo sync' }));
     expect(api.nearbyUndo).toHaveBeenCalledWith(kept.id, { hosts: [], vault: ['gh'] });
     const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent('Undone. Your other devices get this with their next sync.');
+    // known_hosts was left for a later Undo, as the list's badge will say.
+    expect(status).toHaveTextContent(
+      'Partly undone. Your other devices get this with their next sync.',
+    );
     expect(status).toHaveTextContent('Couldn’t be put back: Stripe key');
     expect(status).toHaveTextContent('Changed while you looked, so left as it is: Mail');
     expect(status).toHaveTextContent('known_hosts changed while you looked');
@@ -223,7 +241,7 @@ describe('SyncHistoryDialog', () => {
 
   it('says a sync or another Undo is under way', async () => {
     api.nearbyUndoPreview.mockRejectedValue({
-      code: 'conflict',
+      code: 'busy',
       message: 'wait for the sync with your device to end',
     });
     show();
@@ -231,7 +249,7 @@ describe('SyncHistoryDialog', () => {
     expect(await screen.findByText(/Something else is under way/)).toBeInTheDocument();
   });
 
-  it('forgets the previewed Undo when going back or closing', async () => {
+  it('forgets the previewed Undo when going back, by button or Escape, or closing', async () => {
     const user = userEvent.setup();
     show();
     act(() => openSyncHistory({ record: kept.id, undo: true }));
@@ -240,7 +258,83 @@ describe('SyncHistoryDialog', () => {
     expect(api.nearbyUndoClose).toHaveBeenCalledTimes(1);
     await user.click(await screen.findByRole('button', { name: 'Undo this sync…' }));
     await screen.findByText('Goes back');
+    // Escape goes back a step at a time: to the sync, to the list, then closes.
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(api.nearbyUndoClose).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: 'Undo this sync…' })).toBeInTheDocument();
+    expect(api.nearbyUndoClose).toHaveBeenCalledTimes(2);
+    await user.keyboard('{Escape}');
+    expect(await screen.findByRole('button', { name: /iMac/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(api.nearbyUndoClose).toHaveBeenCalledTimes(3));
+  });
+
+  it('keeps the preview and the choices made when the history changes meanwhile', async () => {
+    const user = userEvent.setup();
+    const client = show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    const putBack = await screen.findByRole('radio', { name: 'Put back as before the sync' });
+    await user.click(putBack);
+    await act(() => client.invalidateQueries({ queryKey: ['nearby', 'history'] }));
+    expect(api.nearbyUndoPreview).toHaveBeenCalledTimes(1);
+    expect(putBack).toBeChecked();
+  });
+
+  it('leaves Undo off, and says why, while a failure stands in for the preview', async () => {
+    api.nearbyUndoPreview.mockRejectedValue({ code: 'io', message: 'the disk is full' });
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    await screen.findByRole('alert');
+    const undo = screen.getByRole('button', { name: 'Undo sync' });
+    expect(undo).toBeDisabled();
+    expect(undo).toHaveAccessibleDescription('The file could not be read or written.');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('says a sync undone already has nothing left, with nothing to try again', async () => {
+    api.nearbyUndoPreview.mockRejectedValue({
+      code: 'already_exists',
+      message: 'that sync was undone already',
+    });
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('nothing left to undo');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('can’t be closed while the Undo writes', async () => {
+    const user = userEvent.setup();
+    let finish: (value: SyncUndone) => void = () => undefined;
+    api.nearbyUndo.mockReturnValue(new Promise<SyncUndone>((resolve) => (finish = resolve)));
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    await screen.findByText('Goes back');
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo sync' }));
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    await act(async () => finish(done));
+    expect(await screen.findByRole('status')).toHaveTextContent('Partly undone.');
+  });
+
+  it('says nothing was changed only when nothing failed or was left either', async () => {
+    const user = userEvent.setup();
+    api.nearbyUndo.mockResolvedValue(nothingDone);
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    await user.click(await screen.findByRole('button', { name: 'Undo sync' }));
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('known_hosts changed while you looked');
+    expect(status).not.toHaveTextContent('Nothing was changed');
+  });
+
+  it('says part of a sync was undone, and keeps the rest to undo', async () => {
+    api.nearbyHistory.mockResolvedValue([{ ...fromPhone, undone: null, undoneInPart: kept.at }]);
+    api.nearbyHistoryRecord.mockResolvedValue({ ...kept, undoneInPart: kept.at });
+    const user = userEvent.setup();
+    show();
+    act(() => openSyncHistory());
+    expect(await screen.findByText('Partly undone')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Pixel 9/ }));
+    expect(await screen.findByText(/^Part of this sync was undone/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo this sync…' })).toBeEnabled();
   });
 });

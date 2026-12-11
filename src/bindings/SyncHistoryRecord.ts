@@ -26,11 +26,15 @@ initiator: boolean,
  */
 unreadable: boolean, 
 /**
- * When it was undone: RFC 3339, UTC.
+ * When it was undone, every part of it: RFC 3339, UTC.
  */
 undone: string | null, 
 /**
- * Undo has something to put back here.
+ * When part of it was undone, while the rest can still be.
+ */
+undoneInPart: string | null, 
+/**
+ * Undo has something to put back here, of a part not undone yet.
  */
 undoable: boolean, 
 /**

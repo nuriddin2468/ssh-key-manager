@@ -524,12 +524,12 @@ impl Nearby {
         let mut inner = self.lock();
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
-                ErrorCode::Conflict,
+                ErrorCode::Busy,
                 "wait for the sync with your device to end",
             ));
         }
         if let Some(other) = inner.busy {
-            return Err(AppError::new(ErrorCode::Conflict, other.going_on()));
+            return Err(AppError::new(ErrorCode::Busy, other.going_on()));
         }
         inner.busy = Some(busy);
         Ok(Hold { nearby: self })
@@ -1456,7 +1456,7 @@ impl Nearby {
             ));
         }
         if let Some(busy) = inner.busy {
-            return Err(AppError::new(ErrorCode::Conflict, busy.going_on()));
+            return Err(AppError::new(ErrorCode::Busy, busy.going_on()));
         }
         if !admit() {
             return Err(AppError::new(ErrorCode::Conflict, "not admitted"));
@@ -1966,7 +1966,6 @@ fn handshake_within<T>(
     Ok((session, next))
 }
 
-/// The pairing slot while it holds one pairing; empty for any other.
 /// What holds conversations off: one at a time, and none meanwhile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Busy {
@@ -1998,6 +1997,7 @@ impl Drop for Hold<'_> {
     }
 }
 
+/// The pairing slot while it holds one pairing; empty for any other.
 struct SlotGuard<'a> {
     inner: MutexGuard<'a, Inner>,
     id: u32,

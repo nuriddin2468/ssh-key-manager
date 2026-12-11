@@ -926,6 +926,10 @@ const uz = {
       startedHere: 'Shu yerda boshlangan',
       startedThere: 'Oʻsha qurilmada boshlangan',
       undone: 'Bekor qilingan',
+      undoneInPart: 'Qisman bekor qilingan',
+      undoneInPartText:
+        'Sinxronlashning bir qismi bekor qilingan: {{time}}. Qolganini hali bekor qilish mumkin.',
+      undoneAlready: 'Bu sinxronlash allaqachon bekor qilingan, bekor qiladigan narsa qolmadi.',
       unreadable: 'Oʻqib boʻlmaydi',
       unreadableText:
         'Yozuv ilovadan tashqarida oʻzgartirilgan yoki bu kompyuterda endi yoʻq qurilma kaliti bilan yaratilgan. Uni ochib ham, bekor qilib ham boʻlmaydi.',
@@ -970,9 +974,9 @@ const uz = {
         now: 'Hozir',
         before: 'Sinxronlashdan oldin',
         cant: 'Bekor qilinmaydi',
-        unavailable: 'Ularning oldingi versiyalari saqlanmagan, shuning uchun oʻzgarmaydi:',
+        unavailable: 'Ularning oldingi versiyalari saqlanmagan, shuning uchun oʻzgarmaydi.',
         off: {
-          undone: 'Bu sinxronlash allaqachon bekor qilingan.',
+          undone: 'Bu sinxronlashning parollari, muhitlari va papkalari allaqachon qaytarilgan.',
           otherVault:
             'Bu sinxronlash boshqa omborniki edi, shuning uchun uning parollari, muhitlari va papkalari oʻzgarmaydi.',
           noCopy:
@@ -986,21 +990,25 @@ const uz = {
           fromBin: 'Savatdan qaytariladi',
           key: 'known_hosts dan olib tashlanadi',
         },
-        backIn: '{{projects}} loyihasida',
-        backInPersonal: '«Shaxsiy»da: {{projects}} oʻchirilgan',
+        backIn: 'Loyihalar: {{projects}}',
+        backInPersonal: '«Shaxsiy»ga (oʻchirilgan loyihalar: {{projects}})',
         nothing: 'Hozir bu yerda bekor qiladigan narsa yoʻq.',
         confirm: 'Sinxronlashni bekor qilish',
       },
       done: {
         text: 'Sinxronlash bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+        partly:
+          'Sinxronlash qisman bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
         skipped: 'Siz koʻrib turganingizda oʻzgardi va shundayligicha qoldi: {{names}}',
         failed: 'Qaytarib boʻlmadi: {{names}}',
         kept: 'Baʼzi papkalar va umumiy qiymatlar qoldi: ulardan hali foydalanilmoqda.',
         notBack: '{{item}} «Shaxsiy»ga qaytdi: {{project}} oʻchirilgan.',
         hostsLeft:
-          '~/.ssh/config siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun serverlar oʻzgarmadi.',
+          '~/.ssh/config siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun serverlar oʻzgarmadi. Ularni qaytarish uchun sinxronlashni yana bekor qiling.',
         keysLeft:
-          'known_hosts siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun server kalitlari qoldi.',
+          'known_hosts siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun server kalitlari qoldi. Ularni olib tashlash uchun sinxronlashni yana bekor qiling.',
+        vaultLeft:
+          'Omborni saqlab boʻlmadi, shuning uchun parollar, muhitlar va papkalar oʻzgarmadi. Qayta urinish uchun sinxronlashni yana bekor qiling.',
         nothing: 'Hech narsa oʻzgarmadi: hammasi sinxronlashdan keyin oʻzgargan edi.',
         keysRemoved_one: '{{count}} ta server kaliti olib tashlandi',
         keysRemoved_other: '{{count}} ta server kaliti olib tashlandi',
@@ -1149,6 +1157,7 @@ const uz = {
     cancelled: 'Bekor qilindi.',
     too_many_attempts:
       'Muvaffaqiyatsiz urinishlar juda koʻp. Biroz kuting va qayta urinib koʻring.',
+    busy: 'Hozir boshqa ish ketmoqda. U tugagach, qayta urinib koʻring.',
     unknown: 'Kutilmagan xato.',
   },
   keys: {

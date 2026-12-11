@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, RefreshCw, Undo2 } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, RefreshCw, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
@@ -12,6 +12,7 @@ import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { ChoiceCards } from '@/components/ui/ChoiceCards';
 import {
@@ -21,7 +22,6 @@ import {
   DialogFooter,
   DialogHeader,
 } from '@/components/ui/Dialog';
-import { Notice } from '@/components/ui/Notice';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { shortFingerprint } from '@/lib/format';
@@ -111,9 +111,9 @@ export function SyncDialog() {
                   />
                 ) : null}
                 {phase.type === 'failed' ? (
-                  <Notice tone="critical" title={t('nearby.pairing.failed')}>
+                  <Callout tone="critical" title={t('nearby.pairing.failed')}>
                     {t(FAILURES[phase.reason])}
-                  </Notice>
+                  </Callout>
                 ) : null}
               </div>
             </DialogBody>
@@ -373,12 +373,7 @@ function Summary({
   const there = thereLines(t, summary.there);
   return (
     <>
-      <div className="flex gap-2.5 rounded-xl border border-ok/30 bg-ok/[0.08] px-3 py-2.5 font-medium">
-        <CheckCircle2
-          aria-hidden="true"
-          className="mt-0.5 size-4 shrink-0 text-ok"
-          strokeWidth={2}
-        />
+      <Callout tone="ok">
         <ul className="flex flex-col gap-0.5">
           <li>
             {t('nearby.sync.side', {
@@ -387,16 +382,12 @@ function Summary({
             })}
           </li>
           <li>
-            {there !== null ? (
-              t('nearby.sync.side', { name: peer, changes: there.join('; ') })
-            ) : (
-              <span className="font-normal text-fg-2">
-                {t('nearby.sync.thereUnknown', { peer })}
-              </span>
-            )}
+            {there !== null
+              ? t('nearby.sync.side', { name: peer, changes: there.join('; ') })
+              : t('nearby.sync.thereUnknown', { peer })}
           </li>
         </ul>
-      </div>
+      </Callout>
       {summary.record ? (
         <Button
           size="sm"
@@ -409,7 +400,7 @@ function Summary({
         </Button>
       ) : null}
       {summary.vaultOff ? (
-        <Notice tone="info">{vaultOffText(t, summary.vaultOff, peer)}</Notice>
+        <Callout tone="info">{vaultOffText(t, summary.vaultOff, peer)}</Callout>
       ) : null}
       {notes.length > 0 ? (
         <ul className="flex flex-col gap-1 text-[12.5px] leading-[18px] text-fg-2">

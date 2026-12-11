@@ -1458,8 +1458,10 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   names, the names of the fields and hashes keyed with a key derived from the device
   key, never a value. It is sealed with another key derived from the device key, so a
   record planted or edited in the folder is listed as one that can't be read and never
-  undone. The vault's items as they were before the sync are kept next to it in a small
-  KDBX encrypted with the vault's secret, read with the sync copy's bounded reader, used
+  undone. Host blocks before and after, and the public server keys added, are in it in
+  plain text, as `~/.ssh/config` and `known_hosts` hold them. The vault's items as they
+  were before the sync are kept next to it in a small KDBX encrypted with the vault's
+  secret, read with the sync copy's bounded reader, used (for Undo, and for their titles)
   only for items whose hashes match the record, and re-encrypted with a new recovery key.
   - _What Undo writes._ Only this computer's own earlier state, as a change like any other:
     the three-way merge runs again with the copy as the other side. What changed since
@@ -1468,8 +1470,11 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     host block is removed only after a backup of the config; a server key's own line
     alone leaves `known_hosts`, and the key is noted as undone so no sync adds it back.
   - _As previewed._ The preview is planned after the vault is read again and the files'
-    revisions are taken; the app keeps it, and Undo does exactly that. A file changed
-    meanwhile leaves its part as it is, and the user is told.
+    revisions are taken; the app keeps it until the Undo, until it is closed or until the
+    vault locks, and Undo does exactly that. A file changed meanwhile, or a vault that
+    doesn't save, leaves its part as it is, and the user is told; nothing of a vault part
+    that wasn't saved stays in memory. Each part is marked undone on its own, so a later
+    Undo does only what is left.
   - _One at a time._ An Undo or a new recovery key holds the conversation slot: a sync,
     another Undo or a new recovery key is refused until it ends, so no copy is kept
     under a secret that is being replaced.

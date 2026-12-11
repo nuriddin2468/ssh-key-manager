@@ -909,6 +909,9 @@ const en = {
       startedHere: 'Started here',
       startedThere: 'Started on that device',
       undone: 'Undone',
+      undoneInPart: 'Partly undone',
+      undoneInPartText: 'Part of this sync was undone {{time}}. The rest can still be undone.',
+      undoneAlready: 'This sync was undone already, so there’s nothing left to undo.',
       unreadable: 'Can’t be read',
       unreadableText:
         'Changed outside the app, or made with a device key this computer no longer has. It can’t be opened or undone.',
@@ -952,9 +955,9 @@ const en = {
         now: 'Now',
         before: 'Before the sync',
         cant: 'Can’t be undone',
-        unavailable: 'Their earlier versions weren’t kept, so they stay as they are:',
+        unavailable: 'Their earlier versions weren’t kept, so they stay as they are.',
         off: {
-          undone: 'This sync was undone already.',
+          undone: 'This sync’s passwords, environments and folders were put back already.',
           otherVault:
             'This sync was of another vault, so its passwords, environments and folders stay as they are.',
           noCopy:
@@ -968,21 +971,24 @@ const en = {
           fromBin: 'Taken out of the recycle bin',
           key: 'Removed from known_hosts',
         },
-        backIn: 'In {{projects}}',
-        backInPersonal: 'In Personal: {{projects}} was deleted',
+        backIn: 'Projects: {{projects}}',
+        backInPersonal: 'To Personal (deleted projects: {{projects}})',
         nothing: 'Nothing here needs undoing now.',
         confirm: 'Undo sync',
       },
       done: {
         text: 'Undone. Your other devices get this with their next sync.',
+        partly: 'Partly undone. Your other devices get this with their next sync.',
         skipped: 'Changed while you looked, so left as it is: {{names}}',
         failed: 'Couldn’t be put back: {{names}}',
         kept: 'Some folders and shared values stayed because something still uses them.',
         notBack: '{{item}} is back in Personal: {{project}} was deleted.',
         hostsLeft:
-          '~/.ssh/config changed while you looked, or couldn’t be written, so its servers stayed as they are.',
+          '~/.ssh/config changed while you looked, or couldn’t be written, so its servers stayed as they are. Undo this sync once more to put them back.',
         keysLeft:
-          'known_hosts changed while you looked, or couldn’t be written, so its server keys stayed.',
+          'known_hosts changed while you looked, or couldn’t be written, so its server keys stayed. Undo this sync once more to remove them.',
+        vaultLeft:
+          'The vault couldn’t be saved, so its passwords, environments and folders stayed as they are. To try again, undo this sync once more.',
         nothing: 'Nothing was changed: everything had changed since the sync.',
         keysRemoved_one: '{{count}} server key removed',
         keysRemoved_other: '{{count}} server keys removed',
@@ -1130,6 +1136,7 @@ const en = {
     vault_locked: 'The vault is locked. Unlock it and try again.',
     cancelled: 'Cancelled.',
     too_many_attempts: 'Too many failed attempts. Wait a moment and try again.',
+    busy: 'Something else is under way. Try again when it ends.',
     unknown: 'Unexpected error.',
   },
   keys: {

@@ -154,6 +154,8 @@ interface DialogContentProps {
    * dialog's second step).
    */
   onBack?: () => void;
+  /** Where the focus goes on close when what had it before is gone. */
+  returnTo?: () => HTMLElement | null;
   children: ReactNode;
 }
 
@@ -162,6 +164,7 @@ export function DialogContent({
   className,
   dismissible = true,
   onBack,
+  returnTo,
   children,
 }: DialogContentProps) {
   const block = dismissible ? undefined : (event: Event) => event.preventDefault();
@@ -174,7 +177,7 @@ export function DialogContent({
   const outside = (event: Event) => {
     if (!dismissible || fromToast(event)) event.preventDefault();
   };
-  const returnFocus = useReturnFocus();
+  const returnFocus = useReturnFocus(returnTo);
   const inner = useContext(InnerContext);
   const errors = useDialogErrors();
   return (
@@ -229,7 +232,7 @@ export function DialogContent({
  * buttons, menus and shortcuts, so remember what had focus when one opened
  * (Radix calls `onOpenAutoFocus` before moving focus) and go back to it.
  */
-export function useReturnFocus() {
+export function useReturnFocus(fallback?: () => HTMLElement | null) {
   const element = useRef<HTMLElement | null>(null);
   return {
     remember: () => {
@@ -237,7 +240,7 @@ export function useReturnFocus() {
       element.current = active instanceof HTMLElement && active !== document.body ? active : null;
     },
     restore: (event: Event) => {
-      const target = element.current;
+      const target = element.current?.isConnected ? element.current : fallback?.();
       if (!target?.isConnected) return;
       event.preventDefault();
       target.focus();

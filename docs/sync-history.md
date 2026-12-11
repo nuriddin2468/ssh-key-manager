@@ -47,13 +47,16 @@ carries it there instead of bringing the old values back.
   "Undo this sync".
 - **Undo** shows what it will do before it does it: what goes back, what changed since
   with a choice per item, and what can't be undone and why. One button does it; then
-  "Undone. Your other devices get this with their next sync." The record says when it was
-  undone.
+  "Undone. Your other devices get this with their next sync.", or "Partly undone. …" when a
+  part was left. The record says when it was undone, or that part of it was and the rest can
+  still be ("Partly undone" in the list).
 
 A failure in any part is said apart from what was left as it is: "Couldn't be put back"
 (an item Undo failed to write) is not "Changed while you looked, so left as it is" (an item
 the user changed between the preview and the Undo). A part that couldn't be written at all
-(`~/.ssh/config` or `known_hosts` changed meanwhile) says so, and the rest still goes.
+(the vault's that didn't save, `~/.ssh/config` or `known_hosts` changed meanwhile) says so,
+and the rest still goes; that part stays to undo, and a later Undo of the record does only
+it.
 
 ## A record
 
@@ -66,7 +69,7 @@ the user changed between the preview and the Undo). A part that couldn't be writ
 | Conflicts   | each conflict of the sync, hosts' and the vault's: id, kind, what each side did, the fields that differed, and how it was settled (this device's version kept, the other's taken, left for later, put off for the user here)                                                                                                  |
 | Counts      | what changed here, by kind; what waits (conflicts left, changes put off here and there); devices learned of; and what the other device changed there (`Took`), or that it didn't say                                                                                                                                          |
 | The copy    | the name of the KDBX file next to the record, when the vault's part has one                                                                                                                                                                                                                                                   |
-| Undone      | when the record was undone, once it is                                                                                                                                                                                                                                                                                        |
+| Undone      | when each part (hosts, server keys, the vault's) was undone, and when the record was, once no part is left                                                                                                                                                                                                                    |
 | Seal        | HMAC-SHA256 of the rest, keyed with a key derived from this device's key (`Identity::derive_key`, a new label `sshkm sync history`)                                                                                                                                                                                           |
 
 **No values.** No password, variable value, note, title, URL, username, 2FA secret or
@@ -209,8 +212,8 @@ again; nothing else is keyed by an entry's id.
 
 **Undo is off** (with why) while the vault is locked, while a sync runs (one sync or Undo at
 a time; a sync doesn't start while an Undo writes), and for a record already undone or one
-that can't be read. The core refuses a record marked undone on its own: no hosts, keys or
-vault items to undo (`VaultUndoOff::Undone`). **The vault's part can't be undone** when the copy is gone or doesn't
+that can't be read. The core refuses a part marked undone on its own: no hosts, keys or
+vault items to undo (`VaultUndoOff::Undone`), whichever part it is. **The vault's part can't be undone** when the copy is gone or doesn't
 open, or the record is of another vault: the preview says so, and the hosts' part still goes.
 
 **Older records.** Undoing an older sync whose items a newer sync touched again: the newer
@@ -223,13 +226,21 @@ asking. No order is forced.
 - the vault is read again first; an item that changes while the preview is open is left
   alone, and said; one that can't be made (its id taken, as by an Undo of the same record
   at the same time) is said apart, as failed;
-- the vault's part is one change in memory, dropped whole if it fails halfway, saved after
-  a backup; a kept backup (`fsutil::keep_backup`) comes first when Undo moves entries to the
-  bin or deletes folders;
+- the vault's part is one change in memory, dropped whole if it fails halfway or isn't
+  saved (the database as it was before is put back in memory, so the next save doesn't write
+  it), saved after a backup; a kept backup (`fsutil::keep_backup`) comes first when Undo
+  moves entries to the bin or deletes folders. Where the environments' files stand follows
+  an entry back under a new id in the same step (`EnvFiles::renewing`), before a round of
+  them runs;
 - `~/.ssh/config` and `known_hosts` are written only if they are as Undo read them
-  (`ensure_revision`), with a kept backup first when hosts are deleted;
-- the record is marked undone only once something was written. On a retry after a crash
-  between the vault's save and marking it undone, the vault's part is done already: the
+  (`ensure_revision`), with a kept backup first when hosts are deleted or server key lines
+  removed;
+- a part that fails leaves the others to go;
+- once something was written, the record is marked for each part written, and for each with
+  nothing left to undo; it is undone when no part is left. A part not written (its file
+  changed, the vault didn't save) or where the user kept everything that changed since stays
+  to undo: a later Undo of the record plans and does only the parts not marked. On a retry
+  after a crash between the vault's save and the mark, the vault's part is done already: the
   entries the sync added are in the bin by then, so they show as conflicts ("Keep as it is
   now" leaves them there).
 
@@ -338,14 +349,15 @@ App (`src-tauri`, `src`):
   items named, the copy opened for this one record), `nearby_undo_preview(id)`,
   `nearby_undo_close` and `nearby_undo(id, choices)`. The preview is planned after
   `Vault::refresh` and with the files' revisions read, passes `touched_later` to
-  `vault_undo` and `undo_hosts`, and is kept in the app: the Undo does what was shown, and
-  a file changed since leaves that part as it is (`hostsLeft`, `keysLeft`). Then
-  `sync-history-changed`, the vault's and projects' events, `EnvFiles::renew` for entries
-  back under a new id, and the `.env` files round, as after a sync. Registered in
-  `build.rs` and `lib.rs`, mocked in `src/mocks/syncHistory.ts`.
+  `vault_undo` and `undo_hosts`, and is kept in the app (dropped when the vault locks): the
+  Undo does what was shown (`undo_parts`), and a part not written stays as it is
+  (`vaultLeft`, `hostsLeft`, `keysLeft`) and to undo. Then `sync-history-changed`, the
+  vault's and projects' events, `EnvFiles::renewing` for entries back under a new id, and
+  the `.env` files round, as after a sync. Registered in `build.rs` and `lib.rs`, mocked in
+  `src/mocks/syncHistory.ts`.
 - `nearby/mod.rs`: `Nearby::hold(Busy)` takes the conversation slot's place for an Undo or a
   new recovery key: a sync, another Undo or a new recovery key is refused until it ends
-  (`claim_with` refuses too). `vault_new_recovery_key` holds it and passes the data folder
+  (`claim_with` refuses too), with `ErrorCode::Busy`. `vault_new_recovery_key` holds it and passes the data folder
   to `new_recovery_key_with`, so the history's copies are re-encrypted with the backups.
 - `AppSide::keep_record` (the derived key, then `sync-history-changed`) and
   `AppSide::undone_keys`.

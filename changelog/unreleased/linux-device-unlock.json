@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "On Linux, the vault can open with the password you sign in to your computer with, or your fingerprint: turn on Unlock with system password in Settings. It needs the .deb or .rpm package; moving from the AppImage keeps your vault and settings, and Open at login then starts the installed app.",
+  "ru": "В Linux хранилище можно открывать паролем, с которым вы входите в компьютер, или отпечатком пальца: включите «Разблокировать системным паролем» в настройках. Нужен пакет .deb или .rpm; при переходе с AppImage хранилище и настройки остаются, а «Открывать при входе в систему» затем запускает установленное приложение.",
+  "uz": "Linuxda omborni kompyuterga kirish parolingiz yoki barmoq izingiz bilan ochish mumkin: Sozlamalarda «Tizim paroli bilan ochish»ni yoqing. Buning uchun .deb yoki .rpm paketi kerak; AppImage’dan oʻtganda ombor va sozlamalar saqlanadi, «Tizimga kirganda ochish» esa oʻrnatilgan ilovani ishga tushiradi."
+}

@@ -7,7 +7,9 @@
 //! - **Windows**: a value under `HKCU\…\CurrentVersion\Run`, with the
 //!   program's path in quotes. Task Manager's Startup apps can turn it off.
 //! - **Linux**: an XDG autostart entry, `~/.config/autostart/<name>.desktop`;
-//!   for an `AppImage`, it starts the image file itself.
+//!   for an `AppImage`, it starts the image file itself. After a move from
+//!   the `AppImage` to the `.deb` or `.rpm`, the installed copy points an
+//!   entry that starts an image at itself ([`LoginEntry::take_over_from_appimage`]).
 //!
 //! Started so, the app goes straight to the tray, without its window, when it
 //! runs on in the background ([`crate::tray`]): browser autofill, the user's
@@ -31,7 +33,7 @@
 //! isn't registered: that path goes away (see [`crate::browser::HostProgram`]).
 
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use serde::Serialize;
@@ -101,6 +103,9 @@ pub struct LoginEntry {
     blocker: Option<AutostartBlocker>,
     /// This copy's path can't go into the entry (see [`program_argument`]).
     unfit_path: bool,
+    /// This copy, as the entry would start it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    program: PathBuf,
 }
 
 impl LoginEntry {
@@ -151,7 +156,41 @@ impl LoginEntry {
             file: entry_file(identifier, name),
             blocker,
             unfit_path: argument.is_none(),
+            program,
         })
+    }
+
+    /// Linux: points a login entry that starts an `AppImage` of this app at
+    /// this copy, when this one is installed (not another image) at a lasting
+    /// path. After a move from the `AppImage` to the `.deb` or `.rpm`, which
+    /// keep the same data, the old image would go on running at login. An
+    /// entry turned off in the desktop's settings stays as it is, and so does
+    /// one for a program that isn't an image.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn take_over_from_appimage(&self) {
+        // A dev build isn't the installed copy, even outside a dev profile.
+        if !cfg!(target_os = "linux")
+            || cfg!(debug_assertions)
+            || self.blocker.is_some()
+            || self.unfit_path
+            || is_appimage(&self.program)
+        {
+            return;
+        }
+        let Some(text) = self
+            .file
+            .as_deref()
+            .and_then(|file| std::fs::read_to_string(file).ok())
+        else {
+            return;
+        };
+        if !starts_another_appimage(&text, &self.program) {
+            return;
+        }
+        match self.launcher.enable() {
+            Ok(()) => log::info!("open at login: the entry now starts this copy, not an AppImage"),
+            Err(error) => log::warn!("open at login: the entry still starts an AppImage: {error}"),
+        }
     }
 
     /// The system's entry as it is now.
@@ -286,6 +325,65 @@ fn desktop_exec_argument(program: &str) -> Option<String> {
     }
     out.push('"');
     Some(out)
+}
+
+/// Linux: whether the login entry `text` is on and starts an `AppImage`
+/// other than `this`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn starts_another_appimage(text: &str, this: &Path) -> bool {
+    !desktop_entry_turned_off(text)
+        && exec_program(text).is_some_and(|started| {
+            let started = Path::new(&started);
+            is_appimage(started) && started != this
+        })
+}
+
+fn is_appimage(program: &Path) -> bool {
+    program
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("appimage"))
+}
+
+/// Linux: the program a desktop entry's `Exec` key starts, its first
+/// argument, undoing what [`desktop_exec_argument`] does: the string rule's
+/// escapes first, then the argument's quotes and backslashes, then `%%`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn exec_program(text: &str) -> Option<String> {
+    let exec = text.lines().find_map(|line| line.strip_prefix("Exec="))?;
+    let mut value = String::with_capacity(exec.len());
+    let mut chars = exec.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            value.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => value.push(' '),
+            Some('n') => value.push('\n'),
+            Some('t') => value.push('\t'),
+            Some('r') => value.push('\r'),
+            Some('\\') | None => value.push('\\'),
+            Some(other) => {
+                value.push('\\');
+                value.push(other);
+            }
+        }
+    }
+    let value = value.trim_start();
+    let mut program = String::with_capacity(value.len());
+    if let Some(quoted) = value.strip_prefix('"') {
+        let mut chars = quoted.chars();
+        loop {
+            match chars.next()? {
+                '"' => break,
+                '\\' => program.push(chars.next()?),
+                c => program.push(c),
+            }
+        }
+    } else {
+        program.extend(value.chars().take_while(|c| *c != ' '));
+    }
+    Some(program.replace("%%", "%"))
 }
 
 /// Linux: whether a desktop's settings turned the autostart entry off while
@@ -423,5 +521,59 @@ mod tests {
         assert!(!desktop_entry_turned_off(&format!(
             "{entry}X-GNOME-Autostart-enabled=true\n"
         )));
+    }
+
+    fn entry_for(program: &str) -> String {
+        let exec = desktop_exec_argument(program).unwrap();
+        format!("[Desktop Entry]\nType=Application\nExec={exec} {ARG}\n")
+    }
+
+    /// What [`desktop_exec_argument`] writes, [`exec_program`] reads back.
+    #[test]
+    fn the_entrys_program_is_read_back() {
+        for program in [
+            "/usr/bin/sshkm-app",
+            "/home/jo/Apps/SSH Key Manager_0.8.0_amd64.AppImage",
+            r#"/home/jo/a"b`c$d\e"#,
+            "/home/jo/100%/app",
+        ] {
+            assert_eq!(exec_program(&entry_for(program)).as_deref(), Some(program));
+        }
+        assert_eq!(
+            exec_program("Exec=/opt/app --autostart\n").as_deref(),
+            Some("/opt/app")
+        );
+        assert_eq!(exec_program("Exec=\"/opt/never closed\n"), None);
+        assert_eq!(exec_program("Name=SSH Key Manager\n"), None);
+    }
+
+    #[test]
+    fn the_installed_copy_takes_over_from_an_appimage() {
+        let this = Path::new("/usr/bin/sshkm-app");
+        let image = entry_for("/home/jo/Apps/SSH Key Manager_0.12.1_amd64.AppImage");
+        assert!(starts_another_appimage(&image, this));
+        assert!(starts_another_appimage(
+            &entry_for("/home/jo/bin/sshkm.appimage"),
+            this
+        ));
+        // Turned off in the desktop's settings: it stays as it is.
+        assert!(!starts_another_appimage(
+            &format!("{image}Hidden=true\n"),
+            this
+        ));
+        // This copy already, or a program that isn't an image.
+        assert!(!starts_another_appimage(
+            &entry_for("/usr/bin/sshkm-app"),
+            this
+        ));
+        assert!(!starts_another_appimage(
+            &entry_for("/opt/sshkm/sshkm-app"),
+            this
+        ));
+        // An `Exec` key that can't be read.
+        assert!(!starts_another_appimage(
+            "[Desktop Entry]\nExec=\"/home/jo/a.AppImage --autostart\n",
+            this
+        ));
     }
 }

@@ -2781,6 +2781,8 @@ const uz = {
     deviceGone:
       '{{method}} bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
     deviceUnavailable: '{{method}} hozir mavjud emas. Asosiy parolni kiriting.',
+    deviceNotNow: '{{method}} hozir mavjud emas. Keyinroq urinib koʻring.',
+    deviceFailed: '{{method}} bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
     deviceHint:
       'Kompyuteringiz yonidagi begonadan himoya qiladi, lekin hisobingizda ishlayotgan zararli dasturdan asosiy paroldek yaxshi himoya qilmaydi.',
     deviceEnableTitle: '{{method}}ni yoqish',
@@ -2788,6 +2790,52 @@ const uz = {
     deviceEnableButton: 'Yoqish',
     deviceOn: '{{method}} bu ombor uchun yoqildi.',
     deviceOff: '{{method}} oʻchirildi.',
+    linuxUnlock: {
+      label: { systemPassword: 'Tizim paroli', fingerprint: 'Barmoq izi' },
+      unlockWith: {
+        systemPassword: 'Tizim paroli bilan ochish',
+        fingerprint: 'Barmoq izi bilan ochish',
+      },
+      hint: {
+        systemPassword:
+          'Kompyuterga kirish parolingizni soʻraydi. Uni bilgan har kim bu yerda omborni ocha oladi.',
+        fingerprint:
+          'Barmoq izingizni yoki kompyuterga kirish parolingizni soʻraydi. Shu parolni bilgan har kim bu yerda omborni ocha oladi.',
+      },
+      enableText: 'Asosiy parolni kiriting, soʻng tizim oynasida bir marta tasdiqlang.',
+      on: {
+        systemPassword: 'Endi bu ombor tizim paroli bilan ochiladi.',
+        fingerprint: 'Endi bu ombor barmoq izi bilan ochiladi.',
+      },
+      off: {
+        systemPassword: 'Bu ombor endi tizim paroli bilan ochilmaydi.',
+        fingerprint: 'Bu ombor endi barmoq izi bilan ochilmaydi.',
+      },
+      gone: {
+        systemPassword:
+          'Tizim paroli bilan ochish bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
+        fingerprint:
+          'Barmoq izi bilan ochish bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
+      },
+      unavailable: {
+        systemPassword: 'Tizim paroli bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
+        fingerprint: 'Barmoq izi bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
+      },
+      notNow: 'Tizim oynasi hozir mavjud emas. Keyinroq urinib koʻring.',
+      failed: 'Tizim oynasi bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
+      blocked: {
+        needsPackage:
+          'AppImage tizim oynasini qoʻsha olmaydi. Uning oʻrniga .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar oʻz holicha qoladi.',
+        incomplete:
+          'Buning uchun kerakli fayllarning bir qismi yoʻq yoki buzilgan. .deb yoki .rpm paketini qayta oʻrnating.',
+        needsPkexec:
+          'Tizim oynasini koʻrsatish uchun pkexec kerak. pkexec paketini oʻrnating (Fedorada — polkit).',
+        needsKeyring:
+          'Buning uchun ish stolining kalitlar toʻplamini (GNOME Keyring yoki KWallet) yoqing.',
+        passwordlessRule:
+          'Tizim qoidasi buni parolsiz bajarishga ruxsat beradi, shuning uchun u omborni himoya qila olmaydi.',
+      },
+    },
     newEntry: 'Yangi yozuv',
     filterLabel: 'Yozuvlar filtri',
     filterAll: 'Hammasi',

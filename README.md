@@ -148,7 +148,7 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 
 **Passwords**
 - An encrypted vault for server passwords, key passphrases and website logins. It is a standard KeePass file on your computer (or in a folder you choose, such as Dropbox or iCloud Drive), so KeePassXC opens it too.
-- One master password unlocks it, or Touch ID / Windows Hello. A recovery key, shown once when you create the vault, gets you back in if you forget the master password.
+- One master password unlocks it, or Touch ID / Windows Hello, or on Linux the password you sign in with or your fingerprint (the `.deb` and `.rpm` packages). A recovery key, shown once when you create the vault, gets you back in if you forget the master password.
 - Copy a password or 2FA code in one click: it stays out of clipboard history and is cleared after 30 seconds. A password generator and a strength meter are built in.
 - It locks itself after a few idle minutes, when the computer sleeps and when the screen locks.
 - Works with the rest of the app: a new key's passphrase can be generated and saved for you, keys unlock in the agent with their saved passphrase, and a server's saved password and 2FA code are used to check it and to sign in.

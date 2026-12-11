@@ -2737,6 +2737,8 @@ const en = {
     deviceGone:
       '{{method}} is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
     deviceUnavailable: '{{method}} isn’t available right now. Use the master password.',
+    deviceNotNow: '{{method}} isn’t available right now. Try again later.',
+    deviceFailed: '{{method}} didn’t confirm it’s you. Try again.',
     deviceHint:
       'Keeps out someone at your computer, but guards less than the master password against malware running as you.',
     deviceEnableTitle: 'Turn on {{method}}',
@@ -2744,6 +2746,52 @@ const en = {
     deviceEnableButton: 'Turn on',
     deviceOn: '{{method}} is on for this vault.',
     deviceOff: '{{method}} is off.',
+    linuxUnlock: {
+      label: { systemPassword: 'System password', fingerprint: 'Fingerprint' },
+      unlockWith: {
+        systemPassword: 'Unlock with system password',
+        fingerprint: 'Unlock with fingerprint',
+      },
+      hint: {
+        systemPassword:
+          'Asks for the password you sign in to this computer with. Anyone who knows it can open the vault here.',
+        fingerprint:
+          'Asks for your fingerprint or the password you sign in to this computer with. Anyone who knows that password can open the vault here.',
+      },
+      enableText: 'Enter your master password, then confirm once in the system dialog.',
+      on: {
+        systemPassword: 'The system password now unlocks this vault.',
+        fingerprint: 'Your fingerprint now unlocks this vault.',
+      },
+      off: {
+        systemPassword: 'The system password no longer unlocks this vault.',
+        fingerprint: 'Your fingerprint no longer unlocks this vault.',
+      },
+      gone: {
+        systemPassword:
+          'Unlocking with the system password is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+        fingerprint:
+          'Unlocking with your fingerprint is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+      },
+      unavailable: {
+        systemPassword:
+          'Unlocking with the system password isn’t available right now. Use the master password.',
+        fingerprint:
+          'Unlocking with your fingerprint isn’t available right now. Use the master password.',
+      },
+      notNow: 'The system dialog isn’t available right now. Try again later.',
+      failed: 'The system dialog didn’t confirm it’s you. Try again.',
+      blocked: {
+        needsPackage:
+          'The AppImage can’t add the system dialog. Install the .deb or .rpm package instead; your vault and settings stay as they are.',
+        incomplete: 'Some of its files are missing or damaged. Reinstall the .deb or .rpm package.',
+        needsPkexec:
+          'Needs pkexec to show the system dialog. Install the pkexec package (on Fedora, polkit).',
+        needsKeyring: 'Turn on your desktop’s keyring (GNOME Keyring or KWallet) to use this.',
+        passwordlessRule:
+          'A system rule lets this run without a password, so it can’t protect the vault.',
+      },
+    },
     newEntry: 'New entry',
     filterLabel: 'Filter entries',
     filterAll: 'All',

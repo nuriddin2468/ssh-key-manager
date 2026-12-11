@@ -43,14 +43,24 @@ windows = { version = "0.62.2", features = ["Foundation", "Security_Credentials_
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The Secret Service half of a device key (`biometrics`). The version the
+# workspace already builds.
+getrandom = "0.3.4"
 # Only to check that the tray icon's AppIndicator library loads; the version
 # the tray code itself uses, so this adds no crate to the build.
 libloading = "0.7"
+# Device unlock's problems that have no caller to tell (`biometrics`), into the
+# app's log. The version the app already uses.
+log = "0.4"
 zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
 # A Chromium browser's key in the Secret Service, to import its saved logins
 # (`browser_keys`). The version the keyring store uses, so this adds no crate.
 secret-service = { version = "5.2.0", features = ["crypto-rust"] }
+
+[dev-dependencies]
+# PAM stacks on disk for the Linux fingerprint check's tests.
+tempfile = "3.27.0"
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 # The `watch_lock` example runs the main run loop, as the app's NSApplication does.

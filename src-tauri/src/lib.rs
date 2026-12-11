@@ -510,6 +510,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     appearance::install(app.handle(), &data_dir);
     show_main_window(app, background.enabled());
     app.manage(background);
+    #[cfg(target_os = "linux")]
+    if let Ok(entry) = autostart::LoginEntry::of(app.handle()) {
+        entry.take_over_from_appimage();
+    }
     app.manage(quick::Quick::install(app.handle(), &data_dir));
     if std::env::args().any(|arg| arg == quick::ARG) {
         quick::open(app.handle());

@@ -108,15 +108,15 @@ pub fn ask(app: &AppHandle, asker: Asker) {
 /// How this computer can unlock the vault without the recovery key.
 struct WaysIn {
     master: bool,
-    /// Touch ID or Windows Hello, set up for this vault and available now.
+    /// Device unlock (Touch ID, Windows Hello, the system password), set up
+    /// for this vault and available now.
     device: bool,
 }
 
 fn ways_in(state: &AppState) -> Option<WaysIn> {
     let files = vault::probe(&state.vault.paths()).ok()?;
-    let link = device_unlock::load_link(state.vault.data_dir());
-    let device = device_unlock::status(
-        link.as_ref(),
+    let device = device_unlock::current(
+        state.vault.data_dir(),
         files.vault_id.as_deref(),
         &files.device_slots,
     );
@@ -126,7 +126,7 @@ fn ways_in(state: &AppState) -> Option<WaysIn> {
     })
 }
 
-/// Unlocks with Touch ID or Windows Hello. Blocks until the user answers.
+/// Unlocks with device unlock. Blocks until the user answers.
 fn with_device(app: &AppHandle) -> bool {
     let Some(state) = app.try_state::<Shared>() else {
         return false;
@@ -136,7 +136,7 @@ fn with_device(app: &AppHandle) -> bool {
     }
     match device_unlock::unlock(state.vault.data_dir(), &state.vault.paths()) {
         Ok(vault) => {
-            state.vault.set_unlocked(vault);
+            state.vault.set_unlocked_by_device(vault);
             true
         }
         Err(error) if error.code() == ErrorCode::Cancelled => {

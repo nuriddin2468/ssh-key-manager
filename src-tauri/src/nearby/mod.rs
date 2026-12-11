@@ -963,7 +963,7 @@ impl Nearby {
             .and_then(|()| Ok(Vault::join(&paths, &pending.file, &pending.secret, master)?));
         match joined {
             Ok(mut vault) => {
-                crate::device_unlock::retire_stored_key(state.vault.data_dir(), &mut vault);
+                crate::device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
                 state.vault.set_unlocked(vault);
                 self.hide();
                 let phone = self.slot(id).as_mut().and_then(|slot| {

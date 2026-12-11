@@ -9,8 +9,27 @@ cd /src
 echo "--- build"
 cargo build --locked -q --release -p sshkm-unlock-helper
 cargo build --locked -q -p sshkm-os --example linux_unlock
-# The pure parts' tests, on this distribution.
-cargo test --locked -q -p sshkm-unlock-helper -p sshkm-os --lib 2>&1 | grep -E "^test result|FAILED|panicked" || true
+# The crates' tests on this distribution, the helper program's included; a
+# failure stops the run.
+if ! cargo test --locked -q -p sshkm-unlock-helper -p sshkm-os --lib --bins >/tmp/unit.log 2>&1; then
+    cat /tmp/unit.log
+    echo "FAIL the crates' tests"
+    exit 1
+fi
+grep -E "^test result" /tmp/unit.log
+
+echo "--- the install script leaves an account it didn't make alone"
+useradd -m -u 1500 -s /bin/bash sshkey-manager
+sh src-tauri/linux/postinst.sh configure 2>/tmp/postinst.err
+if [ "$(getent passwd sshkey-manager | cut -d: -f6,7)" = /home/sshkey-manager:/bin/bash ] &&
+    [ ! -e /var/lib/ssh-key-manager ] && grep -q "device unlock stays off" /tmp/postinst.err; then
+    echo "PASS a person's account named sshkey-manager is left alone"
+else
+    cat /tmp/postinst.err
+    echo "FAIL the install script took over a person's account"
+    exit 1
+fi
+userdel -r sshkey-manager 2>/dev/null
 
 echo "--- install"
 install -D -m 0755 /target/release/sshkm-unlock-helper /usr/libexec/ssh-key-manager/unlock-helper

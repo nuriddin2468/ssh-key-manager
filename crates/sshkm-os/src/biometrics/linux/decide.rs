@@ -33,9 +33,9 @@ pub(super) trait System {
 }
 
 pub(super) const APPIMAGE: &str = "the AppImage can't install the system password dialog's polkit policy; the .deb or .rpm package can";
-const NO_HELPER: &str =
+pub(super) const NO_HELPER: &str =
     "the device unlock helper is not installed; reinstall the .deb or .rpm package";
-const NO_PKEXEC: &str = "pkexec is not installed";
+pub(super) const NO_PKEXEC: &str = "pkexec is not installed";
 const NO_ACTION: &str =
     "polkit doesn't know the device unlock action; reinstall the .deb or .rpm package";
 pub(super) const PASSWORDLESS: &str =

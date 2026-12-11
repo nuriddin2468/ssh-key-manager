@@ -30,6 +30,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -164,12 +165,18 @@ fn check_folder(dir: &Path, euid: u32) -> Result<(), Failure> {
 
 /// The secret of `uid`, made on first use.
 fn secret_for(dir: &Path, uid: u32, euid: u32) -> Result<Zeroizing<[u8; SECRET_LEN]>, Failure> {
-    let path = dir.join(uid.to_string());
+    let name = uid.to_string();
+    let path = dir.join(&name);
     match read_secret(&path, euid) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        // Short: a crash while an earlier version wrote it. It was never
+        // used, since the run that made it never answered.
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            std::fs::remove_file(&path).map_err(|e| Failure::Io(e.to_string()))?;
+        }
         other => return other.map_err(|e| Failure::Io(e.to_string())),
     }
-    match create_secret(&path) {
+    match create_secret(dir, &name) {
         Ok(secret) => Ok(secret),
         // Another run made it first.
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
@@ -189,31 +196,49 @@ fn read_secret(path: &Path, euid: u32) -> io::Result<Zeroizing<[u8; SECRET_LEN]>
         return Err(io::Error::other("not a private file of the helper's user"));
     }
     if meta.len() != SECRET_LEN as u64 {
-        return Err(io::Error::other("not a secret of the expected length"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "not a secret of the expected length",
+        ));
     }
     let mut secret = Zeroizing::new([0u8; SECRET_LEN]);
     file.read_exact(secret.as_mut())?;
     Ok(secret)
 }
 
-fn create_secret(path: &Path) -> io::Result<Zeroizing<[u8; SECRET_LEN]>> {
+/// Makes the secret `dir/name`, whole or not at all: written to a file of
+/// this run's own, synced, then linked to its name, which fails with
+/// `AlreadyExists` if another run got there first; the folder is synced
+/// last. A file a crash leaves behind is the helper's alone (the folder is
+/// private) and harmless; a later run with that pid replaces it.
+fn create_secret(dir: &Path, name: &str) -> io::Result<Zeroizing<[u8; SECRET_LEN]>> {
+    // One per run in the program; more only in tests, which share a pid.
+    static RUNS: AtomicU32 = AtomicU32::new(0);
     let mut secret = Zeroizing::new([0u8; SECRET_LEN]);
     getrandom::fill(secret.as_mut()).map_err(|e| io::Error::other(e.to_string()))?;
+    let run = RUNS.fetch_add(1, Ordering::Relaxed);
+    let temporary = dir.join(format!(".{name}.{}.{run}.new", std::process::id()));
+    match std::fs::remove_file(&temporary) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let linked = write_new(&temporary, secret.as_ref())
+        .and_then(|()| std::fs::hard_link(&temporary, dir.join(name)));
+    let _ = std::fs::remove_file(&temporary);
+    linked?;
+    File::open(dir)?.sync_all()?;
+    Ok(secret)
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file: File = OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
         .open(path)?;
-    let written = file
-        .write_all(secret.as_ref())
-        .and_then(|()| file.sync_all());
-    if let Err(error) = written {
-        // A short file would never be read; let the next run make a new one.
-        let _ = std::fs::remove_file(path);
-        return Err(error);
-    }
-    Ok(secret)
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 #[cfg(test)]
@@ -273,6 +298,38 @@ mod tests {
         let meta = std::fs::metadata(dir.path().join("1000")).unwrap();
         assert_eq!(meta.len(), 32);
         assert_eq!(meta.mode() & 0o777, 0o600);
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["1000"]);
+    }
+
+    /// What a crash while an earlier version wrote the secret left: never
+    /// used, so it is made again.
+    #[test]
+    fn a_short_secret_is_made_again() {
+        let (dir, euid) = private_dir();
+        let path = dir.path().join("1000");
+        std::fs::write(&path, [7u8; 31]).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let line = call(dir.path(), euid, "1000", b"c").unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 32);
+        assert_eq!(call(dir.path(), euid, "1000", b"c").unwrap(), line);
+    }
+
+    /// Two first runs at once (two vaults, two windows) end with one secret,
+    /// whichever made it, and no file of their own left behind.
+    #[test]
+    fn runs_that_make_the_secret_together_agree() {
+        let (dir, euid) = private_dir();
+        let lines: Vec<String> = std::thread::scope(|scope| {
+            let runs: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| call(dir.path(), euid, "1000", b"c").unwrap()))
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        });
+        assert!(lines.iter().all(|line| *line == lines[0]));
         let names: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
@@ -367,21 +424,13 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_secret_that_is_a_link_or_the_wrong_size_or_open() {
+    fn refuses_a_secret_that_is_a_link_or_open() {
         let (dir, euid) = private_dir();
         let elsewhere = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(elsewhere.path(), [7u8; 32]).unwrap();
         symlink(elsewhere.path(), dir.path().join("1")).unwrap();
         assert!(matches!(
             call(dir.path(), euid, "1", b"c"),
-            Err(Failure::Io(_))
-        ));
-
-        std::fs::write(dir.path().join("2"), [7u8; 31]).unwrap();
-        std::fs::set_permissions(dir.path().join("2"), std::fs::Permissions::from_mode(0o600))
-            .unwrap();
-        assert!(matches!(
-            call(dir.path(), euid, "2", b"c"),
             Err(Failure::Io(_))
         ));
 

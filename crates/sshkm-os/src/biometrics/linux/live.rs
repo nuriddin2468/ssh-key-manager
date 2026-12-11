@@ -58,7 +58,8 @@ pub(in crate::biometrics) fn create(name: &str, challenge: &[u8]) -> Result<Zero
 }
 
 /// The half under `name` (no dialog), then the helper's MAC after the
-/// system dialog. [`Error::NotFound`] when the half is gone.
+/// system dialog. [`Error::NotFound`] when the half is gone, or was deleted
+/// now because a rule lets the helper run without a password.
 pub(in crate::biometrics) fn sign(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let Some(stored) = secret_store::get(HALF_SERVICE, name)? else {
         return Err(Error::NotFound(
@@ -68,8 +69,27 @@ pub(in crate::biometrics) fn sign(name: &str, challenge: &[u8]) -> Result<Zeroiz
     let half = unhex(stored.expose_secret()).ok_or_else(|| {
         Error::NotFound("the keyring's half of the device key is unreadable".into())
     })?;
-    let mac = FLIGHTS.run(challenge, || run_helper(challenge))?;
+    let mac = FLIGHTS
+        .run(challenge, || run_helper(challenge))
+        .map_err(|error| unprotected(name, error))?;
     Ok(join(&mac, &half))
+}
+
+/// With a rule that lets the helper run without a password, the half is
+/// all that stands between any program of the user and the vault: it is
+/// deleted, and [`Error::NotFound`] tells the app to turn device unlock off
+/// (and drop the vault's slot) until the rule is gone.
+fn unprotected(name: &str, error: Error) -> Error {
+    match error {
+        Error::Unavailable(why) if why == decide::PASSWORDLESS => {
+            let deleted = match delete(name) {
+                Ok(()) => "its half of the device key was deleted".to_owned(),
+                Err(error) => format!("its half of the device key could not be deleted: {error}"),
+            };
+            Error::NotFound(format!("{why}; {deleted}"))
+        }
+        other => other,
+    }
 }
 
 /// Deletes the half: the helper's secret is the user's, shared by vaults,
@@ -88,10 +108,11 @@ fn join(mac: &[u8; 32], half: &[u8; 32]) -> Zeroizing<Vec<u8>> {
 /// Checks polkit's answer, then runs the helper through `pkexec`, which
 /// shows the dialog. Blocks until the user answers.
 fn run_helper(challenge: &[u8]) -> Result<Mac> {
-    if !Live.helper_installed() || !Live.pkexec_installed() {
-        return Err(Error::Unavailable(
-            "pkexec or the device unlock helper is not installed".into(),
-        ));
+    if !Live.helper_installed() {
+        return Err(Error::Unavailable(decide::NO_HELPER.into()));
+    }
+    if !Live.pkexec_installed() {
+        return Err(Error::Unavailable(decide::NO_PKEXEC.into()));
     }
     decide::permitted(Live.authorization())?;
     // A clean environment: pkexec refuses odd values (a SHELL not in
@@ -116,11 +137,8 @@ fn run_helper(challenge: &[u8]) -> Result<Mac> {
             .write_all(challenge)
             .map_err(|e| Error::Failed(format!("can't give pkexec the challenge: {e}")))?;
     }
-    let output = child
-        .wait_with_output()
-        .map_err(|e| Error::Failed(format!("pkexec: {e}")))?;
-    let stdout = Zeroizing::new(output.stdout);
-    exit::outcome(output.status.code(), &stdout, &output.stderr)
+    let ended = exit::wait(child, exit::DIALOG_LIMIT)?;
+    exit::outcome(ended.code, &ended.stdout, &ended.stderr)
 }
 
 /// The system as it is.
@@ -156,7 +174,11 @@ impl System for Live {
     }
 
     /// `CheckAuthorization` for this process (by its bus name, which polkit
-    /// maps to the process), without user interaction.
+    /// maps to the process), without user interaction. Without the details
+    /// `pkexec` gives (`user`, `program`, `command_line`): polkit takes
+    /// details only from trusted callers (root, the action's owner) and
+    /// refuses the call otherwise, so a rule that says "yes" on those
+    /// details alone isn't seen here.
     fn authorization(&self) -> Result<Authorization, String> {
         let bus = system_bus().map_err(|e| e.to_string())?;
         let name = bus

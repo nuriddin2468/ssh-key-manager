@@ -1,8 +1,62 @@
 //! What `pkexec` running the helper ended with, as the crate's result.
 
+use std::io::Read;
+use std::process::Child;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
 use secrecy::zeroize::Zeroizing;
 
 use crate::{Error, Result};
+
+/// How long the dialog may stay open. One dialog at a time (`flight`), so
+/// one left open would hold up every later unlock; past this `pkexec` is
+/// stopped, which makes polkit close the dialog, and it counts as dismissed.
+pub(super) const DIALOG_LIMIT: Duration = Duration::from_secs(180);
+
+/// How `pkexec` ended: its exit code (`None`: a signal) and its output.
+pub(super) struct Ended {
+    pub(super) code: Option<i32>,
+    pub(super) stdout: Zeroizing<Vec<u8>>,
+    pub(super) stderr: Vec<u8>,
+}
+
+/// Waits for `child` for at most `limit`, reading its output meanwhile.
+/// Past the limit it is killed: [`Error::Cancelled`].
+pub(super) fn wait(mut child: Child, limit: Duration) -> Result<Ended> {
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let deadline = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::Cancelled);
+            }
+            Err(error) => return Err(Error::Failed(format!("pkexec: {error}"))),
+        }
+    };
+    Ok(Ended {
+        code: status.code(),
+        stdout: Zeroizing::new(stdout.join().unwrap_or_default()),
+        stderr: stderr.join().unwrap_or_default(),
+    })
+}
+
+/// Reads a pipe to its end on a thread of its own, so a full pipe never
+/// holds up the child.
+fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    })
+}
 
 /// polkit found no agent to show the dialog (headless, some window managers,
 /// or the agent hasn't started yet at login).
@@ -88,6 +142,39 @@ fn first_line(stderr: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn waits_for_the_answer() {
+        let child = std::process::Command::new("sh")
+            .args(["-c", "printf ok; printf why >&2; exit 3"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let ended = wait(child, Duration::from_secs(30)).unwrap();
+        assert_eq!(ended.code, Some(3));
+        assert_eq!(ended.stdout.as_slice(), b"ok");
+        assert_eq!(ended.stderr, b"why");
+    }
+
+    /// A dialog nobody answers ends as dismissed, in time.
+    #[cfg(unix)]
+    #[test]
+    fn a_dialog_left_open_is_stopped() {
+        let child = std::process::Command::new("sleep")
+            .arg("30")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            wait(child, Duration::from_millis(200)).err(),
+            Some(Error::Cancelled)
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 
     const LINE: &[u8] = b"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\n";
 

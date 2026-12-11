@@ -69,6 +69,11 @@ use crate::{Error, Result};
 /// Whether this platform has [`create_bound_key`]: Windows and Linux.
 pub const BOUND_KEYS: bool = cfg!(any(target_os = "windows", target_os = "linux"));
 
+/// Whether this platform's method can confirm other things ([`Kind::confirms`]):
+/// macOS and Windows. Where it can't, [`authenticate`] always fails, so
+/// there is no need to ask [`availability`] first.
+pub const CONFIRMS: bool = cfg!(any(target_os = "macos", target_os = "windows"));
+
 /// The method the platform offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -211,7 +216,8 @@ pub fn create_bound_key(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8
 
 /// The bound key `name`'s answer to `challenge`, after the user confirms
 /// with Windows Hello or in the polkit dialog. [`Error::NotFound`] when the
-/// key is gone (Linux: the Secret Service half).
+/// key is gone (Linux: the Secret Service half, which is also deleted when a
+/// polkit rule now lets the helper run without a password).
 pub fn sign_with_bound_key(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     #[cfg(target_os = "windows")]
     {

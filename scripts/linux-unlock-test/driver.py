@@ -36,8 +36,19 @@ def polkit_has_js_rules():
 JS = polkit_has_js_rules()
 
 
+HELPER = "/usr/libexec/ssh-key-manager/unlock-helper"
+# What pkexec gives polkit about the helper; a rule may test any of them, but
+# only a trusted caller (root, the action's owner) may pass them, so the app's
+# own check can't.
+DETAILS = (
+    f'action.lookup("user") == "sshkey-manager" && action.lookup("program") == "{HELPER}"'
+    f' && action.lookup("command_line") == "{HELPER} v1"'
+)
+
+
 def set_rule(result):
-    """Gives the test users `result` (auth_self, yes) for the action, or
+    """Gives the test users `result` (auth_self, yes, or yes-by-details: yes
+    only when polkit is told the details pkexec gives) for the action, or
     removes the rule (None): then the defaults apply, which refuse a process
     outside an active session."""
     for path in (JS_RULE, PKLA_RULE):
@@ -45,13 +56,20 @@ def set_rule(result):
             os.remove(path)
     if result is not None:
         if JS:
-            js = {"auth_self": "AUTH_SELF", "yes": "YES"}[result]
+            js, condition = {
+                "auth_self": ("AUTH_SELF", "true"),
+                "yes": ("YES", "true"),
+                "yes-by-details": ("YES", DETAILS),
+            }[result]
             text = (
                 "polkit.addRule(function (action, subject) {\n"
-                f'  if (action.id == "{ACTION}" && /^tester2?$/.test(subject.user))\n'
+                f'  if (action.id == "{ACTION}" && /^tester2?$/.test(subject.user)\n'
+                f"      && {condition})\n"
                 f"    return polkit.Result.{js};\n"
+                "  if (action.id == \"%s\" && /^tester2?$/.test(subject.user))\n"
+                "    return polkit.Result.AUTH_SELF;\n"
                 "});\n"
-            )
+            ) % ACTION
             path = JS_RULE
         else:
             text = (
@@ -206,6 +224,13 @@ check("the helper's user has no login shell", helper_user.pw_shell.endswith("nol
 check("its home is the folder, which pkexec changes into", helper_user.pw_dir == STATE,
       helper_user.pw_dir)
 
+# --- the action as shipped: the password every time, and only when active
+verbose = subprocess.run(["pkaction", "--verbose", "--action-id", ACTION],
+                         capture_output=True, text=True).stdout
+implicit = dict(re.findall(r"implicit (\w+):\s*(\S+)", verbose))
+check("the shipped action asks for the user's own password, every time",
+      implicit == {"any": "no", "inactive": "no", "active": "auth_self"}, verbose)
+
 # --- no rule: the defaults refuse a process outside an active session
 set_rule(None)
 result, _ = run("tester", ["availability"])
@@ -266,17 +291,45 @@ check("two unlocks at once show one dialog and get the same key",
       len(parts) == 2 and parts[0] == parts[1] == recreated and dialogs == 1,
       f"{result} dialogs={dialogs}")
 
-# --- a rule that says yes without a password
-set_rule("yes")
-result, _ = run("tester", ["availability"])
-check("a passwordless rule blocks it", result.startswith("Blocked(PasswordlessRule"), result)
-before = open(secret, "rb").read()
-result, dialogs = run("tester", ["sign", "vault-1", "challenge-1"], answer="right")
-check("and stops the helper before it runs",
-      result.startswith("err unavailable") and "without a password" in result and dialogs == 0,
-      f"{result} dialogs={dialogs}")
-check("the secret is untouched", open(secret, "rb").read() == before)
-set_rule("auth_self")
+# --- a rule that says yes without a password, added after turning on
+def passwordless(rule, label):
+    set_rule(rule)
+    result, _ = run("tester", ["availability"])
+    check(f"{label} blocks it", result.startswith("Blocked(PasswordlessRule"), result)
+    result, _ = run("tester", ["sign", "vault-1", "challenge-1"], answer="right")
+    check(f"{label}: unlocking deletes the half and says it's gone",
+          result.startswith("err not_found") and "without a password" in result
+          and "was deleted" in result, result)
+    set_rule("auth_self")
+    result, dialogs = run("tester", ["sign", "vault-1", "challenge-1"], answer="right")
+    check(f"{label}: with the rule gone, the half stays gone",
+          result.startswith("err not_found") and "is gone" in result and dialogs == 0,
+          f"{result} dialogs={dialogs}")
+    result, _ = run("tester", ["create", "vault-1", "challenge-1"], answer="right")
+    check(f"{label}: turning on again works", result.startswith("ok"), result)
+
+
+passwordless("yes", "a passwordless rule")
+
+
+def details_only():
+    """A rule that says yes only on pkexec's details isn't seen by the check
+    before pkexec: polkit refuses details from a caller that isn't trusted.
+    Pinned, so a change in polkit (or a way around it) shows here."""
+    label = "known limit: a passwordless rule on pkexec's details alone"
+    set_rule("yes-by-details")
+    result, _ = run("tester", ["availability"])
+    check(f"{label} isn't seen by the check", result.startswith("Available"), result)
+    result, dialogs = run("tester", ["sign", "vault-1", "challenge-1"], answer="right")
+    check(f"{label}: pkexec runs the helper without a dialog",
+          result.startswith("ok") and dialogs == 0, f"{result} dialogs={dialogs}")
+    set_rule("auth_self")
+
+
+if JS:
+    details_only()
+else:
+    print("SKIP known limit, a passwordless rule on pkexec's details: .pkla rules can't test details")
 
 # --- turning off
 result, _ = run("tester", ["delete", "vault-1"])

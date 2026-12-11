@@ -20,10 +20,12 @@ use crate::confirm::{self, Localized};
 /// Asks whether to fill the login in `prompt`; blocks until the user
 /// answers, so call it off the main thread.
 pub fn confirm_fill(app: &AppHandle, prompt: &FillPrompt) -> bool {
-    // Only a prompt that shows what it confirms: not Linux's polkit dialog.
-    if biometrics::availability()
-        .kind()
-        .is_some_and(biometrics::Kind::confirms)
+    // Only a prompt that shows what it confirms: not Linux's polkit dialog,
+    // which isn't even looked for there.
+    if biometrics::CONFIRMS
+        && biometrics::availability()
+            .kind()
+            .is_some_and(biometrics::Kind::confirms)
     {
         match biometrics::authenticate(fill_reason(prompt).pick()) {
             Ok(()) => return true,

@@ -14,7 +14,14 @@
 //!   `mac ‖ half`: neither alone is worth anything.
 //! - polkit's answer is checked before every run without a dialog: a rule
 //!   that says "yes" without a password would let any program of the user
-//!   run the helper silently, so that counts as unavailable.
+//!   run the helper silently. [`availability`] then says
+//!   [`Blocker::PasswordlessRule`](super::Blocker), and [`sign`] deletes the
+//!   half and says [`NotFound`](crate::Error::NotFound), so the app turns
+//!   device unlock off. Not seen this way: a password that PAM itself skips
+//!   (an empty one with `nullok`, `pam_permit`), and a rule that says "yes"
+//!   only on the details `pkexec` gives, which polkit takes from trusted
+//!   callers only.
+//! - `pkexec` is stopped if its dialog stays open for three minutes.
 //! - [`authenticate`] (a yes/no with a reason) is not offered: polkit's
 //!   dialog text is fixed by the action and can't say what is being approved.
 

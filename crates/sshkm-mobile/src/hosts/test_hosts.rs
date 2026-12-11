@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 
 use sshkm_core::ErrorCode;
 
-use super::{HostStore, lock};
+use super::{HostStore, Kept, lock};
 use crate::CoreError;
 
 /// Host blocks of each kind the terminal tells apart: plain, through a jump
@@ -70,7 +70,13 @@ impl HostStore {
                 detail: "the phone carries hosts already".into(),
             });
         }
-        self.commit(generation, &current, Some(CONFIG), Some(KNOWN_HOSTS), false)?;
+        self.commit(
+            generation,
+            &current,
+            Some(CONFIG),
+            Some(KNOWN_HOSTS),
+            Kept::NONE,
+        )?;
         Ok(())
     }
 
@@ -96,7 +102,7 @@ impl HostStore {
             config,
             "\nHost {alias}\n    HostName 127.0.0.1\n    Port {port}\n    User tester\n"
         );
-        self.commit(generation, &current, Some(&config), None, false)?;
+        self.commit(generation, &current, Some(&config), None, Kept::NONE)?;
         Ok(())
     }
 }

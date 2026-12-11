@@ -14,6 +14,7 @@ import dev.sshkeymanager.android.ui.coreCode
 import dev.sshkeymanager.android.ui.messageFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -123,8 +124,8 @@ class UndoViewModel(
         /** What the Undo did; `peer` names the sync for the screen's heading. */
         data class Done(val result: UndoResult, val peer: String) : State
 
-        /** The preview couldn't be made. */
-        data class Failed(@param:StringRes val error: Int) : State
+        /** The preview couldn't be made; `retry` unless looking again can't help (undone already). */
+        data class Failed(@param:StringRes val error: Int, val retry: Boolean = true) : State
     }
 
     private val mutableState = MutableStateFlow<State>(State.Loading)
@@ -142,7 +143,7 @@ class UndoViewModel(
             mutableState.value =
                 preview.fold(
                     onSuccess = { State.Preview(it) },
-                    onFailure = { State.Failed(historyMessage(it)) },
+                    onFailure = { failed(it) },
                 )
         }
     }
@@ -169,24 +170,34 @@ class UndoViewModel(
         mutableState.value = shown.copy(undoing = true, error = null, stale = false)
         viewModelScope.launch {
             val choices = UndoChoices(hosts = shown.hosts.toList(), vault = shown.vault.toList())
-            val done = attempt(io) { bridge.undo(id, choices) }
+            // An Undo started finishes in the core either way: what shows the
+            // vault reads it again even if this screen went meanwhile.
+            val done =
+                withContext(NonCancellable) {
+                    attempt(io) { bridge.undo(id, choices) }.also { if (it.isSuccess) onChanged() }
+                }
             mutableState.value =
                 done.fold(
                     onSuccess = { State.Done(it, shown.preview.peerName) },
-                    onFailure = {
-                        shown.copy(
-                            undoing = false,
-                            error = historyMessage(it),
-                            stale = it.coreCode == ErrorCode.CONFLICT,
-                        )
+                    onFailure = { error ->
+                        when (error.coreCode) {
+                            // Refused before it began: the preview stays, Undo again.
+                            ErrorCode.BUSY -> shown.copy(undoing = false, error = historyMessage(error))
+                            ErrorCode.ALREADY_EXISTS -> failed(error)
+                            // Anything else used the preview up: look again.
+                            else -> shown.copy(undoing = false, error = historyMessage(error), stale = true)
+                        }
                     },
                 )
-            if (done.isSuccess) onChanged()
         }
     }
 
+    private fun failed(error: Throwable): State.Failed =
+        State.Failed(historyMessage(error), retry = error.coreCode != ErrorCode.ALREADY_EXISTS)
+
     override fun onCleared() {
-        // Whatever the core opened of the record's copy goes with the screen.
+        // Whatever the core opened of the record's copy goes with the screen;
+        // the core waits for no vault work to drop it.
         runCatching { bridge.close() }
     }
 }

@@ -429,7 +429,8 @@ impl SyncStore for PhoneSide<'_> {
                 config_revision: write.config_revision.clone(),
                 known_hosts: write.known.as_ref().map(ToString::to_string),
                 known_revision: write.known_revision.clone(),
-                keep_backup: write.deletes,
+                keep_config_backup: write.deletes,
+                keep_known_backup: false,
             })
             .map_err(|_| PairingFailure::NotSaved)?;
         // Both files go in one change.

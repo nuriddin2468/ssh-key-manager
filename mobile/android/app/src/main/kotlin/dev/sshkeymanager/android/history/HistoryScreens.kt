@@ -1,7 +1,9 @@
 package dev.sshkeymanager.android.history
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +29,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -274,8 +280,11 @@ private fun BothSides(peer: String, counts: HistoryCounts) {
 fun UndoScreen(viewModel: UndoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val shown = state
-    // No way back while the Undo writes: it finishes either way.
-    val back = if (shown is UndoViewModel.State.Preview && shown.undoing) null else onBack
+    // No way back while the Undo writes, the system's back included: it
+    // finishes either way, and its result shows here.
+    val undoing = shown is UndoViewModel.State.Preview && shown.undoing
+    BackHandler(enabled = undoing) {}
+    val back = if (undoing) null else onBack
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.history_title), onBack = back) },
@@ -285,7 +294,7 @@ fun UndoScreen(viewModel: UndoViewModel, onBack: () -> Unit, onDone: () -> Unit)
                 UndoViewModel.State.Loading -> Loading(stringResource(R.string.undo_opening))
                 is UndoViewModel.State.Failed -> {
                     ErrorText(stringResource(shown.error))
-                    SecondaryButton(stringResource(R.string.undo_look_again), onClick = viewModel::load)
+                    if (shown.retry) SecondaryButton(stringResource(R.string.undo_look_again), onClick = viewModel::load)
                 }
                 is UndoViewModel.State.Preview -> PreviewBody(shown, viewModel, onDone)
                 is UndoViewModel.State.Done -> DoneBody(shown.result, shown.peer, onDone)
@@ -461,8 +470,17 @@ private fun DoneBody(result: UndoResult, peer: String, onDone: () -> Unit) {
     val left = result.failed.isNotEmpty() || result.skipped.isNotEmpty() || result.vaultLeft || result.hostsLeft || result.keysLeft
     val untitled = stringResource(R.string.history_untitled)
     val names = { list: List<String> -> list.joinToString(", ") { it.ifEmpty { untitled } } }
-    // The preview's heading stays: what was undone.
-    Heading(stringResource(R.string.undo_title, peer))
+    // The preview's heading stays: what was undone. Focus goes to it, as the
+    // button that was focused is gone.
+    val focus = remember { FocusRequester() }
+    Text(
+        text = stringResource(R.string.undo_title, peer),
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        // As Heading's title, and focusable so focus can land on it.
+        modifier = Modifier.focusRequester(focus).focusable().semantics { heading() },
+    )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(10.dp),

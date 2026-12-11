@@ -32,8 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -48,6 +46,7 @@ import dev.sshkeymanager.android.logins.Monogram
 import dev.sshkeymanager.android.ui.components.ContentMaxWidth
 import dev.sshkeymanager.android.ui.components.EmptyState
 import dev.sshkeymanager.android.ui.components.ErrorText
+import dev.sshkeymanager.android.ui.components.ListSubheading
 import dev.sshkeymanager.android.ui.components.ScreenGutter
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.VaultTopBar
@@ -93,11 +92,11 @@ fun ServersScreen(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 if (tabs.isNotEmpty()) {
-                    item(key = "sessions-heading") { SectionHeading(stringResource(R.string.servers_sessions)) }
+                    item(key = "sessions-heading") { GroupSubheading(stringResource(R.string.servers_sessions)) }
                     items(tabs, key = { "tab-${it.id}" }) { tab ->
                         SessionRow(tab, onClick = { onOpenSession(tab.id) })
                     }
-                    item(key = "servers-heading") { SectionHeading(stringResource(R.string.servers_all)) }
+                    item(key = "servers-heading") { GroupSubheading(stringResource(R.string.servers_all)) }
                 }
                 when {
                     state.unreadable ->
@@ -140,13 +139,8 @@ fun ServersScreen(
 }
 
 @Composable
-private fun SectionHeading(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 16.dp, bottom = 4.dp).semantics { heading() },
-    )
+private fun GroupSubheading(text: String) {
+    ListSubheading(text, Modifier.padding(start = ScreenGutter, end = ScreenGutter, top = 16.dp, bottom = 4.dp))
 }
 
 @Composable

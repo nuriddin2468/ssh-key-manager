@@ -19,6 +19,10 @@ import dev.sshkeymanager.android.core.UndoVaultConflict
 import dev.sshkeymanager.android.core.UndoVaultItem
 import dev.sshkeymanager.android.core.VaultItemKind
 import dev.sshkeymanager.android.failed
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -169,7 +173,8 @@ class HistoryTest {
         assertEquals(UndoViewModel.State.Failed(R.string.history_busy), busy.state.value)
         history.failPreview = failed(ErrorCode.ALREADY_EXISTS)
         val undone = UndoViewModel("r1", history, main.dispatcher)
-        assertEquals(UndoViewModel.State.Failed(R.string.history_undone_already), undone.state.value)
+        // Looking again can't help there.
+        assertEquals(UndoViewModel.State.Failed(R.string.history_undone_already, retry = false), undone.state.value)
         // Busy while undoing: the preview stays, and Undo can be pressed again.
         history.failPreview = null
         history.failUndo = failed(ErrorCode.BUSY)
@@ -178,6 +183,55 @@ class HistoryTest {
         val shown = model.state.value as UndoViewModel.State.Preview
         assertEquals(R.string.history_busy, shown.error)
         assertFalse(shown.stale)
+    }
+
+    @Test
+    fun an_undo_that_used_the_preview_up_asks_to_look_again() {
+        // Failed in the core: the preview it kept is gone.
+        history.failUndo = failed(ErrorCode.IO)
+        val model = UndoViewModel("r1", history, main.dispatcher)
+        model.undo()
+        val shown = model.state.value as UndoViewModel.State.Preview
+        assertTrue(shown.stale)
+        assertEquals(R.string.error_storage, shown.error)
+        // Undone meanwhile (another way in): nothing to look at again.
+        history.failUndo = failed(ErrorCode.ALREADY_EXISTS)
+        model.load()
+        model.undo()
+        assertEquals(UndoViewModel.State.Failed(R.string.history_undone_already, retry = false), model.state.value)
+    }
+
+    @Test
+    fun an_undo_finishes_and_the_vault_is_read_again_if_the_screen_goes_meanwhile() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val changed = CountDownLatch(1)
+        val slow =
+            object : HistoryBridge by history {
+                override fun undo(id: String, choices: UndoChoices): UndoResult {
+                    started.countDown()
+                    release.await(5, TimeUnit.SECONDS)
+                    return history.undo(id, choices)
+                }
+            }
+        val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        try {
+            val store = ViewModelStore()
+            val factory = viewModelFactory { initializer { UndoViewModel("r1", slow, io, onChanged = { changed.countDown() }) } }
+            val model = ViewModelProvider.create(store, factory)[UndoViewModel::class]
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (model.state.value !is UndoViewModel.State.Preview && System.nanoTime() < deadline) Thread.sleep(10)
+            model.undo()
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            // The screen goes while the core writes.
+            store.clear()
+            release.countDown()
+            assertTrue("the vault wasn't read again", changed.await(5, TimeUnit.SECONDS))
+            assertEquals(1, history.undone.size)
+            assertEquals(1, history.closed)
+        } finally {
+            io.close()
+        }
     }
 
     @Test

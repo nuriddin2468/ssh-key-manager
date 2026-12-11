@@ -125,6 +125,20 @@ fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = modifier.semantics { heading() })
 }
 
+/**
+ * A heading over a group of rows in a list (a server's sessions, its
+ * settings): smaller than a [SectionHeading], in the accent colour.
+ */
+@Composable
+fun ListSubheading(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
 /** An error the screen reports, read out when it appears. */
 @Composable
 fun ErrorText(text: String, modifier: Modifier = Modifier) {

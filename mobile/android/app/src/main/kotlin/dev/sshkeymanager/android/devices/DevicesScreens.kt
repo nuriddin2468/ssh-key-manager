@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Phone
@@ -67,8 +68,8 @@ import dev.sshkeymanager.android.core.VaultNotSynced
 import dev.sshkeymanager.android.ui.components.ChoiceRow
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
-import dev.sshkeymanager.android.ui.components.SectionHeading
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.SectionHeading
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 import dev.sshkeymanager.android.ui.plusSaturating
 import dev.sshkeymanager.android.ui.toCount
@@ -607,13 +608,21 @@ private fun ReviewScreen(
     }
 }
 
+/** Keep this phone's or take the peer's: one radio group, read as one. */
+@Composable
+private fun KeepOrTakeChoices(peer: String, taken: Boolean?, onChoose: (Boolean) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        ChoiceRow(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
+        ChoiceRow(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+    }
+}
+
 /** One item both changed: keep this phone's (`false`) or take the computer's (`true`). */
 @Composable
 private fun KeepOrTake(label: String, peer: String, taken: Boolean?, onChoose: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        ChoiceRow(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
-        ChoiceRow(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+        KeepOrTakeChoices(peer, taken, onChoose)
     }
 }
 
@@ -659,8 +668,7 @@ private fun VaultConflictCard(
                     }
                 }) { Text(stringResource(R.string.review_show_values, field.label)) }
             }
-            ChoiceRow(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
-            ChoiceRow(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+            KeepOrTakeChoices(peer, taken, onChoose)
         }
     }
     shown?.let { (field, values) ->

@@ -189,6 +189,8 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                 onUse = session::touch,
                                 onChanged = { session.changed() },
                                 firstSync = graph.firstSync,
+                                // The list, not the record: it opens no copy.
+                                undone = { id -> graph.history.list().any { it.id == id && it.undone != null } },
                             )
                         },
                         onBack = back,

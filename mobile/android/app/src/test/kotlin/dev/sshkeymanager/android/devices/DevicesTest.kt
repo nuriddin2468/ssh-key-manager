@@ -19,6 +19,7 @@ import dev.sshkeymanager.android.device.Networks
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -175,6 +176,7 @@ class DevicesTest {
         presenceCheckMs: Long = DevicesViewModel.PRESENCE_CHECK_MS,
         firstSync: FirstSyncWait = FirstSyncWait(),
         firstSyncMs: Long = DevicesViewModel.FIRST_SYNC_MS,
+        undone: (String) -> Boolean = { false },
     ) = DevicesViewModel(
         bridge,
         discovery,
@@ -187,6 +189,7 @@ class DevicesTest {
         presenceCheckMs = presenceCheckMs,
         firstSync = firstSync,
         firstSyncMs = firstSyncMs,
+        undone = undone,
     )
 
     /** On screen, once it is reachable and has its list: the work [DevicesViewModel.show] starts is done. */
@@ -530,6 +533,32 @@ class DevicesTest {
             assertTrue(uses.get() > before)
             bridge.incoming!!.ended(SyncEnd.Synced("Mac mini", report, "key of Mac mini"))
             assertEquals("Mac mini", (model.reaches { it.sync is SyncState.Done }.sync as SyncState.Done).peer)
+            model.hide()
+        }
+
+    @Test
+    fun `the summary offers no Undo once its sync is undone`() =
+        runTest(main.dispatcher) {
+            val recorded = report.copy(record = "r1")
+            val bridge = FakeSync { SyncEnd.Synced("MacBook Pro", recorded, "key of MacBook Pro") }
+            val discovery = FakeDiscovery()
+            val undone = AtomicBoolean(false)
+            val model = model(bridge, discovery, undone = { it == "r1" && undone.get() })
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            val done = model.reaches { it.sync is SyncState.Done }.sync as SyncState.Done
+            assertEquals("r1", done.report.record)
+            // Back on screen after an Undo of it in part: still offered.
+            model.hide()
+            model.showAndSettle()
+            assertEquals("r1", (model.uiState.value.sync as SyncState.Done).report.record)
+            // Undone: the summary stays, without its Undo.
+            model.hide()
+            undone.set(true)
+            model.show()
+            val after = model.reaches { (it.sync as? SyncState.Done)?.report?.record == null }.sync as SyncState.Done
+            assertEquals(recorded.copy(record = null), after.report)
             model.hide()
         }
 

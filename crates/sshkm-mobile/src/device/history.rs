@@ -336,6 +336,8 @@ impl PhoneDevice {
     /// here (`settled`).
     pub fn undo_preview(&self, id: &str) -> Result<UndoPreview, CoreError> {
         let _turn = self.turn().ok_or_else(busy)?;
+        // A lock or the screen closed meanwhile: this preview isn't kept.
+        let session = self.vault.undo_session();
         let key = self.history_key();
         let hasher = self.vault_hasher();
         let listed = history::list(&self.folder, &key);
@@ -362,12 +364,18 @@ impl PhoneDevice {
         // Nothing left to write or to choose: as Undo would, the record is
         // marked undone, so it doesn't stay to undo with nothing to do.
         if pending.nothing_left() {
-            preview.settled = undo::settle(&self.folder, &key, &record.id).unwrap_or(false);
+            preview.settled =
+                undo::settle(&self.folder, &key, &record.id).unwrap_or_else(|error| {
+                    log::warn!(
+                        "sync history: a record with nothing left wasn't marked undone: {error}"
+                    );
+                    false
+                });
             if preview.settled {
                 return Ok(preview);
             }
         }
-        self.vault.keep_undo(pending)?;
+        self.vault.keep_undo(pending, session)?;
         Ok(preview)
     }
 
@@ -401,15 +409,39 @@ impl PhoneDevice {
                 hosts: &choices.hosts,
                 vault: &choices.vault,
             },
+            // What failed is said in the result (`vaultLeft`, `hostsLeft`,
+            // `keysLeft`) and logged, as on a computer.
             Writers {
                 vault: |put_back: &BTreeSet<String>| {
                     self.undo_vault(&pending, &record.vault, put_back, &hasher, &mut result)
+                        .map_err(|error| {
+                            log::warn!(
+                                "sync history: an Undo's vault part wasn't written: {error}"
+                            );
+                        })
                         .ok()
                 },
-                config: |changes: &[Change]| self.undo_hosts(&pending, changes).is_ok(),
-                known: |keys: &[ServerKey]| self.undo_keys(&pending, keys).ok(),
+                config: |changes: &[Change]| {
+                    self.undo_hosts(&pending, changes)
+                        .map_err(|error| {
+                            log::warn!("sync history: an Undo's hosts weren't written: {error}");
+                        })
+                        .is_ok()
+                },
+                known: |keys: &[ServerKey]| {
+                    self.undo_keys(&pending, keys)
+                        .map_err(|error| {
+                            log::warn!(
+                                "sync history: an Undo's server keys weren't taken out: {error}"
+                            );
+                        })
+                        .ok()
+                },
             },
         );
+        if let Some(error) = &ran.unmarked {
+            log::warn!("sync history: an Undo wasn't marked on its record: {error}");
+        }
         result.hosts = counts(ran.hosts);
         result.keys_removed = ran.keys_removed;
         result.hosts_left = ran.hosts_left;
@@ -511,9 +543,10 @@ impl PhoneDevice {
             config_revision: pending.config_revision.clone(),
             known_hosts: None,
             known_revision: String::new(),
-            keep_backup: changes
+            keep_config_backup: changes
                 .iter()
                 .any(|change| matches!(change, Change::Delete(_))),
+            keep_known_backup: false,
         })?;
         Ok(())
     }
@@ -537,12 +570,15 @@ impl PhoneDevice {
                 config_revision: String::new(),
                 known_hosts: Some(known.to_string()),
                 known_revision: pending.known_revision.clone(),
-                keep_backup: true,
+                keep_config_backup: false,
+                keep_known_backup: true,
             })?;
         }
         // The lines are out: a note that wasn't written lets a later sync
         // add them back, which it says.
-        let _ = history::note_undone_keys(&self.folder, keys);
+        if let Err(error) = history::note_undone_keys(&self.folder, keys) {
+            log::warn!("sync history: undone server keys weren't noted: {error}");
+        }
         Ok(u32::try_from(removed).unwrap_or(u32::MAX))
     }
 }

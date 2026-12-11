@@ -115,6 +115,17 @@ fn a_sync_is_listed_opened_and_undone_every_part() {
             .known_hosts
             .contains(SERVER_KEY)
     );
+    // A kept backup of each file that lost lines: the host blocks and the
+    // server keys.
+    let kept = |file: &str| {
+        std::fs::read_dir(pair.phone.hosts.backups())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(file) && name.ends_with(".kept.bak"))
+            .count()
+    };
+    assert_eq!((kept("config."), kept("known_hosts.")), (1, 1));
     let item = &pair.phone.sync_history()[0];
     assert!(item.undone.is_some() && !item.undoable);
     // Undone: a second Undo is refused.
@@ -282,5 +293,64 @@ fn one_at_a_time_and_the_preview_goes_with_the_lock() {
     assert_eq!(
         code(&pair.phone.undo_preview(&id).unwrap_err()),
         ErrorCode::VaultLocked
+    );
+}
+
+#[test]
+fn a_preview_worked_out_across_a_lock_or_a_close_isn_t_kept() {
+    let (pair, id, _) = synced();
+    let vault = &pair.phone.vault;
+    pair.phone.undo_preview(&id).unwrap();
+    let pending = vault.take_undo(&id).unwrap();
+
+    // Nothing ended previews: kept.
+    let session = vault.undo_session();
+    vault.keep_undo(pending, session).unwrap();
+    let pending = vault.take_undo(&id).unwrap();
+
+    // Locked and unlocked while it was worked out: refused, look again.
+    let session = vault.undo_session();
+    vault.lock();
+    vault.unlock(MASTER.into()).unwrap();
+    let Err(error) = vault.keep_undo(pending, session) else {
+        panic!("a preview from before the lock was kept");
+    };
+    assert_eq!(code(&error), ErrorCode::Conflict);
+
+    // The screen closed while it was worked out: the same.
+    pair.phone.undo_preview(&id).unwrap();
+    let pending = vault.take_undo(&id).unwrap();
+    let session = vault.undo_session();
+    pair.phone.undo_close();
+    assert!(vault.keep_undo(pending, session).is_err());
+    assert_eq!(
+        code(&pair.phone.undo(&id, UndoChoices::default()).unwrap_err()),
+        ErrorCode::Conflict
+    );
+}
+
+#[test]
+fn closing_a_preview_waits_for_no_vault_work() {
+    let (pair, id, _) = synced();
+    pair.phone.undo_preview(&id).unwrap();
+    let (closed, done) = std::sync::mpsc::channel();
+    // The vault is held, as a save holds it; the screen closes meanwhile.
+    pair.phone
+        .vault
+        .change(|_| {
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    pair.phone.undo_close();
+                    closed.send(()).unwrap();
+                });
+                done.recv_timeout(std::time::Duration::from_secs(5))
+                    .expect("closing waited for the vault");
+            });
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        code(&pair.phone.undo(&id, UndoChoices::default()).unwrap_err()),
+        ErrorCode::Conflict
     );
 }

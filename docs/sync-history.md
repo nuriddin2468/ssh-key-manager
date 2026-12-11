@@ -125,8 +125,9 @@ changes them.
   folder don't push a real record out. A record or copy is read only up to its size limit,
   and a copy only under a record's own id.
 - **The phone after a new recovery key on the computer.** The phone's copies stay under the
-  old secret and no longer open there: those records undo the hosts' part only, and the
-  preview says the vault's part can't be (`NoCopy`).
+  old secret and no longer open there. Those records still undo the hosts, the server keys
+  and the vault items the sync added; what it changed or removed in the vault stays, and
+  the preview says why (`NoCopy`, only when the record has such items).
 
 ## Where the earlier values come from
 
@@ -315,15 +316,19 @@ owner-only, like the rest of `sync/`.
 - **The same Undo.** The preview, the writes and the rule for when a part is done are the
   core's (`sync/history/undo.rs`), used by the desktop and the phone alike. The phone
   writes its hosts through `HostStore::replace` at the revisions it read for the preview,
-  with a backup kept before deletions, as its sync does; a revision that changed since the
-  preview leaves that part to undo (`hostsLeft`, `keysLeft`). It takes one task at a time:
-  a sync or another Undo is refused while one runs (`Busy`).
-- **After a new recovery key** a record's copy no longer opens: the vault part can't be
-  undone, and the preview says why (`noCopy`); the hosts and server keys still can.
-- **Its screen**: My devices → "Sync history" (and Undo in a sync's summary): the list, a
-  record, the Undo preview with the choices, the result. The texts are the desktop's in the
-  phone's terms ("this phone", Servers, Passwords). The preview is kept in the vault's
-  session and dropped when it locks or the screen closes.
+  with a kept backup of each file that loses lines (the host blocks, the server keys); a
+  revision that changed since the preview leaves that part to undo (`hostsLeft`,
+  `keysLeft`). It takes one task at a time: a sync or another Undo is refused while one
+  runs (`Busy`).
+- **After a new recovery key** a record's copy no longer opens: what the sync changed or
+  removed in the vault stays, and the preview says why (`noCopy`); what it added still
+  goes, and so do the hosts and server keys.
+- **Its screen**: My devices → "Sync history" (and Undo in a sync's summary, until the
+  sync is undone): the list, a record, the Undo preview with the choices, the result. The
+  texts are the desktop's in the phone's terms ("this phone", Servers, Passwords). The
+  preview is kept in the vault's session and dropped when it locks or the screen closes,
+  without waiting for vault work; one worked out across either isn't kept. Back is off
+  while the Undo writes, and what shows the vault reads it again even if the screen went.
 
 ## Compatibility
 

@@ -2695,7 +2695,7 @@ const en = {
       blocked: {
         needsPackage:
           'The AppImage can’t add the system dialog. Install the .deb or .rpm package instead; your vault and settings stay as they are.',
-        incomplete: 'Some files it needs are missing. Reinstall the .deb or .rpm package.',
+        incomplete: 'Some of its files are missing or damaged. Reinstall the .deb or .rpm package.',
         needsPkexec:
           'Needs pkexec to show the system dialog. Install the pkexec package (on Fedora, polkit).',
         needsKeyring: 'Turn on your desktop’s keyring (GNOME Keyring or KWallet) to use this.',

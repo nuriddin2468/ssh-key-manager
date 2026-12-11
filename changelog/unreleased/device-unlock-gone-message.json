@@ -1,6 +1,6 @@
 {
   "kind": "fixed",
-  "en": "When unlocking with Touch ID, Windows Hello or the system password fails, every unlock screen and window now says why: it’s no longer set up, isn’t available right now, or the system didn’t confirm it’s you. When it’s no longer set up, the message stays and the master password field is ready.",
-  "ru": "Если разблокировать через Touch ID, Windows Hello или системный пароль не удалось, каждый экран и окно разблокировки теперь объясняет почему: она больше не настроена, сейчас недоступна или система не подтвердила, что это вы. Если она больше не настроена, сообщение остаётся, а поле мастер-пароля готово к вводу.",
-  "uz": "Touch ID, Windows Hello yoki tizim paroli bilan ochib boʻlmasa, har bir qulf ekrani va oynasi endi sababini aytadi: u endi sozlanmagan, hozir mavjud emas yoki tizim bu siz ekaningizni tasdiqlamadi. Endi sozlanmagan boʻlsa, xabar qoladi va asosiy parol maydoni kiritishga tayyor boʻladi."
+  "en": "When unlocking with Touch ID, Windows Hello or the system password fails, every unlock screen and window now says why: the method is no longer set up, isn’t available right now, or the system didn’t confirm it’s you. If it’s no longer set up, the message stays and the master password field is ready.",
+  "ru": "Если разблокировать через Touch ID, Windows Hello или системный пароль не удалось, каждый экран и окно разблокировки теперь объясняет почему: способ больше не настроен, сейчас недоступен или система не подтвердила, что это вы. Если способ больше не настроен, сообщение остаётся, а поле мастер-пароля готово к вводу.",
+  "uz": "Touch ID, Windows Hello yoki tizim paroli bilan ochib boʻlmasa, har bir qulf ekrani va oynasi endi sababini aytadi: bu usul endi sozlanmagan, hozir mavjud emas yoki tizim bu siz ekaningizni tasdiqlamadi. Usul endi sozlanmagan boʻlsa, xabar qoladi va asosiy parol maydoni kiritishga tayyor boʻladi."
 }

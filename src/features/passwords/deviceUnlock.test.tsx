@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient, useVaultStatus } from '@/api/queries';
 import type { BiometricKind } from '@/bindings/BiometricKind';
+import type { DeviceBlocker } from '@/bindings/DeviceBlocker';
 import type { VaultStatus } from '@/bindings/VaultStatus';
 import { Dialog } from '@/components/ui/Dialog';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -21,6 +22,8 @@ vi.mock('@/api/commands', () => ({ api }));
 /** Device unlock of `kind`, turned on here while `enabled`. */
 let kind: BiometricKind = 'touchId';
 let enabled = true;
+/** Linux: what stops device unlock now, as the status says. */
+let blocker: DeviceBlocker | null = null;
 
 function status(): VaultStatus {
   return {
@@ -43,9 +46,9 @@ function status(): VaultStatus {
       unlockKeysOnOpen: false,
     },
     device: {
-      kind,
-      unavailableReason: null,
-      blocker: null,
+      kind: blocker ? null : kind,
+      unavailableReason: blocker ? 'blocked' : null,
+      blocker,
       confirms: kind === 'touchId' || kind === 'windowsHello',
       enabled,
     },
@@ -72,6 +75,7 @@ describe('device unlock that fails', () => {
     queryClient.clear();
     kind = 'touchId';
     enabled = true;
+    blocker = null;
     api.vaultStatus.mockImplementation(async () => status());
   });
 
@@ -130,6 +134,27 @@ describe('device unlock that fails', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Unlocking with the system password is no longer set up for this vault.',
     );
+    await waitFor(() => expect(screen.getByLabelText('Master password')).toHaveFocus());
+  });
+
+  it('a broken install says to reinstall, not to try again', async () => {
+    kind = 'systemPassword';
+    render(wrap(<LockScreen />));
+    const button = await screen.findByRole('button', { name: 'Unlock with system password' });
+    // The helper is there but doesn't work: the next status calls the
+    // install incomplete.
+    api.vaultUnlockDevice.mockImplementation(async () => {
+      blocker = 'incomplete';
+      throw { code: 'unsupported', message: 'the device unlock helper refused the request' };
+    });
+    await userEvent.click(button);
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Some of its files are missing or damaged. Reinstall the .deb or .rpm package.',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Unlock with system password' })).toBeNull();
     await waitFor(() => expect(screen.getByLabelText('Master password')).toHaveFocus());
   });
 });

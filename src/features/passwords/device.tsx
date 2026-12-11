@@ -1,5 +1,6 @@
 import { Fingerprint, RectangleEllipsis, ScanFace } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useVaultStatus } from '@/api/queries';
 import type { BiometricKind } from '@/bindings/BiometricKind';
 import type { DeviceBlocker } from '@/bindings/DeviceBlocker';
 import type { AppError } from '@/lib/ipc';
@@ -73,23 +74,50 @@ export function useDeviceWords(kind: BiometricKind | null): DeviceWords | null {
   };
 }
 
+/** What went wrong, to show under the device button. */
+export interface DeviceProblem {
+  text: string;
+  /**
+   * Not available: the refreshed status may say why, and what to do (Linux:
+   * a missing or broken piece), which is shown instead (`useShownProblem`).
+   */
+  unavailable: boolean;
+}
+
 /**
  * What to say when device unlock failed, for the failures that are its own:
- * set up no more (`not_found`; the status is out of date then), not
- * available now, or the prompt didn't confirm the user. `null` for the rest,
- * and for a dismissed prompt, which is a choice.
+ * set up no more (`not_found`), not available (`unsupported`), or the prompt
+ * didn't confirm the user (`permission_denied`). The status is out of date
+ * after the first two: refresh it. `null` for the rest, and for a dismissed
+ * prompt, which is a choice.
  */
-export function deviceProblem(words: DeviceWords, error: AppError): string | null {
+export function deviceProblem(words: DeviceWords, error: AppError): DeviceProblem | null {
   switch (error.code) {
     case 'not_found':
-      return words.gone;
+      return { text: words.gone, unavailable: false };
     case 'unsupported':
-      return words.unavailable;
+      return { text: words.unavailable, unavailable: true };
     case 'permission_denied':
-      return words.failed;
+      return { text: words.failed, unavailable: false };
     default:
       return null;
   }
+}
+
+/** Whether the status may have changed with this failure. */
+export function staleAfter(error: AppError): boolean {
+  return error.code === 'not_found' || error.code === 'unsupported';
+}
+
+/**
+ * The text of `problem`: after "not available", the status's own reason
+ * once it has one, so a broken install says to reinstall rather than to try
+ * again.
+ */
+export function useShownProblem(problem: DeviceProblem | null): string | null {
+  const hint = useBlockerHint(useVaultStatus().data?.device.blocker ?? null);
+  if (!problem) return null;
+  return problem.unavailable && hint ? hint : problem.text;
 }
 
 /** Linux: why device unlock can't be turned on here, and what to do. */

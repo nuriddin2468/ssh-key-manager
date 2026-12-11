@@ -17,7 +17,14 @@ import { Tile } from '@/components/ui/Tile';
 import { VaultIcon } from '@/features/keys/VaultControls';
 import { cn } from '@/lib/cn';
 import type { AppError } from '@/lib/ipc';
-import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
+import {
+  DeviceIcon,
+  type DeviceProblem,
+  deviceProblem,
+  staleAfter,
+  useDeviceWords,
+  useShownProblem,
+} from './device';
 import { useVaultMutation } from './vault';
 
 interface VaultUnlockFormProps {
@@ -55,7 +62,8 @@ export function useVaultUnlock({
   const master = Boolean(status?.files.hasMasterPassword);
   const [password, setPassword] = useState('');
   const [wrong, setWrong] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<DeviceProblem | null>(null);
+  const shown = useShownProblem(problem);
   // Which way in is busy, for its button's spinner.
   const [via, setVia] = useState<'device' | 'master'>('master');
   const masterField = useRef<HTMLInputElement>(null);
@@ -68,7 +76,7 @@ export function useVaultUnlock({
 
   const keep = (error: AppError) => {
     if (!inline) return false;
-    setProblem(errorMessage(t, error));
+    setProblem({ text: errorMessage(t, error), unavailable: false });
     return true;
   };
   const unlock = useVaultMutation(api.vaultUnlock, {
@@ -83,10 +91,10 @@ export function useVaultUnlock({
     onSuccess: onUnlocked,
     onError: (error) => {
       if (error.code === 'cancelled') return true;
-      const text = deviceWords && deviceProblem(deviceWords, error);
-      if (!text) return keep(error);
-      setProblem(text);
-      if (error.code === 'not_found') void invalidateAll();
+      const found = deviceWords && deviceProblem(deviceWords, error);
+      if (!found) return keep(error);
+      setProblem(found);
+      if (staleAfter(error)) void invalidateAll();
       return true;
     },
   });
@@ -98,7 +106,7 @@ export function useVaultUnlock({
     master,
     password,
     wrong,
-    problem,
+    problem: shown,
     masterField,
     via,
     busy,

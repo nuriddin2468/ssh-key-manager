@@ -22,6 +22,11 @@ a dismissal; the "No polkit agent" text was dropped (below); turning it off name
 Linux method; the `.rpm`'s removal keeps the helper's secrets (Packaging). Two kinds of
 passwordless can't be seen (below): at the PAM level, and a rule on `pkexec`'s details
 alone, since polkit refuses those details from the app (the review asked for them).
+The second review changed: only a dismissal and a failed authentication count as the
+user's answer, other `pkexec` and helper failures as unavailable, and a helper that
+needs reinstalling as an incomplete install (below); a rule found while the vault is
+open removes the slot at once; the helper refuses a secret of the wrong length instead
+of replacing it, which could race another run.
 
 ## In short
 
@@ -179,10 +184,11 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
   (root, or the action's owner) and refuses the whole call otherwise ("Only trusted
   callers … can use CheckAuthorization() and pass details"; seen in every container).
   Such a rule is written by root for this program; the containers pin that it isn't
-  seen, so a change shows. A possible hardening, not done: polkit's
-  `org.freedesktop.policykit.owner` annotation could make the helper's user a trusted
-  caller for this action, and the helper could then ask with the details itself before
-  answering (to be checked; not on 22.04's polkit 0.105).
+  seen, so a change shows. A possible hardening, not built: polkit's
+  `org.freedesktop.policykit.owner` annotation (in polkit since 0.103, Bug 41025, so
+  22.04's 0.105 has it) can make the helper's user a trusted caller for this action;
+  the helper could then run `pkcheck` with `pkexec`'s details on its parent process
+  before answering, and refuse when a rule says yes without a password.
 - **Passwordless at the PAM level can't be seen**: a `polkit-1` PAM stack that accepts
   an empty password (`nullok` with no password set) or lets anyone in (`pam_permit`)
   still makes polkit answer "challenge", and the dialog then asks for nothing that
@@ -200,6 +206,14 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
   start after the app.
 - **A dialog left open** is stopped after three minutes and counts as dismissed, so a
   forgotten dialog doesn't hold the one-at-a-time guard below.
+- **Only the user's answer is "didn't confirm it's you"**: a dismissal is cancelled, and
+  polkit's "Not authorized" (a wrong password three times, a finger not recognised) is
+  a failed confirmation. Every other `pkexec` or helper failure is unavailable, so a
+  broken install never asks the user to try again. When the helper runs but fails in a
+  way only reinstalling fixes (it refuses the request, can't keep its secret, isn't set
+  up, or gives no usable answer), the install counts as incomplete until the helper's
+  file changes (a reinstall) or it runs well: Settings and the unlock screens then say
+  to reinstall.
 - Today Settings hides the row when the system offers nothing. On Linux it shows the
   row turned off and disabled, with the reason, for the reasons a user can fix or should
   know about (the "yes" rows). The friend on the AppImage then learns why.
@@ -223,7 +237,8 @@ offer the master password as after any failure. Never two system dialogs at once
   opens the slot, and it is forgotten as when the slot is removed today.
 - **The slot is removed** (new recovery key, turned off elsewhere): as today.
 - **A rule that lets it run without a password** (above): the half is deleted and the
-  slot goes at the next unlock with the master password.
+  slot goes at once if the vault is open, else at the next unlock with the master
+  password.
 - **The package is removed**: unavailable, but the link stays, so an upgrade (which
   replaces the files) or a reinstall brings it back. `apt purge` deletes the secrets;
   `dnf remove` keeps them (the `.rpm` has no post-remove script, and rpm has no purge):

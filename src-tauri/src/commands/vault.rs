@@ -24,13 +24,13 @@ use crate::types::{BiometricKind, CopyField, CopyResult, OtpCode, VaultState, Va
 use crate::vault::{LockReason, VaultSettings, Weakening};
 
 #[tauri::command]
-pub async fn vault_status(state: State<'_, Shared>) -> AppResult<VaultStatus> {
-    blocking(&state, status).await
+pub async fn vault_status(app: AppHandle, state: State<'_, Shared>) -> AppResult<VaultStatus> {
+    blocking(&state, move |state| status(&app, state)).await
 }
 
-fn status(state: &crate::state::AppState) -> AppResult<VaultStatus> {
+fn status(app: &AppHandle, state: &crate::state::AppState) -> AppResult<VaultStatus> {
     let paths = state.vault.paths();
-    let files = vault::probe(&paths)?;
+    let mut files = vault::probe(&paths)?;
     let state_now = if state.vault.is_unlocked() {
         VaultState::Unlocked
     } else if files.exists {
@@ -43,6 +43,19 @@ fn status(state: &crate::state::AppState) -> AppResult<VaultStatus> {
         files.vault_id.as_deref(),
         &files.device_slots,
     );
+    // Device unlock turned itself off (now or while locked) and the vault
+    // is open: its slot goes at once.
+    if state_now == VaultState::Unlocked
+        && device_unlock::retired_for(state.vault.data_dir(), files.vault_id.as_deref())
+    {
+        let removed = state.vault.with_quietly(app, |vault| {
+            device_unlock::remove_retired(state.vault.data_dir(), vault);
+            Ok(())
+        });
+        if removed.is_ok() {
+            files = vault::probe(&paths)?;
+        }
+    }
     Ok(VaultStatus {
         state: state_now,
         files,
@@ -187,7 +200,7 @@ fn turn_off_words(kind: Option<BiometricKind>) -> (Localized, Localized) {
                 "This computer will no longer open the password vault with your fingerprint. \
                  You can turn it on again with the master password.",
                 "Этот компьютер больше не будет открывать хранилище паролей отпечатком пальца. \
-                 Её можно снова включить, введя мастер-пароль.",
+                 Разблокировку можно снова включить, введя мастер-пароль.",
                 "Bu kompyuter parollar omborini endi barmoq izi bilan ochmaydi. \
                  Uni asosiy parol bilan qayta yoqish mumkin.",
             ),
@@ -202,7 +215,7 @@ fn turn_off_words(kind: Option<BiometricKind>) -> (Localized, Localized) {
                 "This computer will no longer open the password vault with the system password. \
                  You can turn it on again with the master password.",
                 "Этот компьютер больше не будет открывать хранилище паролей системным паролем. \
-                 Её можно снова включить, введя мастер-пароль.",
+                 Разблокировку можно снова включить, введя мастер-пароль.",
                 "Bu kompyuter parollar omborini endi tizim paroli bilan ochmaydi. \
                  Uni asosiy parol bilan qayta yoqish mumkin.",
             ),

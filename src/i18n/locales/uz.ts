@@ -2737,7 +2737,7 @@ const uz = {
         needsPackage:
           'AppImage tizim oynasini qoʻsha olmaydi. Uning oʻrniga .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar oʻz holicha qoladi.',
         incomplete:
-          'Buning uchun kerakli fayllar yetishmayapti. .deb yoki .rpm paketini qayta oʻrnating.',
+          'Buning uchun kerakli fayllarning bir qismi yoʻq yoki buzilgan. .deb yoki .rpm paketini qayta oʻrnating.',
         needsPkexec:
           'Tizim oynasini koʻrsatish uchun pkexec kerak. pkexec paketini oʻrnating (Fedorada — polkit).',
         needsKeyring:

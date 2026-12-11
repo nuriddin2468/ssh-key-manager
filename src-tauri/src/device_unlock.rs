@@ -179,6 +179,10 @@ pub fn status(
     }
 }
 
+fn forget_availability() {
+    *AVAILABILITY.lock().unwrap_or_else(PoisonError::into_inner) = None;
+}
+
 /// What the system offers, or why it offers nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Offer {
@@ -187,9 +191,10 @@ struct Offer {
     blocker: Option<DeviceBlocker>,
 }
 
+static AVAILABILITY: Mutex<Option<(Instant, Offer)>> = Mutex::new(None);
+
 fn availability() -> Offer {
-    static CACHE: Mutex<Option<(Instant, Offer)>> = Mutex::new(None);
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut cache = AVAILABILITY.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((at, offer)) = cache.as_ref()
         && at.elapsed() < AVAILABILITY_TTL
     {
@@ -324,14 +329,7 @@ pub fn after_other_unlock(data_dir: &Path, vault: &mut Vault) {
         return;
     }
     if link.retired {
-        match vault.disable_device_unlock(&link.slot_id) {
-            Ok(()) => {
-                if let Err(error) = save_link(data_dir, None) {
-                    log::warn!("device unlock's retired link stays: {error}");
-                }
-            }
-            Err(error) => log::warn!("device unlock's old slot stays for now: {error}"),
-        }
+        drop_retired(data_dir, &link, vault);
         return;
     }
     if !biometrics::BOUND_KEYS || link.scheme != Scheme::Store {
@@ -487,6 +485,34 @@ pub fn disable(data_dir: &Path, link: &DeviceLink) -> AppResult<()> {
     save_link(data_dir, None)
 }
 
+/// A link that turned itself off: true when there is one, for `vault_id`.
+pub fn retired_for(data_dir: &Path, vault_id: Option<&str>) -> bool {
+    load_link(data_dir).is_some_and(|link| link.retired && Some(link.vault_id.as_str()) == vault_id)
+}
+
+/// With the vault open: removes the slot of a link that turned itself off
+/// (see [`retired_for`]), and the link. At once rather than at the next
+/// unlock, so the vault holds no slot that nothing opens.
+pub fn remove_retired(data_dir: &Path, vault: &mut Vault) {
+    if let Some(link) = load_link(data_dir)
+        && link.retired
+        && link.vault_id == vault.vault_id()
+    {
+        drop_retired(data_dir, &link, vault);
+    }
+}
+
+fn drop_retired(data_dir: &Path, link: &DeviceLink, vault: &mut Vault) {
+    match vault.disable_device_unlock(&link.slot_id) {
+        Ok(()) => {
+            if let Err(error) = save_link(data_dir, None) {
+                log::warn!("device unlock's retired link stays: {error}");
+            }
+        }
+        Err(error) => log::warn!("device unlock's old slot stays for now: {error}"),
+    }
+}
+
 /// [`retire`] after something went wrong, as the error to report.
 fn forget(data_dir: &Path, link: &DeviceLink, message: &str) -> AppError {
     retire(data_dir, link);
@@ -602,6 +628,11 @@ pub fn watch_screen_lock(runtime: Arc<VaultRuntime>, app: AppHandle) {
 
 #[allow(clippy::needless_pass_by_value, reason = "used with map_err")]
 fn os_error(error: sshkm_os::Error) -> AppError {
+    // What the system offers may have changed with this (Linux: a helper
+    // that needs reinstalling): asked again at the next status.
+    if matches!(error, sshkm_os::Error::Unavailable(_)) {
+        forget_availability();
+    }
     let code = match error {
         sshkm_os::Error::Cancelled => ErrorCode::Cancelled,
         sshkm_os::Error::Unsupported | sshkm_os::Error::Unavailable(_) => ErrorCode::Unsupported,
@@ -752,6 +783,38 @@ mod tests {
         );
 
         after_other_unlock(&data, &mut vault);
+        assert!(load_link(&data).is_none());
+        assert!(
+            !vault::probe(&paths)
+                .unwrap()
+                .device_slots
+                .contains(&link.slot_id)
+        );
+    }
+
+    /// Retired while the vault is open: the slot goes at once, and only a
+    /// retired link's.
+    #[test]
+    fn a_retired_slot_goes_at_once_with_the_vault_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("m")).unwrap();
+        let id = vault.vault_id().to_owned();
+        let link = DeviceLink {
+            slot_id: vault.enable_device_unlock_with(&[5u8; 32]).unwrap(),
+            ..link(&id, "")
+        };
+        save_link(&data, Some(&link)).unwrap();
+        assert!(!retired_for(&data, Some(&id)));
+        remove_retired(&data, &mut vault);
+        assert_eq!(load_link(&data), Some(link.clone()));
+
+        mark_retired(&data, &link);
+        assert!(retired_for(&data, Some(&id)));
+        assert!(!retired_for(&data, Some("another vault")));
+        remove_retired(&data, &mut vault);
         assert!(load_link(&data).is_none());
         assert!(
             !vault::probe(&paths)

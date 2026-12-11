@@ -145,7 +145,9 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       halves, as a Mac without FileVault holds its keychain. A polkit rule that lets the
       action run without a password makes device unlock unavailable, checked again
       before every dialog; found while it is on, it turns it off (the keyring's half is
-      deleted at once, the slot goes at the next unlock with the master password). Not
+      deleted at once, the slot goes at once if the vault is open, else at the next
+      unlock with the master password). A broken install is said as such, never as a
+      failed sign-in. Not
       seen: a sign-in that is open at the PAM level (an empty password accepted,
       `pam_permit`), which leaves the vault as open as `sudo`, and a rule that lets only
       pkexec's run of the helper through by its details, which polkit doesn't show the

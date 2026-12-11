@@ -10,7 +10,14 @@ import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
-import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
+import {
+  DeviceIcon,
+  type DeviceProblem,
+  deviceProblem,
+  staleAfter,
+  useDeviceWords,
+  useShownProblem,
+} from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import {
@@ -109,7 +116,8 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
   const words = useDeviceWords(kind);
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<DeviceProblem | null>(null);
+  const shown = useShownProblem(problem);
 
   const enable = useVaultMutation((master: string) => api.vaultEnableDevice(master), {
     success: () => words.on,
@@ -120,13 +128,12 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
         setWrong(true);
         return true;
       }
+      const found = deviceProblem(words, error);
+      if (found === null) return false;
       // Here the master password is already given: "not now" rather than
-      // "use the master password".
-      const text = error.code === 'unsupported' ? words.notNow : deviceProblem(words, error);
-      if (text === null) return false;
-      setProblem(text);
-      // Settings then say why, where it is a rule or a missing piece.
-      if (error.code === 'unsupported') void invalidateAll();
+      // "use the master password", unless the status then says why.
+      setProblem(found.unavailable ? { ...found, text: words.notNow } : found);
+      if (staleAfter(error)) void invalidateAll();
       return true;
     },
   });
@@ -164,9 +171,9 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
             autoFocus
           />
           <p className="text-[12.5px] text-muted">{words.hint}</p>
-          {problem ? (
+          {shown ? (
             <p role="alert" className="text-pretty text-[12.5px] text-warning">
-              {problem}
+              {shown}
             </p>
           ) : null}
         </DialogBody>

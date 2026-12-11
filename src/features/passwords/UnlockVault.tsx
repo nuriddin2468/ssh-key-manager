@@ -9,7 +9,14 @@ import type { VaultFiles } from '@/bindings/VaultFiles';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { cn } from '@/lib/cn';
-import { DeviceIcon, deviceProblem, useDeviceWords } from './device';
+import {
+  DeviceIcon,
+  type DeviceProblem,
+  deviceProblem,
+  staleAfter,
+  useDeviceWords,
+  useShownProblem,
+} from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { VaultCard } from './VaultCard';
 import { requestSearchFocus, takeSearchFocusRequest, useVaultMutation } from './vault';
@@ -47,7 +54,8 @@ function UnlockForm({
   // Kept here, not in the device button: when unlocking finds device unlock
   // gone, the button goes and the message stays, and the master password
   // field takes the focus.
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<DeviceProblem | null>(null);
+  const shown = useShownProblem(problem);
   const masterField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!deviceKind && problem) masterField.current?.focus();
@@ -82,7 +90,7 @@ function UnlockForm({
           role="alert"
           className={cn('text-pretty text-[12.5px] text-warning', deviceKind && '-mt-2')}
         >
-          {problem}
+          {shown}
         </p>
       ) : null}
       {deviceKind ? (
@@ -133,7 +141,7 @@ function DeviceUnlock({
   onProblem: setProblem,
 }: {
   kind: BiometricKind;
-  onProblem: (problem: string | null) => void;
+  onProblem: (problem: DeviceProblem | null) => void;
 }) {
   const words = useDeviceWords(kind);
 
@@ -145,8 +153,8 @@ function DeviceUnlock({
       const problem = deviceProblem(words, error);
       if (problem === null) return false;
       setProblem(problem);
-      // Set up no more: the button goes, the message stays.
-      if (error.code === 'not_found') void invalidateAll();
+      // Set up no more, or blocked now: the button goes, the message stays.
+      if (staleAfter(error)) void invalidateAll();
       return true;
     },
   });

@@ -3,6 +3,7 @@
 use super::*;
 use crate::sync::history::{self, SyncRecord, VaultUndoOff};
 use crate::vault::sync::{TouchOp, Touched, UndoOf, VaultHistory, VaultUndoPlan, VaultUndone};
+use keepass::db::GroupId;
 
 /// The record id the tests undo by.
 const RECORD: &str = "1765450000000-00000000000000aa";
@@ -342,6 +343,81 @@ fn an_item_binned_since_is_the_users_choice() {
     assert_eq!(b.password(&bank), BANK_AFTER);
 }
 
+/// `a` and `b` share Bank in a folder, Work, in the bin or not; then `a`
+/// changes Bank's password and they sync. What `b`'s sync did, Bank's id,
+/// and Work on `b`.
+fn bank_in_a_folder(
+    work_in_bin: bool,
+) -> (tempfile::TempDir, Device, VaultHistory, String, GroupId) {
+    let (dir, mut a, mut b) = two();
+    let work = add_group(&mut a.vault, "Work");
+    if work_in_bin {
+        let bin = a.vault.recycle_bin();
+        a.vault.db.group_mut(work).unwrap().move_to(bin).unwrap();
+    }
+    let bank = add_entry_in(&mut a.vault, work, "Bank").uuid().to_string();
+    a.save();
+    a.edit(&bank, |input| input.password = Some(s(BANK_BEFORE)));
+    sync(&mut a, &mut b);
+    a.edit(&bank, |input| input.password = Some(s(BANK_AFTER)));
+    let history = sync(&mut a, &mut b).b.history;
+    assert_eq!(b.password(&bank), BANK_AFTER);
+    assert_eq!(touched(&history, &bank).in_bin, work_in_bin);
+    let work = group_named(&b.vault, "Work")[0];
+    (dir, b, history, bank, work)
+}
+
+fn move_group(device: &mut Device, group: GroupId, to: GroupId) {
+    device
+        .vault
+        .db
+        .group_mut(group)
+        .unwrap()
+        .move_to(to)
+        .unwrap();
+    device.save();
+}
+
+#[test]
+fn an_entry_binned_through_its_folder_since_is_the_users_choice() {
+    let (_dir, mut b, history, bank, work) = bank_in_a_folder(false);
+    let bin = b.vault.recycle_bin();
+    move_group(&mut b, work, bin);
+    let (plan, _) = undo(&mut b, &history, |_| false);
+    assert!(plan.plan.conflicts.iter().any(|c| c.id == bank));
+    assert!(!plan.plan.changes.iter().any(|c| c.id == bank));
+    assert_eq!(b.password(&bank), BANK_AFTER);
+    // Taken back out, it is as the sync left it: it goes back.
+    let root = b.vault.db.root().id();
+    move_group(&mut b, work, root);
+    let (plan, _) = undo(&mut b, &history, |_| false);
+    assert_eq!(plan.plan.conflicts, []);
+    assert_eq!(b.password(&bank), BANK_BEFORE);
+}
+
+#[test]
+fn an_entry_taken_out_of_the_bin_with_its_folder_since_is_the_users_choice() {
+    let (_dir, mut b, history, bank, work) = bank_in_a_folder(true);
+    let root = b.vault.db.root().id();
+    move_group(&mut b, work, root);
+    let (plan, _) = undo(&mut b, &history, |_| false);
+    assert!(plan.plan.conflicts.iter().any(|c| c.id == bank));
+    assert_eq!(b.password(&bank), BANK_AFTER);
+}
+
+#[test]
+fn what_came_back_and_was_deleted_for_good_since_isnt_brought_back_again() {
+    let (_dir, _a, mut b, history, [_, _, gone, _]) = a_sync_with_every_kind_of_change();
+    let (_, first) = undo(&mut b, &history, |_| false);
+    let returned = first.renewed[&gone].clone();
+    delete_for_good(&mut b, &returned);
+    let (plan, again) = undo(&mut b, &history, |_| true);
+    assert!(!plan.plan.changes.iter().any(|c| c.id == gone));
+    assert_eq!(again.renewed, BTreeMap::new());
+    b.reopen();
+    assert_eq!(entries_titled(&b, "Gone"), Vec::<String>::new());
+}
+
 #[test]
 fn an_undo_that_fails_halfway_changes_nothing() {
     let (_dir, _a, mut b, history, _) = a_sync_with_every_kind_of_change();
@@ -651,13 +727,22 @@ fn a_copy_of_another_vault_doesnt_open() {
 #[test]
 fn a_new_recovery_key_reencrypts_the_copies() {
     let (dir, _a, mut b, history, _) = a_sync_with_every_kind_of_change();
-    let path = dir.path().join("copy.kdbx");
-    fs::write(&path, history.copy.as_ref().unwrap()).unwrap();
+    let data = dir.path().join("data");
+    let key = [7; 32];
+    let mut record = SyncRecord::new("peer".into(), "Laptop".into(), true);
+    record.copy = Some(format!("{}.kdbx", record.id));
+    history::keep(
+        &data,
+        &key,
+        &record,
+        history.copy.as_deref().map(Vec::as_slice),
+    )
+    .unwrap();
     let old = b.vault.share_secret();
     b.vault
-        .new_recovery_key_with(&s("master"), &b.backups, std::slice::from_ref(&path))
+        .new_recovery_key_with(&s("master"), &b.backups, Some(&data))
         .unwrap();
-    let bytes = fs::read(&path).unwrap();
+    let bytes = history::read_copy(&data, &record).unwrap();
     assert!(crate::vault::parse_database(&bytes, &old).is_err());
     let copy = b.vault.open_undo_copy(&bytes).unwrap();
     assert_eq!(copy.db.iter_all_entries().count(), 3);

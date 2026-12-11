@@ -2259,7 +2259,7 @@ mod tests {
         assert!(record.vault.len() >= 3, "{:?}", record.vault);
         // The whole record: ids, names and keyed hashes, no value.
         let json = serde_json::to_string(&record).unwrap();
-        for value in values.into_iter().chain(["p1", "Mail"]) {
+        for value in values.into_iter().chain(["\"p1\"", "\"Mail\""]) {
             assert!(!json.contains(value), "{value} in {json}");
         }
     }

@@ -474,9 +474,17 @@ pub fn read_copy(data_dir: &Path, record: &SyncRecord) -> Option<Zeroizing<Vec<u
         .map(Zeroizing::new)
 }
 
-/// The copies the history keeps: for a new recovery key, which re-encrypts
-/// them with the vault's backups.
-pub fn copies(data_dir: &Path) -> Vec<PathBuf> {
+/// Rewrites each copy the history keeps with `rewrite`, for a new recovery
+/// key (each re-encrypted with the new secret, or deleted), holding the
+/// history's lock from listing them to the last rewrite: no copy is kept,
+/// pruned or read in between. Returns how many `rewrite` says it handled.
+pub fn reencrypt(data_dir: &Path, mut rewrite: impl FnMut(&Path) -> bool) -> usize {
+    let _store = lock();
+    copies(data_dir).iter().filter(|copy| rewrite(copy)).count()
+}
+
+/// The copies the history keeps; called with the lock held.
+fn copies(data_dir: &Path) -> Vec<PathBuf> {
     let Ok(read) = std::fs::read_dir(dir(data_dir)) else {
         return Vec::new();
     };
@@ -764,15 +772,17 @@ pub fn undo_hosts(record: &SyncRecord, config: &SshConfig, later: &BTreeSet<Stri
     plan.changes = changes;
     for change in asked {
         let id = change.id().to_owned();
-        let theirs = match change {
-            Change::Delete(_) => None,
-            Change::Add(_) | Change::Update(_) => theirs.iter().find(|item| item.id == id).cloned(),
+        let (theirs, mine) = match change {
+            // Undo would delete the block whole, this computer's own
+            // options with it: shown whole.
+            Change::Delete(_) => (None, hosts::whole(config, &id)),
+            // The rest keeps them: shown as the merge compares it.
+            Change::Add(_) | Change::Update(_) => (
+                theirs.iter().find(|item| item.id == id).cloned(),
+                mine.iter().find(|item| item.id == id).cloned(),
+            ),
         };
-        plan.conflicts.push(Conflict {
-            mine: hosts::whole(config, &id),
-            theirs,
-            id,
-        });
+        plan.conflicts.push(Conflict { id, mine, theirs });
     }
     for change in &mut plan.changes {
         if let Change::Add(item) = change
@@ -803,8 +813,7 @@ pub fn undo_keys(record: &SyncRecord, known: &KnownHosts) -> Vec<ServerKey> {
         .filter(|key| {
             // Only the line the sync added: another that trusts the key
             // too (for more hosts, or a pattern) is the user's.
-            let mut probe = known.clone();
-            probe.remove_key(&key.host, key.port, &key.key_type, &key.key) > 0
+            known.has_key_line(&key.host, key.port, &key.key_type, &key.key)
         })
         .cloned()
         .collect()

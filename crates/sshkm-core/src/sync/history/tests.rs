@@ -439,6 +439,10 @@ fn a_host_a_later_sync_touched_is_the_users_choice() {
         keep.theirs.as_ref().unwrap().value("HostName"),
         Some("10.0.0.1")
     );
+    // Undo keeps this computer's own options: they aren't in the choice.
+    let mine = keep.mine.as_ref().unwrap();
+    assert_eq!(mine.value("HostName"), Some("10.0.0.9"));
+    assert_eq!(mine.value("IdentityFile"), None);
 }
 
 #[test]
@@ -474,6 +478,7 @@ fn what_later_syncs_touched_is_known_by_their_records() {
         fields: vec!["s:Password".into()],
         before: None,
         after: None,
+        in_bin: false,
     });
     let listed = [
         Listed::Unreadable {
@@ -564,4 +569,28 @@ fn a_copy_is_read_only_for_a_record_id() {
     std::fs::create_dir_all(super::dir(dir.path())).unwrap();
     std::fs::write(dir.path().join("sync").join("outside.kdbx"), b"x").unwrap();
     assert!(read_copy(dir.path(), &odd).is_none());
+}
+
+#[test]
+fn a_new_recovery_key_rewrites_the_copies_under_the_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let records: Vec<SyncRecord> = (0..3).map(|n| with_copy(record_at(0, n))).collect();
+    for record in &records {
+        keep(dir.path(), &KEY, record, Some(b"copy")).unwrap();
+    }
+    let mut seen = Vec::new();
+    let rewritten = reencrypt(dir.path(), |copy| {
+        // Nothing else reaches the history meanwhile.
+        assert!(STORE.try_lock().is_err());
+        seen.push(copy.to_path_buf());
+        std::fs::write(copy, b"rewritten").is_ok()
+    });
+    assert_eq!(rewritten, 3);
+    assert_eq!(seen.len(), 3);
+    for record in &records {
+        assert_eq!(
+            read_copy(dir.path(), record).unwrap().as_slice(),
+            b"rewritten"
+        );
+    }
 }

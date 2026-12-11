@@ -277,22 +277,35 @@ impl KnownHosts {
     /// user's and stays. For a key a sync added, undone. Returns the number
     /// of removed lines.
     pub fn remove_key(&mut self, host: &str, port: u16, key_type: &str, key: &str) -> usize {
-        let name = lookup_name(host, port);
-        let doomed: HashSet<usize> = self
-            .parsed()
-            .filter_map(|(i, p)| match p {
-                Parsed::Entry(parts)
-                    if parts.marker == HostMarker::None
-                        && parts.hosts.is_only(&name)
-                        && parts.key_type == key_type
-                        && Base64::encode_string(&parts.blob) == key =>
-                {
-                    Some(i)
-                }
-                _ => None,
-            })
-            .collect();
+        let doomed: HashSet<usize> = self.key_lines(host, port, key_type, key).collect();
         text::remove_indices(&mut self.lines, &doomed)
+    }
+
+    /// Whether a line [`Self::remove_key`] would remove is here.
+    pub fn has_key_line(&self, host: &str, port: u16, key_type: &str, key: &str) -> bool {
+        self.key_lines(host, port, key_type, key).next().is_some()
+    }
+
+    /// The lines that trust `key` for `host`/`port` alone.
+    fn key_lines<'a>(
+        &'a self,
+        host: &str,
+        port: u16,
+        key_type: &'a str,
+        key: &'a str,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let name = lookup_name(host, port);
+        self.parsed().filter_map(move |(i, p)| match p {
+            Parsed::Entry(parts)
+                if parts.marker == HostMarker::None
+                    && parts.hosts.is_only(&name)
+                    && parts.key_type == key_type
+                    && Base64::encode_string(&parts.blob) == key =>
+            {
+                Some(i)
+            }
+            _ => None,
+        })
     }
 
     /// Removes every plain (unmarked) entry for `host`/`port`, hashed or not,

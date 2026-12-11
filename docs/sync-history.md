@@ -75,14 +75,18 @@ last synced.
 
 **When it's written.** As soon as the files and the vault are written, before the last
 message (`Applied`), so a sync that breaks off after writing still has its record. The
-other device's counts are added when its `Applied` comes.
+other device's counts are added when its `Applied` comes. When a write fails partway, no
+`Applied` follows, and the record says the other device didn't say.
 
 **Sealed.** A record that doesn't verify (edited, planted, or made under a device key this
 device no longer has) is listed as "can't be read" and can't be undone. The copy is
 authenticated by its own encryption and must open with this vault's secret and have this
 vault's root. **Each of the copy's items is bound to the record**: it is used only if its
 keyed hashes are the record's hashes of that item before the sync. A copy of another
-record, or one put in its place, gives nothing: those items are listed as unavailable.
+record, or one put in its place, gives nothing: those items are listed as unavailable. The
+folders a copy recreates around an item, and an entry's earlier versions in it, aren't
+covered by those hashes; only someone who holds the vault's secret could make a copy that
+changes them.
 
 ## Where it lives, how long
 
@@ -93,15 +97,19 @@ record, or one put in its place, gives nothing: those items are listed as unavai
 - **30 days** (`fsutil::KEPT_DAYS`, as long as the kept backups), **at most 100 records**,
   and their copies together **at most 256 MiB** (`MAX_DATABASE_SIZE`): past any of these
   the oldest go first. An undone record stays until it ages out.
-- **A new recovery key** re-encrypts the copies along with the backups
-  (`reencrypt_copies`); a copy that can't be rewritten is deleted, and its record can no
-  longer undo the vault's part.
+- **A new recovery key** re-encrypts the copies along with the backups; a copy that can't
+  be rewritten is deleted, and its record can no longer undo the vault's part. The copies
+  are rewritten under the history's lock (`history::reencrypt`), from listing them to the
+  last rewrite, so none is kept or pruned in between. The app doesn't change the recovery
+  key while a sync or Undo runs: a copy a sync made under the old secret and kept after
+  would stay readable with the old key.
 - **A copy goes with its record.** When a record ages out, is pruned or is removed, its
   `.kdbx` goes with it, in the same step. A copy whose record is missing or doesn't verify
   is deleted by the next pruning, which runs whenever a record is kept or the list is read.
 - **The vault removed from the device** (step 6) removes its history too, copies included.
-- **One at a time.** Keeping, listing, pruning, marking undone and removing take one lock
-  in the process, so a list read while a sync keeps its record never prunes the new copy.
+- **One at a time.** Keeping, listing, reading a copy, pruning, marking undone, removing
+  and re-encrypting the copies take one lock in the process, so a list read while a sync
+  keeps its record never prunes the new copy.
 - **Files that don't verify count apart**, at most 100 of them: newer files planted in the
   folder don't push a real record out. A record or copy is read only up to its size limit,
   and a copy only under a record's own id.
@@ -139,11 +147,11 @@ Undo works item by item, each a three-way merge against the record: what the syn
 (the snapshot), what is here now (this side), and the copy's version from before the sync
 (the other side). For hosts the record's blocks play the copy's part.
 
-| Since the sync, the item…                                                                                                                         | Undo                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| wasn't touched                                                                                                                                    | goes back to how it was before the sync                                                                 |
-| changed only in fields the sync didn't touch                                                                                                      | the sync's fields go back, the later edits stay                                                         |
-| changed in a field the sync changed too, was deleted, moved, put in or taken out of the bin, or a later sync touched it (a newer record names it) | the user's choice: "Keep as it is now" (chosen when they don't choose) or "Put back as before the sync" |
+| Since the sync, the item…                                                                                                                                                     | Undo                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| wasn't touched                                                                                                                                                                | goes back to how it was before the sync                                                                 |
+| changed only in fields the sync didn't touch                                                                                                                                  | the sync's fields go back, the later edits stay                                                         |
+| changed in a field the sync changed too, was deleted, moved, put in or taken out of the bin (itself or with its folder), or a later sync touched it (a newer record names it) | the user's choice: "Keep as it is now" (chosen when they don't choose) or "Put back as before the sync" |
 
 What "goes back" means, by what the sync did:
 
@@ -174,7 +182,9 @@ conflict on that device. Under a new id it is an added item everywhere, with not
 **The new id is derived**, not drawn: keyed with this device's vault key over the record's
 id and the old id (`Hasher::derive`). Undoing the same record again (after a crash before
 it was marked undone, or a record file put back) finds the item back already and brings
-nothing back twice.
+nothing back twice. One brought back and deleted for good since has a removal record under
+its new id: that counts as back too, so a replay doesn't bring it back for the next sync to
+delete again.
 
 **What refers to it follows the new id.** An entry is known by its id in a few places
 outside itself, and each is pointed at the new id in the same change:
@@ -212,7 +222,10 @@ asking. No order is forced.
   bin or deletes folders;
 - `~/.ssh/config` and `known_hosts` are written only if they are as Undo read them
   (`ensure_revision`), with a kept backup first when hosts are deleted;
-- the record is marked undone only once something was written.
+- the record is marked undone only once something was written. On a retry after a crash
+  between the vault's save and marking it undone, the vault's part is done already: the
+  entries the sync added are in the bin by then, so they show as conflicts ("Keep as it is
+  now" leaves them there).
 
 **A record names what reached the disk.** `SyncStore::sync_write` says which files it
 wrote (`Wrote`), each once it is saved. A sync that writes `~/.ssh/config` and then fails
@@ -308,7 +321,8 @@ hasher)` runs `plan_sync`'s rules with the copy as the other side, the record's 
 - `sync/hosts.rs`, `sync/host_keys.rs`: the hosts' Undo by `plan` the same way;
   `host_keys::merge` returns the keys it added (not only their count) and skips keys undone
   here.
-- `vault/mod.rs`: `reencrypt_copies` takes the history's copies too.
+- `vault/mod.rs`: `new_recovery_key_with(.., Some(data_dir))` re-encrypts the history's
+  copies too, through `history::reencrypt` (under its lock).
 - `vault/projects.rs`, `vault/envs/shared.rs`, `vault/envs/files.rs`: pointing a project's
   members, the references to a shared value and the files' state at an entry's new id.
 
@@ -351,7 +365,8 @@ Core:
 - spreading: changes undone on A reach B with the next sync and don't come back; both files
   reopened, a second sync changes nothing; Undo's moves to the bin past 5 wait for a yes on B;
 - server keys: undone, not added by the next sync, added again once accepted by hand;
-- a new recovery key: the copies re-encrypted, the old secret opens none;
+- a new recovery key: the copies re-encrypted under the history's lock, the old secret
+  opens none;
 - another vault's record: the vault's part refused, the hosts' part done.
 
 Phone (`sshkm-mobile`): a record kept in a sync with the scripted computer side.

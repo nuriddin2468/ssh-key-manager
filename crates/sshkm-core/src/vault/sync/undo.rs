@@ -85,6 +85,10 @@ pub struct Touched {
     /// against. `None` for an item it removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<Hashes>,
+    /// Whether the sync left it in the recycle bin, itself or through a
+    /// folder: one put in or taken out of the bin since is asked about.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_bin: bool,
 }
 
 /// The vault's part of a sync history record, for its Undo.
@@ -203,6 +207,7 @@ pub(super) fn touched(
                 fields,
                 before: b.map(|b| b.hashes.clone()),
                 after: a.map(|a| a.hashes.clone()),
+                in_bin: a.is_some_and(|a| a.in_bin),
             })
         })
         .collect()
@@ -343,8 +348,9 @@ impl Vault {
     /// the other side. Without a copy, only what it added can be taken
     /// away. A copy's item is used only if its hashes are the record's
     /// "before", and then it is this device's own earlier state: nothing in
-    /// it is risky. An item moved or binned since, or that a later sync
-    /// touched, is the user's choice even where the fields would merge.
+    /// it is risky. An item moved since, put in or taken out of the bin
+    /// (itself or through a folder), or that a later sync touched, is the
+    /// user's choice even where the fields would merge.
     pub fn undo_plan(
         &self,
         copy: Option<&PeerVault>,
@@ -382,9 +388,9 @@ impl Vault {
                 base.items.insert(item.id.clone(), after.clone());
             }
             let m = m_items.get(&item.id);
-            let moved = m
-                .zip(item.after.as_ref())
-                .is_some_and(|(m, after)| m.hashes.get(GROUP) != after.get(GROUP));
+            let moved = m.zip(item.after.as_ref()).is_some_and(|(m, after)| {
+                m.hashes.get(GROUP) != after.get(GROUP) || m.in_bin != item.in_bin
+            });
             let odd = m.zip(t).is_some_and(|(m, t)| m.kind != t.kind);
             if moved || odd || undo.later.contains(&item.id) {
                 ask.insert(item.id.clone());
@@ -437,13 +443,15 @@ impl Vault {
     }
 
     /// Whether the item `id` came back already from an earlier Undo of
-    /// `record`: deleted for good here, and its renewed id is here.
+    /// `record`: deleted for good here, and its renewed id is here, or was
+    /// and has a removal record of its own (deleted for good since).
     fn back_already(&self, record: &str, id: &str, hasher: &Hasher) -> bool {
         Uuid::parse_str(id).is_ok_and(|uuid| {
             self.db.deleted_objects.contains_key(&uuid) && {
                 let renewed = renewed_id(hasher, record, uuid);
                 self.db.entry(EntryId::from_uuid(renewed)).is_some()
                     || self.db.group(GroupId::from_uuid(renewed)).is_some()
+                    || self.db.deleted_objects.contains_key(&renewed)
             }
         })
     }

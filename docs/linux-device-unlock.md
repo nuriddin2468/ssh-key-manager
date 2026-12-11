@@ -6,8 +6,11 @@ is set up, a fingerprint. The app starts at login with the vault locked, and unt
 master password is typed the browser extension fills nothing; Linux users have no
 shortcut today.
 
-Status: draft, written 2026-12-11. Nothing is built until the decisions at the end are
-approved.
+Status: draft, written 2026-12-11. Reviewed by the orchestrator the same day: decisions
+1, 4, 5 and 7 accepted, 6 settled (a dedicated user), and its five points folded in
+(a "yes" without a password means unavailable, the dialog's text, the AppImage text,
+one dialog at a time). Decisions 2 and 3 wait for the user. Nothing is built before
+that.
 
 ## In short
 
@@ -23,7 +26,9 @@ approved.
   keyring.
 - The `.deb` and `.rpm` install the helper and the polkit action. **The AppImage can't**,
   so there the setting shows as unavailable, with the reason, unless a `.deb` or `.rpm`
-  of the app is also installed.
+  of the app is also installed. Switching to the `.deb` keeps the vault and settings.
+- Where a system rule lets the action run **without a password**, it is unavailable too:
+  checked again before every dialog. **One dialog at a time**, however many windows ask.
 - The setting reads **"Unlock with system password"**, or **"Unlock with fingerprint"**
   when a finger is enrolled and the polkit PAM stack uses it.
 
@@ -67,8 +72,15 @@ pkexec --disable-internal-agent --user sshkey-manager \
   run without `PKEXEC_UID` or as any other user. Rust, `hmac` + `sha2` + `getrandom`,
   about a hundred lines, in its own crate so the app's dependencies never run in it.
 - **The text** of the dialog comes from the policy file, which only root can change; a
-  caller can't set it. It is translated there (`xml:lang` en, ru, uz) and the agent picks
-  the system's language, which may differ from the app's.
+  caller can't set it. It uses none of the `$(…)` substitutions polkit offers from
+  pkexec's details (program, command line, user), so nothing in it comes from whoever
+  runs `pkexec`. It says only what is true whoever raised it: "SSH Key Manager wants to
+  unlock your password vault." It is translated there (`xml:lang` en, ru, uz) and the
+  agent picks the system's language, which may differ from the app's.
+- **Anyone of the user's programs can raise it**, since pkexec authorizes its caller. It
+  can't answer it, though: that takes the password or a finger. `SECURITY.md` will say
+  so, and that a system password dialog you didn't expect, with SSH Key Manager's text,
+  should be cancelled.
 
 Per uid, not per vault: the challenge carries the vault id, and the Secret Service half
 (below) is new on every turn-on, so turning device unlock off and on again makes a new
@@ -136,9 +148,15 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
 | The helper exists at its path                                                                                  | the AppImage (`$APPIMAGE` set) or an incomplete install           | yes: needs the `.deb` or `.rpm`                       |
 | `pkexec` exists                                                                                                | removed by the admin (Ubuntu 24.04 ships it as its own package)   | yes: needs `pkexec`                                   |
 | polkit lists our action (`EnumerateActions` on the system bus)                                                 | polkit not running, or the policy file missing                    | yes: needs the `.deb` or `.rpm`                       |
-| A non-interactive `CheckAuthorization` for the app's own process answers "challenge" (or "yes", if an admin rule says so) | not an active local session: SSH, a switched-away seat, no logind session | no (hidden, as on macOS and Windows today)  |
+| A non-interactive `CheckAuthorization` for the app's own process answers "challenge"                          | "no": not an active local session (SSH, a switched-away seat, no logind session) | no (hidden, as on macOS and Windows today)  |
+| …and not "yes"                                                                                                 | "yes": a system rule lets the action run without a password (a JavaScript rule returning `YES`, "wheel may do anything", a `.pkla` with `ResultActive=yes`) | yes: a system rule lets it run without a password |
 | A Secret Service is on the session bus (`org.freedesktop.secrets` owned or activatable)                        | no keyring (some window managers)                                 | yes: needs a keyring such as GNOME Keyring or KDE Wallet |
 
+- **"Yes" without a password is unavailable.** Then any program running as the user
+  could run the helper silently and design C falls back to A. Rules can change at any
+  time, so the same non-interactive check runs again right before every `pkexec`
+  (turning on and every unlock), not only in the cached availability; a "yes" there
+  stops with that reason and shows no dialog.
 - **No polkit agent** (headless, some window managers) can't be seen ahead without
   registering as an agent ourselves, which we won't; process-name guessing is fragile
   (gnome-shell has it built in, KDE, LXQt, MATE, Xfce, Hyprland each have their own).
@@ -147,8 +165,18 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
   window or screen offers the master password as it does after any failure. Not
   remembered: at login the agent may simply start after the app.
 - Today Settings hides the row when the system offers nothing. On Linux it shows the
-  row turned off and disabled, with the reason, for the reasons a user can fix (the
-  "yes" rows). The friend on the AppImage then learns why.
+  row turned off and disabled, with the reason, for the reasons a user can fix or should
+  know about (the "yes" rows). The friend on the AppImage then learns why.
+
+### One dialog at a time
+
+The extension's unlock request, the unlock window, the quick window and the main window's
+unlock screen can all ask for device unlock, and `browser/unlock.rs` guards only its own
+path today. On Linux one process-wide guard covers every caller of `unlock`: while a
+`pkexec` is running, a second request waits for it instead of starting another, then
+uses its outcome. Unlocked: the second request finds the vault unlocked and is done.
+Dismissed or failed: the second gets the same answer; the unlock window and screen
+offer the master password as after any failure. Never two system dialogs at once.
 
 ## What turns it off by itself
 
@@ -213,9 +241,23 @@ strings don't fit common nouns (ru "Разблокировать через си
 | Setting, button               | Unlock with system password                                                                                 | Разблокировать системным паролем                                                                           | Tizim paroli bilan ochish                                                                    |
 | …with a finger enrolled       | Unlock with fingerprint                                                                                     | Разблокировать отпечатком пальца                                                                           | Barmoq izi bilan ochish                                                                      |
 | Hint                          | Asks for the password you sign in to this computer with. Anyone who knows it can open the vault here.       | Спрашивает пароль, с которым вы входите в этот компьютер. Кто его знает, сможет открыть здесь хранилище.   | Kompyuterga kirish parolingizni soʻraydi. Uni bilgan har kim bu yerda omborni ocha oladi.    |
-| Unavailable: AppImage         | Needs the .deb or .rpm package. The AppImage can’t add the system dialog.                                   | Нужен пакет .deb или .rpm: AppImage не может добавить системный диалог.                                    | .deb yoki .rpm paketi kerak: AppImage tizim oynasini qoʻsha olmaydi.                         |
+| Unavailable: AppImage (the friend's case, the row's whole hint) | Needs the .deb or .rpm package: the AppImage can’t add the system dialog. Install the .deb or .rpm; your vault and settings stay as they are. | Нужен пакет .deb или .rpm: AppImage не может добавить системный диалог. Установите .deb или .rpm — хранилище и настройки останутся как есть. | .deb yoki .rpm paketi kerak: AppImage tizim oynasini qoʻsha olmaydi. .deb yoki .rpm ni oʻrnating — ombor va sozlamalar oʻz holicha qoladi. |
+| Unavailable: a rule says yes  | A system rule lets this run without a password, so it can’t protect the vault.                              | Системное правило разрешает это без пароля, поэтому оно не защитит хранилище.                              | Tizim qoidasi buni parolsiz bajarishga ruxsat beradi, shuning uchun u omborni himoya qila olmaydi. |
 | Unavailable: no keyring       | Needs a keyring, such as GNOME Keyring or KDE Wallet.                                                       | Нужна связка ключей, например GNOME Keyring или KDE Wallet.                                                | GNOME Keyring yoki KDE Wallet kabi kalitlar ombori kerak.                                    |
 | polkit dialog (policy file)   | SSH Key Manager wants to unlock your password vault.                                                        | SSH Key Manager хочет разблокировать хранилище паролей.                                                    | SSH Key Manager parollar omborini ochmoqchi.                                                 |
+
+"Your vault and settings stay" holds: both copies keep everything under the app's
+identifier, not the program's path: the vault, its key slots, the settings and
+`device-unlock.json` in `~/.local/share/dev.sshkeymanager.desktop` (Tauri's
+`app_data_dir`, also the browser bridge's folder); the keyring items under the same
+service names; the browser pairings in the vault. The browsers' native-messaging
+manifests are rewritten to `/usr/bin/sshkm-app` the first time the `.deb` copy starts.
+One thing doesn't follow: the login entry `~/.config/autostart/…desktop` still starts
+the `.AppImage` file. Settings shows "Open at login" on, since only the file's presence
+is checked. Device unlock works even then, because the `.deb` installed the helper, but
+the old copy runs at login. The implementation fixes that: a copy at a lasting path
+rewrites a login entry that starts an `.AppImage` of this app. Until it ships, turning
+"Open at login" off and on in the `.deb` copy does the same.
 
 Fingerprint wording only when both hold: fprintd's default device lists an enrolled
 finger for the user (`ListEnrolledFingers`, allowed without a prompt in an active
@@ -244,7 +286,10 @@ reader. Icons: the fingerprint icon for fingerprint, a key for the system passwo
   unlock screen, unlock window, quick window and own-device step take the new kinds.
   `src/mocks/vault.ts` gets a switch for the kind and the reason, for screenshots. No
   new commands.
-- `SECURITY.md` (the Linux line), `README.md`, `docs/architecture.md`, a changelog note.
+- `src-tauri/src/autostart.rs`: a login entry that starts an `.AppImage` of this app is
+  rewritten by a copy at a lasting path (see Wording).
+- `SECURITY.md` (the Linux line, with the trade-off, and "cancel a system password dialog
+  you didn't expect"), `README.md`, `docs/architecture.md`, a changelog note.
 
 ## Tests
 
@@ -261,8 +306,11 @@ rule (`.pkla` on 0.105) giving `auth_self` without a logind seat, which containe
 and `pkttyagent --process` fed the password through a pty as the agent. Checked: the
 action is listed; the non-interactive check says "challenge"; the helper returns the same
 MAC twice and another for another uid; a wrong password gives `Failed`; a dismissed
-dialog gives `Cancelled`; no agent gives `Unavailable`; `pkexec --user` to a no-shell
-system user works (else the helper runs as root, decided here); file modes; the
+dialog gives `Cancelled`; no agent gives `Unavailable`; a rule that says "yes" (a
+JavaScript rule; a `.pkla` with `ResultActive=yes` on 0.105) makes availability and the
+check before `pkexec` say unavailable, with no helper run; two unlocks at once start one
+`pkexec`; `pkexec --user` to a no-shell system user works (else the helper runs as root,
+and the PR says so); file modes; the
 Secret Service half with `gnome-keyring-daemon` in a `dbus-run-session`. Also the
 CI-built `.deb` installed with `dpkg -i` (amd64 under emulation): files, user,
 post-install, purge.
@@ -302,8 +350,12 @@ The friend's desktop decides the second machine: KDE if they have it.
 
 ## Decisions to confirm
 
-1. polkit through `pkexec` and a helper of our own (one action, `auth_self` every time),
-   not a yes/no `CheckAuthorization` in the app and not a D-Bus system service.
+Accepted by the orchestrator on 2026-12-11: 1, 4, 5, 7; 6 as a dedicated user. Waiting
+for the user: 2 and 3.
+
+1. polkit through `pkexec` and a helper of our own (one action, `auth_self` every time,
+   unavailable when a rule says "yes" without a password), not a yes/no
+   `CheckAuthorization` in the app and not a D-Bus system service.
 2. Design C: the slot key from the helper's MAC and a random half in the Secret Service.
    The trade-off the user accepts: the login password (or an enrolled finger) also opens
    the vault on this computer, through the system dialog in an active session; a stolen
@@ -313,6 +365,6 @@ The friend's desktop decides the second machine: KDE if they have it.
    or `.rpm` installed the helper. No installing system files from the AppImage.
 4. Not tied to fingerprint enrolment on Linux.
 5. Filling a login and adding an own device keep their Linux behaviour.
-6. The helper runs as a dedicated system user `sshkey-manager`, or as root if the
-   container shows `pkexec` won't run it so.
+6. The helper runs as a dedicated system user `sshkey-manager`. Root only if the
+   container proves `pkexec` can't run it so, and the implementation PR then says so.
 7. The wording above, as the starting point for `design:ux-copy`.

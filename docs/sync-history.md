@@ -6,7 +6,10 @@ the user sees one sync's changes and undoes it. It comes before step 3 (auto-syn
 same network): once syncs happen without the user watching, Undo is the way back from one
 they didn't see.
 
-Status: draft, for review. The decisions at the end are open.
+Status: approved on 2026-12-11 with the decisions at the end accepted as written, and three
+additions written in below: what refers to an item that comes back under a new id follows
+it, why `sync/undone-keys.json` needs no seal, and a record's copy goes when the record
+does.
 
 ## In one paragraph
 
@@ -86,7 +89,10 @@ vault's root.
 - **A new recovery key** re-encrypts the copies along with the backups
   (`reencrypt_copies`); a copy that can't be rewritten is deleted, and its record can no
   longer undo the vault's part.
-- **The vault removed from the device** (step 6) removes its history too.
+- **A copy goes with its record.** When a record ages out, is pruned or is removed, its
+  `.kdbx` goes with it, in the same step. A copy whose record is missing or doesn't verify
+  is deleted by the next pruning, which runs whenever a record is kept or the list is read.
+- **The vault removed from the device** (step 6) removes its history too, copies included.
 
 ## Where the earlier values come from
 
@@ -139,7 +145,7 @@ What "goes back" means, by what the sync did:
 | added a host                                                   | deletes its block (after a kept backup)                                                                                                                                                                                                             |
 | changed a host                                                 | its options as before; this computer's own options (`IdentityFile` and the like), which a sync never touches, stay as they are                                                                                                                      |
 | deleted a host                                                 | puts its whole block back, before `Host *`                                                                                                                                                                                                          |
-| added a server key                                             | removes its line from `known_hosts` and notes the key as undone here (`sync/undone-keys.json`): no sync adds it here again. If the user accepts it when `ssh` asks, it is theirs again, and the note goes                                           |
+| added a server key                                             | removes its line from `known_hosts` and notes the key as undone here (`sync/undone-keys.json`, see below): no sync adds it here again. If the user accepts it when `ssh` asks, it is theirs again, and the note goes                                |
 | settled a conflict for the other device's version              | goes back like a change                                                                                                                                                                                                                             |
 | settled a conflict for this device's version                   | nothing changed here, nothing to undo; the other version stays among the entry's earlier versions                                                                                                                                                   |
 | put something off or left a conflict for later                 | nothing happened, nothing to undo                                                                                                                                                                                                                   |
@@ -149,6 +155,21 @@ What "goes back" means, by what the sync did:
 keeps a removal record for the old id. By the merge rules (`docs/vault-sync.md`), an item
 older than a removal record is deleted again by the next sync, and one changed after it is a
 conflict on that device. Under a new id it is an added item everywhere, with nothing to ask.
+
+**What refers to it follows the new id.** An entry is known by its id in a few places
+outside itself, and each is pointed at the new id in the same change:
+
+| What refers to the entry                                                                                       | After Undo                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A project's record (`login:<id>`, `envid:<id>`)                                                                | the new id joins each live project that held the old one; an environment joins the one project that owned it. The record then syncs as any project change |
+| Environments' variables that refer to a shared value (`{REF:P@I:<id>}`)                                        | point at the new id                                                                                                                                       |
+| An environment's `.env` file bindings, all levels                                                              | kept on the entry itself (`sshkm.env.files`), so they come back with it                                                                                   |
+| Where each bound file stands on this computer (`envs::files::SyncState`, app data, by environment id and file) | moved to the new id, so the file isn't taken for a conflict or written anew                                                                               |
+
+What can't follow is said in the preview: a project that was removed since, or one that holds
+another environment of the same part and stage now, doesn't take it back, and the entry
+comes back in Personal. A finding the user dismissed in Audit about the old entry shows
+again; nothing else is keyed by an entry's id.
 
 **Undo is off** (with why) while the vault is locked, while a sync runs (one sync or Undo at
 a time; a sync doesn't start while an Undo writes), and for a record already undone or one
@@ -201,6 +222,13 @@ come back: here is the side that changed.
   device (decided in step 1), so an undone key stays on the devices that have it. Undo here
   keeps it from coming back here; undoing it there is the same on that device.
 
+**`sync/undone-keys.json` isn't sealed.** Each line in it only keeps a sync from adding
+one server key here. A line planted in it can do nothing more: `ssh` then asks about that
+server's key on the first connection, as it does with no sync at all, and nothing is ever
+added, changed or removed because of the file. A file that is too large (over 1 MiB) or
+doesn't read counts as empty. Sealing it would protect nothing, so it stays plain JSON,
+owner-only, like the rest of `sync/`.
+
 ## Safety
 
 | Threat                                                   | What stops it                                                                                                                              |
@@ -252,6 +280,8 @@ Core (`crates/sshkm-core`):
   `host_keys::merge` returns the keys it added (not only their count) and skips keys undone
   here.
 - `vault/mod.rs`: `reencrypt_copies` takes the history's copies too.
+- `vault/projects.rs`, `vault/envs/shared.rs`, `vault/envs/files.rs`: pointing a project's
+  members, the references to a shared value and the files' state at an entry's new id.
 
 App (`src-tauri`, `src`):
 
@@ -279,6 +309,12 @@ Core:
   of the test vault anywhere in the record's JSON;
 - the seal: an edited record and one sealed under another device key are refused;
 - keeping: 30 days, 100 records, 256 MiB, an undone record kept, a later format skipped;
+  a record's copy removed with it; a copy whose record is missing or doesn't verify removed
+  by the next pruning;
+- what refers to an entry brought back with a new id: an environment in a project, with a
+  bound `.env` file and a reference to a shared value, deleted for good by a sync and then
+  undone, is back in the same project with its binding, its file's state and its
+  reference; a removed project is said in the preview and the entry lands in Personal;
 - Undo, each row of both tables, for entries, folders and hosts; a later edit to another
   field kept; a field changed since asked; an item changed during the preview left alone;
 - deleted for good: back with a new id, environments referring to it by that id; then a real

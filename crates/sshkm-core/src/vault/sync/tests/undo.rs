@@ -527,6 +527,19 @@ fn an_item_changed_while_the_preview_is_open_is_left_alone() {
         .unwrap();
     assert!(undone.skipped.contains(&bank));
     assert_eq!(b.password(&bank), "changed-during-preview");
+    // The vault's part stays to undo: planned again, the item is the
+    // user's choice, and a second Undo puts it back.
+    let again = b
+        .vault
+        .undo_plan(Some(&copy), &undo_of(&history), &b.hasher);
+    assert!(again.plan.conflicts.iter().any(|c| c.id == bank));
+    let put_back = BTreeSet::from([bank.clone()]);
+    let undone = b
+        .vault
+        .undo_sync(Some(&copy), &again, &b.hasher, &put_back)
+        .unwrap();
+    assert!(undone.skipped.is_empty() && undone.failed.is_empty());
+    assert_eq!(b.password(&bank), BANK_BEFORE);
 }
 
 #[test]

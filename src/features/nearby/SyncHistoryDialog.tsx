@@ -699,7 +699,11 @@ function PreviewBody({
       ) : null}
       {!hasWork(preview) ? (
         <Callout id="undo-nothing" tone="info">
-          {t('nearby.history.preview.nothing')}
+          {t(
+            preview.settled
+              ? 'nearby.history.preview.nothingSettled'
+              : 'nearby.history.preview.nothing',
+          )}
         </Callout>
       ) : null}
 
@@ -844,8 +848,6 @@ function Done({ peer, done, onList }: { peer: string; done: SyncUndone; onList: 
   const lines = undoneLines(t, done);
   const names = (list: string[]) => list.map((name) => label(t, name)).join(', ');
   // "Nothing was changed" only when nothing failed or was left either: those say why.
-  // A part left (the vault, ~/.ssh/config or known_hosts) waits for a later Undo, as the list says.
-  const partly = done.vaultLeft || done.hostsLeft || done.keysLeft;
   const left =
     done.failed.length + done.skipped.length > 0 ||
     done.vaultLeft ||
@@ -859,7 +861,7 @@ function Done({ peer, done, onList }: { peer: string; done: SyncUndone; onList: 
           {lines.length > 0 ? (
             <Callout
               tone="ok"
-              title={t(partly ? 'nearby.history.done.partly' : 'nearby.history.done.text')}
+              title={t(done.partly ? 'nearby.history.done.partly' : 'nearby.history.done.text')}
             >
               {lines.map((line) => (
                 <span key={line} className="block">

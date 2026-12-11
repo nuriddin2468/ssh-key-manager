@@ -366,6 +366,7 @@ describe('the sync history', () => {
       hostsLeft: false,
       keysLeft: false,
       vaultLeft: false,
+      partly: false,
     };
     expect(undoneLines(t, done)).toEqual([
       'nearby.sync.removed:1, nearby.history.done.keysRemoved:2',

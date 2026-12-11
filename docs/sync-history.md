@@ -49,7 +49,9 @@ carries it there instead of bringing the old values back.
   with a choice per item, and what can't be undone and why. One button does it; then
   "Undone. Your other devices get this with their next sync.", or "Partly undone. …" when a
   part was left. The record says when it was undone, or that part of it was and the rest can
-  still be ("Partly undone" in the list).
+  still be ("Partly undone" in the list). The result, the list and the record follow one
+  rule (below, *a part is done*). A preview that finds nothing left to write or to choose
+  marks the record undone and says so.
 
 A failure in any part is said apart from what was left as it is: "Couldn't be put back"
 (an item Undo failed to write) is not "Changed while you looked, so left as it is" (an item
@@ -62,7 +64,7 @@ it.
 
 | Part        | What it holds                                                                                                                                                                                                                                                                                                                 |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Head        | format version (`1`), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                                                         |
+| Head        | format version (`2`; `1` had no parts undone on their own), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                                                         |
 | Hosts       | per host the sync added, changed or deleted here: its alias, the names of the options that changed, the block before (for a deleted host the whole block as it stood in `~/.ssh/config`, this computer's own options included) and after                                                                                      |
 | Server keys | each key the sync added to `known_hosts`: host, port, type and the public key                                                                                                                                                                                                                                                 |
 | Vault items | per entry or folder the sync added, changed, moved to the recycle bin, took out of it or deleted for good: its UUID, kind (login, environment, shared value, folder), what happened, the names of the fields that changed (`s:Password`, `s:DB_URL`, `group`), and its fields' keyed hashes before the sync and as it left it |
@@ -236,13 +238,19 @@ asking. No order is forced.
   (`ensure_revision`), with a kept backup first when hosts are deleted or server key lines
   removed;
 - a part that fails leaves the others to go;
-- once something was written, the record is marked for each part written, and for each with
-  nothing left to undo; it is undone when no part is left. A part not written (its file
-  changed, the vault didn't save) or where the user kept everything that changed since stays
-  to undo: a later Undo of the record plans and does only the parts not marked. On a retry
-  after a crash between the vault's save and the mark, the vault's part is done already: the
-  entries the sync added are in the bin by then, so they show as conflicts ("Keep as it is
-  now" leaves them there).
+- **a part is done** when every item of it was written, was back already, or was kept by the
+  user's choice ("Keep as it is now"); a part with nothing to do is done. It stays to undo
+  when an item of it was skipped (changed while the user looked) or failed, when it couldn't
+  be written (its file changed, the vault didn't save), or when the record is of another
+  vault (for when that vault is open again). After every Undo the record is marked for the
+  parts done, even when nothing was written, and it is undone once no part is left; a later
+  Undo of it plans and does only the parts not marked, where a skipped item is the user's
+  choice. Only the parts a record has are marked. An Undo that wrote something or settled a
+  part leaves the record undone in part (`undoneParts.last`), which the result (`partly`),
+  the list and the record say alike. On a retry after a crash between the vault's save and
+  the mark, the vault's part is done already: the entries the sync added are in the bin by
+  then, so they show as conflicts ("Keep as it is now" leaves them there, and the part is
+  done).
 
 **A record names what reached the disk.** `SyncStore::sync_write` says which files it
 wrote (`Wrote`), each once it is saved. A sync that writes `~/.ssh/config` and then fails
@@ -313,7 +321,10 @@ owner-only, like the rest of `sync/`.
 - **Nothing new on the wire.** The record is made from what a sync already exchanges; a peer
   of any version syncs as before.
 - History starts with the update: syncs before it have no record.
-- A record of a later format version is skipped (not shown, not undone) until it ages out.
+- A record of a later format version is skipped (not shown, not undone, kept on disk) until
+  it ages out. Format 2 added the parts undone on their own: a version of format 1 skips such
+  a record instead of reading past them and undoing a part twice. A record marked by this
+  version is rewritten in format 2.
 
 ## Code
 
@@ -351,7 +362,9 @@ App (`src-tauri`, `src`):
   `Vault::refresh` and with the files' revisions read, passes `touched_later` to
   `vault_undo` and `undo_hosts`, and is kept in the app (dropped when the vault locks): the
   Undo does what was shown (`undo_parts`), and a part not written stays as it is
-  (`vaultLeft`, `hostsLeft`, `keysLeft`) and to undo. Then `sync-history-changed`, the
+  (`vaultLeft`, `hostsLeft`, `keysLeft`) and to undo; `partly` says the record is undone in
+  part. A preview with nothing left settles the record (`settled`). Then
+  `sync-history-changed`, the
   vault's and projects' events, `EnvFiles::renewing` for entries back under a new id, and
   the `.env` files round, as after a sync. Registered in `build.rs` and `lib.rs`, mocked in
   `src/mocks/syncHistory.ts`.
@@ -396,7 +409,7 @@ Core:
 - server keys: undone, not added by the next sync, added again once accepted by hand;
 - a new recovery key: the copies re-encrypted under the history's lock, the old secret
   opens none;
-- another vault's record: the vault's part refused, the hosts' part done.
+- another vault's record: the vault's part refused and left to undo, the hosts' part done.
 
 Phone (`sshkm-mobile`): a record kept in a sync with the scripted computer side.
 

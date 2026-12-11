@@ -993,14 +993,18 @@ const uz = {
         backIn: 'Loyihalar: {{projects}}',
         backInPersonal: '«Shaxsiy»ga (oʻchirilgan loyihalar: {{projects}})',
         nothing: 'Hozir bu yerda bekor qiladigan narsa yoʻq.',
+        nothingSettled:
+          'Bu yerda bekor qiladigan narsa yoʻq, shuning uchun sinxronlash bekor qilingan hisoblanadi.',
         confirm: 'Sinxronlashni bekor qilish',
       },
       done: {
         text: 'Sinxronlash bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
         partly:
           'Sinxronlash qisman bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
-        skipped: 'Siz koʻrib turganingizda oʻzgardi va shundayligicha qoldi: {{names}}',
-        failed: 'Qaytarib boʻlmadi: {{names}}',
+        skipped:
+          'Siz koʻrib turganingizda oʻzgardi va shundayligicha qoldi: {{names}}. Tanlash uchun sinxronlashni yana bekor qiling.',
+        failed:
+          'Qaytarib boʻlmadi: {{names}}. Qayta urinish uchun sinxronlashni yana bekor qiling.',
         kept: 'Baʼzi papkalar va umumiy qiymatlar qoldi: ulardan hali foydalanilmoqda.',
         notBack: '{{item}} «Shaxsiy»ga qaytdi: {{project}} oʻchirilgan.',
         hostsLeft:

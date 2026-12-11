@@ -75,6 +75,7 @@ fn a_record_is_kept_listed_loaded_and_marked_undone() {
         &record.id,
         "2026-12-11T12:00:00Z",
         Parts::default(),
+        false,
     )
     .unwrap();
     let undone = load(dir.path(), &KEY, &record.id).unwrap();
@@ -490,7 +491,7 @@ fn an_undo_in_part_leaves_the_rest_to_a_later_one() {
         keys: true,
         ..Parts::default()
     };
-    mark_undone(dir.path(), &KEY, &record.id, first, vault_and_keys).unwrap();
+    mark_undone(dir.path(), &KEY, &record.id, first, vault_and_keys, true).unwrap();
     let partly = load(dir.path(), &KEY, &record.id).unwrap();
     assert_eq!(partly.undone, None);
     assert!(partly.vault_undone() && partly.keys_undone() && !partly.hosts_undone());
@@ -505,12 +506,50 @@ fn an_undo_in_part_leaves_the_rest_to_a_later_one() {
         hosts: true,
         ..Parts::default()
     };
-    mark_undone(dir.path(), &KEY, &record.id, second, only_hosts).unwrap();
+    mark_undone(dir.path(), &KEY, &record.id, second, only_hosts, true).unwrap();
     let undone = load(dir.path(), &KEY, &record.id).unwrap();
     assert_eq!(undone.undone.as_deref(), Some(second));
     assert_eq!(undone.undone_parts.vault.as_deref(), Some(first));
     assert!(!undone.undoable());
     assert_eq!(undo_hosts(&undone, &after, &none), Plan::default());
+}
+
+#[test]
+fn only_the_parts_a_record_has_are_marked_and_a_write_alone_says_in_part() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, _, mut record) = synced_hosts();
+    record.keys = vec![server_key("a")];
+    // Written by a version of format 1, which knew no parts.
+    record.format = 1;
+    keep(dir.path(), &KEY, &record, None).unwrap();
+    let at = "2026-12-11T12:00:00Z";
+    // Nothing done or written: the record stays as it is.
+    let none = Parts::default();
+    let untouched = mark_undone(dir.path(), &KEY, &record.id, at, none, false).unwrap();
+    assert_eq!(untouched.format, 1);
+    assert_eq!(untouched.undone_parts, UndoneParts::default());
+    // Something written, no part done (an item skipped): undone in part.
+    let partly = mark_undone(dir.path(), &KEY, &record.id, at, none, true).unwrap();
+    assert_eq!(partly.undone, None);
+    assert_eq!(partly.undone_parts.last(), Some(at));
+    assert!(!partly.hosts_undone() && !partly.keys_undone());
+    // Rewritten in this format: an older version skips it.
+    assert_eq!(load(dir.path(), &KEY, &record.id).unwrap().format, FORMAT);
+    // The vault part it hasn't isn't marked; its keys done, hosts left.
+    let keys_and_vault = Parts {
+        keys: true,
+        vault: true,
+        ..Parts::default()
+    };
+    let later = "2026-12-11T13:00:00Z";
+    let keys = mark_undone(dir.path(), &KEY, &record.id, later, keys_and_vault, false).unwrap();
+    assert_eq!(keys.undone_parts.vault, None);
+    assert_eq!(keys.undone_parts.keys.as_deref(), Some(later));
+    assert!(keys.undoable());
+    // Every part done, nothing written (all already back): undone.
+    let done = mark_undone(dir.path(), &KEY, &record.id, later, Parts::ALL, false).unwrap();
+    assert_eq!(done.undone.as_deref(), Some(later));
+    assert_eq!(load(dir.path(), &KEY, &record.id).unwrap(), done);
 }
 
 #[test]

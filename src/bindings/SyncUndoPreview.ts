@@ -45,4 +45,8 @@ vaultOff: SyncUndoVaultOff | null,
 /**
  * Entries that come back under a new id, and their projects.
  */
-returns: Array<SyncReturn>, };
+returns: Array<SyncReturn>, 
+/**
+ * Nothing was left to undo here, so the record was marked undone.
+ */
+settled: boolean, };

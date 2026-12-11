@@ -46,8 +46,11 @@ use crate::{Error, Result, fsutil};
 /// What a record's seal is keyed with, derived from the device key
 /// ([`crate::p2p::Identity::derive_key`]).
 pub const HISTORY_LABEL: &[u8] = b"sshkm sync history";
-/// The format of the records this version writes; a later one is skipped.
-pub const FORMAT: u32 = 1;
+/// The format of the records this version writes; a later one is skipped
+/// (listed as if it weren't there, kept on disk). 2: parts undone on their
+/// own ([`UndoneParts`]), which a version of format 1 would read past and
+/// undo again.
+pub const FORMAT: u32 = 2;
 /// Most records kept: the newest.
 pub const KEPT_RECORDS: usize = 100;
 /// Most bytes the records' copies take together: the newest are kept.
@@ -116,7 +119,8 @@ pub struct SyncRecord {
     pub undone_parts: UndoneParts,
 }
 
-/// When each part of a record was undone: RFC 3339, UTC.
+/// When each part of a record was undone: RFC 3339, UTC. Only a part the
+/// record has is marked; one it hasn't counts as undone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UndoneParts {
@@ -126,23 +130,31 @@ pub struct UndoneParts {
     pub keys: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault: Option<String>,
+    /// When an Undo of the record last changed something here, or settled
+    /// a part of it: undone in part, until the record is undone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<String>,
 }
 
 impl UndoneParts {
     pub fn is_empty(&self) -> bool {
-        self.hosts.is_none() && self.keys.is_none() && self.vault.is_none()
+        self.hosts.is_none() && self.keys.is_none() && self.vault.is_none() && self.last.is_none()
     }
 
-    /// When the last part was undone.
+    /// When an Undo last changed or settled something of the record.
     pub fn last(&self) -> Option<&str> {
-        [&self.hosts, &self.keys, &self.vault]
+        [&self.hosts, &self.keys, &self.vault, &self.last]
             .into_iter()
             .filter_map(Option::as_deref)
             .max()
     }
 }
 
-/// The parts of a record an Undo settled ([`mark_undone`]).
+/// What an Undo did to a record's parts ([`mark_undone`]). A part is done
+/// when every item of it was written, was back already, or was kept by
+/// the user's choice; one with an item skipped (changed since the
+/// preview) or failed stays to undo, as does one that couldn't be
+/// written.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Parts {
     pub hosts: bool,
@@ -151,6 +163,13 @@ pub struct Parts {
 }
 
 impl Parts {
+    /// Every part done.
+    pub const ALL: Self = Self {
+        hosts: true,
+        keys: true,
+        vault: true,
+    };
+
     pub fn any(self) -> bool {
         self.hosts || self.keys || self.vault
     }
@@ -568,31 +587,51 @@ fn copies(data_dir: &Path) -> Vec<PathBuf> {
     copies
 }
 
-/// Marks the `parts` of the record `id` undone at `at`, and the record
-/// once no part is left to undo. A part marked already keeps its time.
+/// Marks the `parts` of the record `id` done at `at` (those it has, not
+/// marked yet), and the record undone once no part is left to undo, even
+/// when nothing was written. Something `wrote` with no part done leaves it
+/// undone in part. The record as it is then; it is rewritten in this
+/// version's format, so an older one doesn't read past its parts.
 pub fn mark_undone(
     data_dir: &Path,
     key: &[u8; 32],
     id: &str,
     at: &str,
     parts: Parts,
-) -> Result<()> {
+    wrote: bool,
+) -> Result<SyncRecord> {
     let _store = lock();
     let mut record = load_locked(data_dir, key, id)?;
+    if record.undone.is_some() {
+        return Ok(record);
+    }
+    let (hosts, keys, vault) = (
+        !record.hosts.is_empty(),
+        !record.keys.is_empty(),
+        !record.vault.is_empty(),
+    );
     let done = &mut record.undone_parts;
-    for (slot, on) in [
-        (&mut done.hosts, parts.hosts),
-        (&mut done.keys, parts.keys),
-        (&mut done.vault, parts.vault),
+    let mut settled = false;
+    for (slot, has, on) in [
+        (&mut done.hosts, hosts, parts.hosts),
+        (&mut done.keys, keys, parts.keys),
+        (&mut done.vault, vault, parts.vault),
     ] {
-        if on && slot.is_none() {
+        if has && on && slot.is_none() {
             *slot = Some(at.to_owned());
+            settled = true;
         }
     }
-    if record.undone.is_none() && !record.undoable() {
+    if !record.undoable() {
         record.undone = Some(at.to_owned());
+    } else if settled || wrote {
+        record.undone_parts.last = Some(at.to_owned());
+    } else {
+        return Ok(record);
     }
-    fsutil::atomic_write(&record_path(data_dir, id), &seal(key, &record)?, 0o600)
+    record.format = FORMAT;
+    fsutil::atomic_write(&record_path(data_dir, id), &seal(key, &record)?, 0o600)?;
+    Ok(record)
 }
 
 /// Removes the record `id` and its copy.

@@ -373,20 +373,21 @@ function Summary({
   const there = thereLines(t, summary.there);
   return (
     <>
-      <Callout tone="ok">
-        <ul className="flex flex-col gap-0.5">
-          <li>
-            {t('nearby.sync.side', {
-              name: t('nearby.sync.thisComputer'),
-              changes: here.join('; '),
-            })}
-          </li>
-          <li>
-            {there !== null
-              ? t('nearby.sync.side', { name: peer, changes: there.join('; ') })
-              : t('nearby.sync.thereUnknown', { peer })}
-          </li>
-        </ul>
+      {/* Here first, as the title; there as the other side said, or that it didn't. */}
+      <Callout
+        tone="ok"
+        title={t('nearby.sync.side', {
+          name: t('nearby.sync.thisComputer'),
+          changes: here.join('; '),
+        })}
+      >
+        {there !== null ? (
+          <span className="font-medium text-fg">
+            {t('nearby.sync.side', { name: peer, changes: there.join('; ') })}
+          </span>
+        ) : (
+          t('nearby.sync.thereUnknown', { peer })
+        )}
       </Callout>
       {summary.record ? (
         <Button

@@ -42,4 +42,9 @@ keysLeft: boolean,
  * The vault's part couldn't be made or saved: none of its items were
  * undone.
  */
-vaultLeft: boolean, };
+vaultLeft: boolean, 
+/**
+ * Something of the record is left to undo after this Undo, which
+ * changed or settled part of it: "Partly undone", as its list says.
+ */
+partly: boolean, };

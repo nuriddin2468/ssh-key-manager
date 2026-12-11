@@ -974,13 +974,15 @@ const en = {
         backIn: 'Projects: {{projects}}',
         backInPersonal: 'To Personal (deleted projects: {{projects}})',
         nothing: 'Nothing here needs undoing now.',
+        nothingSettled: 'Nothing here needs undoing, so this sync counts as undone.',
         confirm: 'Undo sync',
       },
       done: {
         text: 'Undone. Your other devices get this with their next sync.',
         partly: 'Partly undone. Your other devices get this with their next sync.',
-        skipped: 'Changed while you looked, so left as it is: {{names}}',
-        failed: 'Couldn’t be put back: {{names}}',
+        skipped:
+          'Changed while you looked, so left as it is: {{names}}. Undo this sync once more to choose.',
+        failed: 'Couldn’t be put back: {{names}}. Undo this sync once more to try again.',
         kept: 'Some folders and shared values stayed because something still uses them.',
         notBack: '{{item}} is back in Personal: {{project}} was deleted.',
         hostsLeft:

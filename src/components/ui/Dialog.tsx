@@ -234,19 +234,31 @@ export function DialogContent({
  */
 export function useReturnFocus(fallback?: () => HTMLElement | null) {
   const element = useRef<HTMLElement | null>(null);
+  const outside = useRef<HTMLElement | null>(null);
   return {
     remember: () => {
       const active = document.activeElement;
       element.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      // Opened from another dialog (which may be gone already): what had
+      // focus before that one opened is the place to fall back to.
+      const inPage = element.current && !element.current.closest(DIALOGS);
+      outside.current = inPage ? element.current : beforeDialogs;
+      beforeDialogs = outside.current;
     },
     restore: (event: Event) => {
-      const target = element.current?.isConnected ? element.current : fallback?.();
-      if (!target?.isConnected) return;
+      const target = [element.current, fallback?.(), outside.current].find(
+        (candidate) => candidate?.isConnected,
+      );
+      if (!target) return;
       event.preventDefault();
       target.focus();
     },
   };
 }
+
+const DIALOGS = '[role="dialog"], [role="alertdialog"]';
+/** What had focus when the outermost dialog open opened. */
+let beforeDialogs: HTMLElement | null = null;
 
 interface DialogHeaderProps {
   icon?: ReactNode;

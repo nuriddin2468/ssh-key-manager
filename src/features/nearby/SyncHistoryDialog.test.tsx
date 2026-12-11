@@ -126,6 +126,7 @@ const preview: SyncUndoPreview = {
   unavailable: [{ id: 'old', kind: 'login', op: 'removed', fields: [], label: 'Jenkins' }],
   vaultOff: null,
   returns: [{ id: 'shop', projects: [], lost: ['Billing'] }],
+  settled: false,
 };
 
 const done: SyncUndone = {
@@ -139,6 +140,7 @@ const done: SyncUndone = {
   hostsLeft: false,
   keysLeft: true,
   vaultLeft: false,
+  partly: true,
 };
 
 const nothingDone: SyncUndone = {
@@ -324,6 +326,41 @@ describe('SyncHistoryDialog', () => {
     const status = await screen.findByRole('status');
     expect(status).toHaveTextContent('known_hosts changed while you looked');
     expect(status).not.toHaveTextContent('Nothing was changed');
+  });
+
+  it('heads the result as the sync now stands: undone, all choices kept included', async () => {
+    const user = userEvent.setup();
+    api.nearbyUndo.mockResolvedValue({
+      ...done,
+      skipped: [],
+      failed: [],
+      keysLeft: false,
+      partly: false,
+    });
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    await user.click(await screen.findByRole('button', { name: 'Undo sync' }));
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Undone. Your other devices get this with their next sync.');
+    expect(status).not.toHaveTextContent('Partly');
+  });
+
+  it('says a sync with nothing left to undo now counts as undone', async () => {
+    api.nearbyUndoPreview.mockResolvedValue({
+      ...preview,
+      hosts: [],
+      vault: [],
+      vaultConflicts: [],
+      unavailable: [],
+      returns: [],
+      settled: true,
+    });
+    show();
+    act(() => openSyncHistory({ record: kept.id, undo: true }));
+    expect(
+      await screen.findByText('Nothing here needs undoing, so this sync counts as undone.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo sync' })).toBeDisabled();
   });
 
   it('says part of a sync was undone, and keeps the rest to undo', async () => {

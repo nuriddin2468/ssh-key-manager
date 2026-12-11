@@ -329,7 +329,20 @@ function preview_(record: SyncHistoryRecord): SyncUndoPreview {
         projects: SWITCH === 'undo' ? [] : ['Shop'],
         lost: SWITCH === 'undo' ? ['Billing'] : [],
       })),
+    settled: false,
   };
+}
+
+/** Nothing to write or to choose: the backend marks such a record undone. */
+function nothingLeft(plan: SyncUndoPreview): boolean {
+  return (
+    plan.hosts.length +
+      plan.hostConflicts.length +
+      plan.keys.length +
+      plan.vault.length +
+      plan.vaultConflicts.length ===
+      0 && plan.vaultOff !== 'otherVault'
+  );
 }
 
 function undone(plan: SyncUndoPreview, choices: SyncUndoChoices): SyncUndone {
@@ -374,6 +387,7 @@ function undone(plan: SyncUndoPreview, choices: SyncUndoChoices): SyncUndone {
     hostsLeft: false,
     keysLeft,
     vaultLeft: false,
+    partly: false,
   };
 }
 
@@ -391,8 +405,16 @@ export function historyHandlers(
       const kept = find(id);
       if (!kept) return fail('not_found', "that sync isn't in the history");
       if (kept.undone) return fail('already_exists', 'that sync was undone already');
+      const plan = preview(kept);
+      if (nothingLeft(plan)) {
+        kept.undone = new Date().toISOString();
+        kept.undoneInPart = null;
+        kept.undoable = false;
+        changed();
+        return { ...plan, settled: true };
+      }
       previewed = kept.id;
-      return new Promise((resolve) => window.setTimeout(() => resolve(preview(kept)), 400));
+      return new Promise((resolve) => window.setTimeout(() => resolve(plan), 400));
     },
     nearby_undo_close: () => {
       previewed = null;
@@ -403,9 +425,11 @@ export function historyHandlers(
       if (!kept || previewed !== id) return fail('conflict', 'look at what Undo does again');
       previewed = null;
       const done = undone(preview(kept), choices as SyncUndoChoices);
-      // The parts written are marked; one left (known_hosts changed) stays to undo.
+      // The parts done are marked: the vault's stays with an item skipped or
+      // failed, the keys' when known_hosts changed meanwhile.
       const parts = partsDone.get(kept.id) ?? new Set();
-      parts.add('hosts').add('vault');
+      parts.add('hosts');
+      if (done.skipped.length + done.failed.length === 0) parts.add('vault');
       if (!done.keysLeft) parts.add('keys');
       partsDone.set(kept.id, parts);
       const now = new Date().toISOString();
@@ -415,6 +439,7 @@ export function historyHandlers(
         kept.undoable = false;
       } else {
         kept.undoneInPart = now;
+        done.partly = true;
       }
       changed();
       return new Promise((resolve) => window.setTimeout(() => resolve(done), 600));

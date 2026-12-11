@@ -3,22 +3,25 @@
 //!
 //! [`Vault::apply_sync`] says what it did to each item here ([`Touched`]):
 //! added, changed (and which fields), moved into or out of the recycle bin,
-//! or removed, with the item's keyed hashes as the sync left it, by this
-//! vault's own ids. No value. Next to that goes the vault as the sync found
-//! it, cut down to the items it changed or removed and the groups around
-//! them: a KDBX file encrypted with the vault's secret, written as a sync's
-//! own copy is, so it is read back with the same bounded reader
-//! ([`Vault::open_sync_copy`]).
+//! or removed, with the item's keyed hashes as the sync found it and as it
+//! left it, by this vault's own ids. No value. Next to that goes the vault
+//! as the sync found it, cut down to the items it changed or removed and
+//! the groups around them: a KDBX file encrypted with the vault's secret,
+//! written as a sync's own copy is, so it is read back with the same
+//! bounded reader ([`Vault::open_sync_copy`]).
 //!
 //! Undo is the sync's three-way merge again, on this vault alone: what is
 //! here now against what the sync left, with the copy's version as the
-//! other side ([`Vault::undo_plan`]). What nobody touched since goes back,
-//! what changed since only in other fields is merged, and the rest is the
-//! user's choice. Making it ([`Vault::undo_sync`]) goes through the sync's
-//! own apply: an entry the sync added goes to the recycle bin, one that
-//! comes back where this vault keeps a removal record gets a new id, and
-//! what refers to the old id here (a project, a variable that uses a shared
-//! value) follows it.
+//! other side ([`Vault::undo_plan`]). Only a copy's item whose hashes are
+//! the record's "before" is used: the record is sealed, the copy isn't, so
+//! that is what ties the two. What nobody touched since goes back, what the
+//! user changed since only in other fields is merged, and the rest (a field
+//! changed since, the item moved or binned since, or touched by a later
+//! sync) is the user's choice. Making it ([`Vault::undo_sync`]) goes through
+//! the sync's own apply: an entry the sync added goes to the recycle bin,
+//! one that comes back where this vault keeps a removal record gets a new
+//! id ([`renewed_id`]), and what refers to the old id here (a project, a
+//! variable that uses a shared value) follows it.
 //!
 //! [`Vault::apply_sync`]: crate::vault::Vault::apply_sync
 
@@ -33,7 +36,7 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::apply::{Mode, VaultChoices, VaultCounts};
-use super::model::{Item, Side, kind_of};
+use super::model::{GROUP, Item, Side, kind_of};
 use super::plan::{ItemKind, Labels, References, VaultPlan, differing};
 use super::{MAX_DEPTH, Pairs, PeerVault};
 use crate::Result;
@@ -73,10 +76,26 @@ pub struct Touched {
     /// (`s:Password`, `group`); none for an item added or removed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<String>,
-    /// Its fields' hashes, keyed with this device's key, as the sync left
-    /// it: what an Undo compares against. `None` for an item it removed.
+    /// Its fields' hashes, keyed with this device's key, as the sync found
+    /// it: what the copy's version must be for an Undo to use it. `None`
+    /// for an item it added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Hashes>,
+    /// Its fields' hashes as the sync left it: what an Undo compares
+    /// against. `None` for an item it removed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<Hashes>,
+}
+
+/// The vault's part of a sync history record, for its Undo.
+#[derive(Debug, Clone, Copy)]
+pub struct UndoOf<'a> {
+    /// The record's id: what the new id of each item brought back is
+    /// derived from ([`renewed_id`]).
+    pub record: &'a str,
+    pub touched: &'a [Touched],
+    /// The items a later sync touched again: each is the user's choice.
+    pub later: &'a BTreeSet<String>,
 }
 
 /// What a sync did to the vault here, for the sync history.
@@ -94,13 +113,16 @@ pub struct VaultHistory {
 /// What Undo of a sync would do to the vault.
 #[derive(Debug, Clone, Default)]
 pub struct VaultUndoPlan {
+    /// The record it undoes ([`UndoOf::record`]).
+    pub record: String,
     /// What goes back without asking ([`VaultPlan::changes`]) and what
     /// changed since in a way that needs the user's choice
     /// ([`VaultPlan::conflicts`]: "here" is now, "there" is before the
     /// sync).
     pub plan: VaultPlan,
     /// Items the sync touched whose earlier version isn't in the copy (it
-    /// is gone, or doesn't open): they stay as they are.
+    /// is gone, doesn't open, or holds another version than the record
+    /// says): they stay as they are.
     pub unavailable: Vec<String>,
     /// Entries that come back from a deletion for good under a new id, and
     /// the projects they go back into or can't.
@@ -131,6 +153,9 @@ pub struct VaultUndone {
     pub counts: VaultCounts,
     /// Items left alone: they changed while the user looked at the plan.
     pub skipped: BTreeSet<String>,
+    /// Items that couldn't be put back: there was no room in the vault, or
+    /// nowhere to put them.
+    pub failed: BTreeSet<String>,
     /// Groups kept because something is in them, and shared values kept
     /// because an entry still uses them.
     pub kept: u32,
@@ -176,6 +201,7 @@ pub(super) fn touched(
                 kind,
                 op,
                 fields,
+                before: b.map(|b| b.hashes.clone()),
                 after: a.map(|a| a.hashes.clone()),
             })
         })
@@ -250,6 +276,22 @@ pub(super) fn undo_copy(
     serialize(&db, secret).map(|bytes| Some(Zeroizing::new(bytes)))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes this thread's next Undo fail once all its changes are made:
+    /// for the test of what a failure leaves.
+    pub(super) static FAIL_UNDO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The id an item deleted for good gets back by undoing `record`: derived
+/// from the record's id and the item's old one with this device's key, so
+/// an Undo made again (after a crash, or of the same record twice) finds it
+/// back instead of making another.
+pub(super) fn renewed_id(hasher: &Hasher, record: &str, old: Uuid) -> Uuid {
+    let bytes = hasher.derive(record, "undo:renewed", &[old.as_bytes()]);
+    uuid::Builder::from_random_bytes(bytes).into_uuid()
+}
+
 impl PeerVault {
     /// A copy with nothing in it: the other side of an Undo that only
     /// takes away what a sync added.
@@ -296,14 +338,17 @@ impl Vault {
         self.open_sync_copy(bytes)
     }
 
-    /// What undoing a sync would do here: the items it `touched`, now,
+    /// What undoing a sync would do here: the items it touched, now,
     /// against how it left them, with `copy`'s version (as before it) as
     /// the other side. Without a copy, only what it added can be taken
-    /// away.
+    /// away. A copy's item is used only if its hashes are the record's
+    /// "before", and then it is this device's own earlier state: nothing in
+    /// it is risky. An item moved or binned since, or that a later sync
+    /// touched, is the user's choice even where the fields would merge.
     pub fn undo_plan(
         &self,
         copy: Option<&PeerVault>,
-        touched: &[Touched],
+        undo: &UndoOf<'_>,
         hasher: &Hasher,
     ) -> VaultUndoPlan {
         let none = HashSet::new();
@@ -315,25 +360,34 @@ impl Vault {
             .as_ref()
             .map(|side| side.items(hasher))
             .unwrap_or_default();
-        let mut out = VaultUndoPlan::default();
+        let mut out = VaultUndoPlan {
+            record: undo.record.to_owned(),
+            ..VaultUndoPlan::default()
+        };
         let mut base = Base::default();
         let (mut m_hashes, mut t_hashes) = (BTreeMap::new(), BTreeMap::new());
-        let mut odd = BTreeSet::new();
-        for item in touched {
+        // Asked even where the fields would merge.
+        let mut ask = BTreeSet::new();
+        for item in undo.touched {
             let from_copy = item.op != TouchOp::Added;
             let t = t_items.get(&item.id).filter(|_| from_copy);
-            if from_copy && t.is_none() {
+            if from_copy && (t.is_none() || t.map(|t| &t.hashes) != item.before.as_ref()) {
                 out.unavailable.push(item.id.clone());
+                continue;
+            }
+            if from_copy && self.back_already(undo.record, &item.id, hasher) {
                 continue;
             }
             if let Some(after) = &item.after {
                 base.items.insert(item.id.clone(), after.clone());
             }
             let m = m_items.get(&item.id);
-            if let (Some(m), Some(t)) = (m, t)
-                && m.kind != t.kind
-            {
-                odd.insert(item.id.clone());
+            let moved = m
+                .zip(item.after.as_ref())
+                .is_some_and(|(m, after)| m.hashes.get(GROUP) != after.get(GROUP));
+            let odd = m.zip(t).is_some_and(|(m, t)| m.kind != t.kind);
+            if moved || odd || undo.later.contains(&item.id) {
+                ask.insert(item.id.clone());
             }
             if let Some(m) = m {
                 m_hashes.insert(item.id.clone(), m.hashes.clone());
@@ -345,7 +399,7 @@ impl Vault {
         let labels = Labels::new(self);
         let refs = References::new();
         for (id, outcome) in plan_hashed(&base, &m_hashes, &t_hashes) {
-            let outcome = if odd.contains(&id) {
+            let outcome = if ask.contains(&id) {
                 Outcome::Conflict
             } else {
                 outcome
@@ -368,9 +422,9 @@ impl Vault {
                 .insert(id.clone(), m.map(|m| m.hashes.clone()));
             out.plan.record(id, label, outcome, (m, t), &refs);
         }
-        // An Undo puts back what this vault had: nothing in it is another
-        // device's, so nothing is risky, and an entry put back is a change
-        // made now.
+        // What comes from the copy is, as checked above, what this vault
+        // had: nothing in it is another device's, so nothing is risky. An
+        // entry put back is a change made now.
         for change in &mut out.plan.changes {
             change.whole = false;
             change.risky.clear();
@@ -380,6 +434,18 @@ impl Vault {
         }
         out.returns = self.returns(&out.plan, copy);
         out
+    }
+
+    /// Whether the item `id` came back already from an earlier Undo of
+    /// `record`: deleted for good here, and its renewed id is here.
+    fn back_already(&self, record: &str, id: &str, hasher: &Hasher) -> bool {
+        Uuid::parse_str(id).is_ok_and(|uuid| {
+            self.db.deleted_objects.contains_key(&uuid) && {
+                let renewed = renewed_id(hasher, record, uuid);
+                self.db.entry(EntryId::from_uuid(renewed)).is_some()
+                    || self.db.group(GroupId::from_uuid(renewed)).is_some()
+            }
+        })
     }
 
     /// The entries `plan` brings back where this vault keeps a removal
@@ -459,10 +525,14 @@ impl Vault {
             theirs: put_back.clone(),
             kept: BTreeSet::new(),
         };
-        let applied = self.apply_inner(peer, &plan.plan, hasher, &choices, Mode::Undo)?;
+        let mode = Mode::Undo {
+            record: &plan.record,
+        };
+        let applied = self.apply_inner(peer, &plan.plan, hasher, &choices, mode)?;
         let mut undone = VaultUndone {
             counts: applied.counts,
             skipped: applied.skipped,
+            failed: applied.failed,
             kept: applied.kept,
             renewed: applied.renewed,
             not_back: Vec::new(),
@@ -490,6 +560,10 @@ impl Vault {
                 }
                 ItemKind::Folder => {}
             }
+        }
+        #[cfg(test)]
+        if FAIL_UNDO.with(|fail| fail.replace(false)) {
+            return Err(crate::Error::invalid("an Undo failed for a test"));
         }
         Ok(undone)
     }

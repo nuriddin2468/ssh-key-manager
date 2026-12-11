@@ -9,7 +9,12 @@ they didn't see.
 Status: approved on 2026-12-11 with the decisions at the end accepted as written, and three
 additions written in below: what refers to an item that comes back under a new id follows
 it, why `sync/undone-keys.json` needs no seal, and a record's copy goes when the record
-does.
+does. The core PR's review then added, written in below: a copy's items bound to the record
+by their hashes before the sync, new ids derived from the record so a second Undo brings
+nothing back twice, more cases that are the user's choice (a later sync, a move or the bin
+since, an added host given this computer's options), one lock over the history's files, a
+record naming only the files a sync really wrote, and a server key's own line alone taken
+out.
 
 ## In one paragraph
 
@@ -46,17 +51,17 @@ PR; this note settles what they show.
 
 ## A record
 
-| Part        | What it holds                                                                                                                                                                                                                                                                                                   |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Head        | format version (`1`), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                                           |
-| Hosts       | per host the sync added, changed or deleted here: its alias, the names of the options that changed, the block before (for a deleted host the whole block as it stood in `~/.ssh/config`, this computer's own options included) and after                                                                        |
-| Server keys | each key the sync added to `known_hosts`: host, port, type and the public key                                                                                                                                                                                                                                   |
-| Vault items | per entry or folder the sync added, changed, moved to the recycle bin, took out of it or deleted for good: its UUID, kind (login, environment, shared value, folder), what happened, the names of the fields that changed (`s:Password`, `s:DB_URL`, `group`), and its fields' keyed hashes as the sync left it |
-| Conflicts   | each conflict of the sync, hosts' and the vault's: id, kind, what each side did, the fields that differed, and how it was settled (this device's version kept, the other's taken, left for later, put off for the user here)                                                                                    |
-| Counts      | what changed here, by kind; what waits (conflicts left, changes put off here and there); devices learned of; and what the other device changed there (`Took`), or that it didn't say                                                                                                                            |
-| The copy    | the name of the KDBX file next to the record, when the vault's part has one                                                                                                                                                                                                                                     |
-| Undone      | when the record was undone, once it is                                                                                                                                                                                                                                                                          |
-| Seal        | HMAC-SHA256 of the rest, keyed with a key derived from this device's key (`Identity::derive_key`, a new label `sshkm sync history`)                                                                                                                                                                             |
+| Part        | What it holds                                                                                                                                                                                                                                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Head        | format version (`1`), id, when (RFC 3339, UTC), the other device's key and its name then, which side connected, the vault's root UUID                                                                                                                                                                                         |
+| Hosts       | per host the sync added, changed or deleted here: its alias, the names of the options that changed, the block before (for a deleted host the whole block as it stood in `~/.ssh/config`, this computer's own options included) and after                                                                                      |
+| Server keys | each key the sync added to `known_hosts`: host, port, type and the public key                                                                                                                                                                                                                                                 |
+| Vault items | per entry or folder the sync added, changed, moved to the recycle bin, took out of it or deleted for good: its UUID, kind (login, environment, shared value, folder), what happened, the names of the fields that changed (`s:Password`, `s:DB_URL`, `group`), and its fields' keyed hashes before the sync and as it left it |
+| Conflicts   | each conflict of the sync, hosts' and the vault's: id, kind, what each side did, the fields that differed, and how it was settled (this device's version kept, the other's taken, left for later, put off for the user here)                                                                                                  |
+| Counts      | what changed here, by kind; what waits (conflicts left, changes put off here and there); devices learned of; and what the other device changed there (`Took`), or that it didn't say                                                                                                                                          |
+| The copy    | the name of the KDBX file next to the record, when the vault's part has one                                                                                                                                                                                                                                                   |
+| Undone      | when the record was undone, once it is                                                                                                                                                                                                                                                                                        |
+| Seal        | HMAC-SHA256 of the rest, keyed with a key derived from this device's key (`Identity::derive_key`, a new label `sshkm sync history`)                                                                                                                                                                                           |
 
 **No values.** No password, variable value, note, title, URL, username, 2FA secret or
 attachment is in a record. The vault's items are named when the record is shown, from the
@@ -75,7 +80,9 @@ other device's counts are added when its `Applied` comes.
 **Sealed.** A record that doesn't verify (edited, planted, or made under a device key this
 device no longer has) is listed as "can't be read" and can't be undone. The copy is
 authenticated by its own encryption and must open with this vault's secret and have this
-vault's root.
+vault's root. **Each of the copy's items is bound to the record**: it is used only if its
+keyed hashes are the record's hashes of that item before the sync. A copy of another
+record, or one put in its place, gives nothing: those items are listed as unavailable.
 
 ## Where it lives, how long
 
@@ -93,6 +100,14 @@ vault's root.
   `.kdbx` goes with it, in the same step. A copy whose record is missing or doesn't verify
   is deleted by the next pruning, which runs whenever a record is kept or the list is read.
 - **The vault removed from the device** (step 6) removes its history too, copies included.
+- **One at a time.** Keeping, listing, pruning, marking undone and removing take one lock
+  in the process, so a list read while a sync keeps its record never prunes the new copy.
+- **Files that don't verify count apart**, at most 100 of them: newer files planted in the
+  folder don't push a real record out. A record or copy is read only up to its size limit,
+  and a copy only under a record's own id.
+- **The phone after a new recovery key on the computer.** The phone's copies stay under the
+  old secret and no longer open there: those records undo the hosts' part only, and the
+  preview says the vault's part can't be (`NoCopy`).
 
 ## Where the earlier values come from
 
@@ -124,37 +139,42 @@ Undo works item by item, each a three-way merge against the record: what the syn
 (the snapshot), what is here now (this side), and the copy's version from before the sync
 (the other side). For hosts the record's blocks play the copy's part.
 
-| Since the sync, the item…                                                                 | Undo                                                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| wasn't touched                                                                            | goes back to how it was before the sync                                                                 |
-| changed only in fields the sync didn't touch                                              | the sync's fields go back, the later edits stay                                                         |
-| changed in a field the sync changed too, was deleted or moved, or a later sync changed it | the user's choice: "Keep as it is now" (chosen when they don't choose) or "Put back as before the sync" |
+| Since the sync, the item…                                                                                                                         | Undo                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| wasn't touched                                                                                                                                    | goes back to how it was before the sync                                                                 |
+| changed only in fields the sync didn't touch                                                                                                      | the sync's fields go back, the later edits stay                                                         |
+| changed in a field the sync changed too, was deleted, moved, put in or taken out of the bin, or a later sync touched it (a newer record names it) | the user's choice: "Keep as it is now" (chosen when they don't choose) or "Put back as before the sync" |
 
 What "goes back" means, by what the sync did:
 
-| The sync…                                                      | Undo                                                                                                                                                                                                                                                |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| changed an entry                                               | its fields as before; the version it replaces goes into the entry's earlier versions                                                                                                                                                                |
-| added an entry                                                 | moves it to the recycle bin, never deletes it; one that something kept here still needs (a shared value an environment Undo doesn't touch uses) stays, and the preview says so                                                                      |
-| moved an entry to the recycle bin                              | takes it out, back to its folder                                                                                                                                                                                                                    |
-| took an entry out of the recycle bin                           | puts it back in the bin                                                                                                                                                                                                                             |
-| deleted an entry for good                                      | brings it back from the copy **with a new id**, its earlier versions and attachments with it; a shared value comes back with the environments that used it, which that sync gave copies of its value and which now refer to it again, by its new id |
-| added a folder                                                 | deletes it if it is empty once the rest is done, else keeps it and says so                                                                                                                                                                          |
-| renamed or moved a folder                                      | its name and place as before                                                                                                                                                                                                                        |
-| deleted a folder                                               | brings it back from the copy, with a new id                                                                                                                                                                                                         |
-| added a host                                                   | deletes its block (after a kept backup)                                                                                                                                                                                                             |
-| changed a host                                                 | its options as before; this computer's own options (`IdentityFile` and the like), which a sync never touches, stay as they are                                                                                                                      |
-| deleted a host                                                 | puts its whole block back, before `Host *`                                                                                                                                                                                                          |
-| added a server key                                             | removes its line from `known_hosts` and notes the key as undone here (`sync/undone-keys.json`, see below): no sync adds it here again. If the user accepts it when `ssh` asks, it is theirs again, and the note goes                                |
-| settled a conflict for the other device's version              | goes back like a change                                                                                                                                                                                                                             |
-| settled a conflict for this device's version                   | nothing changed here, nothing to undo; the other version stays among the entry's earlier versions                                                                                                                                                   |
-| put something off or left a conflict for later                 | nothing happened, nothing to undo                                                                                                                                                                                                                   |
-| merged device, project or contact records, learned of a device | not undone: removing a device is My devices' own action, and projects are edited in Projects                                                                                                                                                        |
+| The sync…                                                      | Undo                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| changed an entry                                               | its fields as before; the version it replaces goes into the entry's earlier versions                                                                                                                                                                                                                                 |
+| added an entry                                                 | moves it to the recycle bin, never deletes it; one that something kept here still needs (a shared value an environment Undo doesn't touch uses) stays, and the preview says so                                                                                                                                       |
+| moved an entry to the recycle bin                              | takes it out, back to its folder                                                                                                                                                                                                                                                                                     |
+| took an entry out of the recycle bin                           | puts it back in the bin                                                                                                                                                                                                                                                                                              |
+| deleted an entry for good                                      | brings it back from the copy **with a new id**, its earlier versions and attachments with it; a shared value comes back with the environments that used it, which that sync gave copies of its value and which now refer to it again, by its new id                                                                  |
+| added a folder                                                 | deletes it if it is empty once the rest is done, else keeps it and says so                                                                                                                                                                                                                                           |
+| renamed or moved a folder                                      | its name and place as before                                                                                                                                                                                                                                                                                         |
+| deleted a folder                                               | brings it back from the copy, with a new id                                                                                                                                                                                                                                                                          |
+| added a host                                                   | deletes its block (after a kept backup); one given options since (this computer's own, as `IdentityFile`) is the user's choice                                                                                                                                                                                       |
+| changed a host                                                 | its options as before; this computer's own options (`IdentityFile` and the like), which a sync never touches, stay as they are                                                                                                                                                                                       |
+| deleted a host                                                 | puts its whole block back, before `Host *`                                                                                                                                                                                                                                                                           |
+| added a server key                                             | removes the line the sync wrote (that one host, that key; a line of the user's trusting the key for more hosts or by pattern stays) and notes the key as undone here (`sync/undone-keys.json`, see below): no sync adds it here again. If the user accepts it when `ssh` asks, it is theirs again, and the note goes |
+| settled a conflict for the other device's version              | goes back like a change                                                                                                                                                                                                                                                                                              |
+| settled a conflict for this device's version                   | nothing changed here, nothing to undo; the other version stays among the entry's earlier versions                                                                                                                                                                                                                    |
+| put something off or left a conflict for later                 | nothing happened, nothing to undo                                                                                                                                                                                                                                                                                    |
+| merged device, project or contact records, learned of a device | not undone: removing a device is My devices' own action, and projects are edited in Projects                                                                                                                                                                                                                         |
 
 **Why a new id for what comes back from a deletion for good.** The device it was deleted on
 keeps a removal record for the old id. By the merge rules (`docs/vault-sync.md`), an item
 older than a removal record is deleted again by the next sync, and one changed after it is a
 conflict on that device. Under a new id it is an added item everywhere, with nothing to ask.
+
+**The new id is derived**, not drawn: keyed with this device's vault key over the record's
+id and the old id (`Hasher::derive`). Undoing the same record again (after a crash before
+it was marked undone, or a record file put back) finds the item back already and brings
+nothing back twice.
 
 **What refers to it follows the new id.** An entry is known by its id in a few places
 outside itself, and each is pointed at the new id in the same change:
@@ -173,22 +193,30 @@ again; nothing else is keyed by an entry's id.
 
 **Undo is off** (with why) while the vault is locked, while a sync runs (one sync or Undo at
 a time; a sync doesn't start while an Undo writes), and for a record already undone or one
-that can't be read. **The vault's part can't be undone** when the copy is gone or doesn't
+that can't be read. The core refuses a record marked undone on its own: no hosts, keys or
+vault items to undo (`VaultUndoOff::Undone`). **The vault's part can't be undone** when the copy is gone or doesn't
 open, or the record is of another vault: the preview says so, and the hosts' part still goes.
 
-**Older records.** Undoing an older sync whose items a newer sync touched again: those items
-"changed since", and the user chooses. No order is forced.
+**Older records.** Undoing an older sync whose items a newer sync touched again: the newer
+records name them (`history::touched_later`), and each is the user's choice, even when only
+other fields changed since. Only the user's own later edits to other fields merge without
+asking. No order is forced.
 
 **Applying** goes as a sync's does:
 
 - the vault is read again first; an item that changes while the preview is open is left
-  alone, and said;
+  alone, and said; one that can't be made (its id taken, as by an Undo of the same record
+  at the same time) is said apart, as failed;
 - the vault's part is one change in memory, dropped whole if it fails halfway, saved after
   a backup; a kept backup (`fsutil::keep_backup`) comes first when Undo moves entries to the
   bin or deletes folders;
 - `~/.ssh/config` and `known_hosts` are written only if they are as Undo read them
   (`ensure_revision`), with a kept backup first when hosts are deleted;
 - the record is marked undone only once something was written.
+
+**A record names what reached the disk.** `SyncStore::sync_write` says which files it
+wrote (`Wrote`), each once it is saved. A sync that writes `~/.ssh/config` and then fails
+still records its hosts; a file it didn't write isn't in the record.
 
 **Confirmed in the page, no system dialog.** Undo writes only this device's own earlier
 state, from a record sealed with this device's key and a copy only this vault opens. It
@@ -272,10 +300,11 @@ Core (`crates/sshkm-core`):
 - `vault/sync/apply.rs`: `VaultApplied` gets `touched` (per item what happened, the fields,
   the keyed hashes before and after, by this vault's own ids) and `copy` (the cut-down
   KDBX), made from the snapshot it takes anyway.
-- `vault/sync/undo.rs` (new): `Vault::undo_plan(record, copy, hasher)` runs `plan_sync`'s
-  rules with the copy as the other side, the record's hashes as the snapshot, only the
-  record's items, ids renewed for what was deleted for good, and an entry to remove going to
-  the bin; `Vault::undo_apply` makes it through `apply_sync`.
+- `vault/sync/undo.rs` (new): `Vault::undo_plan(copy, UndoOf { record, touched, later },
+hasher)` runs `plan_sync`'s rules with the copy as the other side, the record's hashes as
+  the snapshot, only the record's items whose copy matches their hashes before, the items
+  later records touched asked, ids derived for what was deleted for good, and an entry to
+  remove going to the bin; `Vault::undo_sync` makes it through `apply_sync`.
 - `sync/hosts.rs`, `sync/host_keys.rs`: the hosts' Undo by `plan` the same way;
   `host_keys::merge` returns the keys it added (not only their count) and skips keys undone
   here.

@@ -14,10 +14,13 @@
 //! Records live in `sync/history/<id>.json` in the app's data folder, the
 //! copy beside it as `<id>.kdbx`; for [`fsutil::KEPT_DAYS`], at most
 //! [`KEPT_RECORDS`], their copies at most [`MAX_COPIES`] together. Never in
-//! the vault, never synced, never sent.
+//! the vault, never synced, never sent. What reads or changes the folder
+//! holds one lock for this process ([`lock`]), so keeping a record and its
+//! copy is never pruned halfway.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use base64ct::{Base64, Encoding};
 use hmac::{Hmac, Mac};
@@ -29,12 +32,13 @@ use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
 use super::host_keys::ServerKey;
-use super::{Base, Change, Hasher, Item, Plan, hosts, plan};
+use super::{Base, Change, Conflict, Hasher, Item, Plan, hosts, plan};
 use crate::config::SshConfig;
 use crate::known_hosts::KnownHosts;
-use crate::p2p::conversation::{SyncSummary, Took};
+use crate::p2p::conversation::{SyncSummary, Took, Wrote};
 use crate::vault::sync::{
-    Counts, ItemKind, Party, PeerVault, TouchOp, Touched, VaultCounts, VaultHistory, VaultUndoPlan,
+    Counts, ItemKind, Party, PeerVault, TouchOp, Touched, UndoOf, VaultCounts, VaultHistory,
+    VaultUndoPlan,
 };
 use crate::vault::{MAX_DATABASE_SIZE, Vault};
 use crate::{Error, Result, fsutil};
@@ -58,6 +62,15 @@ const KEPT_UNDONE_KEYS: usize = 4096;
 const UNDONE_KEYS: &str = "undone-keys.json";
 /// What the seal's MAC starts with, so it is a record's and nothing else's.
 const SEAL_CONTEXT: &[u8] = b"sshkm sync record\0";
+
+/// Held while the history's files are read or changed: keeping a record
+/// writes its copy first, and a pruning in between would take the copy
+/// for one left behind.
+static STORE: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    STORE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A sync as this device keeps it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,15 +212,35 @@ impl SyncRecord {
         applied.copy.clone()
     }
 
-    /// Notes the sync's counts from its `summary` (the hosts' only when
-    /// they were `written`) and how its conflicts were `settled`.
-    pub fn count(&mut self, summary: &SyncSummary, written: bool, settled: Vec<SettledConflict>) {
-        if written {
+    /// Notes what the sync wrote to the host files: the hosts it touched
+    /// (from the config `before` and `after` it) and the server `keys` it
+    /// added, each only if its file is as the sync wrote it (`on_disk`).
+    pub fn took_files(
+        &mut self,
+        on_disk: Wrote,
+        (before, after): (&SshConfig, &SshConfig),
+        keys: Vec<ServerKey>,
+    ) {
+        if on_disk.config {
+            self.hosts = touched_hosts(before, after);
+        }
+        if on_disk.known {
+            self.keys = keys;
+        }
+    }
+
+    /// Notes the sync's counts from its `summary` (the hosts' and the
+    /// server keys' only when their file was written) and how its
+    /// conflicts were `settled`.
+    pub fn count(&mut self, summary: &SyncSummary, on_disk: Wrote, settled: Vec<SettledConflict>) {
+        if on_disk.config {
             self.counts.hosts = Counts {
                 added: summary.added,
                 changed: summary.changed,
                 removed: summary.removed,
             };
+        }
+        if on_disk.known {
             self.counts.keys_added = summary.keys_added;
         }
         self.counts.vault = summary.vault;
@@ -306,11 +339,7 @@ enum Opened {
 }
 
 fn open(key: &[u8; 32], path: &Path) -> Opened {
-    let Some(bytes) = std::fs::metadata(path)
-        .ok()
-        .filter(|meta| meta.is_file() && meta.len() <= MAX_RECORD)
-        .and_then(|_| std::fs::read(path).ok())
-    else {
+    let Ok(bytes) = fsutil::read_limited(path, MAX_RECORD) else {
         return Opened::Unreadable;
     };
     let Ok(sealed) = serde_json::from_slice::<Sealed>(&bytes) else {
@@ -366,6 +395,7 @@ pub fn keep(
     if !is_id(&record.id) {
         return Err(Error::invalid("not a record's id"));
     }
+    let _store = lock();
     fsutil::ensure_private_dir(&data_dir.join("sync"))?;
     fsutil::ensure_private_dir(&dir(data_dir))?;
     // The copy first: a record never names one that isn't there, and a
@@ -378,14 +408,27 @@ pub fn keep(
         &seal(key, record)?,
         0o600,
     )?;
-    prune(data_dir, key, OffsetDateTime::now_utc());
+    prune_within(
+        data_dir,
+        key,
+        OffsetDateTime::now_utc(),
+        KEPT_RECORDS,
+        MAX_COPIES,
+    );
     Ok(())
 }
 
 /// The records, newest first, after pruning; a later format's are left
 /// out.
 pub fn list(data_dir: &Path, key: &[u8; 32]) -> Vec<Listed> {
-    prune(data_dir, key, OffsetDateTime::now_utc());
+    let _store = lock();
+    prune_within(
+        data_dir,
+        key,
+        OffsetDateTime::now_utc(),
+        KEPT_RECORDS,
+        MAX_COPIES,
+    );
     let mut listed: Vec<Listed> = files(data_dir)
         .into_iter()
         .filter_map(|(id, path)| match open(key, &path) {
@@ -400,6 +443,11 @@ pub fn list(data_dir: &Path, key: &[u8; 32]) -> Vec<Listed> {
 
 /// The record `id`, if it is there and verifies.
 pub fn load(data_dir: &Path, key: &[u8; 32], id: &str) -> Result<SyncRecord> {
+    let _store = lock();
+    load_locked(data_dir, key, id)
+}
+
+fn load_locked(data_dir: &Path, key: &[u8; 32], id: &str) -> Result<SyncRecord> {
     if !is_id(id) {
         return Err(Error::NotFound(format!("record {id}")));
     }
@@ -417,14 +465,13 @@ pub fn load(data_dir: &Path, key: &[u8; 32], id: &str) -> Result<SyncRecord> {
 /// [`MAX_DATABASE_SIZE`] bytes. `None` when there is none, or it is gone.
 pub fn read_copy(data_dir: &Path, record: &SyncRecord) -> Option<Zeroizing<Vec<u8>>> {
     let name = record.copy.as_deref()?;
-    if name != format!("{}.kdbx", record.id) {
+    if !is_id(&record.id) || name != format!("{}.kdbx", record.id) {
         return None;
     }
-    let path = copy_path(data_dir, &record.id);
-    std::fs::metadata(&path)
+    let _store = lock();
+    fsutil::read_limited(&copy_path(data_dir, &record.id), MAX_DATABASE_SIZE)
         .ok()
-        .filter(|meta| meta.is_file() && meta.len() <= MAX_DATABASE_SIZE)?;
-    std::fs::read(&path).ok().map(Zeroizing::new)
+        .map(Zeroizing::new)
 }
 
 /// The copies the history keeps: for a new recovery key, which re-encrypts
@@ -449,13 +496,19 @@ pub fn copies(data_dir: &Path) -> Vec<PathBuf> {
 
 /// Marks the record `id` undone at `at`.
 pub fn mark_undone(data_dir: &Path, key: &[u8; 32], id: &str, at: &str) -> Result<()> {
-    let mut record = load(data_dir, key, id)?;
+    let _store = lock();
+    let mut record = load_locked(data_dir, key, id)?;
     record.undone = Some(at.to_owned());
     fsutil::atomic_write(&record_path(data_dir, id), &seal(key, &record)?, 0o600)
 }
 
 /// Removes the record `id` and its copy.
 pub fn remove(data_dir: &Path, id: &str) {
+    let _store = lock();
+    remove_locked(data_dir, id);
+}
+
+fn remove_locked(data_dir: &Path, id: &str) {
     if !is_id(id) {
         return;
     }
@@ -466,6 +519,7 @@ pub fn remove(data_dir: &Path, id: &str) {
 /// Removes the whole history, copies included, and the undone server keys:
 /// for the vault removed from this device.
 pub fn remove_all(data_dir: &Path) {
+    let _store = lock();
     let _ = std::fs::remove_dir_all(dir(data_dir));
     let _ = std::fs::remove_file(data_dir.join("sync").join(UNDONE_KEYS));
 }
@@ -491,12 +545,15 @@ fn files(data_dir: &Path) -> Vec<(String, PathBuf)> {
 /// (by their time, or the file's for one that doesn't read), past
 /// [`KEPT_RECORDS`], and past [`MAX_COPIES`] of copies, the oldest first,
 /// each with its copy; and every copy whose record is missing or doesn't
-/// verify.
+/// verify. Records that don't verify count apart, so planted ones can't
+/// push out real ones.
 pub fn prune(data_dir: &Path, key: &[u8; 32], now: OffsetDateTime) {
+    let _store = lock();
     prune_within(data_dir, key, now, KEPT_RECORDS, MAX_COPIES);
 }
 
-/// [`prune`] with other bounds than the history's, for tests.
+/// [`prune`] with other bounds than the history's, for tests; the caller
+/// holds the [`lock`].
 fn prune_within(
     data_dir: &Path,
     key: &[u8; 32],
@@ -522,13 +579,17 @@ fn prune_within(
             }
         })
         .collect();
-    // Newest first.
+    // Newest first, those that verify and those that don't each up to
+    // the limit.
     records.sort_by(|a, b| b.0.cmp(&a.0));
     let mut kept: Vec<(String, bool)> = Vec::new();
+    let (mut good, mut bad) = (0, 0);
     for (id, at, verified) in records {
-        if at < oldest || kept.len() >= max_records {
-            remove(data_dir, &id);
+        let count = if verified { &mut good } else { &mut bad };
+        if at < oldest || *count >= max_records {
+            remove_locked(data_dir, &id);
         } else {
+            *count += 1;
             kept.push((id, verified));
         }
     }
@@ -545,7 +606,7 @@ fn prune_within(
         total = total.saturating_add(bytes);
         over |= total > max_copies;
         if over {
-            remove(data_dir, id);
+            remove_locked(data_dir, id);
         }
         !over
     });
@@ -570,11 +631,14 @@ fn prune_within(
 /// key back, so nothing is lost by reading it as empty, and nothing needs
 /// sealing (`docs/sync-history.md`).
 pub fn undone_keys(data_dir: &Path) -> Vec<ServerKey> {
+    let _store = lock();
+    undone_keys_locked(data_dir)
+}
+
+fn undone_keys_locked(data_dir: &Path) -> Vec<ServerKey> {
     let path = data_dir.join("sync").join(UNDONE_KEYS);
-    std::fs::metadata(&path)
+    fsutil::read_limited(&path, MAX_UNDONE_KEYS)
         .ok()
-        .filter(|meta| meta.is_file() && meta.len() <= MAX_UNDONE_KEYS)
-        .and_then(|_| std::fs::read(&path).ok())
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()
 }
@@ -591,7 +655,8 @@ pub fn note_undone_keys(data_dir: &Path, keys: &[ServerKey]) -> Result<()> {
     if keys.is_empty() {
         return Ok(());
     }
-    let mut all = undone_keys(data_dir);
+    let _store = lock();
+    let mut all = undone_keys_locked(data_dir);
     all.retain(|key| !keys.contains(key));
     all.extend(keys.iter().cloned());
     let excess = all.len().saturating_sub(KEPT_UNDONE_KEYS);
@@ -602,7 +667,8 @@ pub fn note_undone_keys(data_dir: &Path, keys: &[ServerKey]) -> Result<()> {
 /// The server keys undone here, less those `known` trusts again (the user
 /// accepted one when `ssh` asked): those are theirs again, and forgotten.
 pub fn settle_undone_keys(data_dir: &Path, known: &KnownHosts) -> Vec<ServerKey> {
-    let mut all = undone_keys(data_dir);
+    let _store = lock();
+    let mut all = undone_keys_locked(data_dir);
     let before = all.len();
     all.retain(|key| !key.is_in(known));
     if all.len() != before {
@@ -612,13 +678,47 @@ pub fn settle_undone_keys(data_dir: &Path, known: &KnownHosts) -> Vec<ServerKey>
     all
 }
 
+/// What later syncs touched again of what a record's sync touched: those
+/// items are the user's choice in its Undo.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Later {
+    /// Hosts, by id.
+    pub hosts: BTreeSet<String>,
+    /// The vault's entries and groups, by id.
+    pub vault: BTreeSet<String>,
+}
+
+/// What the records in `listed` newer than `record` touched. One that
+/// doesn't read says nothing.
+pub fn touched_later(listed: &[Listed], record: &SyncRecord) -> Later {
+    let mut later = Later::default();
+    for newer in listed {
+        if let Listed::Record(newer) = newer
+            && newer.id > record.id
+        {
+            later
+                .hosts
+                .extend(newer.hosts.iter().map(|host| host.id.clone()));
+            later
+                .vault
+                .extend(newer.vault.iter().map(|item| item.id.clone()));
+        }
+    }
+    later
+}
+
 /// What undoing the hosts of `record` would do to `config` now: the sync's
 /// three-way merge again, against how it left them, with the blocks from
 /// before it as the other side. What nobody changed since goes back, what
 /// changed since in other options is merged, and the rest is a conflict
-/// for the user. A deleted host comes back whole, this computer's own
-/// options included.
-pub fn undo_hosts(record: &SyncRecord, config: &SshConfig) -> Plan {
+/// for the user: so is a host a `later` sync touched, and one the sync
+/// added that has options of this computer's own now. A deleted host comes
+/// back whole, this computer's own options included. Nothing for a record
+/// undone already.
+pub fn undo_hosts(record: &SyncRecord, config: &SshConfig, later: &BTreeSet<String>) -> Plan {
+    if record.undone.is_some() {
+        return Plan::default();
+    }
     // Nothing hashed here is kept: any key does.
     let hasher = Hasher::new(Zeroizing::new([0; 32]));
     let base = Base {
@@ -644,7 +744,36 @@ pub fn undo_hosts(record: &SyncRecord, config: &SshConfig) -> Plan {
         .filter(|host| host.op == TouchOp::Removed)
         .filter_map(|host| Some((host.id.as_str(), host.before.as_ref()?)))
         .collect();
+    // Asked even where it would merge: touched by a later sync, or added
+    // by this one and given options of this computer's own since.
+    let ask: BTreeSet<&str> = record
+        .hosts
+        .iter()
+        .filter(|host| {
+            later.contains(&host.id)
+                || (host.op == TouchOp::Added
+                    && hosts::whole(config, &host.id)
+                        .is_some_and(|now| now != hosts::without_local(&now)))
+        })
+        .map(|host| host.id.as_str())
+        .collect();
     let mut plan = plan(&base, &hasher, &mine, &theirs);
+    let (asked, changes): (Vec<Change>, Vec<Change>) = std::mem::take(&mut plan.changes)
+        .into_iter()
+        .partition(|change| ask.contains(change.id()));
+    plan.changes = changes;
+    for change in asked {
+        let id = change.id().to_owned();
+        let theirs = match change {
+            Change::Delete(_) => None,
+            Change::Add(_) | Change::Update(_) => theirs.iter().find(|item| item.id == id).cloned(),
+        };
+        plan.conflicts.push(Conflict {
+            mine: hosts::whole(config, &id),
+            theirs,
+            id,
+        });
+    }
     for change in &mut plan.changes {
         if let Change::Add(item) = change
             && let Some(before) = whole.get(item.id.as_str())
@@ -665,10 +794,18 @@ pub fn undo_hosts(record: &SyncRecord, config: &SshConfig) -> Plan {
 /// The server keys `record` added that `known` still trusts: what its Undo
 /// takes out (and notes as undone, [`note_undone_keys`]).
 pub fn undo_keys(record: &SyncRecord, known: &KnownHosts) -> Vec<ServerKey> {
+    if record.undone.is_some() {
+        return Vec::new();
+    }
     record
         .keys
         .iter()
-        .filter(|key| key.is_in(known))
+        .filter(|key| {
+            // Only the line the sync added: another that trusts the key
+            // too (for more hosts, or a pattern) is the user's.
+            let mut probe = known.clone();
+            probe.remove_key(&key.host, key.port, &key.key_type, &key.key) > 0
+        })
         .cloned()
         .collect()
 }
@@ -689,6 +826,8 @@ pub fn remove_keys(known: &mut KnownHosts, keys: &[ServerKey]) -> usize {
     ts(export, export_to = crate::TS_DIR, rename = "SyncUndoVaultOff")
 )]
 pub enum VaultUndoOff {
+    /// The record was undone already: nothing of it is undone again.
+    Undone,
     /// The record is of another vault: nothing of it is undone.
     OtherVault,
     /// Its copy is gone or doesn't open: what the sync changed or removed
@@ -698,27 +837,37 @@ pub enum VaultUndoOff {
 
 /// The vault's part of undoing `record` ([`Vault::undo_plan`]): its copy
 /// opened, when it has one and it opens, and the plan; and why it can't be
-/// undone, or only in part.
+/// undone, or only in part. The items in `later` (touched by a later sync,
+/// [`touched_later`]) are the user's choice.
 pub fn vault_undo(
     vault: &Vault,
     record: &SyncRecord,
     copy: Option<&[u8]>,
+    later: &BTreeSet<String>,
     hasher: &Hasher,
 ) -> (Option<PeerVault>, VaultUndoPlan, Option<VaultUndoOff>) {
     if record.vault.is_empty() {
         return (None, VaultUndoPlan::default(), None);
     }
-    if record.vault_root.as_deref() != Some(vault.sync_root().as_str()) {
-        return (
-            None,
-            VaultUndoPlan::default(),
-            Some(VaultUndoOff::OtherVault),
-        );
+    let off = if record.undone.is_some() {
+        Some(VaultUndoOff::Undone)
+    } else if record.vault_root.as_deref() != Some(vault.sync_root().as_str()) {
+        Some(VaultUndoOff::OtherVault)
+    } else {
+        None
+    };
+    if off.is_some() {
+        return (None, VaultUndoPlan::default(), off);
     }
     let needs_copy = record.vault.iter().any(|item| item.op != TouchOp::Added);
     let peer = copy.and_then(|bytes| vault.open_undo_copy(bytes).ok());
     let off = (needs_copy && peer.is_none()).then_some(VaultUndoOff::NoCopy);
-    let plan = vault.undo_plan(peer.as_ref(), &record.vault, hasher);
+    let undo = UndoOf {
+        record: &record.id,
+        touched: &record.vault,
+        later,
+    };
+    let plan = vault.undo_plan(peer.as_ref(), &undo, hasher);
     (peer, plan, off)
 }
 

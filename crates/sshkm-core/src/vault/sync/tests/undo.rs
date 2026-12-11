@@ -2,7 +2,21 @@
 
 use super::*;
 use crate::sync::history::{self, SyncRecord, VaultUndoOff};
-use crate::vault::sync::{TouchOp, Touched, VaultHistory, VaultUndoPlan, VaultUndone};
+use crate::vault::sync::{TouchOp, Touched, UndoOf, VaultHistory, VaultUndoPlan, VaultUndone};
+
+/// The record id the tests undo by.
+const RECORD: &str = "1765450000000-00000000000000aa";
+/// No item touched by a later sync.
+static NO_LATER: BTreeSet<String> = BTreeSet::new();
+
+/// The vault's part of a record of `history`, nothing touched since.
+fn undo_of(history: &VaultHistory) -> UndoOf<'_> {
+    UndoOf {
+        record: RECORD,
+        touched: &history.touched,
+        later: &NO_LATER,
+    }
+}
 
 /// Undoes on `device` what a sync did there, as `history` says, putting
 /// back the conflicts `put_back` says yes to; saved.
@@ -11,13 +25,19 @@ fn undo(
     history: &VaultHistory,
     put_back: impl Fn(&VaultConflict) -> bool,
 ) -> (VaultUndoPlan, VaultUndone) {
-    let copy = history
-        .copy
-        .as_ref()
-        .map(|bytes| device.vault.open_undo_copy(bytes).unwrap());
-    let plan = device
-        .vault
-        .undo_plan(copy.as_ref(), &history.touched, &device.hasher);
+    let copy = history.copy.as_deref().map(Vec::as_slice);
+    undo_as(device, copy, &undo_of(history), put_back)
+}
+
+/// [`undo`] with the record's copy and its vault part given apart.
+fn undo_as(
+    device: &mut Device,
+    copy: Option<&[u8]>,
+    of: &UndoOf<'_>,
+    put_back: impl Fn(&VaultConflict) -> bool,
+) -> (VaultUndoPlan, VaultUndone) {
+    let copy = copy.map(|bytes| device.vault.open_undo_copy(bytes).unwrap());
+    let plan = device.vault.undo_plan(copy.as_ref(), of, &device.hasher);
     let chosen: BTreeSet<String> = plan
         .plan
         .conflicts
@@ -187,6 +207,174 @@ fn undo_puts_back_what_the_sync_did_and_keeps_later_edits() {
     assert!(!in_trash(&b, returned));
 }
 
+/// The entries titled `title`, in the bin or not.
+fn entries_titled(device: &Device, title: &str) -> Vec<String> {
+    device
+        .vault
+        .db
+        .iter_all_entries()
+        .filter(|entry| entry.get(fields::TITLE) == Some(title))
+        .map(|entry| entry.id().uuid().to_string())
+        .collect()
+}
+
+#[test]
+fn a_copy_from_another_record_is_refused() {
+    let (_dir, mut a, mut b, first, [bank, ..]) = a_sync_with_every_kind_of_change();
+    a.edit(&bank, |input| {
+        input.password = Some(s("bank-password-of-the-second-sync"));
+    });
+    let second = sync(&mut a, &mut b).b.history;
+    // The second sync's record with the first's copy: Bank there isn't as
+    // the second sync found it, so it isn't used.
+    let copy = first.copy.as_deref().map(Vec::as_slice);
+    let (plan, undone) = undo_as(&mut b, copy, &undo_of(&second), |_| true);
+    assert_eq!(plan.unavailable, std::slice::from_ref(&bank));
+    assert_eq!(plan.plan.changes, []);
+    assert!(undone.counts.is_empty());
+    assert_eq!(b.password(&bank), "bank-password-of-the-second-sync");
+}
+
+#[test]
+fn undoing_a_record_again_brings_nothing_back_twice() {
+    let (_dir, _a, mut b, history, [_, _, gone, _]) = a_sync_with_every_kind_of_change();
+    let (_, first) = undo(&mut b, &history, |_| false);
+    let returned = first.renewed[&gone].clone();
+    // Again, as after a crash before the record was marked undone, or a
+    // record file put back from before.
+    let (plan, again) = undo(&mut b, &history, |_| true);
+    assert!(
+        !plan.plan.changes.iter().any(|c| c.id == gone),
+        "{:?}",
+        plan.plan.changes
+    );
+    assert!(!plan.plan.conflicts.iter().any(|c| c.id == gone));
+    assert_eq!(again.renewed, BTreeMap::new());
+    b.reopen();
+    assert_eq!(entries_titled(&b, "Gone"), [returned]);
+    // A record marked undone isn't undone again at all.
+    let mut record = SyncRecord::new("peer".into(), "Laptop".into(), true);
+    record.vault.clone_from(&history.touched);
+    record.vault_root = Some(b.vault.sync_root());
+    record.undone = Some("2026-12-11T12:00:00Z".into());
+    let copy = history.copy.as_deref().map(Vec::as_slice);
+    let (peer, plan, off) = history::vault_undo(&b.vault, &record, copy, &NO_LATER, &b.hasher);
+    assert!(peer.is_none());
+    assert_eq!(off, Some(VaultUndoOff::Undone));
+    assert_eq!(plan.plan.changes, []);
+}
+
+#[test]
+fn a_folder_undone_twice_comes_back_once() {
+    let (_dir, mut a, mut b) = two();
+    let old = add_group(&mut a.vault, "Old");
+    add_entry_in(&mut a.vault, old, "In old");
+    a.save();
+    sync(&mut a, &mut b);
+    delete_group(&mut a.vault, old);
+    a.save();
+    let synced = sync(&mut a, &mut b);
+    undo(&mut b, &synced.b.history, |_| false);
+    undo(&mut b, &synced.b.history, |_| true);
+    b.reopen();
+    assert_eq!(group_named(&b.vault, "Old").len(), 1);
+    assert_eq!(entries_titled(&b, "In old").len(), 1);
+}
+
+#[test]
+fn two_undos_at_once_bring_it_back_once_and_say_the_second_failed() {
+    let (_dir, _a, mut b, history, [_, _, gone, _]) = a_sync_with_every_kind_of_change();
+    let copy = b
+        .vault
+        .open_undo_copy(history.copy.as_ref().unwrap())
+        .unwrap();
+    let first = b
+        .vault
+        .undo_plan(Some(&copy), &undo_of(&history), &b.hasher);
+    let second = first.clone();
+    let none = BTreeSet::new();
+    b.vault
+        .undo_sync(Some(&copy), &first, &b.hasher, &none)
+        .unwrap();
+    let undone = b
+        .vault
+        .undo_sync(Some(&copy), &second, &b.hasher, &none)
+        .unwrap();
+    // Not "changed while the preview was open": it couldn't be made.
+    assert!(undone.failed.contains(&gone), "{undone:?}");
+    assert!(!undone.skipped.contains(&gone));
+    assert_eq!(entries_titled(&b, "Gone").len(), 1);
+}
+
+#[test]
+fn an_item_a_later_sync_changed_is_the_users_choice() {
+    let (_dir, mut a, mut b, history, [bank, ..]) = a_sync_with_every_kind_of_change();
+    a.edit(&bank, |input| input.username = "later@bank".into());
+    let later_sync = sync(&mut a, &mut b).b.history;
+    let later: BTreeSet<String> = later_sync.touched.iter().map(|t| t.id.clone()).collect();
+    assert!(later.contains(&bank));
+    let of = UndoOf {
+        record: RECORD,
+        touched: &history.touched,
+        later: &later,
+    };
+    // Only another field changed since, which would merge: asked anyway.
+    let copy = history.copy.as_deref().map(Vec::as_slice);
+    let (plan, _) = undo_as(&mut b, copy, &of, |_| false);
+    assert!(plan.plan.conflicts.iter().any(|c| c.id == bank));
+    assert!(!plan.plan.changes.iter().any(|c| c.id == bank));
+    assert_eq!(b.password(&bank), BANK_AFTER);
+}
+
+#[test]
+fn an_item_binned_since_is_the_users_choice() {
+    let (_dir, _a, mut b, history, [bank, ..]) = a_sync_with_every_kind_of_change();
+    b.vault.trash_entry(&bank).unwrap();
+    b.save();
+    let (plan, _) = undo(&mut b, &history, |_| false);
+    assert!(
+        plan.plan.conflicts.iter().any(|c| c.id == bank),
+        "{:?}",
+        plan.plan.changes
+    );
+    // Kept as it is now: still in the bin, with the sync's password.
+    assert!(in_trash(&b, &bank));
+    assert_eq!(b.password(&bank), BANK_AFTER);
+}
+
+#[test]
+fn an_undo_that_fails_halfway_changes_nothing() {
+    let (_dir, _a, mut b, history, _) = a_sync_with_every_kind_of_change();
+    let state = |b: &Device| -> BTreeMap<String, (Hashes, bool)> {
+        b.vault
+            .own_items(&b.hasher)
+            .into_iter()
+            .map(|(id, item)| (id, (item.hashes, item.in_bin)))
+            .collect()
+    };
+    let before = (state(&b), b.vault.db.deleted_objects.len());
+    let copy = b
+        .vault
+        .open_undo_copy(history.copy.as_ref().unwrap())
+        .unwrap();
+    let plan = b
+        .vault
+        .undo_plan(Some(&copy), &undo_of(&history), &b.hasher);
+    super::super::undo::FAIL_UNDO.with(|fail| fail.set(true));
+    let undone = b
+        .vault
+        .undo_sync(Some(&copy), &plan, &b.hasher, &BTreeSet::new());
+    assert!(undone.is_err());
+    assert_eq!((state(&b), b.vault.db.deleted_objects.len()), before);
+    // And once it doesn't fail, it does what it says.
+    assert!(
+        b.vault
+            .undo_sync(Some(&copy), &plan, &b.hasher, &BTreeSet::new())
+            .unwrap()
+            .changed()
+    );
+}
+
 #[test]
 fn a_field_changed_since_is_the_users_choice() {
     for put_back in [false, true] {
@@ -218,7 +406,9 @@ fn an_item_changed_while_the_preview_is_open_is_left_alone() {
         .vault
         .open_undo_copy(history.copy.as_ref().unwrap())
         .unwrap();
-    let plan = b.vault.undo_plan(Some(&copy), &history.touched, &b.hasher);
+    let plan = b
+        .vault
+        .undo_plan(Some(&copy), &undo_of(&history), &b.hasher);
     b.edit(&bank, |input| {
         input.password = Some(s("changed-during-preview"));
     });
@@ -416,7 +606,7 @@ fn an_added_folder_with_something_new_in_it_stays() {
 #[test]
 fn without_its_copy_only_what_the_sync_added_goes() {
     let (_dir, _a, mut b, history, [bank, _, _, new]) = a_sync_with_every_kind_of_change();
-    let plan = b.vault.undo_plan(None, &history.touched, &b.hasher);
+    let plan = b.vault.undo_plan(None, &undo_of(&history), &b.hasher);
     assert_eq!(plan.unavailable.len(), 3, "{:?}", plan.unavailable);
     b.vault
         .undo_sync(None, &plan, &b.hasher, &BTreeSet::new())
@@ -432,15 +622,15 @@ fn another_vaults_record_is_refused_and_a_lost_copy_said() {
     record.vault.clone_from(&history.touched);
     record.vault_root = Some(uuid::Uuid::new_v4().to_string());
     let copy = history.copy.as_deref().map(Vec::as_slice);
-    let (peer, plan, off) = history::vault_undo(&b.vault, &record, copy, &b.hasher);
+    let (peer, plan, off) = history::vault_undo(&b.vault, &record, copy, &NO_LATER, &b.hasher);
     assert!(peer.is_none());
     assert_eq!(plan.plan.changes, []);
     assert_eq!(off, Some(VaultUndoOff::OtherVault));
     record.vault_root = Some(b.vault.sync_root());
-    let (_, plan, off) = history::vault_undo(&b.vault, &record, None, &b.hasher);
+    let (_, plan, off) = history::vault_undo(&b.vault, &record, None, &NO_LATER, &b.hasher);
     assert_eq!(off, Some(VaultUndoOff::NoCopy));
     assert_ne!(plan.plan.changes, []);
-    let (peer, _, off) = history::vault_undo(&b.vault, &record, copy, &b.hasher);
+    let (peer, _, off) = history::vault_undo(&b.vault, &record, copy, &NO_LATER, &b.hasher);
     assert!(peer.is_some());
     assert_eq!(off, None);
 }

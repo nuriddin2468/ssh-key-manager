@@ -270,9 +270,12 @@ impl KnownHosts {
         Ok(true)
     }
 
-    /// Removes the plain (unmarked) entries that trust `key` (standard
-    /// base64 of a `key_type` key) for `host`/`port`, hashed or not: a key
-    /// a sync added, undone. Returns the number of removed lines.
+    /// Removes the lines a sync adds for `key` (standard base64 of a
+    /// `key_type` key): unmarked, for `host`/`port` alone, by name or
+    /// hashed (`ssh-keygen -H` hashes each name on a line of its own). A
+    /// line for more hosts, or a pattern, that trusts the key too is the
+    /// user's and stays. For a key a sync added, undone. Returns the number
+    /// of removed lines.
     pub fn remove_key(&mut self, host: &str, port: u16, key_type: &str, key: &str) -> usize {
         let name = lookup_name(host, port);
         let doomed: HashSet<usize> = self
@@ -280,7 +283,7 @@ impl KnownHosts {
             .filter_map(|(i, p)| match p {
                 Parsed::Entry(parts)
                     if parts.marker == HostMarker::None
-                        && parts.hosts.matches(&name)
+                        && parts.hosts.is_only(&name)
                         && parts.key_type == key_type
                         && Base64::encode_string(&parts.blob) == key =>
                 {
@@ -326,6 +329,14 @@ impl fmt::Display for KnownHosts {
 }
 
 impl HostField {
+    /// Whether this is `name` alone: the name itself, or its hash.
+    fn is_only(&self, name: &str) -> bool {
+        match self {
+            Self::Plain(list) => list.eq_ignore_ascii_case(name),
+            Self::Hashed { .. } => self.matches(name),
+        }
+    }
+
     fn matches(&self, name: &str) -> bool {
         match self {
             Self::Plain(list) => match_host_list(list, name),

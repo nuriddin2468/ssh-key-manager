@@ -353,7 +353,7 @@ fn undoing_hosts_puts_back_what_the_sync_did_and_keeps_later_edits() {
         &Change::Update(item("keep", &[("HostName", "10.0.0.9"), ("Port", "2222")])),
     )
     .unwrap();
-    let plan = undo_hosts(&record, &now);
+    let plan = undo_hosts(&record, &now, &BTreeSet::new());
     assert!(plan.conflicts.is_empty(), "{:?}", plan.conflicts);
     undo_all(&mut now, &plan);
     let keep = hosts::whole(&now, "keep").unwrap();
@@ -382,7 +382,7 @@ fn a_host_changed_since_in_the_same_option_is_the_users_choice() {
         &Change::Add(item("gone", &[("HostName", "10.0.0.8")])),
     )
     .unwrap();
-    let plan = undo_hosts(&record, &now);
+    let plan = undo_hosts(&record, &now, &BTreeSet::new());
     let conflicts: BTreeSet<&str> = plan.conflicts.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(conflicts, BTreeSet::from(["gone", "keep"]));
     // Putting `gone` back takes its options from before the sync; this
@@ -392,4 +392,176 @@ fn a_host_changed_since_in_the_same_option_is_the_users_choice() {
         gone.theirs.as_ref().unwrap().value("HostName"),
         Some("10.0.0.2")
     );
+}
+
+#[test]
+fn an_added_host_given_options_of_this_computer_is_the_users_choice() {
+    let (_, after, record) = synced_hosts();
+    let text = after.to_string();
+    let edited = text.replace(
+        "    HostName 10.0.0.3\n",
+        "    HostName 10.0.0.3\n    IdentityFile ~/.ssh/id_new\n",
+    );
+    assert_ne!(edited, text);
+    let now = SshConfig::parse(&edited);
+    let plan = undo_hosts(&record, &now, &BTreeSet::new());
+    assert!(
+        !plan.changes.iter().any(|c| c.id() == "new"),
+        "{:?}",
+        plan.changes
+    );
+    let new = plan
+        .conflicts
+        .iter()
+        .find(|c| c.id == "new")
+        .expect("asked");
+    assert_eq!(
+        new.mine.as_ref().unwrap().value("IdentityFile"),
+        Some("~/.ssh/id_new")
+    );
+    assert!(new.theirs.is_none());
+    // As the sync left it, it goes without asking.
+    let plan = undo_hosts(&record, &after, &BTreeSet::new());
+    assert!(plan.changes.contains(&Change::Delete("new".into())));
+}
+
+#[test]
+fn a_host_a_later_sync_touched_is_the_users_choice() {
+    let (_, after, record) = synced_hosts();
+    let plan = undo_hosts(&record, &after, &BTreeSet::from(["keep".to_owned()]));
+    assert!(!plan.changes.iter().any(|c| c.id() == "keep"));
+    let keep = plan
+        .conflicts
+        .iter()
+        .find(|c| c.id == "keep")
+        .expect("asked");
+    assert_eq!(
+        keep.theirs.as_ref().unwrap().value("HostName"),
+        Some("10.0.0.1")
+    );
+}
+
+#[test]
+fn a_record_undone_undoes_nothing_again() {
+    let (_, after, mut record) = synced_hosts();
+    record.keys = vec![server_key("a")];
+    record.undone = Some("2026-12-11T12:00:00Z".into());
+    assert_eq!(
+        undo_hosts(&record, &after, &BTreeSet::new()),
+        Plan::default()
+    );
+    let known = KnownHosts::parse(&format!("a ssh-ed25519 {KEY_A}\n"));
+    assert_eq!(undo_keys(&record, &known), []);
+}
+
+#[test]
+fn what_later_syncs_touched_is_known_by_their_records() {
+    let mut older = record_at(1, 0);
+    older.hosts = synced_hosts().2.hosts;
+    let mut newer = record_at(0, 0);
+    newer.hosts.retain(|_| false);
+    newer.hosts.push(HostTouched {
+        id: "keep".into(),
+        op: TouchOp::Changed,
+        fields: vec!["port".into()],
+        before: None,
+        after: None,
+    });
+    newer.vault.push(Touched {
+        id: "entry-id".into(),
+        kind: ItemKind::Login,
+        op: TouchOp::Changed,
+        fields: vec!["s:Password".into()],
+        before: None,
+        after: None,
+    });
+    let listed = [
+        Listed::Unreadable {
+            id: new_id(OffsetDateTime::now_utc()),
+        },
+        Listed::Record(Box::new(newer.clone())),
+        Listed::Record(Box::new(older.clone())),
+    ];
+    let later = touched_later(&listed, &older);
+    assert_eq!(later.hosts, BTreeSet::from(["keep".to_owned()]));
+    assert_eq!(later.vault, BTreeSet::from(["entry-id".to_owned()]));
+    assert_eq!(touched_later(&listed, &newer), Later::default());
+}
+
+#[test]
+fn only_the_line_a_sync_added_is_taken_out() {
+    let key = ServerKey {
+        host: "db.example.com".into(),
+        ..server_key("a")
+    };
+    let mut record = SyncRecord::new("peer".into(), "Laptop".into(), true);
+    record.keys = vec![key.clone()];
+    // The user's own lines trust the same key: for more hosts, by pattern.
+    let users = format!(
+        "db.example.com,web.example.com ssh-ed25519 {KEY_A}\n*.example.com ssh-ed25519 {KEY_A}\n"
+    );
+    let mut known = KnownHosts::parse(&format!("{users}db.example.com ssh-ed25519 {KEY_A}\n"));
+    let keys = undo_keys(&record, &known);
+    assert_eq!(keys, std::slice::from_ref(&key));
+    assert_eq!(remove_keys(&mut known, &keys), 1);
+    assert_eq!(known.to_string(), users);
+    // With only the user's lines, there is nothing to take out.
+    assert_eq!(undo_keys(&record, &known), []);
+}
+
+#[test]
+fn keeping_while_the_history_is_listed_loses_no_copy() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_path_buf();
+    let done = Arc::new(AtomicBool::new(false));
+    let lister = {
+        let (path, done) = (path.clone(), Arc::clone(&done));
+        std::thread::spawn(move || {
+            while !done.load(Ordering::Relaxed) {
+                list(&path, &KEY);
+            }
+        })
+    };
+    let records: Vec<SyncRecord> = (0..40).map(|n| with_copy(record_at(0, n))).collect();
+    for record in &records {
+        keep(&path, &KEY, record, Some(b"copy")).unwrap();
+    }
+    done.store(true, Ordering::Relaxed);
+    lister.join().unwrap();
+    for record in &records {
+        assert!(read_copy(&path, record).is_some(), "{}", record.id);
+    }
+}
+
+#[test]
+fn planted_records_dont_push_out_real_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = record_at(1, 0);
+    keep(dir.path(), &KEY, &real, None).unwrap();
+    // Newer files that don't verify, more than the limit.
+    for n in 0..KEPT_RECORDS + 5 {
+        let at =
+            OffsetDateTime::now_utc() + time::Duration::milliseconds(i64::try_from(n).unwrap());
+        std::fs::write(record_path(dir.path(), &new_id(at)), b"{}").unwrap();
+    }
+    let listed = list(dir.path(), &KEY);
+    assert!(listed.contains(&Listed::Record(Box::new(real))));
+    let unreadable = listed
+        .iter()
+        .filter(|listed| matches!(listed, Listed::Unreadable { .. }))
+        .count();
+    assert_eq!(unreadable, KEPT_RECORDS);
+}
+
+#[test]
+fn a_copy_is_read_only_for_a_record_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut odd = record_at(0, 0);
+    odd.id = "../outside".into();
+    odd.copy = Some("../outside.kdbx".into());
+    std::fs::create_dir_all(super::dir(dir.path())).unwrap();
+    std::fs::write(dir.path().join("sync").join("outside.kdbx"), b"x").unwrap();
+    assert!(read_copy(dir.path(), &odd).is_none());
 }

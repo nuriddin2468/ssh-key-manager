@@ -18,7 +18,7 @@ use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::Identity;
 use sshkm_core::p2p::connection::pipe;
 use sshkm_core::p2p::conversation::{
-    Device, PairingFailure, PairingPhase, SyncLocal, SyncStore, SyncWrite,
+    Device, PairingFailure, PairingPhase, SyncLocal, SyncStore, SyncWrite, Wrote,
 };
 use sshkm_core::p2p::{Message, accept_own, connect_own};
 use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
@@ -523,8 +523,12 @@ fn a_server_key_the_terminal_trusts_during_a_sync_is_kept() {
         deletes: false,
     };
     assert_eq!(
-        side.sync_write(pair.computer.identity.public(), &write)
-            .err(),
+        side.sync_write(
+            pair.computer.identity.public(),
+            &write,
+            &mut Wrote::default()
+        )
+        .err(),
         Some(PairingFailure::NotSaved)
     );
     let now = pair.phone.hosts.read().unwrap();
@@ -793,7 +797,8 @@ fn host_files_changed_since_the_sync_read_them_are_not_overwritten() {
     let read = side.sync_load(peer).unwrap();
     write_hosts(&pair.phone, "Host web\n  HostName web.example.com\n");
     assert_eq!(
-        side.sync_write(peer, &write(&read, true, false)).err(),
+        side.sync_write(peer, &write(&read, true, false), &mut Wrote::default())
+            .err(),
         Some(PairingFailure::NotSaved)
     );
     assert!(host_config(&pair.phone).contains("Host web"));
@@ -808,7 +813,8 @@ fn host_files_changed_since_the_sync_read_them_are_not_overwritten() {
         .add_known_host(trusted.to_string().trim_end().to_owned())
         .unwrap();
     assert_eq!(
-        side.sync_write(peer, &write(&read, false, true)).err(),
+        side.sync_write(peer, &write(&read, false, true), &mut Wrote::default())
+            .err(),
         Some(PairingFailure::NotSaved)
     );
     assert_eq!(
@@ -817,7 +823,8 @@ fn host_files_changed_since_the_sync_read_them_are_not_overwritten() {
     );
     // As read, it is written.
     let read = side.sync_load(peer).unwrap();
-    side.sync_write(peer, &write(&read, true, true)).unwrap();
+    side.sync_write(peer, &write(&read, true, true), &mut Wrote::default())
+        .unwrap();
     assert!(host_config(&pair.phone).contains("Host db"));
 }
 
@@ -851,6 +858,7 @@ fn deleting_hosts_keeps_a_backup_first() {
             contacts: Vec::new(),
             deletes: true,
         },
+        &mut Wrote::default(),
     )
     .unwrap();
     assert!(!host_config(&pair.phone).contains("Host web"));

@@ -64,8 +64,8 @@ use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
     self, Device, IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, RiskyChange, RiskyVariables,
-    Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, broken,
-    conversation_after,
+    Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, Wrote,
+    broken, conversation_after,
 };
 use sshkm_core::p2p::deadline::Deadline;
 use sshkm_core::p2p::net::on_local_network;
@@ -2340,9 +2340,14 @@ impl SyncStore for AppSide<'_> {
         })
     }
 
-    fn sync_write(&self, _peer: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+    fn sync_write(
+        &self,
+        _peer: PeerKey,
+        write: &SyncWrite,
+        done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         let (state, _) = self.context()?;
-        write_files(&state, write).map_err(|error| {
+        write_files(&state, write, done).map_err(|error| {
             log::warn!("nearby: a sync was not saved: {error}");
             PairingFailure::NotSaved
         })?;
@@ -2467,7 +2472,7 @@ impl SyncStore for AppSide<'_> {
 
 /// Writes the files a sync changed, each only if it is as the sync found
 /// it: an edit made meanwhile is never overwritten.
-fn write_files(state: &AppState, write: &SyncWrite) -> AppResult<()> {
+fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResult<()> {
     if let Some(config) = &write.config {
         let path = &state.paths.config;
         fsutil::ensure_revision(
@@ -2481,6 +2486,7 @@ fn write_files(state: &AppState, write: &SyncWrite) -> AppResult<()> {
             fsutil::keep_backup(path, &state.backup_dir)?;
         }
         config.save(path, &state.backup_dir)?;
+        done.config = true;
     }
     if let Some(known) = &write.known {
         let path = &state.paths.known_hosts;
@@ -2497,6 +2503,7 @@ fn write_files(state: &AppState, write: &SyncWrite) -> AppResult<()> {
         if known != current {
             known.save(path, &state.backup_dir)?;
         }
+        done.known = true;
     }
     Ok(())
 }

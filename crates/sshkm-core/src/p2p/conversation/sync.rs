@@ -160,6 +160,16 @@ pub struct SyncWrite {
     pub deletes: bool,
 }
 
+/// How far a sync's write got: each file once it is as the sync wrote it,
+/// so the sync history says what changed even when a later step failed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Wrote {
+    /// `~/.ssh/config`.
+    pub config: bool,
+    /// `known_hosts`.
+    pub known: bool,
+}
+
 /// What the user of the side that connected decides on.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -515,6 +525,7 @@ fn write(
     let (config, known, keys_added) =
         apply_hosts(&local, &changes, &theirs, &undone_keys, &mut summary);
     let learned = learned_devices(&local.devices, &theirs.devices);
+    let mut on_disk = Wrote::default();
     let written = side.sync_write(
         peer,
         &SyncWrite {
@@ -527,6 +538,7 @@ fn write(
             contacts: theirs.contacts.clone(),
             deletes: changes.iter().any(|c| matches!(c, Change::Delete(_))),
         },
+        &mut on_disk,
     );
     let vault_written = vault.as_ref().map(|plan| {
         side.vault_apply(plan, &vault_choices).map(|applied| {
@@ -541,16 +553,16 @@ fn write(
         side.knows(peer).ok().flatten().unwrap_or_default(),
         initiator,
     );
+    // What reached the disk, even if a later step failed.
+    record.took_files(on_disk, (&local.config, &config), keys_added);
     if written.is_ok() {
-        record.hosts = history::touched_hosts(&local.config, &config);
-        record.keys = keys_added;
         record.counts.devices_added = learned.iter().map(|device| device.name.clone()).collect();
     }
     let copy = vault_written
         .as_ref()
         .and_then(|written| written.as_ref().ok())
         .and_then(|applied| record.took_vault(applied));
-    record.count(&summary, written.is_ok(), settled);
+    record.count(&summary, on_disk, settled);
     let mut kept =
         record.worth_keeping() && side.keep_record(&record, copy.as_deref().map(Vec::as_slice));
     drop(copy);
@@ -559,7 +571,7 @@ fn write(
         None => None,
     };
     // What is on disk now: the other side's snapshot must match it.
-    let after = hosts::portable(if written.is_ok() {
+    let after = hosts::portable(if on_disk.config {
         &config
     } else {
         &local.config
@@ -2169,8 +2181,140 @@ mod tests {
                 .open_undo_copy(&copies[&record.id])
                 .is_ok()
         );
-        // No value of the vault in the record.
+    }
+
+    #[test]
+    fn no_value_of_the_vault_is_in_a_record() {
+        use crate::SecretString;
+        use crate::vault::EntryInput;
+        use crate::vault::envs::{EnvInput, EnvVarInput};
+        let (_dir, left, right, mail) = vault_pair();
+        let ((_, left), (_, right)) = sync(left, right);
+        let values = [
+            "bank-title-7f3",
+            "user-7f3@example.com",
+            "https://bank-7f3.example.com/login",
+            "notes-7f3 about the bank",
+            "JBSWY3DPEHPK3PXP",
+            "bank-password-7f3",
+            "mail-password-7f3",
+            "mail-notes-7f3",
+            "env-name-7f3",
+            "env-notes-7f3",
+            "secret-token-value-7f3",
+            "public-value-7f3",
+        ];
+        {
+            let mut vault = right.real_vault();
+            vault
+                .add_entry(&EntryInput {
+                    title: values[0].into(),
+                    username: values[1].into(),
+                    url: values[2].into(),
+                    notes: values[3].into(),
+                    otp: Some(SecretString::from(values[4])),
+                    password: Some(SecretString::from(values[5])),
+                    ..EntryInput::default()
+                })
+                .unwrap();
+            vault
+                .update_entry(
+                    &mail,
+                    &EntryInput {
+                        title: "Mail".into(),
+                        password: Some(SecretString::from(values[6])),
+                        notes: values[7].into(),
+                        ..EntryInput::default()
+                    },
+                )
+                .unwrap();
+            let env = vault
+                .add_environment(&EnvInput {
+                    project: None,
+                    part: String::new(),
+                    name: values[8].into(),
+                    notes: values[9].into(),
+                })
+                .unwrap();
+            for (name, value, secret) in [
+                ("API_TOKEN", values[10], true),
+                ("REGION", values[11], false),
+            ] {
+                vault
+                    .set_env_variable(
+                        &env,
+                        None,
+                        &EnvVarInput {
+                            name: name.into(),
+                            value: Some(SecretString::from(value)),
+                            secret,
+                            note: String::new(),
+                        },
+                    )
+                    .unwrap();
+            }
+        }
+        let ((_, left), _) = sync(left, right);
+        let record = records(&left).pop().unwrap();
+        assert!(record.vault.len() >= 3, "{:?}", record.vault);
+        // The whole record: ids, names and keyed hashes, no value.
         let json = serde_json::to_string(&record).unwrap();
-        assert!(!json.contains("\"p1\"") && !json.contains("\"p2\"") && !json.contains("Mail"));
+        for value in values.into_iter().chain(["p1", "Mail"]) {
+            assert!(!json.contains(value), "{value} in {json}");
+        }
+    }
+
+    #[test]
+    fn a_record_says_what_was_written_when_a_later_step_fails() {
+        let mut left = Script::own("alice", "s", LEFT);
+        left.records_fail = true;
+        let ((left_end, left), _) = talk(left, Script::own("bob", "s", RIGHT), Purpose::Sync);
+        assert!(
+            matches!(left_end, PairingPhase::Failed { .. }),
+            "{left_end:?}"
+        );
+        let record = records(&left).pop().expect("a record");
+        assert_eq!(record.hosts.len(), 1);
+        assert_eq!(record.hosts[0].id, "b");
+        assert_eq!(record.counts.hosts.added, 1);
+    }
+
+    #[test]
+    fn an_undo_that_bins_more_than_five_asks_on_the_other_device() {
+        let (_dir, left, right, _) = vault_pair();
+        let added: Vec<String> = (0..6)
+            .map(|n| add_login(&right, &format!("Added {n}")))
+            .collect();
+        let ((_, left), (_, mut right)) = sync(left, right);
+        let record = records(&left).pop().unwrap();
+        assert_eq!(record.vault.len(), 6);
+        {
+            let hasher = left.vault_hasher();
+            let mut vault = left.real_vault();
+            let (_, plan, off) =
+                history::vault_undo(&vault, &record, None, &BTreeSet::new(), &hasher);
+            assert_eq!(off, None);
+            let undone = vault
+                .undo_sync(None, &plan, &hasher, &BTreeSet::new())
+                .unwrap();
+            assert_eq!(undone.counts.logins.removed, 6);
+            vault.save(&left.real.as_ref().unwrap().1).unwrap();
+        }
+        // There, the Undo's moves to the bin are deletions: past five,
+        // that device's user is asked, and saying no puts them off.
+        right.decisions.delete = false;
+        let ((right_sum, mut right), (_, left)) = sync(right, left);
+        assert_eq!(right_sum.deferred, 6);
+        let in_bin = |side: &Script| {
+            added
+                .iter()
+                .filter(|id| side.real_vault().entry(id).unwrap().summary.in_trash)
+                .count()
+        };
+        assert_eq!(in_bin(&right), 0);
+        right.decisions.delete = true;
+        let ((right_sum, right), _) = sync(right, left);
+        assert_eq!(right_sum.vault.logins.removed, 6);
+        assert_eq!(in_bin(&right), 6);
     }
 }

@@ -42,7 +42,9 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
-use super::sync::{RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite};
+use super::sync::{
+    RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
+};
 use super::{PairingFailure, PairingPhase};
 use crate::known_hosts::KnownHosts;
 use crate::p2p::PeerKey;
@@ -211,8 +213,15 @@ pub trait SyncStore {
     fn sync_load(&self, _peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         Err(PairingFailure::NotOwn)
     }
-    /// Writes the files a sync changed, unless they changed meanwhile.
-    fn sync_write(&self, _peer: PeerKey, _write: &SyncWrite) -> Result<(), PairingFailure> {
+    /// Writes the files a sync changed, unless they changed meanwhile, then
+    /// takes the other side's records. Notes each file in `done` once it
+    /// is written, so a step that fails after it still says it was.
+    fn sync_write(
+        &self,
+        _peer: PeerKey,
+        _write: &SyncWrite,
+        _done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         Err(PairingFailure::NotSaved)
     }
     /// Keeps what this side knows after a sync with `peer`.

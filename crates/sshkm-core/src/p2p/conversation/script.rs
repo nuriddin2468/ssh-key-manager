@@ -13,7 +13,9 @@ use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use super::sync::{RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite};
+use super::sync::{
+    RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
+};
 use super::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, VaultItems,
     conversation, conversation_after,
@@ -129,6 +131,8 @@ pub struct Script {
     pub hangs_up: bool,
     /// Writing a sync's hosts fails.
     pub write_fails: bool,
+    /// Taking the other side's records fails, once the files are written.
+    pub records_fail: bool,
     /// Writing a sync's vault entries fails.
     pub vault_write_fails: bool,
     /// The records of the user's devices this side sends.
@@ -196,6 +200,7 @@ impl Script {
             asked_variables: Mutex::default(),
             hangs_up: false,
             write_fails: false,
+            records_fail: false,
             vault_write_fails: false,
             device_records: Vec::new(),
             unasked_unreadable: false,
@@ -257,7 +262,8 @@ impl Script {
             .unwrap()
     }
 
-    fn vault_hasher(&self) -> Hasher {
+    /// The key this side hashes its vault's items with.
+    pub fn vault_hasher(&self) -> Hasher {
         Hasher::new(Zeroizing::new(
             [u8::try_from(self.name.len()).unwrap() + 100; 32],
         ))
@@ -481,15 +487,25 @@ impl SyncStore for Script {
         })
     }
 
-    fn sync_write(&self, _: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+    fn sync_write(
+        &self,
+        _: PeerKey,
+        write: &SyncWrite,
+        done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         if self.write_fails {
             return Err(PairingFailure::NotSaved);
         }
         if let Some(config) = &write.config {
             *self.config.lock().unwrap() = config.clone();
+            done.config = true;
         }
         if let Some(known) = &write.known {
             *self.known.lock().unwrap() = known.clone();
+            done.known = true;
+        }
+        if self.records_fail {
+            return Err(PairingFailure::NotSaved);
         }
         self.devices.lock().unwrap().clone_from(&write.devices);
         self.projects.lock().unwrap().clone_from(&write.projects);

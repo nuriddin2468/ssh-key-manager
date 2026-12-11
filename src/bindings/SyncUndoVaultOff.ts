@@ -3,4 +3,4 @@
 /**
  * Why the vault's part of a record can't be undone, or only in part.
  */
-export type SyncUndoVaultOff = "otherVault" | "noCopy";
+export type SyncUndoVaultOff = "undone" | "otherVault" | "noCopy";

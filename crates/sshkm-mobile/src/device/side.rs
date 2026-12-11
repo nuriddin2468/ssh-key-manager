@@ -26,7 +26,7 @@ use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::sync::deletes;
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, RiskyChange, RiskyVariables, Stored, SyncDecisions,
-    SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, store,
+    SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, Wrote, store,
 };
 use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState};
 use sshkm_core::sync::Hasher;
@@ -414,7 +414,12 @@ impl SyncStore for PhoneSide<'_> {
         })
     }
 
-    fn sync_write(&self, _peer: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+    fn sync_write(
+        &self,
+        _peer: PeerKey,
+        write: &SyncWrite,
+        done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         // Each file only if it is as the sync read it: a server key the
         // terminal trusted meanwhile is never overwritten.
         self.device
@@ -427,6 +432,9 @@ impl SyncStore for PhoneSide<'_> {
                 keep_backup: write.deletes,
             })
             .map_err(|_| PairingFailure::NotSaved)?;
+        // Both files go in one change.
+        done.config = write.config.is_some();
+        done.known = write.known.is_some();
         // The other device's records, saved as one change.
         let learned = self.device.vault.change_when(|vault| {
             let learned = vault::learned_devices(&vault.device_records(), &write.devices);

@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 pub use self::apply::{Counts, VaultApplied, VaultChoices, VaultCounts};
 pub use self::copy::{PeerVault, check_moved};
 pub use self::plan::{ChangeOp, ItemKind, Party, VaultChange, VaultConflict, VaultPlan};
-pub use self::undo::{Return, TouchOp, Touched, VaultHistory, VaultUndoPlan, VaultUndone};
+pub use self::undo::{Return, TouchOp, Touched, UndoOf, VaultHistory, VaultUndoPlan, VaultUndone};
 use crate::sync::{Base, Hashes};
 
 /// Custom data that keeps an entry, or a group and everything in it, on

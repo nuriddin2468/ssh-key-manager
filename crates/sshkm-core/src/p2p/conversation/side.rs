@@ -42,11 +42,16 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
-use super::sync::{RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite};
+use super::sync::{
+    RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
+};
 use super::{PairingFailure, PairingPhase};
+use crate::known_hosts::KnownHosts;
 use crate::p2p::PeerKey;
 use crate::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState};
 use crate::sync::Hashes;
+use crate::sync::history::SyncRecord;
+use crate::sync::host_keys::ServerKey;
 use crate::vault::sync::{Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan};
 
 /// Everything a conversation needs from the side it runs on.
@@ -208,8 +213,15 @@ pub trait SyncStore {
     fn sync_load(&self, _peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         Err(PairingFailure::NotOwn)
     }
-    /// Writes the files a sync changed, unless they changed meanwhile.
-    fn sync_write(&self, _peer: PeerKey, _write: &SyncWrite) -> Result<(), PairingFailure> {
+    /// Writes the files a sync changed, unless they changed meanwhile, then
+    /// takes the other side's records. Notes each file in `done` once it
+    /// is written, so a step that fails after it still says it was.
+    fn sync_write(
+        &self,
+        _peer: PeerKey,
+        _write: &SyncWrite,
+        _done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         Err(PairingFailure::NotSaved)
     }
     /// Keeps what this side knows after a sync with `peer`.
@@ -253,6 +265,22 @@ pub trait SyncStore {
     /// with the key own devices share).
     fn vault_items(&self, _pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
         Err(PairingFailure::Broken)
+    }
+    /// Keeps `record` in this device's sync history, sealed with a key
+    /// derived from its key, with the vault's `copy` when given (one kept
+    /// for it before stays): [`history::keep`]. Whether it was kept; a side
+    /// that keeps no history keeps nothing, and a sync goes on either way.
+    ///
+    /// [`history::keep`]: crate::sync::history::keep
+    fn keep_record(&self, _record: &SyncRecord, _copy: Option<&[u8]>) -> bool {
+        false
+    }
+    /// The server keys undone here, which a sync doesn't add again, less
+    /// those `known` trusts again: [`history::settle_undone_keys`].
+    ///
+    /// [`history::settle_undone_keys`]: crate::sync::history::settle_undone_keys
+    fn undone_keys(&self, _known: &KnownHosts) -> Vec<ServerKey> {
+        Vec::new()
     }
 }
 

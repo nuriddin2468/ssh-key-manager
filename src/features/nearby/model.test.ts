@@ -109,6 +109,7 @@ describe('summaryLine', () => {
     },
     vaultOff: null,
     there: null,
+    record: null,
   };
 
   it('names what changed, and says when nothing did', () => {
@@ -280,6 +281,7 @@ describe('hereLines and thereLines', () => {
     vault,
     vaultOff: null,
     there: null,
+    record: null,
   };
 
   it('says nothing changed on a side only when that side said so', () => {

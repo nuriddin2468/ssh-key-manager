@@ -98,6 +98,12 @@ impl Hasher {
     /// (a vault entry's fields): the item's id, the field's name and each
     /// part, each with its length.
     pub fn parts(&self, id: &str, key: &str, parts: &[&[u8]]) -> String {
+        Base64::encode_string(&self.derive(id, key, parts))
+    }
+
+    /// The 16 bytes [`parts`](Self::parts) encodes: for an id made from
+    /// others that only this computer can work out.
+    pub fn derive(&self, id: &str, key: &str, parts: &[&[u8]]) -> [u8; 16] {
         let mut mac = self.mac();
         for part in [id.as_bytes(), key.as_bytes()]
             .into_iter()
@@ -107,7 +113,9 @@ impl Hasher {
             mac.update(part);
         }
         let digest = mac.finalize().into_bytes();
-        Base64::encode_string(&digest[..16])
+        let mut out = [0; 16];
+        out.copy_from_slice(&digest[..16]);
+        out
     }
 
     fn mac(&self) -> Hmac<Sha256> {

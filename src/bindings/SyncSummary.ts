@@ -49,4 +49,9 @@ vaultOff: VaultOff | null,
  * What the other side changed on its side, as it said; `None` when it
  * didn't (a version before it, or its writes failed): not known.
  */
-there: Took | null, };
+there: Took | null, 
+/**
+ * The sync history's record of this sync, when this side keeps one
+ * and the sync changed something here that Undo can put back.
+ */
+record: string | null, };

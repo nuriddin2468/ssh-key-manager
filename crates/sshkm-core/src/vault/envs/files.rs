@@ -636,6 +636,31 @@ impl SyncState {
         fsutil::atomic_write(path, &json, 0o600)
     }
 
+    /// Moves where the files of the environment `old` stand to `new`: an
+    /// environment an Undo of a sync brought back under a new id, so its
+    /// files aren't taken for conflicts or written anew. Returns whether
+    /// anything moved.
+    pub fn renew(&mut self, old: &str, new: &str) -> bool {
+        let prefix = format!("{old}\n");
+        let mut moved = false;
+        for keyed in self.keys.values_mut() {
+            let files: Vec<String> = keyed
+                .files
+                .keys()
+                .filter(|file| file.starts_with(&prefix))
+                .cloned()
+                .collect();
+            for file in files {
+                if let Some(agreed) = keyed.files.remove(&file) {
+                    let rest = &file[prefix.len()..];
+                    keyed.files.insert(format!("{new}\n{rest}"), agreed);
+                    moved = true;
+                }
+            }
+        }
+        moved
+    }
+
     /// The revision `file` and the vault agreed on, made with the key
     /// `key_id`, if the file was in the folder `dir` then.
     fn base(&self, key_id: &str, file: &str, dir: &str) -> Option<&str> {

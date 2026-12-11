@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use secrecy::zeroize::Zeroizing;
 use secrecy::{ExposeSecret, SecretString};
@@ -33,6 +34,17 @@ const CANT_CONFIRM: &str = "the system password dialog can't show what it confir
 /// One `pkexec` at a time; see [`Flights`].
 static FLIGHTS: Flights<Mac> = Flights::new();
 
+/// The reason the helper's last run said only reinstalling fixes it, and
+/// the helper's modification time then: reported as an incomplete install
+/// until the helper is replaced (a reinstall) or runs well.
+static BROKEN: Mutex<Option<(String, Option<SystemTime>)>> = Mutex::new(None);
+
+fn helper_modified() -> Option<SystemTime> {
+    std::fs::metadata(HELPER)
+        .and_then(|meta| meta.modified())
+        .ok()
+}
+
 pub(in crate::biometrics) fn availability() -> Availability {
     decide::availability(&Live)
 }
@@ -46,7 +58,8 @@ pub(in crate::biometrics) fn authenticate(_reason: &str) -> Result<()> {
 /// only once the dialog said yes.
 pub(in crate::biometrics) fn create(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let mut half = Zeroizing::new([0u8; 32]);
-    getrandom::fill(half.as_mut()).map_err(|e| Error::Failed(format!("no random bytes: {e}")))?;
+    getrandom::fill(half.as_mut())
+        .map_err(|e| Error::Unavailable(format!("no random bytes: {e}")))?;
     let mac = FLIGHTS.run(challenge, || run_helper(challenge))?;
     let hex = Zeroizing::new(hex(half.as_ref()));
     secret_store::set(
@@ -84,7 +97,13 @@ fn unprotected(name: &str, error: Error) -> Error {
         Error::Unavailable(why) if why == decide::PASSWORDLESS => {
             let deleted = match delete(name) {
                 Ok(()) => "its half of the device key was deleted".to_owned(),
-                Err(error) => format!("its half of the device key could not be deleted: {error}"),
+                Err(error) => {
+                    // The keyring's error, never the half.
+                    log::warn!(
+                        "device unlock: a polkit rule skips the password, and the keyring's half could not be deleted: {error}"
+                    );
+                    format!("its half of the device key could not be deleted: {error}")
+                }
             };
             Error::NotFound(format!("{why}; {deleted}"))
         }
@@ -130,15 +149,24 @@ fn run_helper(challenge: &[u8]) -> Result<Mac> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| Error::Failed(format!("can't start pkexec: {e}")))?;
+        .map_err(|e| Error::Unavailable(format!("can't start pkexec: {e}")))?;
     // At most 1 KiB, which the pipe takes whole before the dialog is done.
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(challenge)
-            .map_err(|e| Error::Failed(format!("can't give pkexec the challenge: {e}")))?;
+            .map_err(|e| Error::Unavailable(format!("can't give pkexec the challenge: {e}")))?;
     }
     let ended = exit::wait(child, exit::DIALOG_LIMIT)?;
-    exit::outcome(ended.code, &ended.stdout, &ended.stderr)
+    let outcome = exit::outcome(ended.code, &ended.stdout, &ended.stderr);
+    let mut broken = BROKEN.lock().unwrap_or_else(PoisonError::into_inner);
+    match &outcome {
+        Ok(_) => *broken = None,
+        Err(Error::Unavailable(why)) if why.ends_with(exit::REINSTALL) => {
+            *broken = Some((why.clone(), helper_modified()));
+        }
+        Err(_) => {}
+    }
+    outcome
 }
 
 /// The system as it is.
@@ -147,6 +175,17 @@ struct Live;
 impl System for Live {
     fn helper_installed(&self) -> bool {
         Path::new(HELPER).is_file()
+    }
+
+    fn helper_broken(&self) -> Option<String> {
+        let mut broken = BROKEN.lock().unwrap_or_else(PoisonError::into_inner);
+        match broken.as_ref() {
+            Some((why, modified)) if *modified == helper_modified() => Some(why.clone()),
+            _ => {
+                *broken = None;
+                None
+            }
+        }
     }
 
     fn pkexec_installed(&self) -> bool {

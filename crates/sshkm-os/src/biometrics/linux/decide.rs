@@ -20,6 +20,9 @@ pub(super) enum Authorization {
 /// ones before it passed.
 pub(super) trait System {
     fn helper_installed(&self) -> bool;
+    /// Why the installed helper doesn't work, if its last run said only
+    /// reinstalling fixes it (and it wasn't replaced since).
+    fn helper_broken(&self) -> Option<String>;
     fn pkexec_installed(&self) -> bool;
     /// Running from an `AppImage`.
     fn appimage(&self) -> bool;
@@ -50,6 +53,9 @@ pub(super) fn availability(system: &impl System) -> Availability {
         } else {
             Availability::Blocked(Blocker::Incomplete, NO_HELPER.to_owned())
         };
+    }
+    if let Some(why) = system.helper_broken() {
+        return Availability::Blocked(Blocker::Incomplete, why);
     }
     if !system.pkexec_installed() {
         return Availability::Blocked(Blocker::NeedsPkexec, NO_PKEXEC.to_owned());
@@ -100,6 +106,7 @@ mod tests {
     #[allow(clippy::struct_excessive_bools, reason = "one switch per check")]
     struct Fake {
         helper: bool,
+        broken: Option<String>,
         pkexec: bool,
         appimage: bool,
         action: Result<bool, String>,
@@ -113,6 +120,7 @@ mod tests {
         fn default() -> Self {
             Self {
                 helper: true,
+                broken: None,
                 pkexec: true,
                 appimage: false,
                 action: Ok(true),
@@ -128,6 +136,10 @@ mod tests {
         fn helper_installed(&self) -> bool {
             self.asked.borrow_mut().push("helper");
             self.helper
+        }
+        fn helper_broken(&self) -> Option<String> {
+            self.asked.borrow_mut().push("broken");
+            self.broken.clone()
         }
         fn pkexec_installed(&self) -> bool {
             self.asked.borrow_mut().push("pkexec");
@@ -172,6 +184,7 @@ mod tests {
             *fake.asked.borrow(),
             [
                 "helper",
+                "broken",
                 "pkexec",
                 "action",
                 "authorization",
@@ -215,6 +228,13 @@ mod tests {
             (
                 Fake {
                     helper: false,
+                    ..Fake::default()
+                },
+                Blocker::Incomplete,
+            ),
+            (
+                Fake {
+                    broken: Some("refused the request; reinstall".into()),
                     ..Fake::default()
                 },
                 Blocker::Incomplete,

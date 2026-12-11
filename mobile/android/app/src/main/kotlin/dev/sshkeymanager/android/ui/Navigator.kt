@@ -47,6 +47,15 @@ sealed interface Route {
 
     /** Setting up a new computer, which gets this phone's vault: its code. */
     data object GiveVault : Route
+
+    /** The syncs with the user's devices in the last 30 days (docs/sync-history.md). */
+    data object SyncHistory : Route
+
+    /** One sync of the history opened. */
+    data class SyncRecord(val id: String) : Route
+
+    /** Undo of one sync: what it would do, then what it did. */
+    data class SyncUndo(val id: String) : Route
 }
 
 /** A screen on the back stack, with its own view models. */

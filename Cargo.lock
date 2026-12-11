@@ -6530,6 +6530,7 @@ version = "0.12.1"
 dependencies = [
  "async-trait",
  "base64ct",
+ "log",
  "p256 0.13.2",
  "russh",
  "serde",

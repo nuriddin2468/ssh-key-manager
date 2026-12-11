@@ -20,8 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -37,6 +35,7 @@ import dev.sshkeymanager.android.terminal.ServerDetailViewModel.User
 import dev.sshkeymanager.android.ui.components.EmptyState
 import dev.sshkeymanager.android.ui.components.ErrorText
 import dev.sshkeymanager.android.ui.components.FieldRow
+import dev.sshkeymanager.android.ui.components.ListSubheading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 
@@ -89,11 +88,11 @@ fun ServerDetailScreen(
                             Keys(state.keys)
                         }
                         is SshServerState.NotAvailable -> {
-                            SectionHeading(stringResource(R.string.server_connection))
+                            GroupSubheading(stringResource(R.string.server_connection))
                             Notice(notAvailable(way.alias, way.reason))
                         }
                         is SshServerState.BadSettings -> {
-                            SectionHeading(stringResource(R.string.server_connection))
+                            GroupSubheading(stringResource(R.string.server_connection))
                             Notice(stringResource(R.string.servers_bad_settings, way.alias))
                         }
                     }
@@ -106,13 +105,8 @@ fun ServerDetailScreen(
 }
 
 @Composable
-private fun SectionHeading(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() },
-    )
+private fun GroupSubheading(text: String) {
+    ListSubheading(text, Modifier.padding(top = 16.dp, bottom = 4.dp))
 }
 
 @Composable
@@ -131,7 +125,7 @@ private fun Divider() = HorizontalDivider(color = MaterialTheme.colorScheme.outl
 private fun Connection(alias: String, way: SshServerState.Available, state: ServerDetailViewModel.State) {
     val target = way.hops.last()
     val user = state.userOf(target)
-    SectionHeading(stringResource(R.string.server_connection))
+    GroupSubheading(stringResource(R.string.server_connection))
     FieldRow(label = stringResource(R.string.server_host), value = target.host, onCopy = null)
     Divider()
     FieldRow(label = stringResource(R.string.server_port), value = target.port.toString(), onCopy = null)
@@ -170,7 +164,7 @@ private fun Connection(alias: String, way: SshServerState.Available, state: Serv
 /** The server keys `known_hosts` has for it, each with its fingerprint. */
 @Composable
 private fun Keys(keys: List<SshServerKey>) {
-    SectionHeading(stringResource(R.string.server_keys))
+    GroupSubheading(stringResource(R.string.server_keys))
     if (keys.isEmpty()) {
         Notice(stringResource(R.string.server_keys_none))
         return
@@ -197,7 +191,7 @@ private fun Keys(keys: List<SshServerKey>) {
 /** The vault's login for the server, which opens; or that there is none. */
 @Composable
 private fun BoundLogin(login: ServerLogin?, onOpen: (String) -> Unit) {
-    SectionHeading(stringResource(R.string.server_login))
+    GroupSubheading(stringResource(R.string.server_login))
     if (login == null) {
         Notice(stringResource(R.string.server_login_none))
         return

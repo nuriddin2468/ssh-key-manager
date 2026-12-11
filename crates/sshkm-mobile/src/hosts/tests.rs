@@ -33,7 +33,8 @@ fn write_both(store: &HostStore, config: &str, known: &str) -> HostsWrite {
         config_revision: now.config_revision(),
         known_hosts: Some(known.into()),
         known_revision: now.known_revision(),
-        keep_backup: false,
+        keep_config_backup: false,
+        keep_known_backup: false,
     }
 }
 
@@ -224,7 +225,8 @@ fn a_sync_racing_the_terminal_loses_no_trusted_key() {
                     config_revision: read.config_revision(),
                     known_hosts: Some(read.known_hosts.clone()),
                     known_revision: read.known_revision(),
-                    keep_backup: false,
+                    keep_config_backup: false,
+                    keep_known_backup: false,
                 };
                 match store.replace(&write) {
                     Ok(_) => {}
@@ -378,20 +380,49 @@ fn backs_up_what_a_change_replaces_and_keeps_one_when_hosts_go() {
     assert_eq!(backup.extension(), Some("bak".as_ref()));
     assert!(!after_one[0].contains(".kept."));
 
-    // A sync that deletes hosts keeps a backup the rotation never removes.
+    // A sync that deletes hosts keeps a backup the rotation never removes,
+    // of the host blocks alone.
     let deletes = HostsWrite {
-        keep_backup: true,
+        keep_config_backup: true,
         ..write_both(&store, "", "")
     };
     store.replace(&deletes).unwrap();
-    let kept: Vec<String> = names(&backups)
-        .into_iter()
-        .filter(|name| name.contains(".kept."))
-        .collect();
-    assert_eq!(kept.len(), 1, "{kept:?}");
+    let kept = |prefix: &str| -> Vec<String> {
+        names(&backups)
+            .into_iter()
+            .filter(|name| name.contains(".kept.") && name.starts_with(prefix))
+            .collect()
+    };
+    assert_eq!(kept("config.").len(), 1, "{:?}", names(&backups));
+    assert_eq!(kept("known_hosts.").len(), 0, "{:?}", names(&backups));
     assert_eq!(
-        fs::read_to_string(backups.join(&kept[0])).unwrap(),
+        fs::read_to_string(backups.join(&kept("config.")[0])).unwrap(),
         CONFIG_B
+    );
+
+    // An Undo that takes server keys out keeps one of the server keys, and
+    // none of the host blocks it doesn't write.
+    let known_b = format!(
+        "{}\n",
+        trusted_line("web.example.com", 22, "ssh-ed25519", ED25519)
+    );
+    store
+        .replace(&write_both(&store, CONFIG_B, &known_b))
+        .unwrap();
+    let now = store.read().unwrap();
+    let keys_out = HostsWrite {
+        known_hosts: Some(String::new()),
+        known_revision: now.known_revision(),
+        keep_known_backup: true,
+        ..HostsWrite::default()
+    };
+    assert!(store.replace(&keys_out).unwrap());
+    assert_eq!(kept("config.").len(), 1, "{:?}", names(&backups));
+    let known = kept("known_hosts.");
+    assert_eq!(known.len(), 1, "{:?}", names(&backups));
+    assert_eq!(
+        fs::read_to_string(backups.join(&known[0])).unwrap(),
+        known_b
     );
 }
 

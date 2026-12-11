@@ -12,6 +12,9 @@
 //! app answers what it asks through [`ConversationUi`], which may block
 //! (the code compare waits for the user).
 
+mod history;
+#[cfg(test)]
+mod history_tests;
 mod pairing;
 mod side;
 mod sync;

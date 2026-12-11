@@ -120,7 +120,24 @@ pub struct HostsWrite {
     /// The host blocks lose hosts: first keep a backup of them that the
     /// rotation of backups never removes ([`fsutil::keep_backup`]), as a
     /// computer does.
-    pub keep_backup: bool,
+    pub keep_config_backup: bool,
+    /// The server keys lose lines: the same for them.
+    pub keep_known_backup: bool,
+}
+
+/// Which files written get a kept backup first ([`HostsWrite`]).
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    config: bool,
+    known: bool,
+}
+
+impl Kept {
+    /// Only the rotating backups.
+    const NONE: Self = Self {
+        config: false,
+        known: false,
+    };
 }
 
 /// The phone's carried hosts, in a folder of the app's private storage.
@@ -183,7 +200,7 @@ impl HostStore {
         }
         let known = known.to_string();
         bounded(&known, MAX_KNOWN_HOSTS_SIZE, KNOWN_HOSTS)?;
-        self.commit(generation, &current, None, Some(&known), false)?;
+        self.commit(generation, &current, None, Some(&known), Kept::NONE)?;
         Ok(true)
     }
 }
@@ -221,8 +238,18 @@ impl HostStore {
         if config.is_none() && known.is_none() {
             return Ok(false);
         }
-        self.commit(generation, &current, config, known, write.keep_backup)?;
+        let kept = Kept {
+            config: write.keep_config_backup,
+            known: write.keep_known_backup,
+        };
+        self.commit(generation, &current, config, known, kept)?;
         Ok(true)
+    }
+
+    /// The folder of the backups, for tests that look at what was kept.
+    #[cfg(test)]
+    pub(crate) fn backups(&self) -> PathBuf {
+        self.dir.join(BACKUPS)
     }
 
     /// Where `name` is in `generation`'s folder; the store's folder before
@@ -273,22 +300,25 @@ impl HostStore {
     }
 
     /// Writes a new generation with `config` and `known` (the current ones
-    /// where `None`), after backups of what they replace, and points
-    /// `current` at it.
+    /// where `None`), after backups of what they replace (kept ones as
+    /// `kept` says, of the files written), and points `current` at it.
     fn commit(
         &self,
         generation: Option<u64>,
         current: &CarriedHosts,
         config: Option<&str>,
         known: Option<&str>,
-        keep_backup: bool,
+        kept: Kept,
     ) -> sshkm_core::Result<()> {
         fsutil::ensure_private_dir(&self.dir)?;
         if let Some(generation) = generation {
             let folder = self.dir.join(generation.to_string());
             let backups = self.dir.join(BACKUPS);
-            if keep_backup {
+            if kept.config && config.is_some() {
                 fsutil::keep_backup(&folder.join(CONFIG), &backups)?;
+            }
+            if kept.known && known.is_some() {
+                fsutil::keep_backup(&folder.join(KNOWN_HOSTS), &backups)?;
             }
             if config.is_some() {
                 fsutil::backup(&folder.join(CONFIG), &backups)?;

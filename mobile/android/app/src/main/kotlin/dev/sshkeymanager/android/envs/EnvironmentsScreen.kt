@@ -76,7 +76,7 @@ fun EnvironmentsScreen(viewModel: EnvironmentsViewModel, onBack: () -> Unit, onO
 
 private fun androidx.compose.foundation.lazy.LazyListScope.section(section: EnvSection, onOpen: (String) -> Unit) {
     val key = section.project?.id ?: "personal"
-    item(key = "section-$key") { SectionHeading(section.project) }
+    item(key = "section-$key") { ProjectHeading(section.project) }
     // Parts are named only when there are two or more, as on computers.
     val named = section.parts.size > 1
     section.parts.forEach { part ->
@@ -90,7 +90,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.section(section: EnvS
 
 /** A project's name with its colour, or Personal. */
 @Composable
-private fun SectionHeading(project: EnvProject?) {
+private fun ProjectHeading(project: EnvProject?) {
     Row(
         modifier =
             Modifier

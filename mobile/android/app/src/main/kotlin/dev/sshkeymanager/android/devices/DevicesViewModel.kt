@@ -217,6 +217,8 @@ class DevicesViewModel(
     private val presenceCheckMs: Long = PRESENCE_CHECK_MS,
     private val firstSync: FirstSyncWait = FirstSyncWait(),
     private val firstSyncMs: Long = FIRST_SYNC_MS,
+    /** Whether the sync history's record `id` is undone, every part of it. */
+    private val undone: (String) -> Boolean = { false },
 ) : ViewModel() {
     private val state = MutableStateFlow(DevicesState())
     val uiState: StateFlow<DevicesState> = state.asStateFlow()
@@ -258,6 +260,7 @@ class DevicesViewModel(
     /** The screen is on: load the list, then look for the user's devices and be found, if the phone may. */
     fun show() {
         viewModelScope.launch { reload() }
+        viewModelScope.launch { forgetUndone() }
         state.update { it.copy(onLocalNetwork = networks.onLocalNetwork()) }
         if (!access.granted()) {
             state.update { it.copy(needsPermission = true, reachable = false) }
@@ -475,6 +478,24 @@ class DevicesViewModel(
     fun cancel() {
         talk.cancelQuestion()
         runCatching { bridge.cancel() }
+    }
+
+    /**
+     * The summary's sync undone meanwhile (from its Undo, or the history):
+     * it offers no Undo then. One undone in part still does.
+     */
+    private suspend fun forgetUndone() {
+        val shown = state.value.sync as? SyncState.Done ?: return
+        val record = shown.report.record ?: return
+        if (!withContext(io) { runCatching { undone(record) }.getOrDefault(false) }) return
+        state.update { now ->
+            val sync = now.sync
+            if (sync is SyncState.Done && sync.report.record == record) {
+                now.copy(sync = sync.copy(report = sync.report.copy(record = null)))
+            } else {
+                now
+            }
+        }
     }
 
     fun dismiss() {

@@ -156,15 +156,18 @@ jobs:
             fi
           done
           # Nor the debug build's test source for the app's own updates
-          # (DebugTools.updateSource), found by the file it reads.
+          # (DebugTools.updateSource) or its made-up sync history
+          # (DebugTools.history), each found by the file it reads.
           for build in debug release; do
             unzip -q "app/build/outputs/apk/$build/"*.apk 'classes*.dex' -d "$RUNNER_TEMP/dex-$build"
           done
-          grep -aq debug-update-source "$RUNNER_TEMP"/dex-debug/classes*.dex
-          if grep -aq debug-update-source "$RUNNER_TEMP"/dex-release/classes*.dex; then
-            echo "::error::The release build reads a debug update source."
-            exit 1
-          fi
+          for marker in debug-update-source debug-history; do
+            grep -aq "$marker" "$RUNNER_TEMP"/dex-debug/classes*.dex
+            if grep -aq "$marker" "$RUNNER_TEMP"/dex-release/classes*.dex; then
+              echo "::error::The release build reads $marker, which is for debug builds."
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: android-debug-apk

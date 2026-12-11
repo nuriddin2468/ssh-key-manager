@@ -8,12 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Phone
@@ -27,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,9 +65,11 @@ import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.VaultItemConflict
 import dev.sshkeymanager.android.core.VaultNotSynced
+import dev.sshkeymanager.android.ui.components.ChoiceRow
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.SectionHeading
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 import dev.sshkeymanager.android.ui.plusSaturating
 import dev.sshkeymanager.android.ui.toCount
@@ -83,6 +85,8 @@ fun DevicesScreen(
     onBack: () -> Unit,
     onAddAgain: () -> Unit,
     onGiveVault: () -> Unit,
+    onHistory: () -> Unit = {},
+    onUndo: (String) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LocalNetworkPermission(asked = state.needsPermission, onAnswer = viewModel::permissionAnswered)
@@ -154,7 +158,7 @@ fun DevicesScreen(
             state.waitingFor?.let { computer ->
                 if (!sync.busy) WaitingForComputer(computer, onStop = viewModel::stopWaiting)
             }
-            SyncStatus(sync, onCancel = viewModel::cancel, onDismiss = viewModel::dismiss)
+            SyncStatus(sync, onCancel = viewModel::cancel, onDismiss = viewModel::dismiss, onUndo = onUndo)
             val others = state.devices.filter { !it.`this` }
             if (others.isEmpty()) {
                 Text(stringResource(R.string.devices_empty), style = MaterialTheme.typography.bodyMedium)
@@ -175,6 +179,8 @@ fun DevicesScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // Records stay 30 days, also once this phone is no longer added.
+            SecondaryButton(stringResource(R.string.history_open), onClick = onHistory, enabled = !sync.busy)
             if (state.added) {
                 OutlinedButton(
                     onClick = onGiveVault,
@@ -349,7 +355,7 @@ private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: ()
 
 /** How a sync goes, or went: shown on My devices. */
 @Composable
-internal fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> Unit) {
+internal fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> Unit, onUndo: ((String) -> Unit)? = null) {
     when (sync) {
         is SyncState.Running ->
             Row(
@@ -370,7 +376,7 @@ internal fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> 
                 )
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
             }
-        is SyncState.Done -> Summary(sync.peer, sync.report, onDismiss)
+        is SyncState.Done -> Summary(sync.peer, sync.report, onDismiss, onUndo)
         is SyncState.Failed ->
             Card(modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,7 +390,7 @@ internal fun SyncStatus(sync: SyncState, onCancel: () -> Unit, onDismiss: () -> 
 }
 
 @Composable
-private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
+private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit, onUndo: ((String) -> Unit)?) {
     Card(modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
@@ -428,7 +434,19 @@ private fun Summary(peer: String?, report: SyncReport, onDismiss: () -> Unit) {
                 VaultNotSynced.Version -> Text(stringResource(R.string.sync_vault_version))
                 null -> {}
             }
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.pair_done)) }
+            // Wraps to two lines where both don't fit (Uzbek on a narrow phone).
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.pair_done))
+                }
+                // The history kept the sync, and Undo has something to put back.
+                val record = report.record
+                if (record != null && onUndo != null) {
+                    TextButton(onClick = { onUndo(record) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.history_undo))
+                    }
+                }
+            }
         }
     }
 }
@@ -466,18 +484,21 @@ internal class Took(
 }
 
 @Composable
-private fun SideHeading(name: String) {
+internal fun SideHeading(name: String) {
     Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
-private fun TookLines(took: Took) {
+internal fun TookLines(took: Took) {
     CountsLine(R.string.sync_logins, took.logins)
     CountsLine(R.string.sync_environments, took.environments)
     CountsLine(R.string.sync_hosts, took.hosts)
     CountsLine(R.string.sync_other_items, took.others)
     if (took.keysAdded > 0u) {
-        Text(pluralStringResource(R.plurals.sync_keys_added, took.keysAdded.toCount(), took.keysAdded.toCount()))
+        Text(
+            pluralStringResource(R.plurals.sync_keys_added, took.keysAdded.toCount(), took.keysAdded.toCount()),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -530,7 +551,7 @@ private fun ReviewScreen(
         ScreenColumn(Modifier.padding(padding), spacing = 16) {
             Text(stringResource(R.string.review_body), style = MaterialTheme.typography.bodyMedium)
             if (review.hostConflicts.isNotEmpty() || review.vaultConflicts.isNotEmpty()) {
-                Section(stringResource(R.string.review_conflicts))
+                SectionHeading(stringResource(R.string.review_conflicts))
                 review.hostConflicts.forEach { conflict ->
                     KeepOrTake(conflict.host, peer, hostChoice[conflict.host]) { hostChoice[conflict.host] = it }
                 }
@@ -540,7 +561,7 @@ private fun ReviewScreen(
                 Text(stringResource(R.string.review_history), style = MaterialTheme.typography.bodySmall)
             }
             if (review.riskyHosts.isNotEmpty() || review.riskyVault.isNotEmpty()) {
-                Section(stringResource(R.string.review_risky))
+                SectionHeading(stringResource(R.string.review_risky))
                 review.riskyHosts.forEach { host ->
                     Toggle(
                         label = host.host,
@@ -558,7 +579,7 @@ private fun ReviewScreen(
             }
             val deletions = review.hostDeletions.size + review.vaultDeletions.size
             if (deletions > 0) {
-                Section(pluralStringResource(R.plurals.review_deletions, deletions, peer, deletions))
+                SectionHeading(pluralStringResource(R.plurals.review_deletions, deletions, peer, deletions))
                 (review.hostDeletions + review.vaultDeletions.map { it.label }).forEach {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -587,9 +608,13 @@ private fun ReviewScreen(
     }
 }
 
+/** Keep this phone's or take the peer's: one radio group, read as one. */
 @Composable
-private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+private fun KeepOrTakeChoices(peer: String, taken: Boolean?, onChoose: (Boolean) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        ChoiceRow(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
+        ChoiceRow(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+    }
 }
 
 /** One item both changed: keep this phone's (`false`) or take the computer's (`true`). */
@@ -597,8 +622,7 @@ private fun Section(title: String) {
 private fun KeepOrTake(label: String, peer: String, taken: Boolean?, onChoose: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.titleSmall)
-        Choice(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
-        Choice(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+        KeepOrTakeChoices(peer, taken, onChoose)
     }
 }
 
@@ -644,8 +668,7 @@ private fun VaultConflictCard(
                     }
                 }) { Text(stringResource(R.string.review_show_values, field.label)) }
             }
-            Choice(stringResource(R.string.review_keep_mine), selected = taken == false) { onChoose(false) }
-            Choice(stringResource(R.string.review_take_theirs, peer), selected = taken == true) { onChoose(true) }
+            KeepOrTakeChoices(peer, taken, onChoose)
         }
     }
     shown?.let { (field, values) ->
@@ -663,18 +686,6 @@ private fun VaultConflictCard(
             },
             confirmButton = { TextButton(onClick = { shown = null }) { Text(stringResource(R.string.pair_done)) } },
         )
-    }
-}
-
-@Composable
-private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onSelect),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -713,5 +724,5 @@ fun syncFailureText(reason: Failure): Int =
     }
 
 /** None added, changed or removed. */
-private val Counts.none: Boolean
+internal val Counts.none: Boolean
     get() = added == 0u && changed == 0u && removed == 0u

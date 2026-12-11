@@ -37,6 +37,7 @@ mod tests;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sshkm_core::sync::history::undo::Pending;
 use sshkm_core::vault::{self, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
@@ -130,6 +131,25 @@ pub struct PhoneVault {
     backups: PathBuf,
     received: Mutex<Option<Received>>,
     open: Mutex<Option<Vault>>,
+    /// A sync history Undo's preview, kept for the Undo while the vault is
+    /// open: what it opened of a record's copy goes when it locks.
+    undo: Mutex<UndoSlot>,
+}
+
+/// The preview kept, and a count of what ends one (a lock, the screen
+/// closed): a preview worked out before either isn't kept after it.
+#[derive(Default)]
+struct UndoSlot {
+    pending: Option<Pending>,
+    session: u64,
+}
+
+impl UndoSlot {
+    /// The preview goes, and one worked out until now won't be kept.
+    fn end(&mut self) {
+        self.pending = None;
+        self.session = self.session.wrapping_add(1);
+    }
 }
 
 impl std::fmt::Debug for PhoneVault {
@@ -152,6 +172,7 @@ impl PhoneVault {
             backups: folder.join(BACKUPS_DIR),
             received: Mutex::new(None),
             open: Mutex::new(None),
+            undo: Mutex::new(UndoSlot::default()),
         })
     }
 
@@ -236,7 +257,9 @@ impl PhoneVault {
     /// Locks the vault: the open database and its secret are dropped from
     /// memory. Locking a locked vault does nothing.
     pub fn lock(&self) {
-        drop(lock(&self.open).take());
+        let mut open = lock(&self.open);
+        drop(open.take());
+        lock(&self.undo).end();
     }
 
     pub fn is_unlocked(&self) -> bool {
@@ -403,6 +426,41 @@ impl PhoneVault {
             return Err(error.into());
         }
         Ok(result)
+    }
+
+    /// Where the previews stand: taken before working one out, for
+    /// [`Self::keep_undo`].
+    pub(crate) fn undo_session(&self) -> u64 {
+        lock(&self.undo).session
+    }
+
+    /// Keeps an Undo's preview while the vault is open, if nothing ended
+    /// previews since `session` (the vault locked, or the screen closed).
+    pub(crate) fn keep_undo(&self, pending: Pending, session: u64) -> Result<(), CoreError> {
+        let open = lock(&self.open);
+        if open.is_none() {
+            return Err(locked());
+        }
+        let mut slot = lock(&self.undo);
+        if slot.session != session {
+            return Err(failed(
+                ErrorCode::Conflict,
+                "the vault locked while Undo was worked out",
+            ));
+        }
+        slot.pending = Some(pending);
+        Ok(())
+    }
+
+    /// The preview kept, if it is of the record `id`; another stays.
+    pub(crate) fn take_undo(&self, id: &str) -> Option<Pending> {
+        lock(&self.undo).pending.take_if(|pending| pending.id == id)
+    }
+
+    /// Drops the preview kept, and any being worked out. Waits for no
+    /// vault work: the app calls it as a screen closes.
+    pub(crate) fn drop_undo(&self) {
+        lock(&self.undo).end();
     }
 
     /// The database file and the folder of its backups.

@@ -38,6 +38,7 @@ val SecretTextStyle =
     )
 
 private val LocalStrengthColors = staticCompositionLocalOf { DarkStrength }
+private val LocalNoteColors = staticCompositionLocalOf { DarkNotes }
 private val LocalDark = staticCompositionLocalOf { true }
 
 /** The app's colours beyond Material's roles. */
@@ -45,6 +46,11 @@ object AppTheme {
     val strength: StrengthColors
         @Composable @ReadOnlyComposable
         get() = LocalStrengthColors.current
+
+    /** The tones of notes beyond Material's roles (components/Notes.kt). */
+    val notes: NoteColors
+        @Composable @ReadOnlyComposable
+        get() = LocalNoteColors.current
 
     /** Whether the dark scheme is on. */
     val dark: Boolean
@@ -60,6 +66,7 @@ object AppTheme {
 fun SshkmTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalStrengthColors provides if (darkTheme) DarkStrength else LightStrength,
+        LocalNoteColors provides if (darkTheme) DarkNotes else LightNotes,
         LocalDark provides darkTheme,
     ) {
         MaterialTheme(

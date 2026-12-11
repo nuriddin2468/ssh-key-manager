@@ -21,6 +21,8 @@ import dev.sshkeymanager.android.devices.FirstSyncWait
 import dev.sshkeymanager.android.devices.LocalNetworkAccess
 import dev.sshkeymanager.android.devices.NsdDiscovery
 import dev.sshkeymanager.android.devices.RustSync
+import dev.sshkeymanager.android.history.HistoryBridge
+import dev.sshkeymanager.android.history.RustHistory
 import dev.sshkeymanager.android.devices.SyncBridge
 import dev.sshkeymanager.android.device.PhoneNetworks
 import dev.sshkeymanager.android.pairing.PairingBridge
@@ -169,6 +171,9 @@ class AppGraph(private val app: Application) {
 
     /** Syncing with the user's devices, and finding them on the Wi-Fi. */
     val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys)
+
+    /** The sync history and its Undo (docs/sync-history.md); a debug build's may be made-up (DebugTools). */
+    val history: HistoryBridge = DebugTools.history(app) ?: RustHistory({ device }, ::madeDevice)
 
     /** Whether the phone may use the local network: asked for on Android 17. */
     val localNetwork = LocalNetworkAccess {

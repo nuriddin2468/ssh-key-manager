@@ -333,6 +333,15 @@ impl SyncRecord {
             || (!self.vault.is_empty() && !self.vault_undone())
     }
 
+    /// When part of it was undone, while the rest can still be: "Partly
+    /// undone".
+    pub fn undone_in_part(&self) -> Option<&str> {
+        self.undone
+            .is_none()
+            .then(|| self.undone_parts.last())
+            .flatten()
+    }
+
     /// Whether its hosts were undone.
     pub fn hosts_undone(&self) -> bool {
         self.undone.is_some() || self.undone_parts.hosts.is_some()
@@ -1052,6 +1061,8 @@ pub(crate) fn changed_options(before: &Item, after: &Item) -> Vec<String> {
         .filter(|key| before.field(key).map(|f| &f.values) != after.field(key).map(|f| &f.values))
         .collect()
 }
+
+pub mod undo;
 
 #[cfg(test)]
 mod tests;

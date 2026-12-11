@@ -167,13 +167,11 @@ fn check_folder(dir: &Path, euid: u32) -> Result<(), Failure> {
 fn secret_for(dir: &Path, uid: u32, euid: u32) -> Result<Zeroizing<[u8; SECRET_LEN]>, Failure> {
     let name = uid.to_string();
     let path = dir.join(&name);
+    // A file of another length is refused, not replaced: this helper never
+    // makes one, and removing it here could race another run that is
+    // making the secret, and delete the one that run just answered with.
     match read_secret(&path, euid) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        // Short: a crash while an earlier version wrote it. It was never
-        // used, since the run that made it never answered.
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-            std::fs::remove_file(&path).map_err(|e| Failure::Io(e.to_string()))?;
-        }
         other => return other.map_err(|e| Failure::Io(e.to_string())),
     }
     match create_secret(dir, &name) {
@@ -308,14 +306,16 @@ mod tests {
     /// What a crash while an earlier version wrote the secret left: never
     /// used, so it is made again.
     #[test]
-    fn a_short_secret_is_made_again() {
+    fn a_secret_of_another_length_is_refused_and_kept() {
         let (dir, euid) = private_dir();
         let path = dir.path().join("1000");
         std::fs::write(&path, [7u8; 31]).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let line = call(dir.path(), euid, "1000", b"c").unwrap();
-        assert_eq!(std::fs::metadata(&path).unwrap().len(), 32);
-        assert_eq!(call(dir.path(), euid, "1000", b"c").unwrap(), line);
+        assert!(matches!(
+            call(dir.path(), euid, "1000", b"c"),
+            Err(Failure::Io(_))
+        ));
+        assert_eq!(std::fs::read(&path).unwrap(), [7u8; 31]);
     }
 
     /// Two first runs at once (two vaults, two windows) end with one secret,

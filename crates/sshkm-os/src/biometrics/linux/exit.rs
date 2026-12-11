@@ -36,7 +36,7 @@ pub(super) fn wait(mut child: Child, limit: Duration) -> Result<Ended> {
                 let _ = child.wait();
                 return Err(Error::Cancelled);
             }
-            Err(error) => return Err(Error::Failed(format!("pkexec: {error}"))),
+            Err(error) => return Err(Error::Unavailable(format!("pkexec: {error}"))),
         }
     };
     Ok(Ended {
@@ -61,6 +61,9 @@ fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> JoinHandle<Vec<u8>> {
 /// polkit found no agent to show the dialog (headless, some window managers,
 /// or the agent hasn't started yet at login).
 pub(super) const NO_AGENT: &str = "no polkit authentication agent is running in this session";
+/// Ends the reason of a failure only reinstalling fixes: the helper is there
+/// but doesn't work. [`super::live`] then reports the install as incomplete.
+pub(super) const REINSTALL: &str = "; reinstall the .deb or .rpm package";
 
 /// The helper's MAC.
 pub(super) type Mac = Zeroizing<[u8; 32]>;
@@ -69,9 +72,14 @@ pub(super) type Mac = Zeroizing<[u8; 32]>;
 /// it was killed by a signal.
 pub(super) fn outcome(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<Mac> {
     let detail = || first_line(stderr);
+    // Only a dismissal and a failed authentication are the user's answer;
+    // everything else is the system's problem, said as unavailable.
     match code {
-        Some(0) => parse_mac(stdout)
-            .ok_or_else(|| Error::Failed("the device unlock helper gave no usable answer".into())),
+        Some(0) => parse_mac(stdout).ok_or_else(|| {
+            Error::Unavailable(format!(
+                "the device unlock helper gave no usable answer{REINSTALL}"
+            ))
+        }),
         // pkexec: the user dismissed the dialog.
         Some(126) => Err(Error::Cancelled),
         // pkexec: not authorized, no agent, or its own error.
@@ -81,25 +89,25 @@ pub(super) fn outcome(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result
         Some(127) if contains(stderr, "Not authorized") => {
             Err(Error::Failed("the system didn't confirm it's you".into()))
         }
-        Some(127) => Err(Error::Failed(format!("pkexec: {}", detail()))),
+        Some(127) => Err(Error::Unavailable(format!("pkexec: {}", detail()))),
         // The helper's own codes (`sshkm-unlock-helper`'s `Failure`).
         Some(78) => Err(Error::Unavailable(format!(
-            "the device unlock helper isn't set up ({}); reinstall the .deb or .rpm package",
+            "the device unlock helper isn't set up ({}){REINSTALL}",
             detail()
         ))),
-        Some(74) => Err(Error::Failed(format!(
-            "the device unlock helper couldn't keep its secret ({})",
+        Some(74) => Err(Error::Unavailable(format!(
+            "the device unlock helper couldn't keep its secret ({}){REINSTALL}",
             detail()
         ))),
-        Some(64 | 65 | 77) => Err(Error::Failed(format!(
-            "the device unlock helper refused the request ({})",
+        Some(64 | 65 | 77) => Err(Error::Unavailable(format!(
+            "the device unlock helper refused the request ({}){REINSTALL}",
             detail()
         ))),
-        Some(other) => Err(Error::Failed(format!(
+        Some(other) => Err(Error::Unavailable(format!(
             "pkexec ended with {other} ({})",
             detail()
         ))),
-        None => Err(Error::Failed("pkexec was stopped by a signal".into())),
+        None => Err(Error::Unavailable("pkexec was stopped by a signal".into())),
     }
 }
 
@@ -188,7 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn a_malformed_answer_fails() {
+    fn a_malformed_answer_means_reinstall() {
         for stdout in [
             &b""[..],
             &LINE[..63],
@@ -197,7 +205,7 @@ mod tests {
         ] {
             assert!(matches!(
                 outcome(Some(0), stdout, b""),
-                Err(Error::Failed(_))
+                Err(Error::Unavailable(why)) if why.ends_with(REINSTALL)
             ));
         }
     }
@@ -233,9 +241,12 @@ mod tests {
         );
         assert_eq!(
             outcome(Some(127), b"", b"pkexec must be setuid root\n").unwrap_err(),
-            Error::Failed("pkexec: pkexec must be setuid root".into())
+            Error::Unavailable("pkexec: pkexec must be setuid root".into())
         );
-        assert!(matches!(outcome(None, b"", b""), Err(Error::Failed(_))));
+        assert!(matches!(
+            outcome(None, b"", b""),
+            Err(Error::Unavailable(_))
+        ));
     }
 
     #[test]
@@ -245,20 +256,25 @@ mod tests {
             b"",
             b"unlock-helper: /var/lib/ssh-key-manager: No such file or directory\n",
         );
-        assert!(matches!(folder, Err(Error::Unavailable(why)) if why.contains("reinstall")));
-        for code in [64, 65, 74, 77, 3] {
+        assert!(matches!(folder, Err(Error::Unavailable(why)) if why.ends_with(REINSTALL)));
+        // Not the user's answer, so never "didn't confirm it's you".
+        for code in [64, 65, 74, 77] {
             assert!(matches!(
                 outcome(Some(code), b"", b"unlock-helper: x\n"),
-                Err(Error::Failed(_))
+                Err(Error::Unavailable(why)) if why.ends_with(REINSTALL)
             ));
         }
+        assert!(matches!(
+            outcome(Some(3), b"", b"unlock-helper: x\n"),
+            Err(Error::Unavailable(why)) if !why.ends_with(REINSTALL)
+        ));
     }
 
     #[test]
     fn stderr_details_are_one_short_line() {
         let long = format!("{}\nsecond line", "x".repeat(500));
         let error = outcome(Some(5), b"", long.as_bytes()).unwrap_err();
-        let Error::Failed(message) = error else {
+        let Error::Unavailable(message) = error else {
             panic!("{error:?}")
         };
         assert!(message.len() < 260);

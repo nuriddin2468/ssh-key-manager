@@ -104,7 +104,7 @@ impl<T: Clone> Landing<'_, T> {
 
 impl<T: Clone> Drop for Landing<'_, T> {
     fn drop(&mut self) {
-        self.finish(Err(Error::Failed(
+        self.finish(Err(Error::Unavailable(
             "the system dialog ended without a result".into(),
         )));
     }

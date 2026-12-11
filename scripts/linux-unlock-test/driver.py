@@ -95,9 +95,11 @@ def as_user(user, argv):
 
 def with_keyring(user, argv):
     """argv in a session bus of its own, with the user's login keyring
-    unlocked (made on first use)."""
+    unlocked (made on first use). A runtime folder of its own too: in a
+    shared one, a keyring daemon left from the run before (its bus gone)
+    could take this run's unlock, and the new one would start locked."""
     script = (
-        'export XDG_RUNTIME_DIR="$HOME/.run"; mkdir -p -m 700 "$XDG_RUNTIME_DIR"; '
+        'export XDG_RUNTIME_DIR="$(mktemp -d)"; '
         'printf %s "$1" | gnome-keyring-daemon --unlock --components=secrets >/dev/null; '
         'shift; exec "$@"'
     )

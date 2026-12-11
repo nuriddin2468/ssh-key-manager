@@ -10,7 +10,7 @@ import type { ReceivedVault } from '@/bindings/ReceivedVault';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextField } from '@/components/ui/TextField';
-import { DeviceIcon, METHOD_NAME } from '@/features/passwords/device';
+import { DeviceIcon, useDeviceWords } from '@/features/passwords/device';
 import { MasterPasswordFields, masterReady } from '@/features/passwords/MasterPasswordFields';
 import { useSecretCall } from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
@@ -18,12 +18,14 @@ import { percent } from './model';
 
 /**
  * This user's yes to the other computer becoming one of their devices:
- * Touch ID or Windows Hello where there is one, else the master password.
+ * Touch ID or Windows Hello where there is one, else the master password
+ * (Linux's system dialog only unlocks: `confirms` is false).
  */
 export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; vault: boolean }) {
   const { t } = useTranslation();
   const status = useVaultStatus().data;
-  const kind = status?.device.kind ?? null;
+  const kind = status?.device.confirms ? status.device.kind : null;
+  const words = useDeviceWords(kind);
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
   const authorize = useSecretCall(api.nearbyAuthorize);
@@ -58,7 +60,7 @@ export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; v
           {t('nearby.own.location', { path: status.settings.database, peer })}
         </p>
       ) : null}
-      {kind ? (
+      {kind && words ? (
         <Button
           variant="primary"
           size="lg"
@@ -68,7 +70,7 @@ export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; v
           disabled={authorize.pending}
           onClick={() => void confirm(null)}
         >
-          {t('nearby.own.confirmWith', { method: METHOD_NAME[kind] })}
+          {t('nearby.own.confirmWith', { method: words.label })}
         </Button>
       ) : null}
       <form onSubmit={submit} className="flex flex-col gap-2.5">

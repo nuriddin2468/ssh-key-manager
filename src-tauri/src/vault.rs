@@ -365,6 +365,19 @@ impl VaultRuntime {
             .map(|vault| vault.vault_id().to_owned())
     }
 
+    /// [`Self::set_unlocked`] for a vault opened with device unlock, unless
+    /// one is open already: on Linux two unlocks that start together share
+    /// one system dialog and both get a vault, and only the first is put in.
+    pub fn set_unlocked_by_device(&self, vault: Vault) {
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _one = lock(&ONE_AT_A_TIME);
+        if self.is_unlocked() {
+            log::info!("vault already unlocked; the device unlock's copy is dropped");
+            return;
+        }
+        self.set_unlocked(vault);
+    }
+
     pub fn set_unlocked(&self, vault: Vault) {
         // Logins read from a browser for the vault open before are not for this one.
         crate::commands::browser_import::forget();
@@ -1013,6 +1026,25 @@ mod tests {
         };
         lock(&runtime.last_activity).instant = instant;
         assert_eq!(runtime.lock_due_at(false, now), Some(LockReason::Idle));
+    }
+
+    /// Two device unlocks that shared one system dialog: the first vault is
+    /// put in, the second is dropped, and the unlock is announced once.
+    #[test]
+    fn a_second_device_unlock_of_an_open_vault_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir.path().join("data"), &dir.path().join("vault.kdbx"));
+        let (vault, _) = Vault::create(&rt.paths(), &s("master")).unwrap();
+        let unlocks = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&unlocks);
+        rt.on_change(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        rt.set_unlocked_by_device(vault);
+        assert!(rt.is_unlocked());
+        assert_eq!(unlocks.load(Ordering::SeqCst), 1);
+        rt.set_unlocked_by_device(Vault::unlock(&rt.paths(), &s("master")).unwrap());
+        assert_eq!(unlocks.load(Ordering::SeqCst), 1);
     }
 
     #[test]

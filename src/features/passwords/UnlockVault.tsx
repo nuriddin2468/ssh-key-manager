@@ -1,5 +1,5 @@
 import { FileKey, LockKeyhole } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { invalidateAll } from '@/api/queries';
@@ -8,7 +8,15 @@ import type { DeviceUnlockStatus } from '@/bindings/DeviceUnlockStatus';
 import type { VaultFiles } from '@/bindings/VaultFiles';
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import { DeviceIcon, METHOD_NAME } from './device';
+import { cn } from '@/lib/cn';
+import {
+  DeviceIcon,
+  type DeviceProblem,
+  deviceProblem,
+  staleAfter,
+  useDeviceWords,
+  useShownProblem,
+} from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { VaultCard } from './VaultCard';
 import { requestSearchFocus, takeSearchFocusRequest, useVaultMutation } from './vault';
@@ -43,6 +51,15 @@ function UnlockForm({
   const { t } = useTranslation();
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
+  // Kept here, not in the device button: when unlocking finds device unlock
+  // gone, the button goes and the message stays, and the master password
+  // field takes the focus.
+  const [problem, setProblem] = useState<DeviceProblem | null>(null);
+  const shown = useShownProblem(problem);
+  const masterField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!deviceKind && problem) masterField.current?.focus();
+  }, [deviceKind, problem]);
 
   const unlock = useVaultMutation(api.vaultUnlock, {
     onError: (error) => {
@@ -66,18 +83,26 @@ function UnlockForm({
       title={t('passwords.lockedTitle')}
       text={t('passwords.lockedText')}
     >
+      {deviceKind ? <DeviceUnlock kind={deviceKind} onProblem={setProblem} /> : null}
+      {problem ? (
+        // Close under the button while it is there.
+        <p
+          role="alert"
+          className={cn('text-pretty text-[12.5px] text-warning', deviceKind && '-mt-2')}
+        >
+          {shown}
+        </p>
+      ) : null}
       {deviceKind ? (
-        <>
-          <DeviceUnlock kind={deviceKind} />
-          <div className="flex items-center gap-3 text-[12px] text-subtle">
-            <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.08]" />
-            {t('passwords.orMaster')}
-            <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.08]" />
-          </div>
-        </>
+        <div className="flex items-center gap-3 text-[12px] text-subtle">
+          <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.08]" />
+          {t('passwords.orMaster')}
+          <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.08]" />
+        </div>
       ) : null}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <TextField
+          ref={masterField}
           label={t('passwords.masterPassword')}
           type="password"
           autoComplete="current-password"
@@ -107,53 +132,49 @@ function UnlockForm({
   );
 }
 
-/** The primary way in when Touch ID / Windows Hello is set up here. */
-function DeviceUnlock({ kind }: { kind: BiometricKind }) {
-  const { t } = useTranslation();
-  const method = METHOD_NAME[kind];
-  const [problem, setProblem] = useState<string | null>(null);
+/**
+ * The primary way in when device unlock is set up here. What went wrong goes
+ * to `onProblem`, `null` on a new try.
+ */
+function DeviceUnlock({
+  kind,
+  onProblem: setProblem,
+}: {
+  kind: BiometricKind;
+  onProblem: (problem: DeviceProblem | null) => void;
+}) {
+  const words = useDeviceWords(kind);
 
   const unlock = useVaultMutation(api.vaultUnlockDevice, {
     onError: (error) => {
       takeSearchFocusRequest();
       // Dismissing the system prompt is a choice, not an error.
       if (error.code === 'cancelled') return true;
-      if (error.code === 'not_found') {
-        setProblem(t('passwords.deviceGone', { method }));
-        void invalidateAll();
-        return true;
-      }
-      if (error.code === 'unsupported') {
-        setProblem(t('passwords.deviceUnavailable', { method }));
-        return true;
-      }
-      return false;
+      const problem = deviceProblem(words, error);
+      if (problem === null) return false;
+      setProblem(problem);
+      // Set up no more, or blocked now: the button goes, the message stays.
+      if (staleAfter(error)) void invalidateAll();
+      return true;
     },
   });
 
   return (
-    <div className="flex flex-col gap-2">
-      <Button
-        variant="primary"
-        size="lg"
-        className="w-full"
-        icon={<DeviceIcon kind={kind} className="size-[18px]" />}
-        loading={unlock.isPending}
-        onClick={() => {
-          setProblem(null);
-          requestSearchFocus();
-          unlock.mutate();
-        }}
-        autoFocus
-      >
-        {t('passwords.unlockWithDevice', { method })}
-      </Button>
-      {problem ? (
-        <p role="alert" className="text-[12.5px] text-warning">
-          {problem}
-        </p>
-      ) : null}
-    </div>
+    <Button
+      variant="primary"
+      size="lg"
+      className="w-full"
+      icon={<DeviceIcon kind={kind} className="size-[18px]" />}
+      loading={unlock.isPending}
+      onClick={() => {
+        setProblem(null);
+        requestSearchFocus();
+        unlock.mutate();
+      }}
+      autoFocus
+    >
+      {words.unlockWith}
+    </Button>
   );
 }
 

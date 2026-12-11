@@ -378,9 +378,40 @@ pub struct VaultStatus {
 pub enum BiometricKind {
     TouchId,
     WindowsHello,
+    /// Linux: the system password dialog (polkit).
+    SystemPassword,
+    /// Linux: the same dialog, which takes an enrolled finger.
+    Fingerprint,
 }
 
-/// Touch ID / Windows Hello for the vault on this computer.
+impl BiometricKind {
+    /// Whether it can also confirm other things, showing what (adding an own
+    /// device): Touch ID and Windows Hello. Linux's dialog only unlocks.
+    pub const fn confirms(self) -> bool {
+        matches!(self, Self::TouchId | Self::WindowsHello)
+    }
+}
+
+/// Linux: what keeps device unlock off that the user or an admin can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = BINDINGS))]
+pub enum DeviceBlocker {
+    /// The `AppImage`: the `.deb` or `.rpm` adds what the system dialog
+    /// needs.
+    NeedsPackage,
+    /// The `.deb` or `.rpm` lacks part of it: reinstalling puts it back.
+    Incomplete,
+    /// `pkexec` is not installed.
+    NeedsPkexec,
+    /// No keyring (GNOME Keyring, `KWallet`, …).
+    NeedsKeyring,
+    /// A system rule lets it run without a password.
+    PasswordlessRule,
+}
+
+/// Touch ID, Windows Hello or the system password for the vault on this
+/// computer.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = BINDINGS))]
@@ -389,6 +420,10 @@ pub struct DeviceUnlockStatus {
     pub kind: Option<BiometricKind>,
     /// Why it can't be used, in English, for logs and tooltips.
     pub unavailable_reason: Option<String>,
+    /// Linux: why it can't be used, when that is something to fix.
+    pub blocker: Option<DeviceBlocker>,
+    /// Whether `kind` also confirms adding an own device.
+    pub confirms: bool,
     /// Turned on for this vault on this computer.
     pub enabled: bool,
 }

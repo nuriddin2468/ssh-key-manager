@@ -59,7 +59,7 @@ function show(state: 'locked' | 'unlocked') {
   api.vaultStatus.mockResolvedValue({
     state,
     files: { hasMasterPassword: true },
-    device: { kind: null, unavailableReason: null, enabled: false },
+    device: { kind: null, unavailableReason: null, blocker: null, confirms: false, enabled: false },
   });
   const onChecked = vi.fn();
   const onDone = vi.fn();

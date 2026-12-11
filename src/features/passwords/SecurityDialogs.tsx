@@ -10,7 +10,14 @@ import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
-import { DeviceIcon, METHOD_NAME } from './device';
+import {
+  DeviceIcon,
+  type DeviceProblem,
+  deviceProblem,
+  staleAfter,
+  useDeviceWords,
+  useShownProblem,
+} from './device';
 import { MasterPasswordFields, masterReady } from './MasterPasswordFields';
 import { RecoveryKeyPanel } from './RecoveryKeyPanel';
 import {
@@ -101,22 +108,32 @@ export function ChangeMasterDialog({ onDone }: { onDone: () => void }) {
 }
 
 /**
- * Turns on Touch ID / Windows Hello: the master password, then one system
- * prompt to show it works.
+ * Turns on device unlock (Touch ID, Windows Hello, Linux's system dialog):
+ * the master password, then one system prompt to show it works.
  */
 export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDone: () => void }) {
   const { t } = useTranslation();
-  const method = METHOD_NAME[kind];
+  const words = useDeviceWords(kind);
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
+  const [problem, setProblem] = useState<DeviceProblem | null>(null);
+  const shown = useShownProblem(problem);
 
   const enable = useVaultMutation((master: string) => api.vaultEnableDevice(master), {
-    success: () => t('passwords.deviceOn', { method }),
+    success: () => words.on,
     onSuccess: onDone,
     onError: (error) => {
       if (error.code === 'cancelled') return true;
-      if (error.code !== 'wrong_passphrase') return false;
-      setWrong(true);
+      if (error.code === 'wrong_passphrase') {
+        setWrong(true);
+        return true;
+      }
+      const found = deviceProblem(words, error);
+      if (found === null) return false;
+      // Here the master password is already given: "not now" rather than
+      // "use the master password", unless the status then says why.
+      setProblem(found.unavailable ? { ...found, text: words.notNow } : found);
+      if (staleAfter(error)) void invalidateAll();
       return true;
     },
   });
@@ -124,6 +141,7 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!master || enable.isPending) return;
+    setProblem(null);
     enable.mutate(master);
   };
 
@@ -136,8 +154,8 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
               <DeviceIcon kind={kind} className="size-5" />
             </Tile>
           }
-          title={t('passwords.deviceEnableTitle', { method })}
-          description={t('passwords.deviceEnableText', { method })}
+          title={words.enableTitle}
+          description={words.enableText}
         />
         <DialogBody>
           <TextField
@@ -152,7 +170,12 @@ export function DeviceUnlockDialog({ kind, onDone }: { kind: BiometricKind; onDo
             error={wrong ? t('passwords.wrongMaster') : undefined}
             autoFocus
           />
-          <p className="text-[12.5px] text-muted">{t('passwords.deviceHint')}</p>
+          <p className="text-[12.5px] text-muted">{words.hint}</p>
+          {shown ? (
+            <p role="alert" className="text-pretty text-[12.5px] text-warning">
+              {shown}
+            </p>
+          ) : null}
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={onDone}>

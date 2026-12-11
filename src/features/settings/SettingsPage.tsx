@@ -1,5 +1,5 @@
 import { Clock, FolderOpen, KeyRound, Monitor, Moon, Sun } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useEnvironment } from '@/api/queries';
@@ -18,7 +18,7 @@ import { LifetimeSelect } from '@/features/agent/LifetimeSelect';
 import { BreachSwitch } from '@/features/audit/BreachCheck';
 import { BrowserAutofillSection } from '@/features/browser/BrowserAutofillSection';
 import { QuickSearchSection } from '@/features/palette/QuickSearchSection';
-import { METHOD_NAME } from '@/features/passwords/device';
+import { useBlockerHint, useDeviceWords } from '@/features/passwords/device';
 import { VaultLocationSection } from '@/features/passwords/files';
 import { AUTO_LOCK_MINUTES, CLIPBOARD_SECONDS } from '@/features/passwords/model';
 import {
@@ -37,6 +37,7 @@ import { type Settings, updateSettings, useSettings } from '@/lib/settings';
 import { APPEARANCES, type Appearance } from '@/lib/theme';
 import { checkForUpdates, showUpdateNotes, useUpdateState } from '@/lib/updater';
 import { BackgroundSection } from './BackgroundSection';
+import { SettingSwitch } from './SettingSwitch';
 import { ShellHistorySection } from './ShellHistorySection';
 
 const THEME_LABEL = {
@@ -280,11 +281,13 @@ function PasswordsGroup() {
   const dialogs = useDialogs();
   const { status, settings, update } = useVaultSettings();
   const [dialog, setDialog] = useState<'master' | 'recovery' | 'device' | null>(null);
-  const unlockKeysId = useId();
-  const deviceId = useId();
   const kind = status?.device.kind ?? null;
+  const blocker = status?.device.blocker ?? null;
+  // Blocked (Linux only), the row stays, named as the system password.
+  const words = useDeviceWords(kind ?? (blocker ? 'systemPassword' : null));
+  const blockerHint = useBlockerHint(blocker);
   const disableDevice = useVaultMutation(api.vaultDisableDevice, {
-    success: () => (kind ? t('passwords.deviceOff', { method: METHOD_NAME[kind] }) : undefined),
+    success: () => words?.off,
   });
   if (!status || !settings) return null;
 
@@ -344,46 +347,26 @@ function PasswordsGroup() {
           />
         </Row>
       ))}
-      <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-        <span className="flex min-w-0 flex-col">
-          <span id={`${unlockKeysId}-label`} className="font-medium">
-            {t('passwords.unlockKeys')}
-          </span>
-          <span id={`${unlockKeysId}-hint`} className="text-[12px] text-subtle">
-            {t('passwords.unlockKeysHint')}
-          </span>
-        </span>
-        <span className="ml-auto flex shrink-0 items-center">
-          <Switch
-            aria-labelledby={`${unlockKeysId}-label`}
-            aria-describedby={`${unlockKeysId}-hint`}
-            checked={settings.unlockKeysOnOpen}
-            onCheckedChange={(unlockKeysOnOpen) => update({ unlockKeysOnOpen })}
-          />
-        </span>
-      </div>
+      <SettingSwitch
+        label={t('passwords.unlockKeys')}
+        hint={t('passwords.unlockKeysHint')}
+        checked={settings.unlockKeysOnOpen}
+        disabled={false}
+        busy={false}
+        onCheckedChange={(unlockKeysOnOpen) => update({ unlockKeysOnOpen })}
+      />
       <BreachSwitch layout="settings" />
 
-      {kind ? (
-        <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
-          <span className="flex min-w-0 flex-col">
-            <span id={`${deviceId}-label`} className="font-medium">
-              {t('passwords.unlockWithDevice', { method: METHOD_NAME[kind] })}
-            </span>
-            <span id={`${deviceId}-hint`} className="text-[12px] text-subtle">
-              {t('passwords.deviceHint')}
-            </span>
-          </span>
-          <span className="ml-auto flex shrink-0 items-center">
-            <Switch
-              aria-labelledby={`${deviceId}-label`}
-              aria-describedby={`${deviceId}-hint`}
-              checked={status.device.enabled}
-              disabled={status.state !== 'unlocked' || disableDevice.isPending}
-              onCheckedChange={(on) => (on ? setDialog('device') : disableDevice.mutate(undefined))}
-            />
-          </span>
-        </div>
+      {words ? (
+        <SettingSwitch
+          label={words.unlockWith}
+          hint={blockerHint ?? words.hint}
+          checked={status.device.enabled}
+          // Blocked, it can still be turned off.
+          disabled={status.state !== 'unlocked' || (blocker !== null && !status.device.enabled)}
+          busy={disableDevice.isPending}
+          onCheckedChange={(on) => (on ? setDialog('device') : disableDevice.mutate(undefined))}
+        />
       ) : null}
 
       {status.state === 'unlocked' ? (

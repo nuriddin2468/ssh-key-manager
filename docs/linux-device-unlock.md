@@ -6,11 +6,27 @@ is set up, a fingerprint. The app starts at login with the vault locked, and unt
 master password is typed the browser extension fills nothing; Linux users have no
 shortcut today.
 
-Status: draft, written 2026-12-11. Reviewed by the orchestrator the same day: decisions
-1, 4, 5 and 7 accepted, 6 settled (a dedicated user), and its five points folded in
-(a "yes" without a password means unavailable, the dialog's text, the AppImage text,
-one dialog at a time). Decisions 2 and 3 wait for the user. Nothing is built before
-that.
+Status: accepted 2026-12-11 (design C; all seven decisions settled) and built. What the
+build changed here: the helper's user has its folder as its home, since pkexec refuses
+to run a program as a user whose home it can't enter; an install where the helper or
+the action is missing says "reinstall", apart from the AppImage's text; the system
+password's icon is a password field, as a key stands for SSH keys in the app; the
+wording went through `design:ux-copy` (the implementation pull request has the final
+strings).
+
+Review of the implementation (2026-12-11) changed: a rule that lets the action run
+without a password, found while device unlock is on, now turns it off (the keyring's
+half is deleted at once, the slot goes at the next unlock another way), where before it
+only made it unavailable; a system dialog left open is stopped after three minutes, as
+a dismissal; the "No polkit agent" text was dropped (below); turning it off names the
+Linux method; the `.rpm`'s removal keeps the helper's secrets (Packaging). Two kinds of
+passwordless can't be seen (below): at the PAM level, and a rule on `pkexec`'s details
+alone, since polkit refuses those details from the app (the review asked for them).
+The second review changed: only a dismissal and a failed authentication count as the
+user's answer, other `pkexec` and helper failures as unavailable, and a helper that
+needs reinstalling as an incomplete install (below); a rule found while the vault is
+open removes the slot at once; the helper refuses a secret of the wrong length instead
+of replacing it, which could race another run.
 
 ## In short
 
@@ -65,8 +81,9 @@ pkexec --disable-internal-agent --user sshkey-manager \
   a clean environment, setting `PKEXEC_UID` to the caller's uid. Exit 126 means the user
   dismissed the dialog (`Cancelled`); 127 means not authorized, no agent, or an error
   (`Failed`, or `Unavailable` when stderr says no authentication agent was found).
-- **The helper** runs as a dedicated system user `sshkey-manager` (no shell, no home),
-  not root. It keeps one random 32-byte secret per uid in `/var/lib/ssh-key-manager/<uid>`
+- **The helper** runs as a dedicated system user `sshkey-manager` (no shell; its home is
+  its folder below, since pkexec changes into the home of the user it runs a program as
+  and refuses to run it without one), not root. It keeps one random 32-byte secret per uid in `/var/lib/ssh-key-manager/<uid>`
   (directory 0700, file 0600, both owned by that user), creating it on first use
   (`O_CREAT|O_EXCL|O_NOFOLLOW`). It reads nothing else, takes no paths, and refuses to
   run without `PKEXEC_UID` or as any other user. Rust, `hmac` + `sha2` + `getrandom`,
@@ -119,7 +136,7 @@ Three designs, against the attackers that matter:
 
 - **A** is the simplest and works in the AppImage, but a one-shot copy of your files and
   keyring opens the vault. The Windows `Store` scheme was retired for exactly this
-  ("any program of the user can read its stored key", `retire_stored_key`).
+  ("any program of the user can read its stored key", `after_other_unlock`).
 - **B** fixes that, but a stolen unencrypted disk then opens the vault with no guessing
   at all, which is worse than today.
 - **C** takes the stronger of A and B in every row. Its cost, stated plainly in the
@@ -152,18 +169,51 @@ Checked in this order, cached like today (30 s); the first that fails is the rea
 | …and not "yes"                                                                          | "yes": a system rule lets the action run without a password (a JavaScript rule returning `YES`, "wheel may do anything", a `.pkla` with `ResultActive=yes`) | yes: a system rule lets it run without a password        |
 | A Secret Service is on the session bus (`org.freedesktop.secrets` owned or activatable) | no keyring (some window managers)                                                                                                                           | yes: needs a keyring such as GNOME Keyring or KDE Wallet |
 
-- **"Yes" without a password is unavailable.** Then any program running as the user
-  could run the helper silently and design C falls back to A. Rules can change at any
-  time, so the same non-interactive check runs again right before every `pkexec`
-  (turning on and every unlock), not only in the cached availability; a "yes" there
-  stops with that reason and shows no dialog.
+- **"Yes" without a password is unavailable, and turns device unlock off.** Then any
+  program running as the user could run the helper silently and design C falls back to
+  A. Rules can change at any time, so the same non-interactive check runs again right
+  before every `pkexec` (turning on and every unlock), not only in the cached
+  availability; a "yes" there stops with that reason and shows no dialog. Where device
+  unlock is already on, a "yes" (in that check or in the status) also deletes the
+  keyring's half at once, since the half is then all that stands between a program of
+  the user and the vault, and the app removes the slot the next time the vault is
+  opened another way. Turning it on again needs the rule gone.
+- **A rule on `pkexec`'s details alone can't be seen**: `pkexec` tells polkit `user`,
+  `program` and `command_line`, and a rule may say "yes" only when they name the
+  helper. The check can't send them: polkit takes details only from trusted callers
+  (root, or the action's owner) and refuses the whole call otherwise ("Only trusted
+  callers … can use CheckAuthorization() and pass details"; seen in every container).
+  Such a rule is written by root for this program; the containers pin that it isn't
+  seen, so a change shows. A possible hardening, not built: polkit's
+  `org.freedesktop.policykit.owner` annotation (in polkit since 0.103, Bug 41025, so
+  22.04's 0.105 has it) can make the helper's user a trusted caller for this action;
+  the helper could then run `pkcheck` with `pkexec`'s details on its parent process
+  before answering, and refuse when a rule says yes without a password.
+- **Passwordless at the PAM level can't be seen**: a `polkit-1` PAM stack that accepts
+  an empty password (`nullok` with no password set) or lets anyone in (`pam_permit`)
+  still makes polkit answer "challenge", and the dialog then asks for nothing that
+  protects. That is the system's sign-in being open, which also opens `sudo` and the
+  lock screen; `SECURITY.md` says so.
 - **No polkit agent** (headless, some window managers) can't be seen ahead without
   registering as an agent ourselves, which we won't; process-name guessing is fragile
   (gnome-shell has it built in, KDE, LXQt, MATE, Xfce, Hyprland each have their own).
-  The first try fails with "no authentication agent", the app says so ("Your desktop
-  has no system password dialog running. Use the master password."), and the unlock
-  window or screen offers the master password as it does after any failure. Not
-  remembered: at login the agent may simply start after the app.
+  The first try fails with "no authentication agent", and the app shows its message for
+  "not available right now" ("Unlocking with the system password isn't available right
+  now. Use the master password."; when turning on, "…Try again later."). A text of its
+  own ("Your desktop has no system password dialog running") was dropped: the core
+  reports this as unavailable like other passing causes, and the error carries no
+  reason the interface could tell apart. Not remembered: at login the agent may simply
+  start after the app.
+- **A dialog left open** is stopped after three minutes and counts as dismissed, so a
+  forgotten dialog doesn't hold the one-at-a-time guard below.
+- **Only the user's answer is "didn't confirm it's you"**: a dismissal is cancelled, and
+  polkit's "Not authorized" (a wrong password three times, a finger not recognised) is
+  a failed confirmation. Every other `pkexec` or helper failure is unavailable, so a
+  broken install never asks the user to try again. When the helper runs but fails in a
+  way only reinstalling fixes (it refuses the request, can't keep its secret, isn't set
+  up, or gives no usable answer), the install counts as incomplete until the helper's
+  file changes (a reinstall) or the app restarts: Settings and the unlock screens then
+  say to reinstall, and offer no device button meanwhile.
 - Today Settings hides the row when the system offers nothing. On Linux it shows the
   row turned off and disabled, with the reason, for the reasons a user can fix or should
   know about (the "yes" rows). The friend on the AppImage then learns why.
@@ -186,8 +236,13 @@ offer the master password as after any failure. Never two system dialogs at once
   `/var/lib` wiped, the home folder restored onto another computer): the MAC no longer
   opens the slot, and it is forgotten as when the slot is removed today.
 - **The slot is removed** (new recovery key, turned off elsewhere): as today.
+- **A rule that lets it run without a password** (above): the half is deleted and the
+  slot goes at once if the vault is open, else at the next unlock with the master
+  password.
 - **The package is removed**: unavailable, but the link stays, so an upgrade (which
-  replaces the files) or a reinstall brings it back. `apt purge` deletes the secrets.
+  replaces the files) or a reinstall brings it back. `apt purge` deletes the secrets;
+  `dnf remove` keeps them (the `.rpm` has no post-remove script, and rpm has no purge):
+  `sudo rm -r /var/lib/ssh-key-manager` deletes them by hand.
 - **Not on fingerprint changes.** On macOS Touch ID is the only way in, so a new finger
   is a new key and device unlock turns off. Here the password always works too, and
   fprintd's enroll action needs the user's own authentication (`auth_self_keep`), so a
@@ -217,8 +272,10 @@ with …" only when it can.
   `.rpm`: the helper at `/usr/libexec/ssh-key-manager/unlock-helper` and the policy at
   `/usr/share/polkit-1/actions/dev.sshkeymanager.desktop.policy`; `Recommends: pkexec |
   policykit-1` (deb; 22.04 has `policykit-1`) and `polkit` (rpm, which has `pkexec`
-  in it); a post-install script that creates the system user and `/var/lib/ssh-key-manager`;
-  on deb purge, a post-remove script that deletes that folder. `beforeBundleCommand`
+  in it); a post-install script that creates the system user and `/var/lib/ssh-key-manager`,
+  and leaves device unlock off when an account of that name exists and isn't a local
+  system account without a login; on deb purge, a post-remove script that deletes that
+  folder. The `.rpm` has no post-remove script: `dnf remove` keeps the folder. `beforeBundleCommand`
   builds the helper (`cargo build --release -p sshkm-unlock-helper`), so `release.yml`
   and `build.yml` don't change.
 - Updates: the updater installs the new `.deb`/`.rpm` with `pkexec`, so the helper and
@@ -263,7 +320,8 @@ Fingerprint wording only when both hold: fprintd's default device lists an enrol
 finger for the user (`ListEnrolledFingers`, allowed without a prompt in an active
 session), and the `polkit-1` PAM stack, following `@include`/`include`/`substack`,
 has an `auth` line with `pam_fprintd.so`. Otherwise "system password", even with a
-reader. Icons: the fingerprint icon for fingerprint, a key for the system password.
+reader. Icons: the fingerprint icon for fingerprint, a password field for the system
+password.
 
 ## Code
 
@@ -303,7 +361,9 @@ not with another mac or half; old links with `"hello"`.
 **Container** (Docker here, Ubuntu 24.04 and 22.04, Fedora): system `dbus-daemon`,
 `polkitd`, `pkexec`, the helper and policy, a test user with a known password, a polkit
 rule (`.pkla` on 0.105) giving `auth_self` without a logind seat, which containers lack,
-and `pkttyagent --process` fed the password through a pty as the agent. Checked: the
+and `pkttyagent --process` fed the password through a pty as the agent (and, for dismissal,
+which pkttyagent can't report, a small test agent that answers as a desktop's Cancel
+does). Checked: the
 action is listed; the non-interactive check says "challenge"; the helper returns the same
 MAC twice and another for another uid; a wrong password gives `Failed`; a dismissed
 dialog gives `Cancelled`; no agent gives `Unavailable`; a rule that says "yes" (a
@@ -325,11 +385,15 @@ run on the branch (`gh workflow run Build --ref …`):
    "Unlock with system password".
 2. Turn it on: master password, then the GNOME dialog with the login password.
 3. Lock; unlock with the button: the dialog; Cancel leaves it locked without an error;
-   a wrong password says so, and the master password still works.
+   a wrong password three times: "The system dialog didn't confirm it's you", and the
+   master password still works.
 4. Log out and in (autostart), then fill a login in Firefox with the vault locked: the
-   dialog comes over Firefox and the login fills. Dismissed: the unlock window.
+   system dialog comes over Firefox, then the app's own "Fill … in Firefox?" question,
+   and the login fills. Dismissed: the unlock window.
 5. With a fingerprint reader: enrol a finger in Settings → Users; the setting now reads
-   "Unlock with fingerprint", and the dialog takes the finger.
+   "Unlock with fingerprint", and the dialog takes the finger. After signing in to the
+   computer with a finger, GNOME Keyring is still locked and asks for its password
+   first, before the system dialog.
 6. Turn it off and on again.
 7. The AppImage without the `.deb`: the row shows, disabled, with the reason.
 8. Optional: `sudo apt purge`, reinstall: the next unlock says device unlock is no

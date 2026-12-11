@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use chrono::NaiveDateTime;
 use keepass::Database;
 use keepass::db::{EntryId, GroupId, Times, fields};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::model::{GROUP, Item, KIND, Side, local_set};
@@ -16,7 +16,7 @@ use crate::vault::envs::{PART, risky_variable, shared_references};
 use crate::vault::projects::KEEP_REMOVED_MS;
 
 /// What a synced item is, for people.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
     feature = "ts",
@@ -90,7 +90,7 @@ pub struct VaultChange {
 }
 
 /// What one side did to an item both changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(
     feature = "ts",
@@ -254,7 +254,7 @@ fn blocked(db: &Database, mine: &Side<'_>) -> HashSet<String> {
 
 /// For each shared value, by id, the names of the variables that use it,
 /// here and in the other side's copy.
-type References = HashMap<String, BTreeSet<String>>;
+pub(super) type References = HashMap<String, BTreeSet<String>>;
 
 fn references(mine: &Database, theirs: &Database) -> References {
     let mut refs = References::new();
@@ -270,7 +270,7 @@ fn references(mine: &Database, theirs: &Database) -> References {
 
 impl VaultPlan {
     /// Adds what the plan says about one item.
-    fn record(
+    pub(super) fn record(
         &mut self,
         id: String,
         label: String,
@@ -402,7 +402,7 @@ fn version_of(id: &str, hashes: &Hashes) -> String {
 }
 
 /// The fields two versions of an item don't have alike, but the kind.
-fn differing(m: &Item, t: &Item) -> Vec<String> {
+pub(super) fn differing(m: &Item, t: &Item) -> Vec<String> {
     let keys: BTreeSet<&String> = m.hashes.keys().chain(t.hashes.keys()).collect();
     keys.into_iter()
         .filter(|key| *key != KIND && m.hashes.get(*key) != t.hashes.get(*key))
@@ -527,13 +527,13 @@ fn pair_groups(
 }
 
 /// How items are named for people.
-struct Labels {
+pub(super) struct Labels {
     /// Environments' projects' names, by entry id.
     projects: BTreeMap<String, String>,
 }
 
 impl Labels {
-    fn new(vault: &Vault) -> Self {
+    pub(super) fn new(vault: &Vault) -> Self {
         let mut projects = BTreeMap::new();
         for project in vault.projects() {
             for env in project.environments {
@@ -543,7 +543,7 @@ impl Labels {
         Self { projects }
     }
 
-    fn of(&self, db: &Database, side: &Side<'_>, item: &Item) -> String {
+    pub(super) fn of(&self, db: &Database, side: &Side<'_>, item: &Item) -> String {
         if item.kind == ItemKind::Folder {
             let mut path = Vec::new();
             let mut current = Some(GroupId::from_uuid(item.uuid));

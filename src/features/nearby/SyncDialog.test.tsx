@@ -245,6 +245,7 @@ describe('SyncDialog', () => {
               keysAdded: 0,
               vault: noVault,
             },
+            record: null,
           },
         },
       }),
@@ -295,6 +296,7 @@ describe('SyncDialog', () => {
             vaultOff: { type: 'cloud', service: 'dropbox', here: false },
             // An older iMac doesn't say what it changed.
             there: null,
+            record: null,
           },
         },
       }),

@@ -955,6 +955,94 @@ impl Vault {
             .contains_key(&member_key(member)))
     }
 
+    /// The live projects that hold the entry `id` (an environment: the one
+    /// that owns it), by id and name, and the names of the removed projects
+    /// that held it when they went (for an environment, only when no live
+    /// one does): what an entry an Undo brings back under a new id goes
+    /// back into, or can't ([`Self::renew_in_projects`]).
+    pub(in crate::vault) fn projects_of_entry(
+        &self,
+        id: &str,
+        environment: bool,
+    ) -> (Vec<(String, String)>, Vec<String>) {
+        let key = if environment {
+            member_key(&ProjectMember::Environment { id: id.to_owned() })
+        } else {
+            member_key(&ProjectMember::Login { id: id.to_owned() })
+        };
+        let owner = if environment {
+            self.environment_owners().remove(id)
+        } else {
+            None
+        };
+        let (mut live, mut lost) = (Vec::new(), Vec::new());
+        for (project, stored) in self.stored_projects() {
+            if !stored.members.get(&key).is_some_and(|p| p.present()) {
+                continue;
+            }
+            if stored.is_live() {
+                if !environment || owner.as_deref() == Some(project.as_str()) {
+                    live.push((project, stored.name.v.clone()));
+                }
+            } else if stored.joined.is_none() {
+                lost.push(stored.name.v.clone());
+            }
+        }
+        if environment && !live.is_empty() {
+            lost.clear();
+        }
+        live.sort_by_cached_key(|(id, name)| (name.to_lowercase(), id.clone()));
+        lost.sort_by_cached_key(|name| name.to_lowercase());
+        lost.dedup();
+        (live, lost)
+    }
+
+    /// Puts the entry `new`, which an Undo brought back in place of `old`
+    /// (deleted for good), into the projects that hold `old`
+    /// ([`Self::projects_of_entry`]), and takes `old` out of them: the
+    /// records then sync as any change to a project. Returns the names of
+    /// the projects it couldn't go into (one that holds another environment
+    /// of its part and stage now).
+    pub(in crate::vault) fn renew_in_projects(
+        &mut self,
+        old: &str,
+        new: &str,
+        environment: bool,
+    ) -> Vec<String> {
+        let member = |id: &str| {
+            if environment {
+                ProjectMember::Environment { id: id.to_owned() }
+            } else {
+                ProjectMember::Login { id: id.to_owned() }
+            }
+        };
+        let old_key = member_key(&member(old));
+        let (live, _) = self.projects_of_entry(old, environment);
+        let mut not_back = Vec::new();
+        for (project, name) in live {
+            if self
+                .set_project_member(&project, &member(new), true)
+                .is_err()
+            {
+                not_back.push(name);
+                continue;
+            }
+            let Some(mut stored) = self.stored_project(&project) else {
+                continue;
+            };
+            let t = stored.tick();
+            if let Some(presence) = stored.members.get_mut(&old_key)
+                && presence.present()
+            {
+                presence.r = Some(t);
+                // Not put back when it fails: the old id is gone, so it
+                // shows nowhere anyway.
+                let _ = self.put_project(&project, &stored);
+            }
+        }
+        not_back
+    }
+
     /// Puts `member` into the project (`included`) or takes it out.
     /// Returns whether anything changed.
     pub fn set_project_member(

@@ -39,7 +39,7 @@ use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncLocal, SyncState, SyncStore,
-    SyncWrite, User, VaultItems, conversation,
+    SyncWrite, User, VaultItems, Wrote, conversation,
 };
 use sshkm_core::p2p::own::window;
 use sshkm_core::p2p::protocol::{
@@ -348,17 +348,24 @@ impl SyncStore for Terminal {
         })
     }
 
-    fn sync_write(&self, _: PeerKey, write: &SyncWrite) -> Result<(), PairingFailure> {
+    fn sync_write(
+        &self,
+        _: PeerKey,
+        write: &SyncWrite,
+        done: &mut Wrote,
+    ) -> Result<(), PairingFailure> {
         let (config, known) = self.files().ok_or(PairingFailure::NotOwn)?;
         let backups = self.dir().ok_or(PairingFailure::NotOwn)?.join("backups");
         if let Some(new) = &write.config {
             new.save(&config, &backups)
                 .map_err(|_| PairingFailure::NotSaved)?;
+            done.config = true;
             println!("Wrote {}.", config.display());
         }
         if let Some(new) = &write.known {
             new.save(&known, &backups)
                 .map_err(|_| PairingFailure::NotSaved)?;
+            done.known = true;
             println!("Wrote {}.", known.display());
         }
         self.with_vault(|vault| {

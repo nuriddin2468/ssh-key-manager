@@ -582,6 +582,8 @@ function syncSummary(decisions: SyncDecisions | null): SyncSummary {
               folders: { added: 0, changed: 0, removed: 0 },
             },
           },
+    // The sync history's record: Undo comes with the app's history screen.
+    record: null,
   };
 }
 

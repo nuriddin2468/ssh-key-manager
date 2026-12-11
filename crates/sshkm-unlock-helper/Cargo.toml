@@ -1,0 +1,27 @@
+[package]
+name = "sshkm-unlock-helper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Linux device unlock for SSH Key Manager: holds each user's secret and answers only after polkit says yes"
+readme = "README.md"
+publish = false
+
+# Kept tiny on purpose: it runs as its own system user for any local user who
+# passes the polkit dialog, so nothing of the app's dependencies runs in it.
+# The same versions `sshkm-core` uses, so this adds no crate to the build.
+[dependencies]
+getrandom = "0.3.4"
+hmac = "0.12"
+# For `O_NOFOLLOW`, which differs between architectures; no `unsafe` is used.
+libc = "0.2"
+sha2 = "0.10"
+zeroize = "1.9.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

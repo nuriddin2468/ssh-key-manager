@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBundleCommand": "node scripts/build-unlock-helper.mjs"
+  },
+  "bundle": {
+    "linux": {
+      "deb": {
+        "recommends": ["pkexec | policykit-1"],
+        "files": {
+          "/usr/libexec/ssh-key-manager/unlock-helper": "linux/build/unlock-helper",
+          "/usr/share/polkit-1/actions/dev.sshkeymanager.desktop.policy": "linux/dev.sshkeymanager.desktop.policy"
+        },
+        "postInstallScript": "linux/postinst.sh",
+        "postRemoveScript": "linux/postrm-deb.sh"
+      },
+      "rpm": {
+        "recommends": ["polkit"],
+        "files": {
+          "/usr/libexec/ssh-key-manager/unlock-helper": "linux/build/unlock-helper",
+          "/usr/share/polkit-1/actions/dev.sshkeymanager.desktop.policy": "linux/dev.sshkeymanager.desktop.policy"
+        },
+        "postInstallScript": "linux/postinst.sh"
+      }
+    }
+  }
+}

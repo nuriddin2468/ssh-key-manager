@@ -1,5 +1,5 @@
-//! Confirming the user with biometrics: Touch ID on macOS, Windows Hello on
-//! Windows.
+//! Confirming the user with the system: Touch ID on macOS, Windows Hello on
+//! Windows, the system password dialog (polkit) on Linux.
 //!
 //! - **macOS**: Touch ID only, through the Local Authentication framework
 //!   (`LAPolicyDeviceOwnerAuthenticationWithBiometrics`). There is no fallback
@@ -12,8 +12,12 @@
 //!   fingerprint or PIN). `reason` is shown in the Windows Security dialog.
 //!   When Windows Hello is not set up, [`authenticate`] returns
 //!   [`Error::Unavailable`] rather than falling back to a password dialog.
-//! - **Linux**: not supported; [`availability`] reports
-//!   [`Availability::Unavailable`].
+//! - **Linux**: the desktop's polkit dialog, with the login password or, where
+//!   `pam_fprintd` is in polkit's PAM stack, a finger. It needs the helper and
+//!   the polkit action the `.deb` and `.rpm` install ([`Kind::SystemPassword`],
+//!   [`Kind::Fingerprint`]; [`Availability::Blocked`] says what is missing).
+//!   It only guards a bound key: [`authenticate`] is not offered there, since
+//!   the dialog's text is fixed and can't say what is being approved.
 //!
 //! [`authenticate`] is a yes/no answer inside this process: it guards nothing
 //! by itself. To bind a secret to the user's confirmation:
@@ -22,6 +26,9 @@
 //!   [`sign_with_bound_key`]) signs a challenge only after the user's PIN,
 //!   face or fingerprint, and the signature is the same every time, so a key
 //!   derived from it exists nowhere at rest.
+//! - **Linux**: the same two functions return the MAC of the challenge from
+//!   a helper that answers only after polkit's dialog, joined with a random
+//!   half kept in the Secret Service (see `docs/linux-device-unlock.md`).
 //! - **macOS**: there is no equivalent without the data-protection keychain,
 //!   which needs a provisioning profile. [`enrollment`] at least tells when
 //!   fingerprints were added or removed.
@@ -44,19 +51,25 @@ mod win;
 #[cfg(target_os = "windows")]
 use win as sys;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+// Its pure parts are tested on every system.
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as sys;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 mod unsupported;
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 use unsupported as sys;
 
 use secrecy::zeroize::Zeroizing;
 
 use crate::{Error, Result};
 
-/// Whether this platform has [`create_bound_key`]: Windows only.
-pub const BOUND_KEYS: bool = cfg!(target_os = "windows");
+/// Whether this platform has [`create_bound_key`]: Windows and Linux.
+pub const BOUND_KEYS: bool = cfg!(any(target_os = "windows", target_os = "linux"));
 
-/// The biometric method the platform offers.
+/// The method the platform offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Kind {
@@ -64,6 +77,41 @@ pub enum Kind {
     TouchId,
     /// Windows Hello: face, fingerprint or PIN.
     WindowsHello,
+    /// Linux: the polkit dialog with the login password.
+    SystemPassword,
+    /// Linux: the polkit dialog, which takes an enrolled finger (or the
+    /// login password).
+    Fingerprint,
+}
+
+impl Kind {
+    /// Whether [`authenticate`] can confirm something with a reason the
+    /// system shows: Touch ID and Windows Hello. polkit's dialog can't say
+    /// what it confirms, so on Linux the method only unlocks the vault.
+    pub const fn confirms(self) -> bool {
+        matches!(self, Self::TouchId | Self::WindowsHello)
+    }
+}
+
+/// Linux: what keeps the system password dialog from being used, when the
+/// user or an admin can do something about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Blocker {
+    /// The `AppImage`, which can't install the helper and the polkit action:
+    /// the `.deb` or `.rpm` can.
+    NeedsPackage,
+    /// The `.deb` or `.rpm` is installed, but the helper or the polkit action
+    /// is missing: reinstalling it puts them back.
+    Incomplete,
+    /// `pkexec` is not installed.
+    NeedsPkexec,
+    /// No Secret Service (GNOME Keyring, KDE Wallet, …) to keep the key's
+    /// second half.
+    NeedsKeyring,
+    /// A polkit rule lets the action run without a password, so any program
+    /// running as the user could unlock silently.
+    PasswordlessRule,
 }
 
 /// Whether [`authenticate`] can show a prompt right now.
@@ -74,6 +122,9 @@ pub enum Availability {
     /// It cannot; the text says why, in English, for logs (no hardware,
     /// nothing enrolled, disabled by policy, unsupported platform, …).
     Unavailable(String),
+    /// Linux: it cannot until something is installed or changed; the text
+    /// says why, in English, for logs.
+    Blocked(Blocker, String),
 }
 
 impl Availability {
@@ -86,7 +137,15 @@ impl Availability {
     pub fn kind(&self) -> Option<Kind> {
         match self {
             Self::Available(kind) => Some(*kind),
-            Self::Unavailable(_) => None,
+            Self::Unavailable(_) | Self::Blocked(..) => None,
+        }
+    }
+
+    /// What the user or an admin could change, if anything.
+    pub fn blocker(&self) -> Option<Blocker> {
+        match self {
+            Self::Blocked(blocker, _) => Some(*blocker),
+            Self::Available(_) | Self::Unavailable(_) => None,
         }
     }
 }
@@ -108,7 +167,8 @@ pub fn availability() -> Availability {
 /// Errors: [`Error::Cancelled`] when the user dismisses the prompt (or picks
 /// the password fallback on macOS), [`Error::Failed`] when they are not
 /// recognised or are locked out after too many attempts, and
-/// [`Error::Unavailable`] when no biometric method can be used.
+/// [`Error::Unavailable`] when no biometric method can be used, and always on
+/// Linux (see [`Kind::confirms`]).
 pub fn authenticate(reason: &str) -> Result<()> {
     if reason.trim().is_empty() {
         return Err(Error::Failed("the prompt reason must not be empty".into()));
@@ -116,51 +176,70 @@ pub fn authenticate(reason: &str) -> Result<()> {
     sys::authenticate(reason)
 }
 
-/// Creates the Windows Hello key `name` for this user, replacing one of that
-/// name, and returns its signature of `challenge`. The user confirms with
-/// Windows Hello (once for the new key, once for the signature).
+/// Creates the bound key `name` for this user, replacing one of that name,
+/// and returns its answer to `challenge`.
 ///
-/// The signature is deterministic: [`sign_with_bound_key`] with the same
-/// name and challenge returns the same bytes until the key is replaced or
+/// - **Windows**: a Windows Hello key; the answer is its signature. The user
+///   confirms twice (once for the new key, once for the signature).
+/// - **Linux**: a new random half in the Secret Service; the answer is the
+///   helper's MAC of `challenge` and that half. The user confirms once, in
+///   the polkit dialog.
+///
+/// The answer is deterministic: [`sign_with_bound_key`] with the same name
+/// and challenge returns the same bytes until the key is replaced or
 /// deleted, or Windows Hello is reset. Use it as key material (through a
 /// KDF), never store it.
 ///
-/// Errors: [`Error::Cancelled`], [`Error::Failed`], and
-/// [`Error::Unsupported`] off Windows.
+/// Errors: [`Error::Cancelled`], [`Error::Failed`], [`Error::Unavailable`]
+/// (Linux: no agent to show the dialog, or a rule that would skip it), and
+/// [`Error::Unsupported`] on macOS.
 pub fn create_bound_key(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     #[cfg(target_os = "windows")]
     {
         hello::create(name, challenge)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::create(name, challenge)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = (name, challenge);
         Err(Error::Unsupported)
     }
 }
 
-/// Signs `challenge` with the Windows Hello key `name` after the user
-/// confirms with Windows Hello. [`Error::NotFound`] when the key is gone.
+/// The bound key `name`'s answer to `challenge`, after the user confirms
+/// with Windows Hello or in the polkit dialog. [`Error::NotFound`] when the
+/// key is gone (Linux: the Secret Service half).
 pub fn sign_with_bound_key(name: &str, challenge: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     #[cfg(target_os = "windows")]
     {
         hello::sign(name, challenge)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::sign(name, challenge)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = (name, challenge);
         Err(Error::Unsupported)
     }
 }
 
-/// Deletes the Windows Hello key `name`; a missing key, or another platform,
-/// is not an error.
+/// Deletes the bound key `name` (Linux: its Secret Service half); a missing
+/// key, or macOS, is not an error.
 pub fn delete_bound_key(name: &str) -> Result<()> {
     #[cfg(target_os = "windows")]
     {
         hello::delete(name)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::delete(name)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = name;
         Ok(())
@@ -195,6 +274,19 @@ mod tests {
         let no = Availability::Unavailable("nothing enrolled".into());
         assert!(!no.is_available());
         assert_eq!(no.kind(), None);
+        assert_eq!(no.blocker(), None);
+        let blocked = Availability::Blocked(Blocker::NeedsPackage, "AppImage".into());
+        assert!(!blocked.is_available());
+        assert_eq!(blocked.kind(), None);
+        assert_eq!(blocked.blocker(), Some(Blocker::NeedsPackage));
+    }
+
+    #[test]
+    fn only_touch_id_and_windows_hello_confirm_other_things() {
+        assert!(Kind::TouchId.confirms());
+        assert!(Kind::WindowsHello.confirms());
+        assert!(!Kind::SystemPassword.confirms());
+        assert!(!Kind::Fingerprint.confirms());
     }
 
     #[test]
@@ -210,16 +302,16 @@ mod tests {
         let _ = availability();
     }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     #[test]
     fn unsupported_platforms_report_unavailable() {
         assert!(!availability().is_available());
         assert!(matches!(authenticate("unlock"), Err(Error::Unavailable(_))));
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     #[test]
-    fn bound_keys_are_windows_only() {
+    fn bound_keys_are_not_on_macos() {
         const { assert!(!BOUND_KEYS) };
         assert_eq!(create_bound_key("x", b"c").unwrap_err(), Error::Unsupported);
         assert_eq!(
@@ -233,6 +325,13 @@ mod tests {
     #[test]
     fn enrollment_is_macos_only() {
         assert!(enrollment().is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_never_confirms_with_a_reason() {
+        const { assert!(BOUND_KEYS) };
+        assert!(matches!(authenticate("unlock"), Err(Error::Unavailable(_))));
     }
 
     /// Shows the real Touch ID / Windows Hello prompt. Run it at the machine

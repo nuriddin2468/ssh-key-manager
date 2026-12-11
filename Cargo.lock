@@ -6549,6 +6549,7 @@ version = "0.12.1"
 dependencies = [
  "apple-native-keyring-store",
  "block2",
+ "getrandom 0.3.4",
  "keyring-core",
  "libloading",
  "objc2",
@@ -6560,6 +6561,7 @@ dependencies = [
  "secrecy",
  "secret-service",
  "security-framework",
+ "tempfile",
  "thiserror 2.0.21",
  "windows 0.62.2",
  "windows-native-keyring-store",
@@ -6580,6 +6582,18 @@ dependencies = [
  "sshkm-core",
  "thiserror 2.0.21",
  "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "sshkm-unlock-helper"
+version = "0.12.1"
+dependencies = [
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "libc",
+ "sha2 0.10.9",
+ "tempfile",
  "zeroize",
 ]
 

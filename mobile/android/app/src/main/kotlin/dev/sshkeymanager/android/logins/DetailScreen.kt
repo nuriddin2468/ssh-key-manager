@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.logins
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onEdit: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     NoticeEffect(viewModel.notice, snackbar)
     val detail = state.detail
     val login = detail?.login

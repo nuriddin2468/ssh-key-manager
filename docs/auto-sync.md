@@ -194,8 +194,8 @@ and never takes it from anything:
 
 ## 4. What the user sees
 
-The desktop's texts below are the ones PR 2 settled with `design:ux-copy` in English, Russian
-and Uzbek; the phone's are drafts for PR 3.
+The texts below are the ones `design:ux-copy` settled in English, Russian and Uzbek: the
+desktop's in PR 2, the phone's in PR 3.
 
 **Desktop**
 
@@ -242,11 +242,23 @@ and Uzbek; the phone's are drafts for PR 3.
   (section 8). One that changed nothing here, or only found the same items still waiting, keeps
   none, so repeated tries don't fill the history; what waits is in `SyncState.waits`.
 
-**Phone**: the same on its screens. A snackbar after an auto sync that changed something here,
-"Synced with {{peer}}: {{count}} changes" with **Undo…**; the Devices screen's rows for what
-waits, what failed and the devices not yet taught ("Syncs automatically after one sync by
-hand", with their Sync button); "Automatic" in Sync history. No system notifications (it syncs
-only while the app is open).
+**Phone**: the same on its screens, in the same words.
+
+- **A snackbar** on whatever screen is in front (one host for the whole app), after an auto
+  sync that changed something here: "Synced with {{peer}}: {{count}} changes" with **Undo…**,
+  which opens that sync's Undo preview. When it changed nothing here but left changes waiting:
+  "Changes from {{peer}} wait for you in My devices" with **Open**, once per device until the
+  vault locks; on My devices itself without Open, so a screen reader hears of the row that
+  changed (WCAG 4.1.3). Nothing for a sync a
+  computer started: the phone is reachable only on its Devices screen, which shows that sync
+  as before.
+- **The Devices screen's rows**: what waits (the Sync button reads **Review**, described as
+  "Review changes from {{name}}"; otherwise "Sync with {{name}}", as on a computer), what failed (only while the device is here), the devices
+  that turn auto syncs away or need updating, and those not yet taught (with their Sync
+  button). Each note is a line under the row's subtitle with a small icon, in the warning
+  colour for what waits or failed.
+- **Sync history**: "Automatic" in the list's line and the record's header.
+- No system notifications: it syncs only while the app is open.
 
 ## 5. The phone
 
@@ -255,20 +267,36 @@ only while the app is open).
 - **When**: the vault unlocks, or the app comes to the front with the vault unlocked; and 15
   seconds after a change on the phone, while it is open. Each time it browses
   (`NsdManager`, the multicast lock on Android 10–13) for up to 30 seconds and syncs with each
-  of the user's devices it finds that has auto sync on, one at a time, then stops browsing.
+  of the user's devices it finds that has auto sync on, one at a time, then stops browsing. A
+  device it found that is due within 2 minutes (the 2 minutes between syncs with one device)
+  keeps it browsing till then, so a change made soon after a sync still goes while the app is
+  open; one due later waits for the next unlock, front or change. A change, or the app coming to
+  the front, while it browses has it ask again and browse on for 30 seconds from then.
 - **The phone connects; computers don't need to reach it.** It stays reachable only while its
   Devices screen is open, as decided in step E. So a computer's changes reach the phone when it
   is opened next, which is when they're needed.
-- **Battery and data**: no wake lock, no background work, no browsing past the 30 seconds. A
-  sync is local traffic and never uses mobile data, so a network Android calls metered (another
-  phone's hotspot) makes no difference.
+- **Battery and data**: no wake lock, no background work, no browsing past the 30 seconds but
+  for a device due within 2 minutes. A sync is local traffic and never uses mobile data, so a
+  network Android calls metered (another phone's hotspot) makes no difference.
 - **Permissions**: turning the switch on is when `ACCESS_LOCAL_NETWORK` is asked for (Android
-  17), if it wasn't allowed already. Auto sync never asks on its own; denied, the switch says
-  why and offers the system settings.
+  17), if it wasn't allowed already. Auto sync never asks on its own; denied, the screen's own
+  note says why, above the switch, with Open settings (one message for both).
 - **Switching apps**: coming to the front browses only if the last browse ended more than 2
   minutes ago, and a device synced in the last 2 minutes isn't synced again (the limit per
   device, section 1). Going back and forth between apps doesn't browse and sync each time.
 - **Auto-lock**: an auto sync doesn't count as use, as on a computer.
+- **What the user is looking at comes first** (section 3): no auto sync starts while a sync's
+  summary or review is on the Devices screen, the QR scanner or the codes are open, or an Undo
+  preview is; once they close, it browses again. Opening the scanner or the codes stops a
+  running auto sync. A sync by hand (or an Undo) waits for one already running, as on a
+  computer, and is turned away as busy only after the 2 minutes and 15 seconds; a computer's
+  auto sync that comes while the user's own one shows is hung up on as busy.
+- **Locking** ends a running auto sync and the browse, and keeps what was due for the next
+  unlock. While locked nothing is dialled; with the switch off the phone neither browses nor
+  sends its own-device identity for an auto sync.
+- **Starting with it on**: the 15 seconds after turning the switch on (section 6) are only
+  for the user's switch; an app that starts with the switch already on syncs with the devices
+  it finds at the first unlock.
 
 **Background sync is not in this step.** In the background the phone's vault is locked, and
 applying a sync needs it open: a background sync would need the vault's key outside an
@@ -292,8 +320,11 @@ off by default, as decided.
   one sync by hand (section 4). The app never starts that sync itself to teach it: a sync the
   app starts isn't one the user started, and taking it for one would let it past this side's
   daily limit (decision 4). Only a sync the user pressed counts as by hand.
-- **Phone**: on the Devices screen, the same switch, with "When this app is open, with your
-  devices on this network that sync automatically too."
+- **Phone**: on the Devices screen, under the hint and above the rows, the same switch, with
+  "While this app is open and the vault is unlocked, with your devices on this network that
+  have it on too. Anything that needs your choice waits for you." When Android doesn't allow
+  local network access, the screen's note above it says so with Open settings; the switch
+  adds no second message.
 - **Per device, not synced, and both must have it on.** Each device keeps its own switch; an
   auto sync happens between two devices only when both are on (the `auto` field above). So a
   shared or work computer can stay manual while the others sync among themselves. Syncing the

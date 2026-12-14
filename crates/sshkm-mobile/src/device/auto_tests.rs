@@ -51,7 +51,7 @@ fn taught() -> Pair {
     let pair = paired();
     sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
     for device in [&pair.phone, &pair.computer] {
-        device.set_auto_sync(true);
+        device.set_auto_sync(true, true);
         device.auto_settled();
     }
     pair
@@ -78,7 +78,7 @@ fn a_device_is_dialled_only_once_a_sync_by_hand_taught_it() {
     pair.phone.auto_present(vec![found(&pair)]);
     assert_eq!(pair.phone.auto_next(), AutoNext::Idle);
 
-    pair.phone.set_auto_sync(true);
+    pair.phone.set_auto_sync(true, true);
     pair.phone.auto_settled();
     // Not heard from since this version: never dialled, and the row says
     // one sync by hand teaches it.
@@ -102,7 +102,7 @@ fn a_device_is_dialled_only_once_a_sync_by_hand_taught_it() {
     );
 
     // Off again: nothing stays due, and the row says nothing.
-    pair.phone.set_auto_sync(false);
+    pair.phone.set_auto_sync(false, true);
     assert_eq!(pair.phone.auto_next(), AutoNext::Idle);
     assert_eq!(row(&pair, true), None);
 }
@@ -110,7 +110,7 @@ fn a_device_is_dialled_only_once_a_sync_by_hand_taught_it() {
 #[test]
 fn turning_the_switch_on_starts_no_sync() {
     let pair = taught();
-    pair.phone.set_auto_sync(false);
+    pair.phone.set_auto_sync(false, true);
     // A minute and more after the sync by hand, as the schedule counts.
     pair.phone.heard(
         computer_key(&pair),
@@ -121,7 +121,7 @@ fn turning_the_switch_on_starts_no_sync() {
             summary: sshkm_core::p2p::conversation::SyncSummary::default(),
         },
     );
-    pair.phone.set_auto_sync(true);
+    pair.phone.set_auto_sync(true, true);
     // The devices found in the next moments count as there all along.
     pair.phone.auto_present(vec![found(&pair)]);
     assert_eq!(pair.phone.auto_next(), AutoNext::Idle);
@@ -131,9 +131,34 @@ fn turning_the_switch_on_starts_no_sync() {
 }
 
 #[test]
+fn the_app_starting_with_the_switch_on_syncs_with_the_devices_it_finds() {
+    let pair = taught();
+    pair.phone.set_auto_sync(false, true);
+    pair.phone.heard(
+        computer_key(&pair),
+        ten_minutes_ago(),
+        true,
+        false,
+        &PairingPhase::Synced {
+            summary: sshkm_core::p2p::conversation::SyncSummary::default(),
+        },
+    );
+    // As when the app starts with it on: the first browse after the unlock
+    // finds the computer, which appears and is due at once.
+    pair.phone.set_auto_sync(true, false);
+    pair.phone.auto_present(vec![found(&pair)]);
+    assert_eq!(
+        pair.phone.auto_next(),
+        AutoNext::Sync {
+            key: pair.computer.key()
+        }
+    );
+}
+
+#[test]
 fn an_automatic_sync_goes_on_only_with_the_switch_on_there_and_asks_nobody() {
     let pair = taught();
-    pair.computer.set_auto_sync(false);
+    pair.computer.set_auto_sync(false, true);
     let phone_user = Arc::new(SyncUser::default());
     let (mine, theirs) = sync_for(
         Goal::Auto,
@@ -149,7 +174,7 @@ fn an_automatic_sync_goes_on_only_with_the_switch_on_there_and_asks_nobody() {
     assert_eq!(row(&pair, true), Some(AutoNote::Off));
     assert_eq!(row(&pair, false), Some(AutoNote::Off));
 
-    pair.computer.set_auto_sync(true);
+    pair.computer.set_auto_sync(true, true);
     add_login(&pair.computer, "Bank", "b1");
     let (mine, _) = sync_for(
         Goal::Auto,
@@ -250,7 +275,7 @@ fn a_computers_automatic_sync_shows_nothing_and_never_comes_over_what_the_user_l
 
     // Switched off here: turned away after the `Hello`s, still unseen (no
     // `started`, as before, when it counted as use).
-    pair.phone.set_auto_sync(false);
+    pair.phone.set_auto_sync(false, true);
     let end = computer_calls(&pair, Goal::Auto, &user);
     assert_eq!(failed(&end), Failure::Cancelled);
     assert!(user.started.lock().unwrap().is_empty());

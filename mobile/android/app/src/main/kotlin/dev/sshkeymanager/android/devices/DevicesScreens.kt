@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -42,22 +44,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.core.AutoNote
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.DeviceWaits
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.SyncChoices
@@ -69,9 +77,14 @@ import dev.sshkeymanager.android.ui.components.ChoiceRow
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.InboxIcon
+import dev.sshkeymanager.android.ui.components.PauseCircleIcon
 import dev.sshkeymanager.android.ui.components.SectionHeading
+import dev.sshkeymanager.android.ui.components.SwitchRow
 import dev.sshkeymanager.android.ui.components.VaultTopBar
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import dev.sshkeymanager.android.ui.plusSaturating
+import dev.sshkeymanager.android.ui.theme.AppTheme
 import dev.sshkeymanager.android.ui.toCount
 import kotlinx.coroutines.launch
 
@@ -113,6 +126,7 @@ fun DevicesScreen(
         return
     }
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.devices_title), onBack = onBack) },
     ) { padding ->
@@ -154,6 +168,16 @@ fun DevicesScreen(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
                     )
                 })
+            }
+            if (state.added) {
+                // Denied, the hint above says why for the switch too, with
+                // the button to the settings: no second message here.
+                SwitchRow(
+                    title = stringResource(R.string.devices_auto),
+                    checked = state.auto,
+                    onChange = viewModel::setAuto,
+                    body = stringResource(R.string.devices_auto_hint),
+                )
             }
             state.waitingFor?.let { computer ->
                 if (!sync.busy) WaitingForComputer(computer, onStop = viewModel::stopWaiting)
@@ -319,37 +343,140 @@ private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: ()
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
+        TextThenAction(
             modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (device.phone) {
-                Icon(Icons.Filled.Phone, contentDescription = stringResource(R.string.devices_phone))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(device.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text =
-                        when {
-                            device.`this` -> stringResource(R.string.devices_this)
-                            here -> stringResource(R.string.devices_here)
-                            else -> stringResource(R.string.devices_away)
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (device.`this`) {
-                TextButton(onClick = onRename, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.devices_rename))
+            text = {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (device.phone) {
+                        Icon(Icons.Filled.Phone, contentDescription = stringResource(R.string.devices_phone))
+                    }
+                    // One stop for a screen reader: the name, where it is and its notes.
+                    Column(
+                        modifier = Modifier.semantics(mergeDescendants = true) {},
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(device.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text =
+                                when {
+                                    device.`this` -> stringResource(R.string.devices_this)
+                                    here -> stringResource(R.string.devices_here)
+                                    else -> stringResource(R.string.devices_away)
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        DeviceNotes(device)
+                    }
                 }
-            } else {
-                OutlinedButton(onClick = onSync, enabled = here && !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.devices_sync))
+            },
+            action = {
+                if (device.`this`) {
+                    TextButton(onClick = onRename, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.devices_rename))
+                    }
+                } else {
+                    // What waits is reviewed by the same sync by hand, which shows it.
+                    // Named with the device: five buttons don't all say "Sync".
+                    val waits = device.waits.total() > 0
+                    val described = stringResource(if (waits) R.string.devices_review_with else R.string.devices_sync_with, device.name)
+                    OutlinedButton(
+                        onClick = onSync,
+                        enabled = here && !busy,
+                        modifier =
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { contentDescription = described },
+                    ) {
+                        Text(stringResource(if (waits) R.string.devices_review else R.string.devices_sync))
+                    }
                 }
+            },
+        )
+    }
+}
+
+/**
+ * A row's text with its button at the end, or under it once the text
+ * would be squeezed past its longest word (large text sizes, narrow
+ * screens), so no word breaks in two.
+ */
+@Composable
+private fun TextThenAction(text: @Composable () -> Unit, action: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    Layout(contents = listOf(text, action), modifier = modifier) { (texts, actions), constraints ->
+        val gap = 12.dp.roundToPx()
+        val width = constraints.maxWidth
+        val button = actions.first().measure(Constraints(maxWidth = width))
+        val textMeasurable = texts.first()
+        val beside = width - button.width - gap
+        val fits = beside >= maxOf(textMeasurable.minIntrinsicWidth(Constraints.Infinity), MIN_TEXT.roundToPx())
+        if (fits) {
+            val placed = textMeasurable.measure(Constraints(maxWidth = beside))
+            val height = maxOf(placed.height, button.height)
+            layout(width, height) {
+                placed.place(0, (height - placed.height) / 2)
+                button.place(width - button.width, (height - button.height) / 2)
+            }
+        } else {
+            val placed = textMeasurable.measure(Constraints(maxWidth = width))
+            layout(width, placed.height + gap + button.height) {
+                placed.place(0, 0)
+                button.place(0, placed.height + gap)
             }
         }
+    }
+}
+
+/** Least room a row's text gets beside its button. */
+private val MIN_TEXT = 120.dp
+
+/** How many changes from a device wait for this user. */
+private fun DeviceWaits?.total(): Long = this?.let { it.changes.toLong() + it.conflicts.toLong() } ?: 0
+
+/**
+ * What a device's row says under its name: what waits for the user, then
+ * what automatic syncs with it say (the core says it only while the switch
+ * is on, and a failure only while the device is here). Words, never colour
+ * alone; the icons repeat them.
+ */
+@Composable
+private fun DeviceNotes(device: MyDevice) {
+    val waits = device.waits.total()
+    if (waits > 0) {
+        val count = waits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        RowNote(InboxIcon, pluralStringResource(R.plurals.devices_waits, count, count), warning = true)
+    }
+    when (val note = device.auto) {
+        is AutoNote.Failing ->
+            RowNote(
+                Icons.Filled.Warning,
+                stringResource(R.string.devices_auto_failed, stringResource(autoReason(note.reason))),
+                warning = true,
+            )
+        AutoNote.Off -> RowNote(PauseCircleIcon, stringResource(R.string.devices_auto_off_there))
+        AutoNote.Old -> RowNote(PauseCircleIcon, stringResource(R.string.devices_auto_old))
+        AutoNote.Learn -> RowNote(Icons.Filled.Info, stringResource(R.string.devices_auto_learn))
+        null -> {}
+    }
+}
+
+/** Why automatic syncs with a device keep failing, short, as the desktop says it. */
+private fun autoReason(reason: Failure): Int =
+    when (reason) {
+        Failure.NOT_REACHED -> R.string.devices_auto_reason_unreachable
+        Failure.TIMED_OUT -> R.string.devices_auto_reason_timed_out
+        Failure.PEER_LEFT, Failure.BROKEN -> R.string.devices_auto_reason_broken
+        Failure.VERSION, Failure.UNSUPPORTED -> R.string.devices_auto_reason_version
+        Failure.VAULT_LOCKED -> R.string.devices_auto_reason_locked
+        else -> R.string.devices_auto_reason_other
+    }
+
+@Composable
+private fun RowNote(icon: ImageVector, text: String, warning: Boolean = false) {
+    val color = if (warning) AppTheme.notes.warning.icon else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.padding(top = 1.dp).size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
     }
 }
 

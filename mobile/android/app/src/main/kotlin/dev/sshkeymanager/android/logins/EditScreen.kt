@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.logins
 
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,6 +58,7 @@ fun EditScreen(viewModel: EditViewModel, onBack: () -> Unit, onSaved: (String) -
     LaunchedEffect(viewModel) { viewModel.saved.collect(onSaved) }
 
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         topBar = {
             VaultTopBar(
                 title = stringResource(if (viewModel.isNew) R.string.edit_new_title else R.string.edit_title),

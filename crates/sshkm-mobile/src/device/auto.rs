@@ -123,14 +123,15 @@ pub struct DeviceWaits {
 
 #[uniffi::export]
 impl PhoneDevice {
-    /// Turns automatic sync on or off, as the user set it. Turning it on
+    /// Turns automatic sync on or off: `by_user` when the user switched it
+    /// just now, not when the app starts with it on. The user turning it on
     /// starts no sync: the devices found in the next moments count as
     /// there all along. Off, nothing stays due.
-    pub fn set_auto_sync(&self, on: bool) {
+    pub fn set_auto_sync(&self, on: bool, by_user: bool) {
         let was = self.auto.on.swap(on, Ordering::SeqCst);
         let mut state = lock(&self.auto.state);
         let state = self.auto_state(&mut state);
-        if on && !was {
+        if on && !was && by_user {
             state.settle_until = Some(Instant::now() + SETTLE);
         }
         if !on {
@@ -212,8 +213,8 @@ impl PhoneDevice {
 
     /// Syncs automatically with `device`, as [`Self::auto_next`] gave it:
     /// nobody is asked anything (what needs the user waits for them), and
-    /// `ui` hears only [`SyncUi::started`]. Blocks until it ends: run it off
-    /// the main thread.
+    /// `ui` hears nothing of it: the app shows how it ended. Blocks until it
+    /// ends: run it off the main thread.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI passes records and callbacks by value"

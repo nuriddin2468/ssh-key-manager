@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.generator
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +50,7 @@ private const val MAX_LENGTH = 64
 @Composable
 fun GeneratorScreen(viewModel: GeneratorViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     NoticeEffect(viewModel.notice, snackbar)
     Scaffold(
         topBar = { VaultTopBar(stringResource(R.string.generator_title), onBack = onBack) },

@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,7 +60,10 @@ import dev.sshkeymanager.android.logins.LoginsViewModel
 import dev.sshkeymanager.android.settings.SettingsScreen
 import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.core.ReceivedVault
+import dev.sshkeymanager.android.devices.AutoNotice
+import dev.sshkeymanager.android.devices.AutoSync
 import dev.sshkeymanager.android.devices.DevicesScreen
+import dev.sshkeymanager.android.devices.Hold
 import dev.sshkeymanager.android.devices.DevicesViewModel
 import dev.sshkeymanager.android.history.SyncHistoryScreen
 import dev.sshkeymanager.android.history.SyncHistoryViewModel
@@ -141,7 +149,20 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
     UpdateDialogs(updates)
     BackHandler(enabled = navigator.entries.size > 1) { navigator.pop() }
     val back: () -> Unit = { navigator.pop() }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
+    val snackbar = remember { SnackbarHostState() }
+    AutoSyncNotices(graph.autoSync, snackbar, navigator)
+    // What no automatic sync takes the phone's turn from, while it is on top.
+    val hold =
+        when (entry.route) {
+            Route.AddAgain, Route.GiveVault -> Hold.CODE
+            is Route.SyncUndo -> Hold.UNDO
+            else -> null
+        }
+    DisposableEffect(hold) {
+        hold?.let { graph.autoSync.hold(it, true) }
+        onDispose { hold?.let { graph.autoSync.hold(it, false) } }
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides entry, LocalAppSnackbar provides snackbar) {
         key(entry.key) {
             when (val route = entry.route) {
                 Route.Logins ->
@@ -191,6 +212,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                 firstSync = graph.firstSync,
                                 // The list, not the record: it opens no copy.
                                 undone = { id -> graph.history.list().any { it.id == id && it.undone != null } },
+                                auto = graph.autoSync,
                             )
                         },
                         onBack = back,
@@ -213,7 +235,19 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                     )
                 is Route.SyncUndo ->
                     UndoScreen(
-                        viewModel = viewModel { UndoViewModel(route.id, graph.history, Dispatchers.IO, onChanged = { session.changed() }) },
+                        viewModel = viewModel {
+                            UndoViewModel(
+                                route.id,
+                                graph.history,
+                                Dispatchers.IO,
+                                // An Undo is a change here: the user's other devices get it.
+                                onChanged = {
+                                    session.changed()
+                                    graph.autoSync.changed()
+                                },
+                                turn = graph.autoSync,
+                            )
+                        },
                         onBack = back,
                         // Back to what opened it: the sync, or the devices from a sync's summary.
                         onDone = back,
@@ -329,6 +363,45 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         clipboard = graph.clipboard,
                         onBack = back,
                     )
+            }
+        }
+    }
+}
+
+/**
+ * What an automatic sync tells, on whichever screen is in front: what it
+ * changed here, with Undo…, or that changes wait (not while My devices,
+ * whose rows say it, is in front).
+ */
+@Composable
+private fun AutoSyncNotices(auto: AutoSync, snackbar: SnackbarHostState, navigator: Navigator) {
+    val resources = LocalResources.current
+    LaunchedEffect(auto) {
+        auto.notices.collect { notice ->
+            val (text, action, open) =
+                when (notice) {
+                    is AutoNotice.Synced ->
+                        Triple(
+                            resources.getQuantityString(R.plurals.auto_synced, notice.changes, notice.peer, notice.changes),
+                            notice.record?.let { resources.getString(R.string.auto_undo) },
+                            notice.record?.let { Route.SyncUndo(it) },
+                        )
+                    is AutoNotice.Waits -> {
+                        // On My devices too, where the row says it: a screen
+                        // reader hears of a row that changed by itself only
+                        // here (WCAG 4.1.3). There, nothing to open.
+                        val there = navigator.top.route == Route.Devices
+                        Triple(
+                            resources.getString(R.string.auto_waits, notice.peer),
+                            if (there) null else resources.getString(R.string.auto_waits_open),
+                            Route.Devices.takeUnless { there },
+                        )
+                    }
+                }
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                val result = snackbar.showSnackbar(text, actionLabel = action, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed && open != null) navigator.push(open)
             }
         }
     }

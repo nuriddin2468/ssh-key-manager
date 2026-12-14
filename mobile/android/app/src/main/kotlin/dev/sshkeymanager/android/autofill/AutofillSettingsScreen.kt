@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.autofill
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -22,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,7 +54,7 @@ import dev.sshkeymanager.android.ui.components.VaultTopBar
 @Composable
 fun AutofillSettingsScreen(viewModel: AutofillSettingsViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     val context = LocalContext.current
     NoticeEffect(viewModel.notice, snackbar)
     // Back from the system's settings, or after a while away.

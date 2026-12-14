@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.history
 
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -86,6 +87,7 @@ fun SyncHistoryScreen(viewModel: SyncHistoryViewModel, onBack: () -> Unit, onOpe
     // Again each time the list shows: an Undo opened from it changed a record.
     LaunchedEffect(Unit) { viewModel.load() }
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.history_title), onBack = onBack) },
     ) { padding ->
@@ -170,6 +172,7 @@ fun SyncRecordScreen(viewModel: SyncRecordViewModel, onBack: () -> Unit, onUndo:
     LaunchedEffect(Unit) { viewModel.load() }
     val record = state.record
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(record?.item?.peerName ?: stringResource(R.string.history_title), onBack = onBack) },
     ) { padding ->
@@ -286,6 +289,7 @@ fun UndoScreen(viewModel: UndoViewModel, onBack: () -> Unit, onDone: () -> Unit)
     BackHandler(enabled = undoing) {}
     val back = if (undoing) null else onBack
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.history_title), onBack = back) },
     ) { padding ->
@@ -631,7 +635,7 @@ private fun undoneLines(result: UndoResult): List<String> {
 private fun countsLine(label: Int, counts: Counts): String? =
     if (counts.none) null else stringResource(label, counts.added.toCount(), counts.changed.toCount(), counts.removed.toCount())
 
-/** "11 Dec 2026, 14:05 · Started on this phone". */
+/** "11 Dec 2026, 14:05 · Started on this phone", or "· Automatic" for a sync nobody started. */
 @Composable
 private fun whenLine(item: SyncHistoryItem): String {
     val context = LocalContext.current
@@ -643,7 +647,15 @@ private fun whenLine(item: SyncHistoryItem): String {
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
             )
         }.getOrDefault(item.at)
-    val who = stringResource(if (item.initiator) R.string.history_started_here else R.string.history_started_there)
+    val who =
+        stringResource(
+            when {
+                // Nobody started it: an automatic sync, whichever side dialled.
+                item.auto -> R.string.history_automatic
+                item.initiator -> R.string.history_started_here
+                else -> R.string.history_started_there
+            },
+        )
     return stringResource(R.string.history_when, date, who)
 }
 

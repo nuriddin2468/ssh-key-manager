@@ -12,7 +12,8 @@ import androidx.annotation.VisibleForTesting
  * Compose opens inherit it from their activity's window.
  *
  * Holds the [AppGraph], and tells the vault when the app comes on screen and
- * leaves it, for locking after a while away.
+ * leaves it, for locking after a while away, and automatic syncs, which run
+ * only on screen.
  */
 class SshkmApplication : Application() {
     private var current: AppGraph? = null
@@ -67,11 +68,17 @@ class SshkmApplication : Application() {
         private var started = 0
 
         override fun onActivityStarted(activity: Activity) {
-            if (started++ == 0) graph.session.appForeground()
+            if (started++ == 0) {
+                graph.session.appForeground()
+                graph.autoSync.foreground()
+            }
         }
 
         override fun onActivityStopped(activity: Activity) {
-            if (--started == 0) graph.session.appBackground()
+            if (--started == 0) {
+                graph.session.appBackground()
+                graph.autoSync.background()
+            }
         }
 
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

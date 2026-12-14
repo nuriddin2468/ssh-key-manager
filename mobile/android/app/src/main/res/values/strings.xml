@@ -104,6 +104,34 @@
     <string name="devices_here">On this network</string>
     <string name="devices_away">Not on this network</string>
     <string name="devices_sync">Sync</string>
+    <!-- Automatic sync (docs/auto-sync.md): the switch and what the rows say, as on the desktop -->
+    <string name="devices_auto">Sync automatically</string>
+    <string name="devices_auto_hint">While this app is open and the vault is unlocked, with your devices on this network that have it on too. Anything that needs your choice waits for you.</string>
+    <plurals name="devices_waits">
+        <item quantity="one">%d change waits for you</item>
+        <item quantity="other">%d changes wait for you</item>
+    </plurals>
+    <string name="devices_review">Review</string>
+    <string name="devices_sync_with">Sync with %1$s</string>
+    <string name="devices_review_with">Review changes from %1$s</string>
+    <string name="devices_auto_failed">Didn’t sync automatically: %1$s</string>
+    <string name="devices_auto_reason_unreachable">can’t reach it</string>
+    <string name="devices_auto_reason_timed_out">it stopped answering</string>
+    <string name="devices_auto_reason_broken">the connection broke</string>
+    <string name="devices_auto_reason_version">its app needs updating</string>
+    <string name="devices_auto_reason_locked">its vault is locked</string>
+    <string name="devices_auto_reason_other">something went wrong</string>
+    <string name="devices_auto_off_there">Syncs only by hand: automatic sync is off there</string>
+    <string name="devices_auto_old">Syncs only by hand: its app needs updating</string>
+    <string name="devices_auto_learn">Syncs automatically after one sync by hand</string>
+    <!-- After an automatic sync, on whichever screen is in front -->
+    <plurals name="auto_synced">
+        <item quantity="one">Synced with %1$s: %2$d change</item>
+        <item quantity="other">Synced with %1$s: %2$d changes</item>
+    </plurals>
+    <string name="auto_undo">Undo…</string>
+    <string name="auto_waits">Changes from %1$s wait for you in My devices</string>
+    <string name="auto_waits_open">Open</string>
     <string name="sync_running">Syncing with %1$s…</string>
     <string name="sync_running_unnamed">Syncing…</string>
     <string name="sync_done">Synced with %1$s</string>
@@ -649,6 +677,7 @@
     <string name="history_empty_text">Each sync with one of your devices stays here for 30 days.</string>
     <string name="history_started_here">Started on this phone</string>
     <string name="history_started_there">Started on that device</string>
+    <string name="history_automatic">Automatic</string>
     <string name="history_when">%1$s · %2$s</string>
     <string name="history_undone">Undone</string>
     <string name="history_undone_in_part">Partly undone</string>

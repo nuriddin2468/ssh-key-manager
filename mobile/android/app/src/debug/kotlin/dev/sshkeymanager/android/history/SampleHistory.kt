@@ -55,25 +55,28 @@ class SampleHistory : HistoryBridge {
 
     private var items =
         listOf(
-            SyncHistoryItem("r1", ago(2), "MacBook Pro", true, false, null, null, true, counts),
+            SyncHistoryItem("r1", ago(2), "MacBook Pro", true, false, false, null, null, true, counts),
             SyncHistoryItem(
                 "r2",
                 ago(30),
                 "Office PC",
                 false,
+                // An automatic sync: "Automatic" in the list and the record.
+                true,
                 false,
                 null,
                 ago(26),
                 true,
                 counts.copy(hosts = none, keysAdded = 0u, environments = none, folders = none, there = null),
             ),
-            SyncHistoryItem("r3", ago(75), "Office PC", false, false, ago(50), null, false, counts.copy(hosts = none, keysAdded = 0u)),
-            SyncHistoryItem("r4", ago(120), "", false, true, null, null, false, null),
+            SyncHistoryItem("r3", ago(75), "Office PC", false, false, false, ago(50), null, false, counts.copy(hosts = none, keysAdded = 0u)),
+            SyncHistoryItem("r4", ago(120), "", false, false, true, null, null, false, null),
             SyncHistoryItem(
                 "r5",
                 ago(200),
                 "MacBook Pro",
                 true,
+                false,
                 false,
                 null,
                 null,

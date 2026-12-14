@@ -224,3 +224,69 @@ class NsdDiscovery(context: Context) : Discovery {
         private const val ANDROID_17 = 37
     }
 }
+
+/**
+ * One browse for everyone who looks: the Devices screen and automatic syncs
+ * ([AutoSync]) each get a [client], and [inner] browses while one of them
+ * does. A client that starts while another looks hears what was found so
+ * far at once. Announcing is the Devices screen's alone: it passes through.
+ */
+class SharedDiscovery(private val inner: Discovery) {
+    private val clients = mutableSetOf<Client>()
+    private var latest: List<FoundService> = emptyList()
+
+    /** What a late client hears first, off the caller's thread. */
+    private val executor = Executors.newSingleThreadExecutor()
+
+    fun client(): Discovery = Client()
+
+    private fun changed(services: List<FoundService>) {
+        val now = synchronized(clients) {
+            latest = services
+            clients.toList()
+        }
+        now.forEach { it.change?.invoke(services) }
+    }
+
+    private fun denied() {
+        synchronized(clients) { clients.toList() }.forEach { it.deny?.invoke() }
+    }
+
+    private inner class Client : Discovery {
+        @Volatile var change: ((List<FoundService>) -> Unit)? = null
+
+        @Volatile var deny: (() -> Unit)? = null
+
+        override fun start(onChange: (List<FoundService>) -> Unit, onDenied: () -> Unit) {
+            synchronized(clients) {
+                change = onChange
+                deny = onDenied
+                if (clients.isEmpty()) {
+                    clients += this
+                    latest = emptyList()
+                    inner.start(::changed, ::denied)
+                } else {
+                    clients += this
+                    val found = latest
+                    executor.execute { change?.invoke(found) }
+                }
+            }
+        }
+
+        override fun stop() {
+            synchronized(clients) {
+                change = null
+                deny = null
+                if (!clients.remove(this)) return
+                if (clients.isEmpty()) {
+                    inner.stop()
+                    latest = emptyList()
+                }
+            }
+        }
+
+        override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) = inner.announce(name, port, onResult)
+
+        override fun withdraw() = inner.withdraw()
+    }
+}

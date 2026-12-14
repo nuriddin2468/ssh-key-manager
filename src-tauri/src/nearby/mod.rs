@@ -507,6 +507,16 @@ impl Inner {
             && self.invite.is_none()
             && self.visible.is_none()
     }
+
+    /// Stops a running automatic sync at its next step on the connection,
+    /// for a QR code or visibility the user just turned on: its
+    /// conversation would otherwise be turned away. Called under the same
+    /// lock that sets them, so no automatic sync starts in between.
+    fn stop_auto(&self) {
+        if let Some(slot) = self.pairing.as_ref().filter(|slot| slot.auto_running()) {
+            slot.stop();
+        }
+    }
 }
 
 impl Slot {
@@ -803,6 +813,7 @@ impl Nearby {
         let deadline = Instant::now() + VISIBLE_FOR;
         {
             let mut inner = self.lock();
+            inner.stop_auto();
             inner.visible = Some(Visible {
                 until: OffsetDateTime::now_utc() + VISIBLE_FOR,
                 port,
@@ -2263,9 +2274,15 @@ fn handshake_within<T>(
         (Role::Joined, Some(key)) => p2p::accept_joining(stream, identity, key),
         (Role::Invited | Role::Joined, None) => return Err(PairingFailure::Broken),
     }
-    // Hung up on (a device in another conversation does before the
-    // handshake) is the other leaving, not a broken connection.
-    .map_err(broken)?;
+    // Hung up on before the handshake: a device in another conversation
+    // does, and so does one whose vault key differs (left behind by a new
+    // recovery key), which this side can't tell apart. Busy for an
+    // automatic sync, to try again soon; for anything the user started, the
+    // connection broke, as it may be the key.
+    .map_err(|error| match role {
+        Role::Connects(Goal::AutoSync) => broken(error),
+        _ => PairingFailure::Broken,
+    })?;
     let next = then(&mut session)?;
     let session = session.map_stream(Deadline::into_inner);
     // The deadline left the timeouts of its last step: the usual ones now.
@@ -3841,6 +3858,24 @@ mod tests {
         let (_id, _answers, _cancelled) = answerer.claim(true, ConversationKind::Sync).unwrap();
         let end = auto_call(&answerer, &dialler).map(|_| ());
         assert_eq!(end, Err(PairingFailure::PeerLeft));
+    }
+
+    /// A hang-up before the handshake may be a vault key that differs as
+    /// well as a device that is busy: a sync by hand says the connection
+    /// broke, as it did before automatic syncs.
+    #[test]
+    fn a_sync_by_hand_hung_up_on_before_the_handshake_broke() {
+        let (answerer, dialler) = two_devices();
+        let (_id, _answers, _cancelled) = answerer.claim(true, ConversationKind::Sync).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (accepted, _) = listener.accept().unwrap();
+        answerer.take_call(accepted, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), true);
+        let identity = dialler.identity().unwrap();
+        let end = dialler
+            .handshake(stream, &identity, &Role::Connects(Goal::Sync))
+            .map(|_| ());
+        assert_eq!(end, Err(PairingFailure::Broken));
     }
 
     /// An automatic sync another device starts takes the slot no more than

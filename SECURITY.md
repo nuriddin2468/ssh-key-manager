@@ -1486,7 +1486,7 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   device's daily limit. It never takes the conversation slot from what the user looks at,
   started here or by the other device (that one is hung up on): not from a sync by hand
   still open or one the user is starting, nor while a QR code or "Show for 10 minutes" is
-  on. The system notification that changes wait names only the device.
+  on; turning either on stops one running at its next step on the connection. The system notification that changes wait names only the device.
 - **Sync history and Undo** ([design](docs/sync-history.md)). After each sync the
   computer keeps a record in `sync/history/` (owner-only, never synced, never sent): ids,
   names, the names of the fields and hashes keyed with a key derived from the device

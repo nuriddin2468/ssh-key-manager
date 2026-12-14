@@ -121,7 +121,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
             size="sm"
             variant="soft"
             disabled={!anyFound || busy}
-            loading={sync.isPending}
+            loading={sync.isPending && sync.variables === null}
             icon={<RefreshCw aria-hidden="true" className="size-3.5" strokeWidth={2} />}
             onClick={() => sync.mutate(null)}
           >

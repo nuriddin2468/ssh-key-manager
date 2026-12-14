@@ -60,8 +60,8 @@ that are present one at a time:
 - **At most one auto sync with a device every 2 minutes.** Changes during the wait make it
   due; it runs when the 2 minutes are up.
 - **Retries** after a failure (unreachable, timed out, broken): 1, then 5, then 15 minutes,
-  then only at the next trigger. After "busy" (the other device is in another conversation),
-  a random 5–30 seconds.
+  then only at the next trigger. After "busy" (the other device is in another conversation,
+  so it hung up), a random 5–30 seconds.
 - A device that **turns auto syncs away** (its switch is off, or its version doesn't know
   them) isn't tried again for an hour, or until it appears again or starts a sync itself.
 - Rotating presence names don't count as appearing: the device is recognised by its key
@@ -185,12 +185,12 @@ and never takes it from anything:
 | While this goes on                                                       | An auto sync                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A sync by hand, "Sync now" to all                                        | waits; the device stays due                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Pairing, adding a device, the QR code for a phone, "Show for 10 minutes" | waits: none starts here, and one another device starts is hung up on, which that device takes for busy                                                                                                                                                                                                                                                                                                                                                |
+| Pairing, adding a device, the QR code for a phone, "Show for 10 minutes" | waits: none starts here, and one another device starts is hung up on, which that device takes for busy. Turning the QR code or "Show for 10 minutes" on stops a running auto sync at its next step on the connection, so the phone or computer that comes for it finds the slot free                                                                                                                                                                  |
 | An Undo's preview or the Undo itself, a new recovery key (`hold`)        | waits; incoming auto syncs find this device busy. An Undo is a change here, so afterwards the other devices are due and get it within a minute                                                                                                                                                                                                                                                                                                        |
 | A chat                                                                   | runs as it does: chats are outside the slot                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **The other way round**: the user presses Sync while an auto sync runs   | the sync by hand waits for it to end (usually seconds) and then runs, instead of failing with "busy", since the user didn't start what's in the way (decision 7). Its button shows that it waits. After 2 minutes (a big vault over slow Wi‑Fi) the auto sync is stopped as a cancel stops one, at its next step on the connection, never in the middle of a write; what the user started then runs. One not over 15 seconds after that fails as busy |
 | A sync by hand's summary still open, or what the user started waiting    | waits, from either side: one another device starts is hung up on, as above                                                                                                                                                                                                                                                                                                                                                                            |
-| The vault locks (by hand, auto-lock, sleep)                              | the auto sync fails at its next step that needs the vault (`VaultLocked`), as a sync by hand does; a write under way finishes first. A lock here is no failure of the other device's: its row says nothing of it. Auto syncs **don't count as use**, so they never keep the vault unlocked                                                                                                                                                            |
+| The vault locks (by hand, auto-lock, sleep)                              | the auto sync fails at its next step that needs the vault (`VaultLocked`), as a sync by hand does; a write under way finishes first. A lock here is no failure of the other device's: its row says nothing of it. Locked, this device has found none of the others, so after an unlock past 2 minutes each one found again appears and is synced with. Auto syncs **don't count as use**, so they never keep the vault unlocked                       |
 
 ## 4. What the user sees
 
@@ -217,7 +217,10 @@ and Uzbek; the phone's are drafts for PR 3.
   its row says "Didn't sync automatically: {{reason}}", the reason short: "can't reach it",
   "it stopped answering", "the connection broke", "its app needs updating", "its vault is
   locked" or "something went wrong". Not a toast each time: it retries on its own. A device
-  that hangs up at once is taken for busy three times, then counts as failing. The note goes
+  that hangs up at once is taken for busy three times, then counts as failing: a device whose
+  vault key differs (left behind by a new recovery key) hangs up the same way, before the
+  handshake, so only an auto sync takes a hang-up for busy; a sync by hand or pairing says
+  the connection broke, as before. The note goes
   when the device leaves: the page reads the rows again whenever a device comes or goes.
 - **A device that turns auto syncs away** (its switch is off): its row says "Syncs only by
   hand: automatic sync is off there".

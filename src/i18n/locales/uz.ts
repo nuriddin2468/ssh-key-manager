@@ -631,7 +631,7 @@ const uz = {
       syncAll: 'Hozir sinxronlash',
       auto: 'Avtomatik sinxronlash',
       autoHint:
-        'Ombor ochiq turganida, shu tarmoqdagi va bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
+        'Ombor ochiq turganida, shu tarmoqdagi, bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
       waits_one: '{{count}} ta oʻzgarish sizni kutmoqda',
       waits_other: '{{count}} ta oʻzgarish sizni kutmoqda',
       review: 'Koʻrib chiqish',

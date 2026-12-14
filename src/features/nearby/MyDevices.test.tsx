@@ -200,6 +200,9 @@ describe('MyDevices', () => {
     const mini = within(await row('Mac mini')).getByRole('button', { name: 'Sync with Mac mini' });
     expect(mini).not.toHaveAttribute('aria-busy');
     expect(mini).toBeDisabled();
+    const all = screen.getByRole('button', { name: 'Sync now' });
+    expect(all).not.toHaveAttribute('aria-busy');
+    expect(all).toBeDisabled();
   });
 
   it('leaves the switch as it was when turning it on fails, and says why', async () => {

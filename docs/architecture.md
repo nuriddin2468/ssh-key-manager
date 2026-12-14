@@ -312,7 +312,7 @@ translates.
     and starts the syncs it names through the conversation slot. An automatic sync never
     takes the slot from what the user looks at, from either side; a sync, pairing or Undo
     the user starts waits up to 2 minutes for one to end, then stops it at its next step
-    on the connection. It tells of changes that wait in My devices'
+    on the connection; a QR code or "Show for 10 minutes" stops it at once. It tells of changes that wait in My devices'
     rows, the tray menu and, while the window isn't in front, a system notification a
     day per device.
   - `invite` shows the QR code a phone scans (dev builds until the Android app is

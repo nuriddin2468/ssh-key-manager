@@ -241,7 +241,7 @@ impl Nearby {
             if me.is_none()
                 && let Some(schedule) = kept.as_mut()
             {
-                schedule.clear();
+                idle(schedule, now);
             }
             let mut schedule = me.map(|me| kept.get_or_insert_with(|| Schedule::new(me, false)));
             for event in first.into_iter().chain(events.try_iter()) {
@@ -469,6 +469,14 @@ fn notify_today(
     Some(kept)
 }
 
+/// Off or locked: nothing is due, and no device counts as found (browsing
+/// stops with the lock), so one found again after [`AWAY`](sshkm_core::sync::auto::AWAY) —
+/// this computer unlocking after a while — appears and is synced with.
+fn idle(schedule: &mut Schedule, now: Instant) {
+    schedule.clear();
+    schedule.present(std::iter::empty(), now);
+}
+
 /// Whether the switch has just turned on (`was` → `switch`): for
 /// [`SETTLE`] after it did, what happens makes no sync due.
 fn settles(was: bool, switch: bool, now: Instant, until: &mut Option<Instant>) -> bool {
@@ -594,6 +602,37 @@ mod tests {
             let done = done(true, true, end.clone());
             tried(tries, &done, ended_as(&done, &tries))
         })
+    }
+
+    #[test]
+    fn unlocking_after_a_while_syncs_with_the_devices_found_again() {
+        let me = Identity::generate().unwrap().public();
+        let peer = Identity::generate().unwrap().public();
+        let start = Instant::now();
+        let mut schedule = Schedule::new(me, false);
+        schedule.present(&[peer], start);
+        schedule.clear();
+        assert_eq!(schedule.next(start), Next::Idle, "there all along");
+        // Locked for ten minutes: the first ticks after the unlock find no
+        // device yet, then it is found again.
+        for minute in 0..10 {
+            idle(&mut schedule, start + Duration::from_secs(60 * minute));
+        }
+        let unlocked = start + Duration::from_secs(600);
+        schedule.present(&[], unlocked);
+        schedule.present(&[peer], unlocked + Duration::from_secs(1));
+        assert_eq!(
+            schedule.next(unlocked + Duration::from_secs(1)),
+            Next::Sync(peer),
+            "it appears"
+        );
+        // A lock of a few seconds isn't being away.
+        let mut schedule = Schedule::new(me, false);
+        schedule.present(&[peer], start);
+        schedule.clear();
+        idle(&mut schedule, start + Duration::from_secs(5));
+        schedule.present(&[peer], start + Duration::from_secs(10));
+        assert_eq!(schedule.next(start + Duration::from_secs(10)), Next::Idle);
     }
 
     #[test]

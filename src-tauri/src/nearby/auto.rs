@@ -241,7 +241,7 @@ impl Nearby {
             if me.is_none()
                 && let Some(schedule) = kept.as_mut()
             {
-                idle(schedule, now);
+                idle(schedule, !switch, now);
             }
             let mut schedule = me.map(|me| kept.get_or_insert_with(|| Schedule::new(me, false)));
             for event in first.into_iter().chain(events.try_iter()) {
@@ -469,11 +469,16 @@ fn notify_today(
     Some(kept)
 }
 
-/// Off or locked: nothing is due, and no device counts as found (browsing
-/// stops with the lock), so one found again after [`AWAY`](sshkm_core::sync::auto::AWAY) —
-/// this computer unlocking after a while — appears and is synced with.
-fn idle(schedule: &mut Schedule, now: Instant) {
-    schedule.clear();
+/// Locked, or switched off (`off`): no device counts as found (browsing
+/// stops with the lock), so one found again after
+/// [`AWAY`](sshkm_core::sync::auto::AWAY) — this computer unlocking after a
+/// while — appears and is synced with. A lock keeps what is due: a change
+/// whose sync it cut off, or that was still quiet, goes once the device is
+/// found again. Switched off, nothing stays due.
+fn idle(schedule: &mut Schedule, off: bool, now: Instant) {
+    if off {
+        schedule.clear();
+    }
     schedule.present(std::iter::empty(), now);
 }
 
@@ -616,7 +621,11 @@ mod tests {
         // Locked for ten minutes: the first ticks after the unlock find no
         // device yet, then it is found again.
         for minute in 0..10 {
-            idle(&mut schedule, start + Duration::from_secs(60 * minute));
+            idle(
+                &mut schedule,
+                false,
+                start + Duration::from_secs(60 * minute),
+            );
         }
         let unlocked = start + Duration::from_secs(600);
         schedule.present(&[], unlocked);
@@ -630,9 +639,34 @@ mod tests {
         let mut schedule = Schedule::new(me, false);
         schedule.present(&[peer], start);
         schedule.clear();
-        idle(&mut schedule, start + Duration::from_secs(5));
+        idle(&mut schedule, false, start + Duration::from_secs(5));
         schedule.present(&[peer], start + Duration::from_secs(10));
         assert_eq!(schedule.next(start + Duration::from_secs(10)), Next::Idle);
+    }
+
+    /// A change, then the lid closes within its quiet time: after a lock of
+    /// 30 s, too short to be away, the change still goes once the device is
+    /// found again. Switched off instead, it doesn't.
+    #[test]
+    fn a_lock_keeps_a_change_due_and_switching_off_drops_it() {
+        let me = Identity::generate().unwrap().public();
+        let peer = Identity::generate().unwrap().public();
+        let at = |start: Instant, seconds| start + Duration::from_secs(seconds);
+        for off in [false, true] {
+            let start = Instant::now();
+            let mut schedule = Schedule::new(me, false);
+            schedule.present(&[peer], start);
+            schedule.clear();
+            schedule.changed(start);
+            for second in [5, 15, 25, 35] {
+                idle(&mut schedule, off, at(start, second));
+            }
+            // Unlocked (or on again): the first ticks find nobody, then it.
+            schedule.present(&[], at(start, 35));
+            schedule.present(&[peer], at(start, 37));
+            let expected = if off { Next::Idle } else { Next::Sync(peer) };
+            assert_eq!(schedule.next(at(start, 37)), expected, "off: {off}");
+        }
     }
 
     #[test]

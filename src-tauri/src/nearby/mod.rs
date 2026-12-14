@@ -2280,7 +2280,7 @@ fn handshake_within<T>(
     // automatic sync, to try again soon; for anything the user started, the
     // connection broke, as it may be the key.
     .map_err(|error| match role {
-        Role::Connects(Goal::AutoSync) => broken(error),
+        Role::Connects(Goal::AutoSync) => hung_up(error),
         _ => PairingFailure::Broken,
     })?;
     let next = then(&mut session)?;
@@ -2289,6 +2289,23 @@ fn handshake_within<T>(
     let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
     let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
     Ok((session, next))
+}
+
+/// How an automatic sync's dial reads a handshake that failed: anything on
+/// the connection but a timeout is the other device hanging up, which it
+/// takes for busy. Which error a hang-up gives is a race: the end of the
+/// stream or a reset when reading, a broken pipe when the reset comes
+/// between a frame's two writes, and on macOS an invalid argument when the
+/// next timeout is set on the reset socket.
+fn hung_up(error: sshkm_core::Error) -> PairingFailure {
+    match &error {
+        sshkm_core::Error::Io { source, .. }
+            if !matches!(source.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) =>
+        {
+            PairingFailure::PeerLeft
+        }
+        _ => broken(error),
+    }
 }
 
 /// What holds conversations off: one at a time, and none meanwhile.
@@ -3858,6 +3875,28 @@ mod tests {
         let (_id, _answers, _cancelled) = answerer.claim(true, ConversationKind::Sync).unwrap();
         let end = auto_call(&answerer, &dialler).map(|_| ());
         assert_eq!(end, Err(PairingFailure::PeerLeft));
+    }
+
+    #[test]
+    fn an_automatic_dial_hung_up_on_is_busy_however_the_hang_up_shows() {
+        let io = |kind| sshkm_core::Error::Io {
+            context: "connection to another device".into(),
+            source: std::io::Error::from(kind),
+        };
+        for kind in [
+            ErrorKind::UnexpectedEof,
+            ErrorKind::ConnectionReset,
+            ErrorKind::ConnectionAborted,
+            ErrorKind::BrokenPipe,
+            ErrorKind::InvalidInput,
+            ErrorKind::NotConnected,
+        ] {
+            assert_eq!(hung_up(io(kind)), PairingFailure::PeerLeft, "{kind:?}");
+        }
+        assert_eq!(hung_up(io(ErrorKind::TimedOut)), PairingFailure::TimedOut);
+        assert_eq!(hung_up(io(ErrorKind::WouldBlock)), PairingFailure::TimedOut);
+        let garbage = sshkm_core::Error::Parse("secure channel: decrypt error".into());
+        assert_eq!(hung_up(garbage), PairingFailure::Broken);
     }
 
     /// A hang-up before the handshake may be a vault key that differs as

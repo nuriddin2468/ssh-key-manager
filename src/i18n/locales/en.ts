@@ -636,6 +636,7 @@ const en = {
       },
       autoOffThere: 'Syncs only by hand: automatic sync is off there',
       autoLearn: 'Syncs automatically after one sync by hand',
+      autoOld: 'Syncs only by hand: its app needs updating',
       unreachable:
         'None of your devices is on this network right now. Open SSH Key Manager on one and unlock its vault.',
       remove: 'Remove {{name}} from my devices',

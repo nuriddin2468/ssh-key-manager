@@ -309,6 +309,10 @@ struct Settings {
     /// when it was lost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     handled_lost: Vec<String>,
+    /// The devices a notification said today that changes wait from: key
+    /// and local date, today's only.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    notified: BTreeMap<String, String>,
 }
 
 pub type SharedNearby = Arc<Nearby>;
@@ -329,6 +333,10 @@ pub struct Nearby {
     /// app's.
     #[cfg(test)]
     test_vault: Mutex<Option<(bool, bool)>>,
+    /// In tests: the key own devices mix into their handshake, and the
+    /// user's devices, as the vault would give them.
+    #[cfg(test)]
+    test_own: Mutex<Option<([u8; 32], Vec<PeerKey>)>>,
 }
 
 #[derive(Default)]
@@ -488,6 +496,19 @@ struct Slot {
     began: Instant,
 }
 
+impl Inner {
+    /// Whether an automatic sync, started here or by the other device, may
+    /// take the slot: nothing is in it the user looks at, nothing the user
+    /// started waits for it, and no QR code or visibility is on, whose
+    /// conversation it would turn away.
+    fn free_for_auto(&self) -> bool {
+        self.waiting == 0
+            && !self.pairing.as_ref().is_some_and(Slot::shown)
+            && self.invite.is_none()
+            && self.visible.is_none()
+    }
+}
+
 impl Slot {
     fn active(&self) -> bool {
         !self.view.phase.is_over()
@@ -503,6 +524,15 @@ impl Slot {
     /// it to end.
     fn auto_running(&self) -> bool {
         self.view.auto && self.active()
+    }
+
+    /// Asks the conversation to stop, as the user's cancel does: it ends at
+    /// its next step on the connection.
+    fn stop(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(socket) = &self.socket {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
     }
 }
 
@@ -533,6 +563,8 @@ impl Nearby {
             auto: auto::Auto::default(),
             #[cfg(test)]
             test_vault: Mutex::new(None),
+            #[cfg(test)]
+            test_own: Mutex::new(None),
         }
     }
 
@@ -585,7 +617,7 @@ impl Nearby {
     /// either side, until the hold is dropped. Refused while one runs, or
     /// while something else holds them off.
     pub fn hold(&self, busy: Busy) -> AppResult<Hold<'_>> {
-        let mut inner = self.after_auto();
+        let mut inner = self.after_auto()?;
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
                 ErrorCode::Busy,
@@ -1432,8 +1464,13 @@ impl Nearby {
                 auto: only_sync && says_auto(&hello),
                 ..Claim::new(false, kind)
             };
-            let Ok((id, answers, cancelled)) = nearby.claim_in(nearby.lock(), claim, || true)
-            else {
+            // Nor does it take the slot from the user: hung up on, the other
+            // device takes this one for busy and tries again later.
+            let inner = nearby.lock();
+            if claim.auto && !inner.free_for_auto() {
+                return;
+            }
+            let Ok((id, answers, cancelled)) = nearby.claim_in(inner, claim, || true) else {
                 return;
             };
             if let Ok(socket) = session.stream().try_clone()
@@ -1463,7 +1500,7 @@ impl Nearby {
     /// with one of them; a sync is only ever with one.
     fn own_key_for(&self, role: &Role) -> Result<Option<Zeroizing<[u8; 32]>>, PairingFailure> {
         match role {
-            Role::Connects(Goal::Sync) | Role::Answers { only_sync: true } => {
+            Role::Connects(Goal::Sync | Goal::AutoSync) | Role::Answers { only_sync: true } => {
                 self.session_key().map(Some).ok_or(PairingFailure::NotOwn)
             }
             _ => Ok(None),
@@ -1494,6 +1531,10 @@ impl Nearby {
 
     /// The key own devices mix into their handshake, from the vault.
     fn session_key(&self) -> Option<Zeroizing<[u8; 32]>> {
+        #[cfg(test)]
+        if let Some((key, _)) = &*self.test_own.lock().unwrap_or_else(PoisonError::into_inner) {
+            return Some(Zeroizing::new(*key));
+        }
         let state = self.state().ok()?;
         state
             .vault
@@ -1506,6 +1547,10 @@ impl Nearby {
 
     /// Whether `peer` is one of the user's devices.
     fn is_own(&self, peer: PeerKey) -> bool {
+        #[cfg(test)]
+        if let Some((_, devices)) = &*self.test_own.lock().unwrap_or_else(PoisonError::into_inner) {
+            return devices.contains(&peer);
+        }
         let (Ok(state), Ok(app)) = (self.state(), self.app()) else {
             return false;
         };
@@ -1540,7 +1585,7 @@ impl Nearby {
         kind: ConversationKind,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
         let inner = if outgoing {
-            self.after_auto()
+            self.after_auto()?
         } else {
             self.lock()
         };
@@ -1551,7 +1596,7 @@ impl Nearby {
     /// it the user looks at or waits for.
     fn claim_auto(&self, peer: PeerKey) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
         let inner = self.lock();
-        if inner.waiting > 0 || inner.pairing.as_ref().is_some_and(Slot::shown) {
+        if !inner.free_for_auto() {
             return Err(AppError::new(
                 ErrorCode::Busy,
                 "the user is in a conversation",
@@ -1565,26 +1610,60 @@ impl Nearby {
         self.claim_in(inner, claim, || true)
     }
 
-    /// The lock, once no automatic sync goes on, or after [`auto::AUTO_WAIT`]:
-    /// what the user starts waits for one to end rather than fail. None
-    /// starts while it waits.
-    fn after_auto(&self) -> MutexGuard<'_, Inner> {
-        let until = Instant::now() + auto::AUTO_WAIT;
+    /// The lock, once no automatic sync goes on: what the user starts waits
+    /// for one to end rather than fail, and none starts while it waits.
+    fn after_auto(&self) -> AppResult<MutexGuard<'_, Inner>> {
+        self.after_auto_within(auto::AUTO_WAIT, auto::AUTO_STOP)
+    }
+
+    /// [`Self::after_auto`]: one still going after `wait` is stopped as a
+    /// cancel stops one, at its next step on the connection. A write never
+    /// stops halfway: it happens here, under the vault's lock or in the
+    /// `ssh` files, apart from the connection. One not over `stop` after
+    /// that fails as busy.
+    fn after_auto_within(
+        &self,
+        wait: Duration,
+        stop: Duration,
+    ) -> AppResult<MutexGuard<'_, Inner>> {
+        let started = Instant::now();
         let mut inner = self.lock();
         let mut waited = false;
-        while inner.pairing.as_ref().is_some_and(Slot::auto_running) && Instant::now() < until {
+        let mut stopped = false;
+        let over = loop {
+            if !inner.pairing.as_ref().is_some_and(Slot::auto_running) {
+                break true;
+            }
             if !waited {
                 inner.waiting += 1;
                 waited = true;
             }
+            let elapsed = started.elapsed();
+            if elapsed >= wait + stop {
+                break false;
+            }
+            if elapsed >= wait
+                && !stopped
+                && let Some(slot) = inner.pairing.as_ref()
+            {
+                stopped = true;
+                slot.stop();
+            }
             drop(inner);
             thread::sleep(Duration::from_millis(100));
             inner = self.lock();
-        }
+        };
         if waited {
             inner.waiting -= 1;
         }
-        inner
+        if over {
+            Ok(inner)
+        } else {
+            Err(AppError::new(
+                ErrorCode::Busy,
+                "an automatic sync with one of your devices is still ending",
+            ))
+        }
     }
 
     /// [`Self::claim`] for a conversation with a phone (`phone`), and only if
@@ -1777,12 +1856,14 @@ impl Nearby {
                 outgoing: slot.view.outgoing,
                 auto: slot.view.auto,
                 end,
+                locked_here: false,
             })
         });
         self.changed();
         // Every sync with one of the user's devices tells the automatic
         // syncs' schedule how it went.
-        if let Some(done) = done {
+        if let Some(mut done) = done {
+            done.locked_here = !self.unlocked();
             self.auto_ended(done);
         }
     }
@@ -2182,7 +2263,9 @@ fn handshake_within<T>(
         (Role::Joined, Some(key)) => p2p::accept_joining(stream, identity, key),
         (Role::Invited | Role::Joined, None) => return Err(PairingFailure::Broken),
     }
-    .map_err(|_| PairingFailure::Broken)?;
+    // Hung up on (a device in another conversation does before the
+    // handshake) is the other leaving, not a broken connection.
+    .map_err(broken)?;
     let next = then(&mut session)?;
     let session = session.map_stream(Deadline::into_inner);
     // The deadline left the timeouts of its last step: the usual ones now.
@@ -3674,6 +3757,173 @@ mod tests {
         assert!(says_auto(&hello(Some(Intent::Sync), true)));
         assert!(!says_auto(&hello(Some(Intent::Sync), false)));
         assert!(!says_auto(&hello(None, true)));
+    }
+
+    /// Two of the user's devices, as their vaults make them: each with its
+    /// identity, the key the user's devices mix into their handshake, and
+    /// the other as one of the user's.
+    fn two_devices() -> (Arc<Nearby>, Arc<Nearby>) {
+        let key = [5; 32];
+        let device = || {
+            let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+            let identity = Arc::new(Identity::generate().unwrap());
+            nearby.lock().identity = Some(Arc::clone(&identity));
+            (nearby, identity.public())
+        };
+        let ((a, a_key), (b, b_key)) = (device(), device());
+        *a.test_own.lock().unwrap() = Some((key, vec![b_key]));
+        *b.test_own.lock().unwrap() = Some((key, vec![a_key]));
+        (a, b)
+    }
+
+    /// An automatic sync `dialler` starts with `answerer`, as far as either
+    /// gets without a vault: the dialler connects and runs its handshake as
+    /// an automatic sync does, the answerer takes the connection on the
+    /// port the user's devices reach it on; then the dialler says its
+    /// `Hello`. The dialler's session, if its handshake went through.
+    fn auto_call(
+        answerer: &Arc<Nearby>,
+        dialler: &Arc<Nearby>,
+    ) -> Result<Session<TcpStream>, PairingFailure> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (accepted, _) = listener.accept().unwrap();
+        answerer.take_call(accepted, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), true);
+        let identity = dialler.identity().unwrap();
+        let mut session = dialler.handshake(stream, &identity, &Role::Connects(Goal::AutoSync))?;
+        session
+            .send(&Message::Hello {
+                version: p2p::protocol::VERSION,
+                name: "MacBook".into(),
+                known: true,
+                own: Some(p2p::protocol::Own {
+                    intent: Some(Intent::Sync),
+                    vault: VaultState::Locked,
+                    entries: None,
+                    auto: true,
+                }),
+                features: p2p::protocol::features(),
+            })
+            .map_err(broken)?;
+        Ok(session)
+    }
+
+    /// The automatic sync in `nearby`'s slot, once one comes within a
+    /// second: with whom.
+    fn auto_in_slot(nearby: &Nearby) -> Option<PeerKey> {
+        let until = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < until {
+            if let Some(slot) = nearby.lock().pairing.as_ref().filter(|slot| slot.view.auto) {
+                return slot.peer_key;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        None
+    }
+
+    /// The dialler's side of an automatic sync mixes the vault's key into
+    /// its handshake, as the user's devices' port asks: the other device
+    /// takes it, as an automatic sync from this one.
+    #[test]
+    fn an_automatic_sync_reaches_the_other_devices_own_port() {
+        let (answerer, dialler) = two_devices();
+        let _session = auto_call(&answerer, &dialler).unwrap();
+        let from = dialler.identity().unwrap().public();
+        assert_eq!(auto_in_slot(&answerer), Some(from));
+        assert!(!answerer.lock().pairing.as_ref().unwrap().view.outgoing);
+    }
+
+    /// Hung up on before anything is said: the side that connected takes
+    /// the other for busy, in another conversation, not for broken.
+    #[test]
+    fn a_device_in_another_conversation_hangs_up_as_busy() {
+        let (answerer, dialler) = two_devices();
+        let (_id, _answers, _cancelled) = answerer.claim(true, ConversationKind::Sync).unwrap();
+        let end = auto_call(&answerer, &dialler).map(|_| ());
+        assert_eq!(end, Err(PairingFailure::PeerLeft));
+    }
+
+    /// An automatic sync another device starts takes the slot no more than
+    /// one started here: not from a sync by hand still open, nor while
+    /// what the user started waits, nor while a QR code or visibility is
+    /// on. It is hung up on, which that device takes for busy.
+    #[test]
+    fn an_automatic_sync_from_another_device_never_takes_the_slot_from_the_user() {
+        let hung_up = |answerer: &Arc<Nearby>, dialler: &Arc<Nearby>| {
+            let mut session = auto_call(answerer, dialler).unwrap();
+            session.recv().map_err(broken) == Err(PairingFailure::PeerLeft)
+        };
+        let (answerer, dialler) = two_devices();
+        // A sync by hand, over, its summary still open.
+        let (id, _answers, _cancelled) = answerer.claim(true, ConversationKind::Sync).unwrap();
+        answerer.finish(id, synced());
+        assert!(hung_up(&answerer, &dialler));
+        assert_eq!(answerer.lock().pairing.as_ref().unwrap().view.id, id);
+        answerer.close(id);
+        // What the user started waits for an automatic sync to end.
+        answerer.lock().waiting = 1;
+        assert!(hung_up(&answerer, &dialler));
+        answerer.lock().waiting = 0;
+        // A QR code for a phone, then visibility.
+        answerer.lock().invite = Some(invite::Invited::showing());
+        assert!(hung_up(&answerer, &dialler));
+        assert!(answerer.claim_auto(a_peer()).is_err());
+        answerer.lock().invite = None;
+        answerer.lock().visible = Some(Visible {
+            until: OffsetDateTime::now_utc() + VISIBLE_FOR,
+            port: 0,
+            join: false,
+            fullname: String::new(),
+            stop: Arc::default(),
+        });
+        assert!(hung_up(&answerer, &dialler));
+        assert!(answerer.claim_auto(a_peer()).is_err());
+        answerer.lock().visible = None;
+        assert!(answerer.lock().pairing.is_none());
+        // With none of it, it is taken.
+        let _session = auto_call(&answerer, &dialler).unwrap();
+        assert!(auto_in_slot(&answerer).is_some());
+    }
+
+    /// What the user starts waits its time for an automatic sync, then
+    /// stops it as a cancel would, at its next step on the connection, and
+    /// goes on; one that doesn't stop fails as busy.
+    #[test]
+    fn a_user_action_that_waited_its_time_stops_the_automatic_sync() {
+        let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+        let (auto, _answers, cancelled) = nearby.claim_auto(a_peer()).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut other = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        nearby.slot(auto).as_mut().unwrap().socket = Some(socket);
+        // The conversation, ending when its connection is hung up.
+        let talking = {
+            let nearby = Arc::clone(&nearby);
+            thread::spawn(move || {
+                let _ = std::io::Read::read(&mut other, &mut [0; 1]);
+                nearby.finish(
+                    auto,
+                    PairingPhase::Failed {
+                        reason: PairingFailure::Cancelled,
+                    },
+                );
+            })
+        };
+        let waited = nearby
+            .after_auto_within(Duration::from_millis(100), Duration::from_secs(2))
+            .map(|inner| inner.waiting);
+        assert_eq!(waited.ok(), Some(0));
+        assert!(cancelled.load(Ordering::SeqCst));
+        talking.join().unwrap();
+
+        // One that never ends.
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let (_auto, _answers, _cancelled) = nearby.claim_auto(a_peer()).unwrap();
+        let failed = nearby
+            .after_auto_within(Duration::from_millis(50), Duration::from_millis(100))
+            .map(|_| ());
+        assert_eq!(failed.map_err(|error| error.code()), Err(ErrorCode::Busy));
+        assert_eq!(nearby.lock().waiting, 0);
     }
 
     #[test]

@@ -41,6 +41,9 @@ ssh-key = { version = "0.6.7", default-features = false, features = ["std", "all
 subtle = "2.6"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "std"] }
+# The local date, for the notification of changes that wait: once a day as
+# the user counts days (chrono's clock, which the tree has already).
+chrono = { version = "0.4.23", default-features = false, features = ["clock"] }
 gethostname = "1"
 dirs = "7.0.0"
 zeroize = "1.9"

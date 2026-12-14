@@ -310,8 +310,9 @@ translates.
     feeds the core's `sync::auto` with the vault's saves by the user, Undos, changes to
     `~/.ssh/config` and `known_hosts` that no sync wrote, devices found and syncs ended,
     and starts the syncs it names through the conversation slot. An automatic sync never
-    takes the slot from what the user looks at; a sync, pairing or Undo the user starts
-    waits up to 2 minutes for one to end. It tells of changes that wait in My devices'
+    takes the slot from what the user looks at, from either side; a sync, pairing or Undo
+    the user starts waits up to 2 minutes for one to end, then stops it at its next step
+    on the connection. It tells of changes that wait in My devices'
     rows, the tray menu and, while the window isn't in front, a system notification a
     day per device.
   - `invite` shows the QR code a phone scans (dev builds until the Android app is

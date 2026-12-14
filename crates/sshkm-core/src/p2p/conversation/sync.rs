@@ -132,14 +132,17 @@ pub struct SyncState {
     /// at; `None` when nothing does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<Waits>,
-    /// That device's `Hello` at the last sync with it, whoever started it,
-    /// said it knows automatic syncs ([`AUTO_SYNC`]): only then is
-    /// one started with it, so an older version never sees one. Until the
-    /// first sync after both updated, they sync only by hand.
+    /// Whether that device's `Hello` at the last sync with it, whoever
+    /// started it, said it knows automatic syncs ([`AUTO_SYNC`]): only
+    /// then (`Some(true)`) is one started with it, so an older version never
+    /// sees one. `None` until the first sync since this version: then
+    /// nothing is known of it yet, and they sync only by hand until one;
+    /// `Some(false)` once a sync showed it doesn't know them (an older
+    /// version).
     ///
     /// [`AUTO_SYNC`]: crate::p2p::protocol::AUTO_SYNC
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub knows_auto: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub knows_auto: Option<bool>,
 }
 
 /// What a sync left waiting, for the user of either device: it comes up in
@@ -553,7 +556,7 @@ fn talk(
         ..SyncSummary::default()
     };
     let mut state = local.state.clone();
-    state.knows_auto = knows_auto;
+    state.knows_auto = Some(knows_auto);
     // On the side that didn't connect, what the other user's choices on
     // conflicts delete counts with the sync's other deletions too.
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -2619,7 +2622,7 @@ mod tests {
     /// other device knows them.
     fn on(mut side: Script) -> Script {
         side.auto_on = true;
-        side.sync_state.lock().unwrap().knows_auto = true;
+        side.sync_state.lock().unwrap().knows_auto = Some(true);
         side
     }
 
@@ -2753,7 +2756,7 @@ mod tests {
         assert_eq!((&left_end, &right_end), (&off, &off));
         // Nothing went past the `Hello`s on either side.
         let before = SyncState {
-            knows_auto: true,
+            knows_auto: Some(true),
             ..SyncState::default()
         };
         assert_eq!(*left.sync_state.lock().unwrap(), before);
@@ -2793,6 +2796,25 @@ mod tests {
     }
 
     #[test]
+    fn a_device_not_heard_from_since_this_version_is_neither_yes_nor_no() {
+        // As kept before: nothing said of automatic syncs.
+        let kept = serde_json::to_string(&SyncState::default()).unwrap();
+        assert!(!kept.contains("knows"));
+        let read: SyncState = serde_json::from_str(&kept).unwrap();
+        assert_eq!(read.knows_auto, None);
+        // A no is kept as a no, apart from not knowing.
+        for knows in [Some(false), Some(true)] {
+            let state = SyncState {
+                knows_auto: knows,
+                ..SyncState::default()
+            };
+            let read: SyncState =
+                serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+            assert_eq!(read.knows_auto, knows);
+        }
+    }
+
+    #[test]
     fn an_automatic_sync_goes_only_to_a_device_that_said_it_knows_them() {
         // Not synced since both updated: it ends before this side says
         // anything, and the other shows nothing.
@@ -2806,8 +2828,8 @@ mod tests {
         assert!(!right.config_text().contains("Host a"));
         // A sync by hand, from either side, says it on both.
         let ((_, right), (_, left)) = sync(right, left);
-        assert!(left.sync_state.lock().unwrap().knows_auto);
-        assert!(right.sync_state.lock().unwrap().knows_auto);
+        assert_eq!(left.sync_state.lock().unwrap().knows_auto, Some(true));
+        assert_eq!(right.sync_state.lock().unwrap().knows_auto, Some(true));
         set(
             &left,
             &format!("{}Host z\n    HostName 10.0.0.9\n", left.config_text()),
@@ -2861,7 +2883,7 @@ mod tests {
         let (end, left, heard) = auto_to_an_older_version(on(Script::own("alice", "s", LEFT)));
         assert_eq!(end, auto_off());
         assert!(heard);
-        assert!(!left.sync_state.lock().unwrap().knows_auto);
+        assert_eq!(left.sync_state.lock().unwrap().knows_auto, Some(false));
         // The next ends before its `Hello`: that version hears nothing.
         let (end, _, heard) = auto_to_an_older_version(left);
         assert_eq!(end, auto_off());

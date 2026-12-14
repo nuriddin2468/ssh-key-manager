@@ -294,6 +294,7 @@ export function NearbyPage() {
                             <UserPlus aria-hidden="true" className="size-3.5" strokeWidth={2} />
                           }
                           aria-label={t('nearby.devices.addWith', { name: device.name })}
+                          loading={addDevice.isPending && addDevice.variables === device.id}
                           onClick={() => addDevice.mutate(device.id)}
                         >
                           {t('nearby.devices.add')}
@@ -306,6 +307,7 @@ export function NearbyPage() {
                             disabled={!unlocked || busy}
                             icon={<Plug aria-hidden="true" className="size-3.5" strokeWidth={2} />}
                             aria-label={t('nearby.pairWith', { name: device.name })}
+                            loading={pair.isPending && pair.variables === device.id}
                             onClick={() => pair.mutate(device.id)}
                           >
                             {t('nearby.pair')}

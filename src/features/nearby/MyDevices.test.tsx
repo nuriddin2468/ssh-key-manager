@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   nearbySetAuto: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', async (original) => ({ ...(await original<object>()), toast }));
 
 function status(auto: boolean, ownFound: string[] = ['aW1hYw==', 'bWluaQ==']): NearbyStatus {
   return {
@@ -147,6 +149,67 @@ describe('MyDevices', () => {
     expect(await row('iMac')).toHaveTextContent('3 changes wait for you');
     expect(await row('Mac mini')).not.toHaveTextContent('automatically');
     expect(await row('Pixel 9')).not.toHaveTextContent('automatically');
+  });
+
+  it('puts what waits before what automatic syncs say, and both describe the button', async () => {
+    api.nearbyDevices.mockResolvedValue([
+      device('aW1hYw==', 'iMac', {
+        reachable: true,
+        waits: { changes: 1, conflicts: 0 },
+        auto: { type: 'off' },
+      }),
+    ]);
+    show(status(true));
+    const imac = await row('iMac');
+    const text = imac.textContent ?? '';
+    const waits = text.indexOf('1 change waits for you');
+    expect(waits).toBeGreaterThan(-1);
+    expect(text.indexOf('automatic sync is off there')).toBeGreaterThan(waits);
+    expect(
+      within(imac).getByRole('button', { name: 'Review changes from iMac' }),
+    ).toHaveAccessibleDescription(
+      '1 change waits for you Syncs only by hand: automatic sync is off there',
+    );
+  });
+
+  it('tells a device whose app is older from one not taught yet', async () => {
+    api.nearbyDevices.mockResolvedValue([
+      device('cGl4ZWw=', 'Pixel 9', { phone: true, reachable: true, auto: { type: 'old' } }),
+    ]);
+    show(status(true, ['cGl4ZWw=']));
+    const pixel = await row('Pixel 9');
+    expect(pixel).toHaveTextContent('Syncs only by hand: its app needs updating');
+    expect(pixel).not.toHaveTextContent('after one sync by hand');
+  });
+
+  it('says automatic syncs failed only while the device is here', async () => {
+    show(status(true, ['aW1hYw==']));
+    const mini = await row('Mac mini');
+    expect(mini).toHaveTextContent('Not on this network');
+    expect(mini).not.toHaveTextContent('Didn’t sync automatically');
+  });
+
+  it('shows the row whose sync waits as busy, and no other', async () => {
+    const user = userEvent.setup();
+    api.nearbySync.mockReturnValue(new Promise(() => undefined));
+    show(status(true));
+    const imac = await row('iMac');
+    const review = within(imac).getByRole('button', { name: 'Review changes from iMac' });
+    await user.click(review);
+    await waitFor(() => expect(review).toHaveAttribute('aria-busy', 'true'));
+    const mini = within(await row('Mac mini')).getByRole('button', { name: 'Sync with Mac mini' });
+    expect(mini).not.toHaveAttribute('aria-busy');
+    expect(mini).toBeDisabled();
+  });
+
+  it('leaves the switch as it was when turning it on fails, and says why', async () => {
+    const user = userEvent.setup();
+    api.nearbySetAuto.mockRejectedValue({ code: 'io', message: 'disk full' });
+    show(status(false));
+    const on = screen.getByRole('switch', { name: /Sync automatically/ });
+    await user.click(on);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(on).not.toBeChecked();
   });
 
   it('leaves Sync on while an automatic sync goes on', async () => {

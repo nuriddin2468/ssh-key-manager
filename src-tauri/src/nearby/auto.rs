@@ -17,7 +17,7 @@
 //!
 //! [`SyncState::knows_auto`]: sshkm_core::p2p::conversation::SyncState::knows_auto
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -33,7 +33,6 @@ use sshkm_core::p2p::conversation::{PairingFailure, PairingPhase, SyncSummary, s
 use sshkm_core::sync::auto::{Ended, Next, Schedule, busy_wait};
 use tauri::Manager;
 use tauri_plugin_notification::NotificationExt as _;
-use time::OffsetDateTime;
 
 use super::{Goal, Nearby};
 use crate::confirm::Localized;
@@ -53,8 +52,11 @@ pub const FAILING_AFTER: u32 = 3;
 /// every few seconds for ever.
 const BUSY_IN_A_ROW: u32 = 4;
 /// How long a conversation the user starts waits for an automatic sync to
-/// end, before it fails as busy as before.
+/// end, before it asks that sync to stop.
 pub(super) const AUTO_WAIT: Duration = Duration::from_secs(2 * 60);
+/// How long one still going after [`AUTO_WAIT`] has to stop, once asked
+/// to, before what the user started fails as busy.
+pub(super) const AUTO_STOP: Duration = Duration::from_secs(15);
 
 /// What happened, for the thread.
 pub(super) enum Event {
@@ -77,6 +79,9 @@ pub(super) struct Done {
     pub outgoing: bool,
     pub auto: bool,
     pub end: PairingPhase,
+    /// This computer's vault was locked when it ended: a sync that failed
+    /// for it failed because of this side, not the other.
+    pub locked_here: bool,
 }
 
 /// What a device's row says of automatic syncs with it, while they are on
@@ -85,9 +90,12 @@ pub(super) struct Done {
 #[serde(tag = "type", rename_all = "camelCase")]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
 pub enum AutoNote {
-    /// It hasn't said at a sync that it knows automatic syncs: it syncs
-    /// automatically once the user has synced with it by hand.
+    /// It hasn't synced since this version: it syncs automatically once
+    /// the user has synced with it by hand, if it knows automatic syncs.
     Learn,
+    /// A sync showed it doesn't know automatic syncs (an older version):
+    /// it syncs only when the user syncs, until it is updated.
+    Old,
     /// Automatic sync is off there: it syncs only when the user syncs.
     Off,
     /// The last [`FAILING_AFTER`] tries while it was here failed, the last
@@ -115,8 +123,6 @@ pub(super) struct Auto {
     /// The revisions of `~/.ssh/config` and `known_hosts` the last syncs
     /// wrote: the watcher's word of them is no change here.
     written: Mutex<HashSet<String>>,
-    /// The devices a notification said changes wait from, and the day.
-    notified: Mutex<HashMap<PeerKey, time::Date>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -183,18 +189,21 @@ impl Nearby {
     }
 
     /// What `peer`'s row says of automatic syncs, with `knows_auto` from
-    /// its sync state and `here` whether it is on the network now.
+    /// its sync state ([`SyncState::knows_auto`]) and `here` whether it is
+    /// on the network now.
     pub(super) fn auto_note(
         &self,
         peer: &PeerKey,
-        knows_auto: bool,
+        knows_auto: Option<bool>,
         here: bool,
     ) -> Option<AutoNote> {
         if !self.auto_on() {
             return None;
         }
-        if !knows_auto {
-            return Some(AutoNote::Learn);
+        match knows_auto {
+            None => return Some(AutoNote::Learn),
+            Some(false) => return Some(AutoNote::Old),
+            Some(true) => {}
         }
         let tries = lock(&self.auto.tries)
             .get(peer)
@@ -204,7 +213,7 @@ impl Nearby {
     }
 
     fn run_auto(self: &Arc<Self>, events: &Receiver<Event>) {
-        let mut schedule: Option<Schedule> = None;
+        let mut kept: Option<Schedule> = None;
         let mut files = self.ssh_revisions();
         // Whether each device found said it knows automatic syncs: read
         // again once a sync with it ended.
@@ -218,24 +227,35 @@ impl Nearby {
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
-            let Ok(me) = self.identity().map(|identity| identity.public()) else {
-                wait = TICK;
-                continue;
-            };
+            wait = TICK;
             let now = Instant::now();
-            let schedule = schedule.get_or_insert_with(|| Schedule::new(me, false));
             let was = std::mem::replace(&mut switch, self.auto_on());
             let settling = settles(was, switch, now, &mut settle_until);
-            let on = switch && self.unlocked();
+            // Off, or locked: nothing that happens makes a sync due, and
+            // this computer's identity isn't asked for (made, at the first
+            // start) until it is on.
+            let me = (switch && self.unlocked())
+                .then(|| self.identity().ok())
+                .flatten()
+                .map(|identity| identity.public());
+            if me.is_none()
+                && let Some(schedule) = kept.as_mut()
+            {
+                schedule.clear();
+            }
+            let mut schedule = me.map(|me| kept.get_or_insert_with(|| Schedule::new(me, false)));
             for event in first.into_iter().chain(events.try_iter()) {
                 match event {
-                    Event::Changed if on => schedule.changed(now),
-                    Event::Changed => {}
+                    Event::Changed => {
+                        if let Some(schedule) = schedule.as_deref_mut() {
+                            schedule.changed(now);
+                        }
+                    }
                     Event::Files => {
                         let now_files = self.ssh_revisions();
                         let changed = self.changed_by_user(&files, &now_files);
                         files = now_files;
-                        if changed && on {
+                        if changed && let Some(schedule) = schedule.as_deref_mut() {
                             schedule.changed(now);
                         }
                     }
@@ -243,29 +263,31 @@ impl Nearby {
                         knows.remove(&done.peer);
                         // What a sync wrote is no change of the user's.
                         files = self.ssh_revisions();
-                        self.note_ended(schedule, &done, now);
+                        self.note_ended(schedule.as_deref_mut(), &done, now);
                     }
                 }
             }
             let found = self.own_found_keys();
+            // A device away comes back with its tries afresh.
+            lock(&self.auto.tries).retain(|key, _| found.contains(key));
+            let Some(schedule) = schedule else {
+                continue;
+            };
             let present: Vec<PeerKey> = found
                 .iter()
                 .filter(|key| {
-                    *knows
-                        .entry(**key)
-                        .or_insert_with(|| store::load(&self.data_dir, key).knows_auto)
+                    *knows.entry(**key).or_insert_with(|| {
+                        store::load(&self.data_dir, key).knows_auto == Some(true)
+                    })
                 })
                 .copied()
                 .collect();
             schedule.present(&present, now);
             schedule.set_reachable(self.announced());
-            // A device away comes back with its tries afresh.
-            lock(&self.auto.tries).retain(|key, _| found.contains(key));
-            // Off, or just turned on: nothing that happened makes a sync due.
-            if !on || settling {
-                schedule.clear();
-                wait = TICK;
-                continue;
+            // Just turned on: the devices found count as there all along.
+            // What changed here meanwhile still goes.
+            if settling {
+                schedule.clear_appearances();
             }
             wait = match schedule.next(now) {
                 Next::Sync(peer) => {
@@ -284,7 +306,7 @@ impl Nearby {
 
     /// Tells the schedule and the rows how a sync ended, and the user when
     /// it left changes waiting for them.
-    fn note_ended(&self, schedule: &mut Schedule, done: &Done, now: Instant) {
+    fn note_ended(&self, schedule: Option<&mut Schedule>, done: &Done, now: Instant) {
         let how = {
             let mut tries = lock(&self.auto.tries);
             let tries = tries.entry(done.peer).or_default();
@@ -294,7 +316,7 @@ impl Nearby {
             }
             how
         };
-        if let Some(how) = how {
+        if let (Some(how), Some(schedule)) = (how, schedule) {
             schedule.ended(&done.peer, done.began, how, now);
         }
         if let PairingPhase::Synced { summary } = &done.end
@@ -321,13 +343,23 @@ impl Nearby {
         if focused {
             return;
         }
-        let today = OffsetDateTime::now_utc().date();
-        if lock(&self.auto.notified).insert(*peer, today) == Some(today) {
-            return;
+        let today = chrono::Local::now().date_naive().to_string();
+        {
+            let mut inner = self.lock();
+            let Some(notified) = notify_today(&inner.settings.notified, peer, &today) else {
+                return;
+            };
+            let settings = super::Settings {
+                notified,
+                ..inner.settings.clone()
+            };
+            if let Err(error) = self.save(&mut inner, settings) {
+                log::warn!("nearby: the notification's day was not kept: {error}");
+            }
         }
         let body = Localized::new(
             format!("Changes from {name} wait for you in My devices"),
-            format!("Изменения с {name} ждут вас в разделе «Мои устройства»"),
+            format!("Изменения от {name} ждут вас в разделе «Мои устройства»"),
             format!("{name} oʻzgarishlari «Mening qurilmalarim» boʻlimida sizni kutmoqda"),
         );
         if let Err(error) = app
@@ -386,7 +418,7 @@ impl Nearby {
         keys
     }
 
-    fn unlocked(&self) -> bool {
+    pub(super) fn unlocked(&self) -> bool {
         self.state().is_ok_and(|state| state.vault.is_unlocked())
     }
 
@@ -417,6 +449,26 @@ impl Nearby {
     }
 }
 
+/// The days of the notifications kept, with `peer` noted `today`, if no
+/// notification for it went today: only today's are kept.
+fn notify_today(
+    notified: &BTreeMap<String, String>,
+    peer: &PeerKey,
+    today: &str,
+) -> Option<BTreeMap<String, String>> {
+    let peer = peer.to_string();
+    if notified.get(&peer).map(String::as_str) == Some(today) {
+        return None;
+    }
+    let mut kept: BTreeMap<String, String> = notified
+        .iter()
+        .filter(|(_, day)| *day == today)
+        .map(|(key, day)| (key.clone(), day.clone()))
+        .collect();
+    kept.insert(peer, today.to_owned());
+    Some(kept)
+}
+
 /// Whether the switch has just turned on (`was` → `switch`): for
 /// [`SETTLE`] after it did, what happens makes no sync due.
 fn settles(was: bool, switch: bool, now: Instant, until: &mut Option<Instant>) -> bool {
@@ -445,6 +497,8 @@ fn ended_as(done: &Done, tries: &Tries) -> Option<Ended> {
                     wait: busy_wait(OsRng.next_u64()),
                 })
             }
+            // Locked here: nothing to hold against the other device.
+            PairingFailure::VaultLocked if done.locked_here => None,
             PairingFailure::Cancelled
             | PairingFailure::Declined
             | PairingFailure::PeerDeclined
@@ -521,6 +575,7 @@ mod tests {
             outgoing,
             auto,
             end,
+            locked_here: false,
         }
     }
 
@@ -556,6 +611,51 @@ mod tests {
         let later = start + SETTLE * 3;
         assert!(!settles(true, false, later, &mut until));
         assert!(settles(false, true, later, &mut until));
+    }
+
+    #[test]
+    fn a_lock_here_is_held_against_nobody() {
+        let locked = |locked_here| {
+            let done = Done {
+                locked_here,
+                ..done(true, true, failed(PairingFailure::VaultLocked))
+            };
+            ended_as(&done, &Tries::default())
+        };
+        assert_eq!(locked(true), None);
+        assert_eq!(locked(false), Some(Ended::Failed));
+    }
+
+    #[test]
+    fn changes_that_wait_are_told_once_a_day_as_the_user_counts_days() {
+        let (one, two) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        let today = notify_today(&BTreeMap::new(), &one, "2026-12-14").unwrap();
+        assert_eq!(notify_today(&today, &one, "2026-12-14"), None);
+        let both = notify_today(&today, &two, "2026-12-14").unwrap();
+        assert_eq!(both.len(), 2);
+        // A new day: yesterday's go.
+        let next = notify_today(&both, &one, "2026-12-15").unwrap();
+        assert_eq!(
+            next.into_iter().collect::<Vec<_>>(),
+            vec![(one.to_string(), "2026-12-15".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_row_tells_a_device_not_heard_from_one_that_showed_it_is_older() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let peer = Identity::generate().unwrap().public();
+        assert_eq!(nearby.auto_note(&peer, None, true), None, "off here");
+        nearby.lock().settings.auto = Some(true);
+        assert_eq!(nearby.auto_note(&peer, None, true), Some(AutoNote::Learn));
+        assert_eq!(
+            nearby.auto_note(&peer, Some(false), true),
+            Some(AutoNote::Old)
+        );
+        assert_eq!(nearby.auto_note(&peer, Some(true), true), None);
     }
 
     #[test]

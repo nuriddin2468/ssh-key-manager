@@ -50,6 +50,17 @@ pub(super) struct Invited {
     stop: Arc<AtomicBool>,
 }
 
+#[cfg(test)]
+impl Invited {
+    /// A code on screen, as far as the slot is concerned.
+    pub(super) fn showing() -> Self {
+        Self {
+            until: OffsetDateTime::now_utc() + INVITE_FOR,
+            stop: Arc::default(),
+        }
+    }
+}
+
 /// What a code's conversation is.
 fn role(kind: InviteKind) -> Role {
     match kind {

@@ -103,14 +103,14 @@ fn nearby(input: &Input, items: &mut Vec<Item>) {
         let text = match input.waits_from {
             [peer] => Localized::new(
                 format!("Changes from {peer} wait for you"),
-                format!("Изменения с {peer} ждут вас"),
+                format!("Изменения от {peer} ждут вас"),
                 format!("{peer} oʻzgarishlari sizni kutmoqda"),
             ),
             many => {
                 let count = many.len();
                 Localized::new(
                     format!("Changes from {count} devices wait for you"),
-                    format!("Изменения с {count} устройств ждут вас"),
+                    format!("Изменения от {count} устройств ждут вас"),
                     format!("{count} ta qurilma oʻzgarishlari sizni kutmoqda"),
                 )
             }

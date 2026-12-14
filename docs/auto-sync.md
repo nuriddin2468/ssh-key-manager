@@ -182,14 +182,15 @@ device syncs only when the user syncs. A sync by hand between versions is unchan
 **One at a time.** An auto sync takes the same conversation slot as any sync (`Nearby::claim`)
 and never takes it from anything:
 
-| While this goes on                                                     | An auto sync                                                                                                                                                                                                  |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A sync by hand, "Sync now" to all                                      | waits; the device stays due                                                                                                                                                                                   |
-| Pairing, adding a device, the QR code for a phone                      | waits                                                                                                                                                                                                         |
-| An Undo's preview or the Undo itself, a new recovery key (`hold`)      | waits; incoming auto syncs find this device busy. An Undo is a change here, so afterwards the other devices are due and get it within a minute                                                                |
-| A chat                                                                 | runs as it does: chats are outside the slot                                                                                                                                                                   |
-| **The other way round**: the user presses Sync while an auto sync runs | the sync by hand waits for it to end (usually seconds) and then runs, instead of failing with "busy", since the user didn't start what's in the way (decision 7)                                              |
-| The vault locks (by hand, auto-lock, sleep)                            | the auto sync fails at its next step that needs the vault (`VaultLocked`), as a sync by hand does; a write under way finishes first. Auto syncs **don't count as use**, so they never keep the vault unlocked |
+| While this goes on                                                       | An auto sync                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A sync by hand, "Sync now" to all                                        | waits; the device stays due                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Pairing, adding a device, the QR code for a phone, "Show for 10 minutes" | waits: none starts here, and one another device starts is hung up on, which that device takes for busy                                                                                                                                                                                                                                                                                                                                                |
+| An Undo's preview or the Undo itself, a new recovery key (`hold`)        | waits; incoming auto syncs find this device busy. An Undo is a change here, so afterwards the other devices are due and get it within a minute                                                                                                                                                                                                                                                                                                        |
+| A chat                                                                   | runs as it does: chats are outside the slot                                                                                                                                                                                                                                                                                                                                                                                                           |
+| **The other way round**: the user presses Sync while an auto sync runs   | the sync by hand waits for it to end (usually seconds) and then runs, instead of failing with "busy", since the user didn't start what's in the way (decision 7). Its button shows that it waits. After 2 minutes (a big vault over slow Wi‑Fi) the auto sync is stopped as a cancel stops one, at its next step on the connection, never in the middle of a write; what the user started then runs. One not over 15 seconds after that fails as busy |
+| A sync by hand's summary still open, or what the user started waiting    | waits, from either side: one another device starts is hung up on, as above                                                                                                                                                                                                                                                                                                                                                                            |
+| The vault locks (by hand, auto-lock, sleep)                              | the auto sync fails at its next step that needs the vault (`VaultLocked`), as a sync by hand does; a write under way finishes first. A lock here is no failure of the other device's: its row says nothing of it. Auto syncs **don't count as use**, so they never keep the vault unlocked                                                                                                                                                            |
 
 ## 4. What the user sees
 
@@ -209,20 +210,26 @@ and Uzbek; the phone's are drafts for PR 3.
   wait for you", and its Sync button reads **Review** (the same sync by hand, which shows what
   waits); a line in the tray menu, "Changes from {{peer}} wait for you" ("Changes from
   {{count}} devices wait for you" for several), opening My devices; and, when the window isn't
-  in front, one system notification per device a day, "Changes from {{peer}} wait for you in
-  My devices", never saying what (as the chat's notifications).
+  in front, one system notification per device a day (by the local date, kept across
+  restarts in `nearby.json`), "Changes from {{peer}} wait for you in My devices", never
+  saying what (as the chat's notifications).
 - **When auto syncs with a device keep failing** (three tries in a row while it is present):
   its row says "Didn't sync automatically: {{reason}}", the reason short: "can't reach it",
   "it stopped answering", "the connection broke", "its app needs updating", "its vault is
   locked" or "something went wrong". Not a toast each time: it retries on its own. A device
-  that hangs up at once is taken for busy three times, then counts as failing.
+  that hangs up at once is taken for busy three times, then counts as failing. The note goes
+  when the device leaves: the page reads the rows again whenever a device comes or goes.
 - **A device that turns auto syncs away** (its switch is off): its row says "Syncs only by
   hand: automatic sync is off there".
-- **A device auto sync hasn't learnt about** (no sync by hand with it since both have the new
-  version, `knows_auto` false): no auto sync ever dials it, and its row says "Syncs
-  automatically after one sync by hand", with the row's Sync button as the way. Never the
-  failure text of an older app for it: nothing was tried. Once a sync by hand has taught both
-  sides, the row reads as any other.
+- **A device auto sync hasn't learnt about** (no sync with it since this version,
+  `knows_auto` unknown): no auto sync ever dials it, and its row says "Syncs automatically
+  after one sync by hand", with the row's Sync button as the way. Never the failure text of
+  an older app for it: nothing was tried. Once a sync has taught both sides, the row reads as
+  any other.
+- **A device whose app doesn't know auto sync** (a sync since this version showed its `Hello`
+  without `auto-sync/1`, `knows_auto` no: an older desktop, or the phone until PR 3): its row
+  says "Syncs only by hand: its app needs updating", so the promise above isn't left standing.
+  Its first sync after updating makes it "yes" by itself.
 - **Only what's true while it's on**: with this computer's switch off, no row says anything of
   auto syncs; what waits still shows.
 - **History**: a record gets `auto: true`. The list and the record's header say "Automatic"
@@ -275,7 +282,8 @@ off by default, as decided.
 - **Turning it on starts no sync.** It changes what the next trigger does (section 1): a device
   appearing, a change here. Nothing is due from before it was on, so a sync waits for one.
   With announcing off, turning it on starts browsing; the devices found in the 15 seconds
-  after count as there all along, not as appearing.
+  after count as there all along, not as appearing. What changes here in those seconds still
+  makes them due, as at any time.
 - **Only devices that know auto sync are dialled.** A device whose last sync with this one
   didn't show the feature (`knows_auto`) is never synced with automatically; its row asks for
   one sync by hand (section 4). The app never starts that sync itself to teach it: a sync the

@@ -631,7 +631,7 @@ const uz = {
       syncAll: 'Hozir sinxronlash',
       auto: 'Avtomatik sinxronlash',
       autoHint:
-        'Ombor ochiq turganida, shu tarmoqdagi bu yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
+        'Ombor ochiq turganida, shu tarmoqdagi va bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
       waits_one: '{{count}} ta oʻzgarish sizni kutmoqda',
       waits_other: '{{count}} ta oʻzgarish sizni kutmoqda',
       review: 'Koʻrib chiqish',
@@ -647,6 +647,7 @@ const uz = {
       },
       autoOffThere: 'Faqat qoʻlda: unda avtomatik sinxronlash oʻchiq',
       autoLearn: 'Bir marta qoʻlda sinxronlangach, avtomatik sinxronlanadi',
+      autoOld: 'Faqat qoʻlda: undagi ilovani yangilash kerak',
       unreachable:
         'Hozir qurilmalaringizdan birortasi ham shu tarmoqda yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.',
       remove: '{{name}}ni qurilmalarimdan olib tashlash',

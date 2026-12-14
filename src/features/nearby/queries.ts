@@ -118,6 +118,10 @@ const CHANGES = new Set(['received', 'added', 'joined', 'synced']);
 export function setStatus(status: NearbyStatus): void {
   const before = queryClient.getQueryData<NearbyStatus>(nearbyKeys.status);
   queryClient.setQueryData(nearbyKeys.status, status);
+  // A device came or went: its row says how automatic syncs with it went
+  // only while it is here.
+  if (before && !sameDevices(before.ownFound, status.ownFound))
+    void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
   const pairing = status.pairing;
   const step = pairing?.phase.type;
   const was = before?.pairing?.id === pairing?.id ? before?.pairing?.phase.type : undefined;
@@ -131,6 +135,13 @@ export function setStatus(status: NearbyStatus): void {
   else if (pairing.kind === 'sync' && (step === 'synced' || step === 'failed'))
     void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
   if (phase.type === 'synced') syncNotice(pairing, phase.summary);
+}
+
+/** Whether two lists of the user's devices found hold the same keys. */
+function sameDevices(one: string[], other: string[]): boolean {
+  if (one.length !== other.length) return false;
+  const keys = new Set(one);
+  return other.every((key) => keys.has(key));
 }
 
 /**

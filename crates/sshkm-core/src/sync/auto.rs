@@ -261,6 +261,27 @@ impl Schedule {
         }
     }
 
+    /// Drops only what is due because devices appeared: a device found
+    /// now counts as there all along. What changed here stays due, also for
+    /// a device that appeared after the change and hasn't synced since.
+    /// For the moments after automatic sync is turned on, when the devices
+    /// already on the network are found again.
+    pub fn clear_appearances(&mut self) {
+        let changed = self.changed;
+        for peer in self.peers.values_mut() {
+            if !matches!(peer.due, Some((Reason::Appeared, _))) {
+                continue;
+            }
+            if let Some(at) = changed.filter(|at| peer.synced.is_none_or(|synced| synced < *at)) {
+                peer.due = Some((Reason::Changed, at));
+            } else {
+                peer.due = None;
+                peer.failures = 0;
+                peer.retry = None;
+            }
+        }
+    }
+
     /// Forgets a device that is no longer one of the user's.
     pub fn forget(&mut self, peer: &PeerKey) {
         self.peers.remove(peer);
@@ -396,6 +417,47 @@ mod tests {
         // The next change counts from itself.
         schedule.changed(t + secs(60));
         assert_eq!(schedule.next(t + secs(60)), Next::At(t + secs(60) + QUIET));
+    }
+
+    #[test]
+    fn clearing_appearances_keeps_what_changed_here_due() {
+        let (own, peer) = keys();
+        let (_, other) = keys();
+        let (_, third) = keys();
+        let t0 = Instant::now();
+        let mut schedule = Schedule::new(own, true);
+        // Found again: due no more.
+        schedule.present(&[peer], t0);
+        schedule.clear_appearances();
+        assert!(!schedule.is_due(&peer));
+        assert_eq!(schedule.next(t0 + QUIET), Next::Idle);
+        // A change here, then one appears: the change still goes to both.
+        schedule.changed(t0 + secs(2));
+        schedule.present(&[peer, other], t0 + secs(3));
+        schedule.clear_appearances();
+        assert!(schedule.is_due(&peer) && schedule.is_due(&other));
+        assert!(matches!(
+            schedule.next(t0 + secs(2) + QUIET),
+            Next::Sync(due) if due == peer || due == other
+        ));
+        // One that synced since the change only appears: it isn't due.
+        synced(&mut schedule, &peer, t0 + secs(20), false);
+        synced(&mut schedule, &other, t0 + secs(20), false);
+        schedule.present(&[peer, other, third], t0 + secs(21));
+        schedule.ended(
+            &third,
+            t0 + secs(21),
+            Ended::Synced {
+                wrote_here: false,
+                from_there: true,
+            },
+            t0 + secs(21),
+        );
+        schedule.present(&[peer, other], t0 + secs(22));
+        schedule.present(&[peer, other, third], t0 + secs(22) + AWAY);
+        assert!(schedule.is_due(&third));
+        schedule.clear_appearances();
+        assert!(!schedule.is_due(&third));
     }
 
     #[test]

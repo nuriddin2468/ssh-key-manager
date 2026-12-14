@@ -3,7 +3,7 @@ import { queryClient } from '@/api/queries';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { Pairing } from '@/bindings/Pairing';
 import type { SyncSummary } from '@/bindings/SyncSummary';
-import { setStatus } from './queries';
+import { nearbyKeys, setStatus } from './queries';
 
 const toast = vi.hoisted(() => ({ success: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -119,6 +119,61 @@ describe('setStatus', () => {
       description: '1 change waits for you; 2 servers added',
       action: { label: 'Undo…' },
     });
+  });
+
+  /** What `setStatus` asked to read again: every query, or only the devices. */
+  function refreshed(spy: { mock: { calls: unknown[][] } }) {
+    const calls = spy.mock.calls.map(([filters]) => filters as Record<string, unknown>);
+    return {
+      all: calls.some((filters) => 'predicate' in filters),
+      devices: calls.some(
+        (filters) => JSON.stringify(filters.queryKey) === JSON.stringify(nearbyKeys.devices),
+      ),
+    };
+  }
+
+  it('reads the rows again after an automatic sync that changed nothing here, and only them', () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    sync({ outgoing: true, auto: true }, summary(0, null));
+    expect(refreshed(spy)).toEqual({ all: false, devices: true });
+    spy.mockClear();
+    sync({ outgoing: true, auto: true }, summary(2, 'r-6'));
+    expect(refreshed(spy).all).toBe(true);
+    spy.mockRestore();
+  });
+
+  it('reads the rows again after a sync that failed', () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    const pairing: Pairing = {
+      id: nextId++,
+      peer: 'iMac',
+      kind: 'sync',
+      phone: false,
+      received: null,
+      outgoing: true,
+      auto: true,
+      phase: { type: 'syncing' },
+    };
+    setStatus(status(pairing));
+    setStatus(status({ ...pairing, phase: { type: 'failed', reason: 'timedOut' } }));
+    expect(refreshed(spy)).toEqual({ all: false, devices: true });
+    spy.mockRestore();
+  });
+
+  it('reads the rows again when a device comes or goes', () => {
+    const spy = vi.spyOn(queryClient, 'invalidateQueries');
+    const here = (ownFound: string[]) => ({
+      ...status(null as unknown as Pairing),
+      pairing: null,
+      ownFound,
+    });
+    setStatus(here(['aW1hYw==']));
+    expect(refreshed(spy).devices).toBe(false);
+    setStatus(here(['aW1hYw==']));
+    expect(refreshed(spy).devices).toBe(false);
+    setStatus(here([]));
+    expect(refreshed(spy)).toEqual({ all: false, devices: true });
+    spy.mockRestore();
   });
 
   it('leaves a sync by hand to its dialog, and tells of one another device started', () => {

@@ -30,8 +30,9 @@
 //   Pixel's key isn't the one this computer saw before.
 // - `?nearby=auto`: automatic sync is on. In My devices, changes from the
 //   iMac wait for the user ("Review"), automatic syncs with the Mac mini keep
-//   failing, the ThinkPad has automatic sync off, and the Pixel hasn't
-//   synced by hand since it got automatic sync. A few seconds in, an
+//   failing, the ThinkPad has automatic sync off, the MacBook Air hasn't
+//   synced since it got automatic sync, and the Pixel's app is older than
+//   automatic sync. A few seconds in, an
 //   automatic sync with the iMac changes something here: a toast with
 //   "Undo…", and an "Automatic" sync in the history.
 
@@ -82,6 +83,7 @@ const CODE = '482913';
 const IMAC = 'bW9jay1pbWFj';
 const MINI = 'bW9jay1taW5p';
 const THINKPAD = 'bW9jay10aGlua3BhZA==';
+const AIR = 'bW9jay1haXI=';
 const PIXEL = 'bW9jay10YWJsZXQ=';
 const SWITCH = new URLSearchParams(window.location.search).get('nearby');
 
@@ -282,7 +284,11 @@ if (SWITCH === 'auto') {
     0,
     computer(MINI, 'Mac mini at the office', 26),
     computer(THINKPAD, 'ThinkPad', 72),
+    computer(AIR, 'MacBook Air', 400),
   );
+  // It said at a sync that its app has no automatic sync.
+  const pixel = mine.find((device) => device.key === PIXEL);
+  if (pixel) pixel.lastSync = new Date(Date.now() - 50 * 3600_000).toISOString();
 }
 
 /** What a device's row says in `?nearby=auto`: what waits, and how automatic syncs go. */
@@ -291,7 +297,8 @@ const notes: Record<string, Pick<MyDevice, 'waits' | 'auto'>> = SWITCH === 'auto
       [IMAC]: { waits: { changes: 2, conflicts: 1 }, auto: null },
       [MINI]: { waits: null, auto: { type: 'failing', reason: 'timedOut' } },
       [THINKPAD]: { waits: null, auto: { type: 'off' } },
-      [PIXEL]: { waits: null, auto: { type: 'learn' } },
+      [AIR]: { waits: null, auto: { type: 'learn' } },
+      [PIXEL]: { waits: null, auto: { type: 'old' } },
     }
   : {};
 

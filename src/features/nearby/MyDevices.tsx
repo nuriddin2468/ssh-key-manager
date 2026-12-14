@@ -146,9 +146,13 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         <ul className="glass flex flex-col overflow-hidden rounded-2xl">
           {list.map((device, index) => {
             const here = found.has(device.key);
-            const notes = device.this ? [] : deviceNotes(t, device);
+            const notes = (device.this ? [] : deviceNotes(t, device, here)).map((note) => ({
+              ...note,
+              id: `${notesId}-${index}-${note.key}`,
+            }));
+            const ids = notes.map((note) => note.id);
             // The row's Sync button says what its notes say: what it reviews, or that it teaches automatic sync.
-            const described = notes.length > 0 ? `${notesId}-${index}` : undefined;
+            const described = ids.length > 0 ? ids.join(' ') : undefined;
             return (
               <li
                 key={device.key}
@@ -205,9 +209,18 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                       </>
                     )}
                   </span>
-                  {described ? (
-                    <span id={described} className="mt-0.5 flex flex-col gap-0.5">
-                      {notes}
+                  {notes.length > 0 ? (
+                    <span className="mt-0.5 flex flex-col gap-0.5">
+                      {notes.map((note) => (
+                        <DeviceNote
+                          key={note.key}
+                          id={note.id}
+                          icon={note.icon}
+                          warning={note.warning}
+                        >
+                          {note.text}
+                        </DeviceNote>
+                      ))}
                     </span>
                   ) : null}
                 </span>
@@ -223,6 +236,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                         { name: device.name },
                       )}
                       aria-describedby={described}
+                      loading={sync.isPending && sync.variables === device.key}
                       onClick={() => sync.mutate(device.key)}
                     >
                       {device.waits ? t('nearby.devices.review') : t('nearby.devices.sync')}
@@ -357,16 +371,19 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
 
 /** One line under a device's status: what waits for the user, and how automatic syncs go. */
 function DeviceNote({
+  id,
   icon: Icon,
   warning,
   children,
 }: {
+  id: string;
   icon: LucideIcon;
   warning?: boolean;
   children: ReactNode;
 }) {
   return (
     <span
+      id={id}
       className={`flex items-start gap-1.5 text-[12px] leading-[17px] ${warning ? 'text-warning' : 'text-subtle'}`}
     >
       <Icon aria-hidden="true" className="mt-px size-3.5 shrink-0" strokeWidth={2} />
@@ -375,41 +392,45 @@ function DeviceNote({
   );
 }
 
+/** A line under a device's status. */
+interface Note {
+  key: 'waits' | 'auto';
+  icon: LucideIcon;
+  warning?: boolean;
+  text: string;
+}
+
 /**
  * A device's notes, at most two: the changes from it that wait for the user,
- * then what automatic syncs with it say (only while they are on here).
+ * then what automatic syncs with it say (only while they are on here). Tries
+ * that failed are told only while the device is `here`.
  */
-function deviceNotes(t: TFunction, device: MyDevice): ReactNode[] {
-  const notes: ReactNode[] = [];
+function deviceNotes(t: TFunction, device: MyDevice, here: boolean): Note[] {
+  const notes: Note[] = [];
   if (device.waits) {
     const count = device.waits.changes + device.waits.conflicts;
-    notes.push(
-      <DeviceNote key="waits" icon={Inbox} warning>
-        {t('nearby.devices.waits', { count })}
-      </DeviceNote>,
-    );
+    notes.push({
+      key: 'waits',
+      icon: Inbox,
+      warning: true,
+      text: t('nearby.devices.waits', { count }),
+    });
   }
   const auto = device.auto;
-  if (auto?.type === 'failing') {
-    notes.push(
-      <DeviceNote key="auto" icon={CircleAlert} warning>
-        {t('nearby.devices.autoFailed', {
-          reason: t(`nearby.devices.autoReason.${autoFailure(auto.reason)}`),
-        })}
-      </DeviceNote>,
-    );
+  if (auto?.type === 'failing' && here) {
+    const reason = t(`nearby.devices.autoReason.${autoFailure(auto.reason)}`);
+    notes.push({
+      key: 'auto',
+      icon: CircleAlert,
+      warning: true,
+      text: t('nearby.devices.autoFailed', { reason }),
+    });
   } else if (auto?.type === 'off') {
-    notes.push(
-      <DeviceNote key="auto" icon={CirclePause}>
-        {t('nearby.devices.autoOffThere')}
-      </DeviceNote>,
-    );
+    notes.push({ key: 'auto', icon: CirclePause, text: t('nearby.devices.autoOffThere') });
+  } else if (auto?.type === 'old') {
+    notes.push({ key: 'auto', icon: CirclePause, text: t('nearby.devices.autoOld') });
   } else if (auto?.type === 'learn') {
-    notes.push(
-      <DeviceNote key="auto" icon={Info}>
-        {t('nearby.devices.autoLearn')}
-      </DeviceNote>,
-    );
+    notes.push({ key: 'auto', icon: Info, text: t('nearby.devices.autoLearn') });
   }
   return notes;
 }

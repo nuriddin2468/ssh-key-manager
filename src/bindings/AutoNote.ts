@@ -5,4 +5,4 @@ import type { PairingFailure } from "./PairingFailure";
  * What a device's row says of automatic syncs with it, while they are on
  * here.
  */
-export type AutoNote = { "type": "learn" } | { "type": "off" } | { "type": "failing", reason: PairingFailure, };
+export type AutoNote = { "type": "learn" } | { "type": "old" } | { "type": "off" } | { "type": "failing", reason: PairingFailure, };

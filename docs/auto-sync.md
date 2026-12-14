@@ -8,7 +8,8 @@ changed goes across, and whatever needs the user (conflicts, risky changes, many
 waits for them. Step 2 ([sync history](sync-history.md)) came first so that a sync nobody
 watched can be seen and undone.
 
-Status: proposed, for the user's review. Nothing is built yet.
+Status: approved on 2026-12-14 with the recommended answer to each of the nine questions, now
+listed under [Decided](#decided) at the end.
 
 ## Decided already
 
@@ -34,21 +35,21 @@ changes here, never on a timer. Nobody reviews it: it does what the side that di
 does today on both sides at once. It writes the changes nobody needs to look at, and leaves
 conflicts, risky changes and deletions past the daily limit as they are, for the user's next
 sync by hand. A daily limit on what a sync writes without this device's user bounds what one
-device can push (which syncs count is a question for the user). A sync between two devices
-that already have the same vault sends no copy of it, so the syncs that only echo a change
-cost a handshake. Each auto sync that changed something here is kept in the history and can
-be undone, and the history and backups keep reaching as far back as they do without auto
-sync. The user is told in a word, with "Undo…" one click away. The phone syncs this way while
-the app is open, not in the background.
+device can push: every sync this device's user didn't start counts (decision 4). A sync
+between two devices that already have the same vault sends no copy of it, so the syncs that
+only echo a change cost a handshake. Each auto sync that changed something here is kept in
+the history and can be undone, and the history and backups keep reaching as far back as they
+do without auto sync. The user is told in a word, with "Undo…" one click away. The phone syncs
+this way while the app is open, not in the background.
 
 ## 1. When an auto sync starts
 
-| Trigger                                                                                                                                               | Recommended | Why                                                                                                                                                                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **One of the user's devices appears** on the network: its key wasn't among those found for 2 minutes                                                  | yes         | covers this device unlocking (it starts browsing), the other unlocking (it starts announcing), waking from sleep and joining the Wi‑Fi; whatever either changed while apart goes across                                        |
-| **Something changed here**: the vault was saved, `~/.ssh/config` or `known_hosts` changed (the app's watcher), an Undo, or a sync with a third device | yes         | a change reaches the other devices within a minute, without anyone pressing anything. A sync that wrote here makes the _other_ devices due, never the one it was with                                                          |
-| Unlocking this device's vault                                                                                                                         | covered     | unlocking starts presence; the other devices appear then                                                                                                                                                                       |
-| Periodically (every N minutes) while both are present                                                                                                 | no          | every change here already triggers one, and the other device's changes trigger its own; a timer adds syncs that find nothing: a handshake and two manifests each, with the check below, and today a copy of the vault each way |
+| Trigger                                                                                                                                               | Decided | Why                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **One of the user's devices appears** on the network: its key wasn't among those found for 2 minutes                                                  | yes     | covers this device unlocking (it starts browsing), the other unlocking (it starts announcing), waking from sleep and joining the Wi‑Fi; whatever either changed while apart goes across                                        |
+| **Something changed here**: the vault was saved, `~/.ssh/config` or `known_hosts` changed (the app's watcher), an Undo, or a sync with a third device | yes     | a change reaches the other devices within a minute, without anyone pressing anything. A sync that wrote here makes the _other_ devices due, never the one it was with                                                          |
+| Unlocking this device's vault                                                                                                                         | covered | unlocking starts presence; the other devices appear then                                                                                                                                                                       |
+| Periodically (every N minutes) while both are present                                                                                                 | no      | every change here already triggers one, and the other device's changes trigger its own; a timer adds syncs that find nothing: a handshake and two manifests each, with the check below, and today a copy of the vault each way |
 
 A device keeps, for each of the user's devices, whether a sync with it is **due**. A trigger
 marks it due; a sync with that device that completes clears it. The app syncs due devices
@@ -89,7 +90,7 @@ sync once it is unlocked and they appear to each other. On battery or a metered 
 nothing changes: a sync starts only on the triggers above, never on a timer, and it moves data
 only on the local network, never over the metered link.
 
-Recommendation: the two triggers above, the limits as written.
+Decided: the two triggers above, the limits as written (decision 2).
 
 ## 2. What it can't decide alone
 
@@ -99,15 +100,15 @@ them, until its user syncs from it (`sync::choose`, `summary.deferred`). An auto
 same on the side that connected: it answers its own review at once with no choices, shows no
 review and no system dialog.
 
-| What the sync holds                                                                        | In a sync by hand                             | In an auto sync, on both sides                                                        |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Changes only one side made, within the limits                                              | written                                       | written                                                                               |
-| Deletions within 5 a day from all other devices together (`MASS_DELETE`, `unasked.json`)   | written                                       | written, counted in the same daily limit                                              |
-| Conflicts (hosts and the vault's items)                                                    | the user of the side that connected chooses   | left for later (`Settled::Later`): they come up in the next sync by hand              |
-| Risky host directives and variables                                                        | the review, then the system dialog            | held (`deferred`)                                                                     |
-| Deletions past the daily limit                                                             | "Delete them here too" in the review          | held                                                                                  |
-| **New**: changes past the daily limit on what's written without this device's user (below) | on the side that answers: counted with Q4 (a) | counted; past it, held: all of that sync's changes, as deletions past their limit are |
-| Entries when a vault is in a cloud folder, or the other side's version is older            | hosts only, and the summary says why          | the same                                                                              |
+| What the sync holds                                                                        | In a sync by hand                              | In an auto sync, on both sides                                                        |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Changes only one side made, within the limits                                              | written                                        | written                                                                               |
+| Deletions within 5 a day from all other devices together (`MASS_DELETE`, `unasked.json`)   | written                                        | written, counted in the same daily limit                                              |
+| Conflicts (hosts and the vault's items)                                                    | the user of the side that connected chooses    | left for later (`Settled::Later`): they come up in the next sync by hand              |
+| Risky host directives and variables                                                        | the review, then the system dialog             | held (`deferred`)                                                                     |
+| Deletions past the daily limit                                                             | "Delete them here too" in the review           | held                                                                                  |
+| **New**: changes past the daily limit on what's written without this device's user (below) | on the side that answers: counted (decision 4) | counted; past it, held: all of that sync's changes, as deletions past their limit are |
+| Entries when a vault is in a cloud folder, or the other side's version is older            | hosts only, and the summary says why           | the same                                                                              |
 
 **Apply the safe part, hold the rest**, rather than skip a sync that holds anything: one
 conflict on one entry would otherwise stop every other change from going across, and the user
@@ -121,7 +122,7 @@ differs from the snapshot). Conflicts are settled there; risky changes get their
 dialog; deletions get "Delete them here too". What waits on the _other_ device is reviewed
 there, as today ("Sync from there to review them").
 
-**A daily limit on what's written without this device's user (new; Q4).** Today a sync
+**A daily limit on what's written without this device's user (new; decision 4).** Today a sync
 writes any number of changes, and the history, the backups and Undo cover them (decision 4 of
 [vault-sync](vault-sync.md)). With nobody watching either side, a device whose vault was
 tampered with could push edit after edit until the history's oldest records and the entries'
@@ -130,7 +131,7 @@ entries added or changed, from all the user's other devices together, kept in
 `sync/unattended.json` like `unasked.json`). A sync that would pass it holds all its changes,
 its snapshot untouched for them, and the device's row says "N changes wait for you" with
 **Review**: a sync by hand from here, which writes them and lists them in its summary, with
-Undo. Which syncs count is the user's choice:
+Undo. Which syncs count was the user's choice between:
 
 - **(a) Every sync this device's user didn't start**: the syncs it answers, by hand or
   automatic, and the auto syncs it starts. Only a sync its own user started by hand is exempt.
@@ -142,9 +143,10 @@ Undo. Which syncs count is the user's choice:
 - **(b) Auto syncs only**: nothing changes for syncs by hand, from either side. Cost: it bounds
   what routine auto syncs carry (a runaway import, a bug), not a tampered device.
 
-Recommendation: (a). A bulk import is rare and costs one Review on each other device, while
-without (a) auto sync widens the gap [vault-sync](vault-sync.md) left open ("a device that makes
-many plausible edits"), because nobody watches either side any more.
+Decided: (a), every sync this device's user didn't start. A bulk import is rare and costs one
+Review on each other device, while (b) would have widened the gap [vault-sync](vault-sync.md)
+left open ("a device that makes many plausible edits"), because nobody watches either side
+any more.
 
 ## 3. Who connects, and one conversation at a time
 
@@ -177,7 +179,7 @@ and never takes it from anything:
 | Pairing, adding a device, the QR code for a phone                      | waits                                                                                                                                                                                                         |
 | An Undo's preview or the Undo itself, a new recovery key (`hold`)      | waits; incoming auto syncs find this device busy. An Undo is a change here, so afterwards the other devices are due and get it within a minute                                                                |
 | A chat                                                                 | runs as it does: chats are outside the slot                                                                                                                                                                   |
-| **The other way round**: the user presses Sync while an auto sync runs | the sync by hand waits for it to end (usually seconds) and then runs, instead of failing with "busy". Recommended, since the user didn't start what's in the way                                              |
+| **The other way round**: the user presses Sync while an auto sync runs | the sync by hand waits for it to end (usually seconds) and then runs, instead of failing with "busy", since the user didn't start what's in the way (decision 7)                                              |
 | The vault locks (by hand, auto-lock, sleep)                            | the auto sync fails at its next step that needs the vault (`VaultLocked`), as a sync by hand does; a write under way finishes first. Auto syncs **don't count as use**, so they never keep the vault unlocked |
 
 ## 4. What the user sees
@@ -217,7 +219,7 @@ while the app is open).
 
 ## 5. The phone
 
-**Recommended: the phone auto-syncs only while the app is open and unlocked.**
+**Decided: the phone auto-syncs only while the app is open and unlocked (decision 5).**
 
 - **When**: the vault unlocks, or the app comes to the front with the vault unlocked; and 15
   seconds after a change on the phone, while it is open. Each time it browses
@@ -268,17 +270,17 @@ auto sync never gives it. Two things change. The side that connects no longer ha
 watching (the side that answers never had one). And syncs come often, so a change spreads to
 all the user's devices within minutes, before anyone looks.
 
-| Threat                                                                     | What limits it                                                                                                                                                                                                                                                                                                                                      |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A device of the user's, tampered with or buggy, pushes edits               | written as today on a device that answers a sync; each kept as a record with the items as they were before it, undone in a click; the toast says it happened; earlier versions stay in each entry; **new, with Q4 (a)**: at most 100 items a day written without this device's user, then the rest waits. With (b) there is no such limit, as today |
-| The same device pushes deletions                                           | 5 a day from all devices together (unchanged); a kept backup before each sync's deletions; entries go to the recycle bin first                                                                                                                                                                                                                      |
-| It pushes a host directive or variable that runs code                      | never written by an auto sync: held for the review and the system dialog                                                                                                                                                                                                                                                                            |
-| It floods the history so the record of a bad change ages out               | with Q4 (a), at most 100 unattended items a day, so at most 100 such records a day: with up to 1,000 records (section 8) the record of a bad change stays at least 10 days, and copies thin by day, not oldest first. With (b) a tampered device can still push the oldest records out with many syncs by hand, as it can today                     |
-| New passwords reach a device the user no longer trusts, faster than before | removing it, or marking a phone lost, ends its syncs here at once (a tombstone in the records), and the other devices learn of it at their next sync, which auto sync makes sooner. "Phone lost" already asks to change passwords only after marking it; the Remove dialog and the changelog note get the same order                                |
-| Someone else on the network                                                | nothing new is announced or answered: the same rotating name, the same port that takes only a sync from one of the user's devices, `XXpsk0` with the own-device key. `auto` travels inside the encrypted session                                                                                                                                    |
-| Auto syncs keep the vault open                                             | they don't count as use; locking ends them                                                                                                                                                                                                                                                                                                          |
-| Turning auto sync on from another device                                   | the switch is local and never synced; no message changes it                                                                                                                                                                                                                                                                                         |
-| A record edited to look like an auto sync, or the other way round          | records are sealed, as today                                                                                                                                                                                                                                                                                                                        |
+| Threat                                                                     | What limits it                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A device of the user's, tampered with or buggy, pushes edits               | written as today on a device that answers a sync; each kept as a record with the items as they were before it, undone in a click; the toast says it happened; earlier versions stay in each entry; **new**: at most 100 items a day written without this device's user, then the rest waits (decision 4)             |
+| The same device pushes deletions                                           | 5 a day from all devices together (unchanged); a kept backup before each sync's deletions; entries go to the recycle bin first                                                                                                                                                                                       |
+| It pushes a host directive or variable that runs code                      | never written by an auto sync: held for the review and the system dialog                                                                                                                                                                                                                                             |
+| It floods the history so the record of a bad change ages out               | at most 100 unattended items a day, syncs by hand it asks for included, so at most 100 such records a day: with up to 1,000 records (section 8) the record of a bad change stays at least 10 days, and copies thin by day, not oldest first                                                                          |
+| New passwords reach a device the user no longer trusts, faster than before | removing it, or marking a phone lost, ends its syncs here at once (a tombstone in the records), and the other devices learn of it at their next sync, which auto sync makes sooner. "Phone lost" already asks to change passwords only after marking it; the Remove dialog and the changelog note get the same order |
+| Someone else on the network                                                | nothing new is announced or answered: the same rotating name, the same port that takes only a sync from one of the user's devices, `XXpsk0` with the own-device key. `auto` travels inside the encrypted session                                                                                                     |
+| Auto syncs keep the vault open                                             | they don't count as use; locking ends them                                                                                                                                                                                                                                                                           |
+| Turning auto sync on from another device                                   | the switch is local and never synced; no message changes it                                                                                                                                                                                                                                                          |
+| A record edited to look like an auto sync, or the other way round          | records are sealed, as today                                                                                                                                                                                                                                                                                         |
 
 **Not covered**, as in [vault-sync](vault-sync.md): a device that makes plausible edits within
 the limits gets them written on the others. Auto sync makes that faster; the history, Undo and
@@ -287,8 +289,8 @@ the notices are the way back, and removing the device stops it.
 **The "both on" rule is not a defence.** A tampered device can always ask for a sync by hand,
 which a reachable device takes without its user, as today. The rule exists so that an honest
 user's manual device isn't changed by routine syncs from the others. The boundary against a bad
-device stays what it is: the vault unlocked, the device reachable, and the limits above, of
-which the changes limit counts only with Q4 (a).
+device stays what it is: the vault unlocked, the device reachable, and the limits above; the
+changes limit counts the syncs by hand it answers too (decision 4).
 
 ## 8. How far back Undo and the backups reach
 
@@ -316,7 +318,7 @@ seconds), each reaching the other two devices once:
 | Rotating backups               | about 10 saves a day: 20 reach back 2 days                   | about 30 saves a day: under a day, 1 GiB on disk                                     |
 | Kept backups                   | 30 days, unchanged                                           | 30 days, unchanged                                                                   |
 
-**Proposed, so that auto sync doesn't shrink the window:**
+**Decided, so that auto sync doesn't shrink the window (decision 8):**
 
 1. **Records only where there is something to undo.** An auto sync keeps a record on a device
    only when it changed something there. One that changed only the other device has nothing
@@ -339,8 +341,7 @@ seconds), each reaching the other two devices once:
 
 With these, Undo reaches back the full 30 days in both cases, for everything but the vault's
 part of syncs whose copies were thinned (large attachments only), and the user's own rotating
-backups are untouched by auto syncs. A question for the user (Q8), since it changes what the
-history keeps and the disk it takes.
+backups are untouched by auto syncs.
 
 ## 9. Building it
 
@@ -353,8 +354,9 @@ Three PRs, each with its tests, in this order.
    - `p2p::conversation`: an auto sync ends after the `Hello`s unless both say `auto`; on the
      side that connects it answers its own review with no choices, without showing it or asking
      the system dialogs; the changes limit (`sync/unattended.json`, like `unasked.json`),
-     counting the syncs Q4 says; `SyncState.waits`; `SyncRecord.auto` (`serde(default)`,
-     format stays 2: older versions read the record and ignore the field).
+     counting every sync this device's user didn't start; `SyncState.waits`;
+     `SyncRecord.auto` (`serde(default)`, format stays 2: older versions read the record and
+     ignore the field).
    - `sync::history`: an auto sync keeps a record only when it changed something here; up to
      1,000 records; past the copies' budget a copy goes without its record, the busiest day's
      oldest first (section 8).
@@ -394,7 +396,7 @@ mock backend, Android on this session's emulator), light and dark, in Uzbek.
   `waits` right on both; no review or system dialog is asked; it ends after the `Hello`s when
   the other side's switch is off, and with an older `Hello` without `auto`, writing nothing and
   failing nothing on the side that answered; the changes limit holds a whole sync past 100, on
-  the side that answers a sync by hand too with Q4 (a) and not with (b); a sync by hand then
+  the side that answers a sync by hand too; a sync by hand then
   shows exactly what waited; records: `auto` set, none when nothing changed here; an older
   record without `auto` reads.
 - No copy for alike vaults: two devices with the same vault sync with no `Bytes` message on the
@@ -423,30 +425,28 @@ mock backend, Android on this session's emulator), light and dark, in Uzbek.
   a sync by hand; nothing else changes.
 - The setting is new and off, on every device, after the update.
 
-## Questions for the user
+## Decided
 
-Those that change behaviour, each one choice with the recommendation the note is written for.
-The order of the PRs (section 9) is ours to settle, not the user's.
+The user's answers of 2026-12-14, each the recommended one. The order of the PRs (section 9)
+was ours to settle.
 
 1. **Both devices on.** An auto sync happens only between two devices that both have the switch
-   on; each device has its own switch, not synced. _Recommended: yes._
-2. **When.** When one of your devices appears on the network, and 15 seconds after a change
-   here; at most once every 2 minutes per device; no periodic sync. _Recommended: as written._
-3. **What it can't decide.** Write what needs nobody and hold conflicts, risky changes and
-   deletions past 5 a day for you, or skip the whole sync. _Recommended: write and hold._
-4. **A limit on what's written without you: 100 items a day.** (a) For every sync this device's
-   user didn't start, by hand or automatic: a big import then waits for one Review on each other
-   device. (b) For automatic syncs only: syncs by hand as today, but a tampered device isn't
-   bounded. _Recommended: (a)._
-5. **The phone.** Syncs automatically only while the app is open and unlocked; no background
-   sync in this step. _Recommended: yes._
-6. **Telling you.** A toast with "Undo…" when something changed here and the window is
-   visible; a system notification only when changes wait for you, at most once a day per
-   device; auto syncs marked "Automatic" in the history. _Recommended: yes._
-7. **Sync by hand during an automatic one.** It waits a moment and runs, rather than saying the
-   device is busy. _Recommended: wait._
+   on; each device has its own switch, not synced.
+2. **When.** When one of the user's devices appears on the network, and 15 seconds after a
+   change here; at most once every 2 minutes per device; no periodic sync.
+3. **What it can't decide.** It writes what needs nobody and holds conflicts, risky changes and
+   deletions past 5 a day for the user, rather than skip the whole sync.
+4. **A limit on what's written without the user: 100 items a day**, for every sync this
+   device's user didn't start, by hand or automatic (option (a)). A big import then waits for
+   one Review on each other device.
+5. **The phone** syncs automatically only while the app is open and unlocked; no background
+   sync in this step.
+6. **Telling the user.** A toast with "Undo…" when something changed here and the window is
+   visible; a system notification only when changes wait, at most once a day per device; auto
+   syncs marked "Automatic" in the history.
+7. **A sync by hand during an automatic one** waits a moment and runs, rather than saying the
+   device is busy.
 8. **The way back.** Auto syncs keep a record only when they changed something here; up to
    1,000 records instead of 100; a copy that doesn't fit goes without its record, the busiest
-   day's first; auto syncs' vault backups in a rotation of their own. _Recommended: yes._
+   day's first; auto syncs' vault backups in a rotation of their own.
 9. **The vault still locks.** Automatic syncs don't count as use, and locking stops them.
-   _Recommended: yes._

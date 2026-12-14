@@ -1299,7 +1299,9 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   one sends anything, its device key included. On that port only a sync is taken,
   and only from a device that is one of the user's and proves it has the vault.
   Devices on versions before this handshake can't sync with this one until they are
-  updated. A computer the user removed from their devices still has that key, as it
+  updated. With automatic sync on and announcing switched off, the app still browses
+  for the user's devices while the vault is unlocked (browsing announces nothing) and
+  connects to them itself. A computer the user removed from their devices still has that key, as it
   has the vault: it gets through the handshake, and is turned away right after it as
   no longer one of the user's devices, until a new recovery key replaces the key.
 - **Syncing hosts.** Only `Host` blocks for single names go: never `Match`, `Host *`
@@ -1475,9 +1477,14 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   the device that starts one nobody answers the review: it takes no choices, so conflicts,
   deletions past the daily limit and the risky changes above wait as on the device that
   answers, and no system dialog is shown. The switch is local and never synced. Such a sync
-  keeps a record only where it changed something, and its vault saves keep their backups
-  in a rotation of their own (`<vault>.<time>.auto.bak`, at most one an hour, the 10
-  newest), so they never push out the 20 backups of the user's own saves.
+  keeps a record only where it changed something, and its saves of the vault,
+  `~/.ssh/config` and `known_hosts` keep their backups in a rotation of their own
+  (`<file>.<time>.auto.bak`, at most one an hour, the 10 newest), so they never push out
+  the 20 backups of the user's own saves. On the desktop the app starts one only with a
+  device that has it on and has learnt of it at a sync the user started; it never starts a
+  sync that counts as by hand itself, so every sync the app starts stays within this
+  device's daily limit. It never takes the conversation slot from what the user looks at,
+  and the system notification that changes wait names only the device.
 - **Sync history and Undo** ([design](docs/sync-history.md)). After each sync the
   computer keeps a record in `sync/history/` (owner-only, never synced, never sent): ids,
   names, the names of the fields and hashes keyed with a key derived from the device

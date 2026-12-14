@@ -193,38 +193,50 @@ and never takes it from anything:
 
 ## 4. What the user sees
 
-Texts below are drafts in English; the UI PRs settle them with `design:ux-copy` in English,
-Russian and Uzbek, in the terms each app already uses.
+The desktop's texts below are the ones PR 2 settled with `design:ux-copy` in English, Russian
+and Uzbek; the phone's are drafts for PR 3.
 
 **Desktop**
 
-- **After an auto sync that changed something here**, while the window is visible: the toast a
-  sync started on another device already shows, "Synced with {{peer}}" with the summary line
-  ("Passwords: 1 changed"), now with **Undo…**, which opens that sync's Undo preview. Nothing
-  when only the other device changed something, nothing when the window is hidden: the history
-  has it.
+- **After an auto sync that changed something here or left changes waiting**, while the
+  window is visible: the toast a sync started on another device already shows, "Synced with
+  {{peer}}", its description first "{{count}} changes wait for you" when something waits, then
+  the summary line ("Passwords: 1 changed"), at most three lines (the history has the rest).
+  When it changed something here it has **Undo…**, which opens that sync's Undo preview; a
+  sync another device started gets the same Undo… when its record is kept. Nothing when only
+  the other device changed something, nothing when the window is hidden: the history has it.
 - **When something waits for the user**: the device's row in My devices, "{{count}} changes
-  wait for you" with **Review**; a line in the tray menu, "Changes from {{peer}} wait for you",
-  opening My devices; and, when the window isn't in front, one system notification per device
-  a day, "{{peer}}: changes wait for you in SSH Key Manager", never saying what (as the chat's
-  notifications).
+  wait for you", and its Sync button reads **Review** (the same sync by hand, which shows what
+  waits); a line in the tray menu, "Changes from {{peer}} wait for you" ("Changes from
+  {{count}} devices wait for you" for several), opening My devices; and, when the window isn't
+  in front, one system notification per device a day, "Changes from {{peer}} wait for you in
+  My devices", never saying what (as the chat's notifications).
 - **When auto syncs with a device keep failing** (three tries in a row while it is present):
-  its row says "Didn't sync automatically: {{reason}}", with the reasons syncs already give
-  (not reached, no answer in time, broken connection, the other version needs an update). Not
-  a toast each time: it retries on its own.
-- **A device that turns auto syncs away**: its row says "Syncs only when you sync: automatic
-  sync is off on {{name}}, or it needs the new version".
-- **History**: a record gets `auto: true`. The list says "Automatic" where it says "Started
-  here" or "Started on that device"; a record opens with "Synced automatically". Everything else
-  (items, Undo) is as for any record.
+  its row says "Didn't sync automatically: {{reason}}", the reason short: "can't reach it",
+  "it stopped answering", "the connection broke", "its app needs updating", "its vault is
+  locked" or "something went wrong". Not a toast each time: it retries on its own. A device
+  that hangs up at once is taken for busy three times, then counts as failing.
+- **A device that turns auto syncs away** (its switch is off): its row says "Syncs only by
+  hand: automatic sync is off there".
+- **A device auto sync hasn't learnt about** (no sync by hand with it since both have the new
+  version, `knows_auto` false): no auto sync ever dials it, and its row says "Syncs
+  automatically after one sync by hand", with the row's Sync button as the way. Never the
+  failure text of an older app for it: nothing was tried. Once a sync by hand has taught both
+  sides, the row reads as any other.
+- **Only what's true while it's on**: with this computer's switch off, no row says anything of
+  auto syncs; what waits still shows.
+- **History**: a record gets `auto: true`. The list and the record's header say "Automatic"
+  where they say "Started here" or "Started on that device". Everything else (items, Undo) is
+  as for any record.
 - **Which syncs leave a record**: an auto sync keeps one only when it changed something here
   (section 8). One that changed nothing here, or only found the same items still waiting, keeps
   none, so repeated tries don't fill the history; what waits is in `SyncState.waits`.
 
 **Phone**: the same on its screens. A snackbar after an auto sync that changed something here,
 "Synced with {{peer}}: {{count}} changes" with **Undo…**; the Devices screen's rows for what
-waits and what failed; "Automatic" in Sync history. No system notifications (it syncs only
-while the app is open).
+waits, what failed and the devices not yet taught ("Syncs automatically after one sync by
+hand", with their Sync button); "Automatic" in Sync history. No system notifications (it syncs
+only while the app is open).
 
 ## 5. The phone
 
@@ -257,9 +269,18 @@ off by default, as decided.
 ## 6. Settings
 
 - **Desktop**: in My devices, under "Let my devices find this computer": **"Sync
-  automatically"**, with "With your devices on this network that sync automatically too, while
-  the vault is unlocked. Conflicts, risky changes and more than 5 deletions a day still wait for
-  you." Saved with the other Nearby settings (`nearby.json`, next to `reachable`).
+  automatically"**, with "While the vault is unlocked, with your devices on this network that
+  have it on too. Anything that needs your choice waits for you." Saved with the other Nearby
+  settings (`nearby.json`, `auto`, next to `reachable`).
+- **Turning it on starts no sync.** It changes what the next trigger does (section 1): a device
+  appearing, a change here. Nothing is due from before it was on, so a sync waits for one.
+  With announcing off, turning it on starts browsing; the devices found in the 15 seconds
+  after count as there all along, not as appearing.
+- **Only devices that know auto sync are dialled.** A device whose last sync with this one
+  didn't show the feature (`knows_auto`) is never synced with automatically; its row asks for
+  one sync by hand (section 4). The app never starts that sync itself to teach it: a sync the
+  app starts isn't one the user started, and taking it for one would let it past this side's
+  daily limit (decision 4). Only a sync the user pressed counts as by hand.
 - **Phone**: on the Devices screen, the same switch, with "When this app is open, with your
   devices on this network that sync automatically too."
 - **Per device, not synced, and both must have it on.** Each device keeps its own switch; an
@@ -374,15 +395,17 @@ Three PRs, each with its tests, in this order.
    - `sync::auto` (new, no network, no clock of its own): which devices are due, quiet time,
      the 2 minutes, retries, who connects, what turned auto syncs away. One copy for the
      desktop and the phone.
-2. **Desktop** (`src-tauri`, `src`):
+2. **Desktop** (`src-tauri`, `src`), done:
    - `nearby/auto.rs`: a thread that feeds `sync::auto` from vault saves, the `~/.ssh` watcher,
      presence (devices appearing) and syncs ending, and starts syncs through the slot; "Sync
      now" waits for a running auto sync; `nearby_set_auto`; the setting in `nearby.json`.
    - `nearby/presence.rs`: with auto on, browsing for the user's devices goes on while the
      vault is unlocked even when announcing is off.
-   - UI: the switch, the device rows ("wait for you", "Didn't sync automatically", "only when
-     you sync"), "Undo…" in the toast, the tray line, the notification, "Automatic" in the
-     history; mocks (`?nearby=auto`).
+   - UI: the switch, the device rows ("wait for you" with Review, "Didn't sync
+     automatically", "only by hand", "after one sync by hand"), "Undo…" in the toast, the tray
+     line, the notification, "Automatic" in the history; mocks (`?nearby=auto`).
+   - The backups of `~/.ssh/config` and `known_hosts` an auto sync takes rotate apart, one an
+     hour, as the vault's do (`save_auto`).
    - Docs: `architecture.md`, `SECURITY.md` (Nearby), `PRIVACY.md` if it lists when data
      moves. A changelog note in en/ru/uz (a plain note: the switch is off by default).
 3. **Phone** (`crates/sshkm-mobile`, `mobile/android`): the switch on the Devices screen and

@@ -44,6 +44,7 @@ const kept: SyncHistoryRecord = {
   at: '2025-12-11T10:46:40Z',
   peerName: 'iMac',
   initiator: true,
+  auto: false,
   unreadable: false,
   undone: null,
   undoneInPart: null,
@@ -72,6 +73,7 @@ const fromPhone: SyncHistoryItem = {
   at: '2025-12-10T09:46:40Z',
   peerName: 'Pixel 9',
   initiator: false,
+  auto: false,
   unreadable: false,
   undone: '2025-12-10T10:00:00Z',
   undoneInPart: null,
@@ -84,6 +86,7 @@ const unreadable: SyncHistoryItem = {
   at: '2025-12-06T05:46:40Z',
   peerName: '',
   initiator: false,
+  auto: false,
   unreadable: true,
   undone: null,
   undoneInPart: null,
@@ -191,6 +194,21 @@ describe('SyncHistoryDialog', () => {
     expect(within(gone).queryByRole('button')).toBeNull();
     // The focus goes to the newest sync, not to the close button's tooltip.
     await waitFor(() => expect(within(newest).getByRole('button')).toHaveFocus());
+  });
+
+  it('says a sync nobody started was automatic, in the list and when it opens', async () => {
+    const user = userEvent.setup();
+    api.nearbyHistory.mockResolvedValue([{ ...kept, auto: true }]);
+    api.nearbyHistoryRecord.mockResolvedValue({ ...kept, auto: true });
+    show();
+    act(() => openSyncHistory());
+    const list = await screen.findByRole('list');
+    const newest = within(list).getByRole('listitem');
+    expect(newest).toHaveTextContent('Automatic');
+    expect(newest).not.toHaveTextContent('Started here');
+    await user.click(within(newest).getByRole('button'));
+    const dialog = await screen.findByRole('dialog', { name: 'Synced with iMac' });
+    expect(dialog).toHaveTextContent('· Automatic');
   });
 
   it('opens a sync item by item, with how its conflicts were settled', async () => {

@@ -231,8 +231,16 @@ pub async fn nearby_set_reachable(
     on_nearby(&nearby, move |nearby| nearby.set_reachable(reachable)).await
 }
 
+/// Whether this computer syncs automatically with the user's devices on
+/// this network that do too, while the vault is unlocked.
+#[tauri::command]
+pub async fn nearby_set_auto(nearby: State<'_, SharedNearby>, on: bool) -> AppResult<NearbyStatus> {
+    on_nearby(&nearby, move |nearby| nearby.set_auto(on)).await
+}
+
 /// Syncs with one of the user's devices (its key), or with every one
-/// reachable when there is none. The results come as events.
+/// reachable when there is none, after an automatic sync going on ends.
+/// The results come as events.
 #[tauri::command]
 pub async fn nearby_sync(nearby: State<'_, SharedNearby>, key: Option<String>) -> AppResult<()> {
     on_nearby(&nearby, move |nearby| nearby.sync(key.as_deref())).await

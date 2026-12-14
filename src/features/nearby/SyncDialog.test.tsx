@@ -27,6 +27,7 @@ function status(pairing: Pairing | null): NearbyStatus {
     firstSync: null,
     reachable: true,
     present: true,
+    auto: false,
     ownFound: [],
     devices: [],
     pairing,
@@ -39,6 +40,7 @@ const deciding: Pairing = {
   outgoing: true,
   kind: 'sync',
   phone: false,
+  auto: false,
   received: null,
   phase: {
     type: 'decide',
@@ -224,6 +226,7 @@ describe('SyncDialog', () => {
         outgoing: true,
         kind: 'sync',
         phone: false,
+        auto: false,
         received: null,
         phase: {
           type: 'synced',
@@ -278,6 +281,7 @@ describe('SyncDialog', () => {
         outgoing: true,
         kind: 'sync',
         phone: false,
+        auto: false,
         received: null,
         phase: {
           type: 'synced',

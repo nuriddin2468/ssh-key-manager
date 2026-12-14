@@ -1442,3 +1442,22 @@ fn openssh_reads_odd_lines_like_the_lexer() {
         );
     }
 }
+
+#[test]
+fn an_automatic_syncs_save_backs_up_apart_from_the_users_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (path, backups) = (dir.path().join("config"), dir.path().join("backups"));
+    let config = SshConfig::parse("Host a\n\tHostName a.example\n");
+    config.save(&path, &backups).unwrap();
+    config.save(&path, &backups).unwrap();
+    let own = fsutil::list_backups(&backups, "config");
+    assert_eq!(own.len(), 1);
+    let synced = SshConfig::parse("Host b\n\tHostName b.example\n");
+    let auto = synced.save_auto(&path, &backups).unwrap().unwrap();
+    assert!(fs::read_to_string(&auto).unwrap().contains("Host a"));
+    assert!(fs::read_to_string(&path).unwrap().contains("Host b"));
+    // The user's own backups are as they were; the hour's backup is taken.
+    assert_eq!(fsutil::list_backups(&backups, "config"), own);
+    assert_eq!(synced.save_auto(&path, &backups).unwrap(), None);
+    assert_eq!(fsutil::list_auto_backups(&backups, "config"), vec![auto]);
+}

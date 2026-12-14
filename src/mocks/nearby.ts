@@ -28,6 +28,12 @@
 //   offers to put it on its servers; and a Galaxy marked lost on the iMac
 //   still has its key on `staging-api`. `?nearby=phone-key-changed`: the
 //   Pixel's key isn't the one this computer saw before.
+// - `?nearby=auto`: automatic sync is on. In My devices, changes from the
+//   iMac wait for the user ("Review"), automatic syncs with the Mac mini keep
+//   failing, the ThinkPad has automatic sync off, and the Pixel hasn't
+//   synced by hand since it got automatic sync. A few seconds in, an
+//   automatic sync with the iMac changes something here: a toast with
+//   "Undo…", and an "Automatic" sync in the history.
 
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
@@ -74,6 +80,9 @@ const FOUND: NearbyDevice[] = [
 ];
 const CODE = '482913';
 const IMAC = 'bW9jay1pbWFj';
+const MINI = 'bW9jay1taW5p';
+const THINKPAD = 'bW9jay10aGlua3BhZA==';
+const PIXEL = 'bW9jay10YWJsZXQ=';
 const SWITCH = new URLSearchParams(window.location.search).get('nearby');
 
 let name = 'macbook-pro';
@@ -83,6 +92,8 @@ let inviteUntil: string | null = null;
 /** The phone a first sync is to be with, while this computer looks for it. */
 let firstSync: string | null = null;
 let reachable = true;
+/** Automatic sync, on in `?nearby=auto`. */
+let auto = SWITCH === 'auto';
 let devices: NearbyDevice[] = [];
 let pairing: Pairing | null = null;
 let nextId = 1;
@@ -215,6 +226,8 @@ const mine: MyDevice[] = [
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    waits: null,
+    auto: null,
   },
   {
     key: IMAC,
@@ -227,9 +240,11 @@ const mine: MyDevice[] = [
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    waits: null,
+    auto: null,
   },
   {
-    key: 'bW9jay10YWJsZXQ=',
+    key: PIXEL,
     name: 'Pixel 9',
     added: '2026-10-30T18:20:00Z',
     this: false,
@@ -243,8 +258,70 @@ const mine: MyDevice[] = [
       fingerprint: PHONE_FINGERPRINT,
     },
     keyState: SWITCH === 'phone-key' ? 'new' : SWITCH === 'phone-key-changed' ? 'changed' : 'known',
+    waits: null,
+    auto: null,
   },
 ];
+if (SWITCH === 'auto') {
+  const computer = (key: string, name: string, hours: number): MyDevice => ({
+    key,
+    name,
+    added: '2026-10-02T08:00:00Z',
+    this: false,
+    phone: false,
+    lastSync: new Date(Date.now() - hours * 3600_000).toISOString(),
+    reachable: false,
+    learnedFrom: null,
+    sshKey: null,
+    keyState: null,
+    waits: null,
+    auto: null,
+  });
+  mine.splice(
+    2,
+    0,
+    computer(MINI, 'Mac mini at the office', 26),
+    computer(THINKPAD, 'ThinkPad', 72),
+  );
+}
+
+/** What a device's row says in `?nearby=auto`: what waits, and how automatic syncs go. */
+const notes: Record<string, Pick<MyDevice, 'waits' | 'auto'>> = SWITCH === 'auto'
+  ? {
+      [IMAC]: { waits: { changes: 2, conflicts: 1 }, auto: null },
+      [MINI]: { waits: null, auto: { type: 'failing', reason: 'timedOut' } },
+      [THINKPAD]: { waits: null, auto: { type: 'off' } },
+      [PIXEL]: { waits: null, auto: { type: 'learn' } },
+    }
+  : {};
+
+/** The automatic sync of `?nearby=auto`, once, a few seconds after the page asks for the status. */
+let autoSynced = false;
+function autoSyncLater() {
+  if (SWITCH !== 'auto' || autoSynced) return;
+  autoSynced = true;
+  later(4000, () => {
+    if (!auto || locked() || active()) return;
+    const id = nextId++;
+    pairing = {
+      id,
+      peer: 'iMac at home',
+      outgoing: true,
+      kind: 'sync',
+      phone: false,
+      auto: true,
+      phase: { type: 'syncing' },
+      received: null,
+    };
+    changed();
+    later(1200, () => {
+      const summary = syncSummary(null);
+      summary.record = keepSyncRecord('iMac at home', summary, true);
+      update(id, { phase: { type: 'synced', summary } });
+    });
+  });
+}
+
 // A key that went on a server here is the one this computer knows now.
 phoneKeyInstalled.listener = (key) => {
   for (const device of mine) if (device.key === key) device.keyState = 'known';
@@ -279,8 +356,9 @@ function status(): NearbyStatus {
     inviteUntil,
     firstSync,
     reachable,
+    auto,
     present: reachable && !locked(),
-    ownFound: reachable && !locked() ? [IMAC] : [],
+    ownFound: (reachable || auto) && !locked() ? (SWITCH === 'auto' ? [IMAC, MINI] : [IMAC]) : [],
     devices: [...devices].sort((a, b) => a.name.localeCompare(b.name)),
     pairing,
   };
@@ -324,6 +402,7 @@ function start(
     outgoing,
     kind,
     phone: false,
+    auto: false,
     phase: { type: 'connecting' },
     received: null,
   };
@@ -413,6 +492,8 @@ function addMine(peer: string, phone = false) {
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    waits: null,
+    auto: null,
   });
   window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
 }
@@ -593,12 +674,17 @@ function synced(id: number, decisions: SyncDecisions | null) {
   update(id, { phase: { type: 'synced', summary } });
   const imac = mine.find((device) => device.key === IMAC);
   if (imac) imac.lastSync = new Date().toISOString();
+  // A sync by hand took what waited.
+  delete notes[IMAC];
   window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
 }
 
 export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   ...historyHandlers(active),
-  nearby_status: status,
+  nearby_status: () => {
+    autoSyncLater();
+    return status();
+  },
   nearby_set_name: ({ name: next }) => {
     const clean = String(next).trim().replace(/\s+/g, ' ').slice(0, 64);
     if (!clean) return fail('invalid_input', 'a device needs a name');
@@ -683,6 +769,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
           outgoing: true,
           kind: 'device',
           phone: true,
+          auto: false,
           phase: { type: 'connecting' },
           received: null,
         };
@@ -724,6 +811,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
           outgoing: false,
           kind: 'device',
           phone: true,
+          auto: false,
           phase: { type: 'connecting' },
           received: null,
         };
@@ -749,6 +837,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
         outgoing: true,
         kind: 'device',
         phone: false,
+        auto: false,
         phase: { type: 'connecting' },
         received: null,
       };
@@ -804,11 +893,17 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
   nearby_devices: () => {
     if (locked()) return fail('vault_locked', 'the vault is locked');
     const found = status().ownFound;
-    return mine.map((device) => ({
-      ...device,
-      name: device.this ? name : device.name,
-      reachable: found.includes(device.key),
-    }));
+    return mine.map((device) => {
+      const note = notes[device.key];
+      return {
+        ...device,
+        name: device.this ? name : device.name,
+        reachable: found.includes(device.key),
+        waits: note?.waits ?? null,
+        // As the app: notes on automatic syncs only while they are on here.
+        auto: auto ? (note?.auto ?? null) : null,
+      };
+    });
   },
   nearby_remove_device: ({ key }) => {
     const index = mine.findIndex((device) => device.key === key && !device.this);
@@ -854,6 +949,11 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     reachable = Boolean(on);
     return changed();
   },
+  nearby_set_auto: ({ on }) => {
+    auto = Boolean(on);
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return changed();
+  },
   nearby_sync: () => {
     if (locked()) return fail('vault_locked', 'the vault is locked');
     if (active()) return fail('conflict', 'another pairing is going on');
@@ -866,6 +966,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
       outgoing: true,
       kind: 'sync',
       phone: false,
+      auto: false,
       phase: { type: 'connecting' },
       received: null,
     };
@@ -918,6 +1019,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
         outgoing: true,
         kind: 'pair',
         phone: false,
+        auto: false,
         phase: { type: 'connecting' },
         received: null,
       };
@@ -941,6 +1043,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
       outgoing: true,
       kind: 'pair',
       phone: false,
+      auto: false,
       phase: { type: 'connecting' },
       received: null,
     };

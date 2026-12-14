@@ -33,6 +33,7 @@
 //! connection gets a conversation only once its handshake is done, which
 //! has a deadline; until then it holds up no other.
 
+mod auto;
 pub mod chat;
 mod get_app;
 pub mod history;
@@ -43,6 +44,7 @@ mod presence;
 pub mod prompt;
 pub mod sync_prompt;
 
+pub use self::auto::AutoNote;
 use self::phone_keys::PhoneKeySeen;
 pub use self::phone_keys::{LostPhone, PhoneKeyState};
 
@@ -159,6 +161,9 @@ pub struct NearbyStatus {
     /// Reachable by the user's devices while the vault is unlocked: the
     /// setting.
     pub reachable: bool,
+    /// Syncs automatically with the user's devices that do too, while the
+    /// vault is unlocked: the setting.
+    pub auto: bool,
     /// Announced to the user's devices now.
     pub present: bool,
     /// The user's devices found on the network now, by device key.
@@ -195,6 +200,9 @@ pub struct Pairing {
     pub kind: ConversationKind,
     /// The other device is a phone that scanned this computer's QR code.
     pub phone: bool,
+    /// An automatic sync, which nobody started: the page shows nothing of
+    /// it but, once it changed something here, a word.
+    pub auto: bool,
     pub phase: PairingPhase,
     /// A vault that came and waits for this computer's master password:
     /// what it holds, for the user to tell it is theirs.
@@ -257,6 +265,23 @@ pub struct MyDevice {
     /// Where that key stands on this computer, for another of the user's
     /// phones.
     pub key_state: Option<PhoneKeyState>,
+    /// What the last sync with it left for this computer's user: changes
+    /// put off and conflicts, for a sync by hand to review.
+    pub waits: Option<DeviceWaits>,
+    /// What automatic syncs with it say, while they are on here.
+    pub auto: Option<AutoNote>,
+}
+
+/// What waits for this computer's user from one of their devices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub struct DeviceWaits {
+    /// Changes put off for the user: risky ones, deletions and changes past
+    /// the day's limits.
+    pub changes: u32,
+    /// Conflicts left for a later sync.
+    pub conflicts: u32,
 }
 
 /// What `nearby.json` holds.
@@ -272,6 +297,9 @@ struct Settings {
     /// `false`: not announced to the user's devices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reachable: Option<bool>,
+    /// `true`: syncs automatically with the user's devices that do too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auto: Option<bool>,
     /// The SSH key this computer last saw for each of the user's phones
     /// (see `phone_keys`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -296,6 +324,7 @@ pub struct Nearby {
     /// under the lock: the main thread reads it without the lock.
     code_shown: AtomicBool,
     chats: chat::Chats,
+    auto: auto::Auto,
     /// Tests: whether a vault is open, and one on disk, in place of the
     /// app's.
     #[cfg(test)]
@@ -330,6 +359,9 @@ struct Inner {
     broken_off: u32,
     /// What holds conversations off now ([`Nearby::hold`]).
     busy: Option<Busy>,
+    /// Conversations the user started, or holds, that wait for an
+    /// automatic sync to end: none starts meanwhile.
+    waiting: u32,
     /// The Undo of a sync the user looks at, as previewed.
     undo: Option<sshkm_core::sync::history::undo::Pending>,
     /// Visibility ended because of them.
@@ -449,13 +481,28 @@ struct Slot {
     /// The conversation of a join code: this computer, without a vault, is
     /// given one.
     joining: bool,
-    /// The other device's key, once the handshake proved it.
+    /// The other device's key, once the handshake proved it, or the one
+    /// an automatic sync was started with.
     peer_key: Option<PeerKey>,
+    /// When it began, for the automatic syncs' schedule.
+    began: Instant,
 }
 
 impl Slot {
     fn active(&self) -> bool {
         !self.view.phase.is_over()
+    }
+
+    /// The page shows it to the user, over or not: an automatic sync and a
+    /// sync another device started only end in a word.
+    fn shown(&self) -> bool {
+        !self.view.auto && (self.view.kind != ConversationKind::Sync || self.view.outgoing)
+    }
+
+    /// An automatic sync going on: a conversation the user starts waits for
+    /// it to end.
+    fn auto_running(&self) -> bool {
+        self.view.auto && self.active()
     }
 }
 
@@ -483,6 +530,7 @@ impl Nearby {
             }),
             code_shown: AtomicBool::new(false),
             chats: chat::Chats::default(),
+            auto: auto::Auto::default(),
             #[cfg(test)]
             test_vault: Mutex::new(None),
         }
@@ -502,9 +550,25 @@ impl Nearby {
                 nearby.changed();
             }
         });
+        // A file in ~/.ssh changed: the user's devices may be due.
+        let nearby = Arc::downgrade(self);
+        app.listen_any(crate::watcher::EVENT, move |_| {
+            if let Some(nearby) = nearby.upgrade() {
+                nearby.auto_files();
+            }
+        });
+        if let Some(state) = app.try_state::<Shared>() {
+            let nearby = Arc::downgrade(self);
+            state.vault.on_save(move || {
+                if let Some(nearby) = nearby.upgrade() {
+                    nearby.auto_changed();
+                }
+            });
+        }
         let _ = self.app.set(app);
         Arc::clone(self).watch_presence();
         Arc::clone(self).watch_chats();
+        Arc::clone(self).watch_auto();
     }
 
     /// Drops the other device's copy of the vault, if a sync holds one,
@@ -521,7 +585,7 @@ impl Nearby {
     /// either side, until the hold is dropped. Refused while one runs, or
     /// while something else holds them off.
     pub fn hold(&self, busy: Busy) -> AppResult<Hold<'_>> {
-        let mut inner = self.lock();
+        let mut inner = self.after_auto();
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
                 ErrorCode::Busy,
@@ -562,7 +626,11 @@ impl Nearby {
                 .and_then(|invited| invited.until.format(&Rfc3339).ok()),
             first_sync: inner.first_sync.as_ref().map(|first| first.name.clone()),
             reachable: inner.settings.reachable != Some(false),
-            present: inner.presence.is_some(),
+            auto: inner.settings.auto == Some(true),
+            present: inner
+                .presence
+                .as_ref()
+                .is_some_and(|presence| presence.announced.is_some()),
             own_found,
             devices: {
                 let mut devices: Vec<NearbyDevice> = inner
@@ -1160,12 +1228,28 @@ impl Nearby {
         Ok(devices
             .into_iter()
             .map(|device| {
-                let last_sync = PeerKey::from_base64(&device.key)
-                    .ok()
-                    .and_then(|key| store::load(&self.data_dir, &key).synced);
+                let key = PeerKey::from_base64(&device.key).ok();
+                let sync = key
+                    .as_ref()
+                    .map(|key| store::load(&self.data_dir, key))
+                    .unwrap_or_default();
+                let reachable = found.contains(&device.key);
+                let mine = device.key == me;
                 let phone = device.kind == vault::DeviceKind::Phone;
+                let waits = sync
+                    .waits
+                    .as_ref()
+                    .filter(|waits| waits.here > 0 || waits.conflicts > 0)
+                    .map(|waits| DeviceWaits {
+                        changes: waits.here,
+                        conflicts: waits.conflicts,
+                    });
+                let auto = key
+                    .as_ref()
+                    .filter(|_| !mine)
+                    .and_then(|key| self.auto_note(key, sync.knows_auto, reachable));
                 MyDevice {
-                    this: device.key == me,
+                    this: mine,
                     phone,
                     key_state: device
                         .ssh_key
@@ -1173,15 +1257,30 @@ impl Nearby {
                         .filter(|_| phone && device.key != me)
                         .map(|key| phone_keys::key_state(&seen, &device.key, &key.fingerprint)),
                     ssh_key: device.ssh_key,
-                    reachable: found.contains(&device.key),
+                    reachable,
                     learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),
                     key: device.key,
                     name: device.name,
                     added: device.added,
-                    last_sync,
+                    last_sync: sync.synced,
+                    waits,
+                    auto,
                 }
             })
             .collect())
+    }
+
+    /// The names of the user's devices whose changes wait for this
+    /// computer's user, for the tray; none while the vault is locked.
+    pub fn waiting_from(&self) -> Vec<String> {
+        let Ok(devices) = self.my_devices() else {
+            return Vec::new();
+        };
+        devices
+            .into_iter()
+            .filter(|device| device.waits.is_some())
+            .map(|device| device.name)
+            .collect()
     }
 
     /// Removes one of the user's devices: it is not synced with any more,
@@ -1327,7 +1426,14 @@ impl Nearby {
             } else {
                 ConversationKind::Pair
             };
-            let Ok((id, answers, cancelled)) = nearby.claim(false, kind) else {
+            // An automatic sync says so in its `Hello`: the page shows
+            // nothing of it.
+            let claim = Claim {
+                auto: only_sync && says_auto(&hello),
+                ..Claim::new(false, kind)
+            };
+            let Ok((id, answers, cancelled)) = nearby.claim_in(nearby.lock(), claim, || true)
+            else {
                 return;
             };
             if let Ok(socket) = session.stream().try_clone()
@@ -1427,12 +1533,58 @@ impl Nearby {
     }
 
     /// Takes the slot for a new conversation; fails if one is going on.
+    /// One this side starts waits for an automatic sync to end first.
     fn claim(
         &self,
         outgoing: bool,
         kind: ConversationKind,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
-        self.claim_with(outgoing, kind, false, false, || true)
+        let inner = if outgoing {
+            self.after_auto()
+        } else {
+            self.lock()
+        };
+        self.claim_in(inner, Claim::new(outgoing, kind), || true)
+    }
+
+    /// Takes the slot for an automatic sync with `peer`, if nothing is in
+    /// it the user looks at or waits for.
+    fn claim_auto(&self, peer: PeerKey) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
+        let inner = self.lock();
+        if inner.waiting > 0 || inner.pairing.as_ref().is_some_and(Slot::shown) {
+            return Err(AppError::new(
+                ErrorCode::Busy,
+                "the user is in a conversation",
+            ));
+        }
+        let claim = Claim {
+            auto: true,
+            peer: Some(peer),
+            ..Claim::new(true, ConversationKind::Sync)
+        };
+        self.claim_in(inner, claim, || true)
+    }
+
+    /// The lock, once no automatic sync goes on, or after [`auto::AUTO_WAIT`]:
+    /// what the user starts waits for one to end rather than fail. None
+    /// starts while it waits.
+    fn after_auto(&self) -> MutexGuard<'_, Inner> {
+        let until = Instant::now() + auto::AUTO_WAIT;
+        let mut inner = self.lock();
+        let mut waited = false;
+        while inner.pairing.as_ref().is_some_and(Slot::auto_running) && Instant::now() < until {
+            if !waited {
+                inner.waiting += 1;
+                waited = true;
+            }
+            drop(inner);
+            thread::sleep(Duration::from_millis(100));
+            inner = self.lock();
+        }
+        if waited {
+            inner.waiting -= 1;
+        }
+        inner
     }
 
     /// [`Self::claim`] for a conversation with a phone (`phone`), and only if
@@ -1448,7 +1600,29 @@ impl Nearby {
         joining: bool,
         admit: impl FnOnce() -> bool,
     ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
-        let mut inner = self.lock();
+        let claim = Claim {
+            phone,
+            joining,
+            ..Claim::new(outgoing, kind)
+        };
+        self.claim_in(self.lock(), claim, admit)
+    }
+
+    /// [`Self::claim_with`], under the lock held.
+    fn claim_in(
+        &self,
+        mut inner: MutexGuard<'_, Inner>,
+        claim: Claim,
+        admit: impl FnOnce() -> bool,
+    ) -> AppResult<(u32, Receiver<Answer>, Arc<AtomicBool>)> {
+        let Claim {
+            outgoing,
+            kind,
+            phone,
+            joining,
+            auto,
+            peer,
+        } = claim;
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
                 ErrorCode::Conflict,
@@ -1471,6 +1645,7 @@ impl Nearby {
                 outgoing,
                 kind,
                 phone,
+                auto,
                 phase: PairingPhase::Connecting,
                 received: None,
             },
@@ -1483,7 +1658,8 @@ impl Nearby {
             peer_vault: None,
             values_shown: 0,
             joining,
-            peer_key: None,
+            peer_key: peer,
+            began: Instant::now(),
         });
         drop(inner);
         self.changed();
@@ -1587,14 +1763,28 @@ impl Nearby {
     }
 
     fn finish(&self, id: u32, end: PairingPhase) {
-        if let Some(slot) = self.slot(id).as_mut() {
-            slot.view.phase = end;
+        let done = self.slot(id).as_mut().and_then(|slot| {
+            slot.view.phase = end.clone();
             slot.answer = None;
             slot.socket = None;
             // The other device's copy of the vault goes once the sync ends.
             slot.peer_vault = None;
-        }
+            let sync = slot.view.kind == ConversationKind::Sync;
+            slot.peer_key.filter(|_| sync).map(|peer| auto::Done {
+                peer,
+                name: slot.view.peer.clone(),
+                began: slot.began,
+                outgoing: slot.view.outgoing,
+                auto: slot.view.auto,
+                end,
+            })
+        });
         self.changed();
+        // Every sync with one of the user's devices tells the automatic
+        // syncs' schedule how it went.
+        if let Some(done) = done {
+            self.auto_ended(done);
+        }
     }
 
     /// One text field of a conflict in the sync `id` under review, as this
@@ -1819,6 +2009,8 @@ enum Goal {
     },
     AddDevice,
     Sync,
+    /// A sync nobody started ([`auto`]).
+    AutoSync,
 }
 
 impl Goal {
@@ -1826,7 +2018,7 @@ impl Goal {
         match self {
             Self::Pair | Self::Send { .. } => ConversationKind::Pair,
             Self::AddDevice => ConversationKind::Device,
-            Self::Sync => ConversationKind::Sync,
+            Self::Sync | Self::AutoSync => ConversationKind::Sync,
         }
     }
 
@@ -1839,6 +2031,39 @@ impl Goal {
             },
             Self::AddDevice => Purpose::AddDevice,
             Self::Sync => Purpose::Sync,
+            Self::AutoSync => Purpose::AutoSync,
+        }
+    }
+}
+
+/// What a conversation that takes the slot is.
+#[derive(Clone, Copy)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the conversation, as the slot's view does"
+)]
+struct Claim {
+    outgoing: bool,
+    kind: ConversationKind,
+    /// With a phone that scanned this computer's QR code.
+    phone: bool,
+    /// A join code's: this computer, without a vault, is given one.
+    joining: bool,
+    /// An automatic sync.
+    auto: bool,
+    /// The other device, when it is known before the handshake.
+    peer: Option<PeerKey>,
+}
+
+impl Claim {
+    fn new(outgoing: bool, kind: ConversationKind) -> Self {
+        Self {
+            outgoing,
+            kind,
+            phone: false,
+            joining: false,
+            auto: false,
+            peer: None,
         }
     }
 }
@@ -2047,6 +2272,16 @@ impl AppSide<'_> {
         &self,
         work: impl FnOnce(&mut Vault) -> sshkm_core::Result<bool>,
     ) -> Result<bool, PairingFailure> {
+        self.write_as(false, work)
+    }
+
+    /// [`Self::write`]; for an automatic sync (`auto`), the backup of the
+    /// file goes in the rotation of automatic syncs' ([`Vault::save_auto`]).
+    fn write_as(
+        &self,
+        auto: bool,
+        work: impl FnOnce(&mut Vault) -> sshkm_core::Result<bool>,
+    ) -> Result<bool, PairingFailure> {
         let (state, app) = self.context()?;
         let backup_dir = state.backup_dir.clone();
         state
@@ -2062,7 +2297,12 @@ impl AppSide<'_> {
                     }
                 };
                 if changed {
-                    if let Err(error) = vault.save(&backup_dir) {
+                    let saved = if auto {
+                        vault.save_auto(&backup_dir)
+                    } else {
+                        vault.save(&backup_dir)
+                    };
+                    if let Err(error) = saved {
                         let _ = vault.refresh();
                         return Err(error.into());
                     }
@@ -2369,6 +2609,10 @@ impl Device for AppSide<'_> {
         Ok(())
     }
 
+    fn auto_sync(&self) -> bool {
+        self.nearby.auto_on()
+    }
+
     fn entry_sync(&self) -> Option<EntrySync> {
         if self.joining() {
             return None;
@@ -2408,14 +2652,16 @@ impl SyncStore for AppSide<'_> {
         done: &mut Wrote,
     ) -> Result<(), PairingFailure> {
         let (state, _) = self.context()?;
-        write_files(&state, write, done).map_err(|error| {
+        let written = write_files(&state, write, done).map_err(|error| {
             log::warn!("nearby: a sync was not saved: {error}");
             PairingFailure::NotSaved
         })?;
+        // The watcher's word of these is no change of the user's.
+        self.nearby.auto_wrote(written);
         // The other device's records, saved as one change.
         let (mut devices, mut projects) = (false, false);
         let mut learned = Vec::new();
-        self.write(|vault| {
+        self.write_as(write.auto, |vault| {
             learned = vault::learned_devices(&vault.device_records(), &write.devices);
             devices = vault.merge_own_devices(&write.devices)?;
             projects = vault.merge_projects(&write.projects)?;
@@ -2516,8 +2762,7 @@ impl SyncStore for AppSide<'_> {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
-        // This computer starts and takes no automatic sync yet.
-        _auto: bool,
+        auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         let hasher = self.vault_hasher()?;
         let peer = self
@@ -2535,7 +2780,7 @@ impl SyncStore for AppSide<'_> {
                 .map_err(|_| PairingFailure::NotSaved)?;
         }
         let mut applied = VaultApplied::default();
-        let changed = self.write(|vault| {
+        let changed = self.write_as(auto, |vault| {
             applied = vault.apply_sync(&peer, plan, &hasher, choices)?;
             // A version kept in history changes the vault too.
             Ok(applied.changed())
@@ -2566,8 +2811,11 @@ impl SyncStore for AppSide<'_> {
 }
 
 /// Writes the files a sync changed, each only if it is as the sync found
-/// it: an edit made meanwhile is never overwritten.
-fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResult<()> {
+/// it: an edit made meanwhile is never overwritten. An automatic sync's
+/// backups go in the rotation of automatic syncs'. Returns the revisions
+/// of the files as they are after it.
+fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResult<Vec<String>> {
+    let mut written = Vec::new();
     if let Some(config) = &write.config {
         let path = &state.paths.config;
         fsutil::ensure_revision(
@@ -2580,7 +2828,12 @@ fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResu
         if write.deletes {
             fsutil::keep_backup(path, &state.backup_dir)?;
         }
-        config.save(path, &state.backup_dir)?;
+        if write.auto {
+            config.save_auto(path, &state.backup_dir)?;
+        } else {
+            config.save(path, &state.backup_dir)?;
+        }
+        written.push(config.revision());
         done.config = true;
     }
     if let Some(known) = &write.known {
@@ -2596,11 +2849,31 @@ fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResu
             &items::trusted_elsewhere(&state.paths),
         );
         if known != current {
-            known.save(path, &state.backup_dir)?;
+            if write.auto {
+                known.save_auto(path, &state.backup_dir)?;
+            } else {
+                known.save(path, &state.backup_dir)?;
+            }
         }
+        written.push(known.revision());
         done.known = true;
     }
-    Ok(())
+    Ok(written)
+}
+
+/// Whether `hello` comes for an automatic sync.
+fn says_auto(hello: &Message) -> bool {
+    matches!(
+        hello,
+        Message::Hello {
+            own: Some(p2p::protocol::Own {
+                intent: Some(Intent::Sync),
+                auto: true,
+                ..
+            }),
+            ..
+        }
+    )
 }
 
 /// The IPv4 addresses a service was resolved to, on the local network.
@@ -3294,6 +3567,113 @@ mod tests {
         ] {
             assert_eq!(Tried::after(&failed(reason)), Tried::Stop, "{reason:?}");
         }
+    }
+
+    fn synced() -> PairingPhase {
+        PairingPhase::Synced {
+            summary: SyncSummary::default(),
+        }
+    }
+
+    fn a_peer() -> PeerKey {
+        Identity::generate().unwrap().public()
+    }
+
+    #[test]
+    fn a_conversation_the_user_starts_waits_for_an_automatic_sync_to_end() {
+        let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+        let (auto, _answers, _cancelled) = nearby.claim_auto(a_peer()).unwrap();
+        let waits = {
+            let nearby = Arc::clone(&nearby);
+            thread::spawn(move || {
+                nearby
+                    .claim(true, ConversationKind::Sync)
+                    .map(|(id, ..)| id)
+            })
+        };
+        // It waits, and no other automatic sync starts meanwhile.
+        while nearby.lock().waiting == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!waits.is_finished());
+        nearby.finish(auto, synced());
+        assert!(nearby.claim_auto(a_peer()).is_err());
+        let id = waits.join().unwrap().unwrap();
+        let inner = nearby.lock();
+        let slot = inner.pairing.as_ref().unwrap();
+        assert_eq!(
+            (slot.view.id, slot.view.auto, inner.waiting),
+            (id, false, 0)
+        );
+    }
+
+    #[test]
+    fn an_undo_waits_for_an_automatic_sync_to_end() {
+        let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
+        let (auto, _answers, _cancelled) = nearby.claim_auto(a_peer()).unwrap();
+        let held = {
+            let nearby = Arc::clone(&nearby);
+            thread::spawn(move || nearby.hold(Busy::Undo).is_ok())
+        };
+        while nearby.lock().waiting == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        nearby.finish(auto, synced());
+        assert!(held.join().unwrap());
+        // The hold is dropped with its thread: none is left.
+        assert!(nearby.lock().busy.is_none());
+    }
+
+    #[test]
+    fn an_automatic_sync_never_takes_the_slot_from_what_the_user_looks_at() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        // A sync by hand, its summary still open.
+        let (id, _answers, _cancelled) = nearby.claim(true, ConversationKind::Sync).unwrap();
+        assert!(nearby.claim_auto(a_peer()).is_err());
+        nearby.finish(id, synced());
+        assert!(nearby.claim_auto(a_peer()).is_err());
+        nearby.close(id);
+        let (auto, _answers, _cancelled) = nearby.claim_auto(a_peer()).unwrap();
+        // One going on holds off another, and one over doesn't.
+        assert!(nearby.claim_auto(a_peer()).is_err());
+        nearby.finish(auto, synced());
+        // A sync another device started ends in a word only: once over, it
+        // holds nothing off.
+        let (theirs, _answers, _cancelled) = nearby.claim(false, ConversationKind::Sync).unwrap();
+        nearby.finish(theirs, synced());
+        assert!(nearby.claim_auto(a_peer()).is_ok());
+    }
+
+    #[test]
+    fn an_automatic_sync_says_so_and_names_its_device_from_the_start() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let peer = a_peer();
+        let (id, _answers, _cancelled) = nearby.claim_auto(peer).unwrap();
+        let pairing = nearby.status().pairing.unwrap();
+        assert_eq!(
+            (pairing.id, pairing.auto, pairing.outgoing, pairing.kind),
+            (id, true, true, ConversationKind::Sync)
+        );
+        assert_eq!(nearby.slot(id).as_mut().unwrap().peer_key, Some(peer));
+    }
+
+    #[test]
+    fn an_automatic_syncs_hello_says_so() {
+        let hello = |intent, auto| Message::Hello {
+            version: p2p::protocol::VERSION,
+            name: "iMac".into(),
+            known: true,
+            own: Some(p2p::protocol::Own {
+                intent,
+                vault: VaultState::Locked,
+                entries: None,
+                auto,
+            }),
+            features: Vec::new(),
+        };
+        assert!(says_auto(&hello(Some(Intent::Sync), true)));
+        assert!(!says_auto(&hello(Some(Intent::Sync), false)));
+        assert!(!says_auto(&hello(None, true)));
     }
 
     #[test]

@@ -244,6 +244,19 @@ impl SshConfig {
         Ok(backup)
     }
 
+    /// Like [`Self::save`], for an automatic sync: the backup goes in the
+    /// rotation of automatic syncs' ([`fsutil::auto_backup`]: at most one
+    /// an hour, the newest ten), so the backups of the user's own saves
+    /// reach as far back as without automatic sync.
+    pub fn save_auto(&self, path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fsutil::ensure_private_dir(parent)?;
+        }
+        let backup = fsutil::auto_backup(path, backup_dir)?;
+        fsutil::atomic_write(path, self.to_string().as_bytes(), 0o600)?;
+        Ok(backup)
+    }
+
     /// SHA-256 of the file's bytes (see [`ConfigView::revision`]).
     pub fn revision(&self) -> String {
         fsutil::revision(self.to_string().as_bytes())

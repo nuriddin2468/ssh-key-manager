@@ -249,6 +249,18 @@ impl Schedule {
         }
     }
 
+    /// Drops what is due, for every device: while automatic sync is off,
+    /// nothing that happens makes a sync wait for it to be turned on. The
+    /// next trigger after makes devices due again.
+    pub fn clear(&mut self) {
+        self.changed = None;
+        for peer in self.peers.values_mut() {
+            peer.due = None;
+            peer.failures = 0;
+            peer.retry = None;
+        }
+    }
+
     /// Forgets a device that is no longer one of the user's.
     pub fn forget(&mut self, peer: &PeerKey) {
         self.peers.remove(peer);
@@ -369,6 +381,21 @@ mod tests {
             },
             at,
         );
+    }
+
+    #[test]
+    fn cleared_nothing_is_due_until_the_next_trigger() {
+        let (own, peer) = keys();
+        let t0 = Instant::now();
+        let mut schedule = settled(own, &[peer], t0);
+        let t = t0 + BETWEEN;
+        schedule.changed(t);
+        schedule.clear();
+        assert!(!schedule.is_due(&peer));
+        assert_eq!(schedule.next(t + QUIET), Next::Idle);
+        // The next change counts from itself.
+        schedule.changed(t + secs(60));
+        assert_eq!(schedule.next(t + secs(60)), Next::At(t + secs(60) + QUIET));
     }
 
     #[test]

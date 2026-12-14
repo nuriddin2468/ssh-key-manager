@@ -304,7 +304,16 @@ translates.
     the user confirms, both are recorded, and a computer without a vault gets it, held
     in memory until its user sets a master password (`Vault::join`).
   - `presence` announces this computer to the user's devices while the vault is
-    unlocked, on a port that only takes a sync, and finds theirs.
+    unlocked, on a port that only takes a sync, and finds theirs. With automatic sync on
+    it goes on finding theirs when announcing is off.
+  - `auto` syncs with the user's devices without them ([design](auto-sync.md)): a thread
+    feeds the core's `sync::auto` with the vault's saves by the user, Undos, changes to
+    `~/.ssh/config` and `known_hosts` that no sync wrote, devices found and syncs ended,
+    and starts the syncs it names through the conversation slot. An automatic sync never
+    takes the slot from what the user looks at; a sync, pairing or Undo the user starts
+    waits up to 2 minutes for one to end. It tells of changes that wait in My devices'
+    rows, the tray menu and, while the window isn't in front, a system notification a
+    day per device.
   - `invite` shows the QR code a phone scans (dev builds until the Android app is
     out): a port of its own for one phone, the handshake with the code's key, then
     adding the phone as one of the user's devices; the window stays out of screen

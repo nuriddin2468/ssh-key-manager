@@ -382,12 +382,20 @@ fn items(app: &AppHandle) -> Vec<Item> {
     let unread = app
         .try_state::<SharedNearby>()
         .map_or(0, |nearby| nearby.chat_unread());
+    let waits_from = match vault {
+        Vault::Unlocked => app
+            .try_state::<SharedNearby>()
+            .map(|nearby| nearby.waiting_from())
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     menu::items(&Input {
         vault,
         aliases: &aliases,
         history: &history,
         waiting,
         unread,
+        waits_from: &waits_from,
         tunnels: &tunnels,
     })
 }
@@ -429,6 +437,7 @@ fn act(app: &AppHandle, id: &str) {
         menu::OPEN | menu::NEARBY => show_window(app),
         menu::QUICK => crate::quick::open(app),
         menu::CHATS => page("chats"),
+        menu::DEVICES => page("devices"),
         menu::ALL_HOSTS => page("new-session"),
         // Touch ID or Windows Hello, else the small unlock window: the main
         // window stays as it is.

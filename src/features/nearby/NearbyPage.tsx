@@ -44,7 +44,7 @@ import { AddPhoneDialog } from './AddPhoneDialog';
 import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
-import { clock, isActive, isAddress } from './model';
+import { blocksUser, clock, isAddress } from './model';
 import { setStatus, useContacts, useNearby } from './queries';
 import { useCountdown } from './useCountdown';
 
@@ -113,7 +113,7 @@ export function NearbyPage() {
   const data = status.data;
   const visible = left !== null && left > 0;
   const joining = visible && (data?.joining ?? false);
-  const busy = isActive(data?.pairing) || pair.isPending || addDevice.isPending;
+  const busy = blocksUser(data?.pairing) || pair.isPending || addDevice.isPending;
   const devices = data?.devices ?? [];
 
   return (

@@ -1,8 +1,14 @@
+import type { TFunction } from 'i18next';
 import {
+  CircleAlert,
+  CirclePause,
   Cloud,
   History,
+  Inbox,
+  Info,
   KeyRound,
   Laptop,
+  type LucideIcon,
   MessageSquare,
   MoreHorizontal,
   RefreshCw,
@@ -10,7 +16,7 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient } from '@/api/queries';
@@ -29,7 +35,7 @@ import { Tile } from '@/components/ui/Tile';
 import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
 import { AddPhoneDialog } from './AddPhoneDialog';
-import { isActive } from './model';
+import { autoFailure, blocksUser } from './model';
 import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { PhoneNotices } from './PhoneNotices';
 import { nearbyKeys, setStatus, useMyDevices, useSyncHistory, useVaultCloud } from './queries';
@@ -45,6 +51,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const { t, i18n } = useTranslation();
   const devices = useMyDevices();
   const cloud = useVaultCloud().data ?? null;
+  const notesId = useId();
   const [toRemove, setToRemove] = useState<MyDevice | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
   const [addingPhone, setAddingPhone] = useState(false);
@@ -62,6 +69,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const reachable = useAppMutation((on: boolean) => api.nearbySetReachable(on), {
     onSuccess: setStatus,
   });
+  const auto = useAppMutation((on: boolean) => api.nearbySetAuto(on), { onSuccess: setStatus });
   const remove = useAppMutation(
     (device: MyDevice) => api.nearbyRemoveDevice(device.key, deleteChat),
     {
@@ -75,7 +83,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   // The syncs kept outlive a device removed: their history stays at hand.
   const hasHistory = (useSyncHistory().data?.length ?? 0) > 0;
   const found = new Set(status?.ownFound ?? []);
-  const busy = isActive(status?.pairing) || sync.isPending;
+  const busy = blocksUser(status?.pairing) || sync.isPending;
   const anyFound = others.some((device) => found.has(device.key));
 
   return (
@@ -136,8 +144,11 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         </div>
       ) : others.length > 0 ? (
         <ul className="glass flex flex-col overflow-hidden rounded-2xl">
-          {list.map((device) => {
+          {list.map((device, index) => {
             const here = found.has(device.key);
+            const notes = device.this ? [] : deviceNotes(t, device);
+            // The row's Sync button says what its notes say: what it reviews, or that it teaches automatic sync.
+            const described = notes.length > 0 ? `${notesId}-${index}` : undefined;
             return (
               <li
                 key={device.key}
@@ -194,17 +205,27 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                       </>
                     )}
                   </span>
+                  {described ? (
+                    <span id={described} className="mt-0.5 flex flex-col gap-0.5">
+                      {notes}
+                    </span>
+                  ) : null}
                 </span>
                 {device.this ? null : (
                   <>
+                    {/* With changes waiting, the sync by hand that reviews them. */}
                     <Button
                       size="sm"
                       variant="soft"
                       disabled={!here || busy}
-                      aria-label={t('nearby.devices.syncWith', { name: device.name })}
+                      aria-label={t(
+                        device.waits ? 'nearby.devices.reviewWith' : 'nearby.devices.syncWith',
+                        { name: device.name },
+                      )}
+                      aria-describedby={described}
                       onClick={() => sync.mutate(device.key)}
                     >
-                      {t('nearby.devices.sync')}
+                      {device.waits ? t('nearby.devices.review') : t('nearby.devices.sync')}
                     </Button>
                     <Button
                       size="sm"
@@ -279,13 +300,20 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         </p>
       ) : null}
 
-      <div className="glass rounded-2xl px-1.5 py-1">
+      <div className="glass flex flex-col rounded-2xl px-1.5 py-1">
         <SwitchRow
           label={t('nearby.devices.reachable')}
           hint={t('nearby.devices.reachableHint')}
           checked={status?.reachable ?? true}
           disabled={reachable.isPending}
           onCheckedChange={(on) => reachable.mutate(on)}
+        />
+        <SwitchRow
+          label={t('nearby.devices.auto')}
+          hint={t('nearby.devices.autoHint')}
+          checked={status?.auto ?? false}
+          disabled={auto.isPending}
+          onCheckedChange={(on) => auto.mutate(on)}
         />
       </div>
       <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.what')}</p>
@@ -325,4 +353,63 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       </ConfirmDialog>
     </section>
   );
+}
+
+/** One line under a device's status: what waits for the user, and how automatic syncs go. */
+function DeviceNote({
+  icon: Icon,
+  warning,
+  children,
+}: {
+  icon: LucideIcon;
+  warning?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`flex items-start gap-1.5 text-[12px] leading-[17px] ${warning ? 'text-warning' : 'text-subtle'}`}
+    >
+      <Icon aria-hidden="true" className="mt-px size-3.5 shrink-0" strokeWidth={2} />
+      <span className="min-w-0">{children}</span>
+    </span>
+  );
+}
+
+/**
+ * A device's notes, at most two: the changes from it that wait for the user,
+ * then what automatic syncs with it say (only while they are on here).
+ */
+function deviceNotes(t: TFunction, device: MyDevice): ReactNode[] {
+  const notes: ReactNode[] = [];
+  if (device.waits) {
+    const count = device.waits.changes + device.waits.conflicts;
+    notes.push(
+      <DeviceNote key="waits" icon={Inbox} warning>
+        {t('nearby.devices.waits', { count })}
+      </DeviceNote>,
+    );
+  }
+  const auto = device.auto;
+  if (auto?.type === 'failing') {
+    notes.push(
+      <DeviceNote key="auto" icon={CircleAlert} warning>
+        {t('nearby.devices.autoFailed', {
+          reason: t(`nearby.devices.autoReason.${autoFailure(auto.reason)}`),
+        })}
+      </DeviceNote>,
+    );
+  } else if (auto?.type === 'off') {
+    notes.push(
+      <DeviceNote key="auto" icon={CirclePause}>
+        {t('nearby.devices.autoOffThere')}
+      </DeviceNote>,
+    );
+  } else if (auto?.type === 'learn') {
+    notes.push(
+      <DeviceNote key="auto" icon={Info}>
+        {t('nearby.devices.autoLearn')}
+      </DeviceNote>,
+    );
+  }
+  return notes;
 }

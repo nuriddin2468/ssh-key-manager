@@ -431,6 +431,8 @@ export const api = {
   /** Whether the user's devices can find this computer while the vault is unlocked. */
   nearbySetReachable: (reachable: boolean) =>
     call<NearbyStatus>('nearby_set_reachable', { reachable }),
+  /** Whether this computer syncs automatically with the user's devices that do too. */
+  nearbySetAuto: (on: boolean) => call<NearbyStatus>('nearby_set_auto', { on }),
   /** Syncs with one of the user's devices (its key), or with every one reachable. */
   nearbySync: (key: string | null) => call<void>('nearby_sync', { key }),
   /** The user's decisions on what a sync brings. */

@@ -14,6 +14,9 @@
 //!
 //! The app also browses for the same service, to tell the user which of
 //! their devices are reachable and to have their addresses for a sync.
+//! With automatic sync on, it browses while the vault is unlocked even when
+//! the user turned announcing off: browsing announces nothing, and this
+//! computer then connects to the others itself ([`super::auto`]).
 //!
 //! [`OwnKey::presence_name`]: sshkm_core::p2p::own::OwnKey::presence_name
 
@@ -41,12 +44,18 @@ const CHECK_EVERY: Duration = Duration::from_secs(5);
 /// version can't sync with.
 const OWN_VERSION: &str = "2";
 
-/// This computer, announced to the user's devices.
+/// Looking for the user's devices, and this computer announced to them
+/// unless the user turned that off.
 pub(super) struct Presence {
     key: OwnKey,
     /// The user's other devices, to recognise.
     devices: Vec<PeerKey>,
     window: u64,
+    pub announced: Option<Announced>,
+}
+
+/// This computer, announced to the user's devices.
+pub(super) struct Announced {
     fullname: String,
     stop: Arc<AtomicBool>,
 }
@@ -82,26 +91,30 @@ impl Nearby {
         let Ok(state) = self.state() else {
             return;
         };
-        let (running, reachable, current_window) = {
+        let (running, reachable, auto, current_window) = {
             let inner = self.lock();
             (
-                inner.presence.as_ref().map(|p| p.window),
+                inner
+                    .presence
+                    .as_ref()
+                    .map(|p| (p.window, p.announced.is_some())),
                 inner.settings.reachable != Some(false),
+                inner.settings.auto == Some(true),
                 window(now()),
             )
         };
-        if !reachable || !state.vault.is_unlocked() {
+        if !(reachable || auto) || !state.vault.is_unlocked() {
             if running.is_some() {
                 self.stop_presence();
             }
             return;
         }
-        if running == Some(current_window) {
+        if running == Some((current_window, reachable)) {
             return;
         }
         match self.wanted() {
             Some(wanted) => {
-                if let Err(error) = self.start_presence(wanted, current_window) {
+                if let Err(error) = self.start_presence(wanted, current_window, reachable) {
                     log::warn!("nearby: could not announce to own devices: {error}");
                 }
             }
@@ -169,46 +182,38 @@ impl Nearby {
         }
     }
 
-    /// Announces this computer under the name for `window`, on a new port
-    /// each window, so neither the name nor the port links one window to
-    /// the next.
-    fn start_presence(self: &Arc<Self>, wanted: Wanted, window: u64) -> AppResult<()> {
+    /// Looks for the user's devices with the names of `window`, and, with
+    /// `announce`, announces this computer under its name for it, on a new
+    /// port each window, so neither the name nor the port links one window
+    /// to the next.
+    fn start_presence(
+        self: &Arc<Self>,
+        wanted: Wanted,
+        window: u64,
+        announce: bool,
+    ) -> AppResult<()> {
         let mut inner = self.lock();
         let daemon = mdns(&mut inner)?;
-        let instance = wanted.key.presence_name(&wanted.me, window);
         let fresh = match inner.presence.take() {
             Some(old) => {
-                let _ = daemon.unregister(&old.fullname);
-                old.stop.store(true, Ordering::SeqCst);
+                if let Some(announced) = old.announced {
+                    let _ = daemon.unregister(&announced.fullname);
+                    announced.stop.store(true, Ordering::SeqCst);
+                }
                 false
             }
             None => true,
         };
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
-        let info = ServiceInfo::new(
-            OWN_SERVICE_TYPE,
-            &instance,
-            &format!("{instance}.local."),
-            (),
-            port,
-            &[("v", OWN_VERSION)][..],
-        )
-        .map_err(mdns_error)?
-        .enable_addr_auto();
-        let fullname = info.get_fullname().to_owned();
-        daemon.register(info).map_err(mdns_error)?;
-        let stop = Arc::new(AtomicBool::new(false));
-        let nearby = Arc::clone(self);
-        let flag = Arc::clone(&stop);
-        thread::spawn(move || nearby.listen_for_own(&listener, &flag));
+        let announced = if announce {
+            Some(self.announce_own(&daemon, &wanted, window)?)
+        } else {
+            None
+        };
         inner.presence = Some(Presence {
             key: wanted.key,
             devices: wanted.devices,
             window,
-            fullname,
-            stop,
+            announced,
         });
         if fresh {
             let events = daemon.browse(OWN_SERVICE_TYPE).map_err(mdns_error)?;
@@ -228,12 +233,56 @@ impl Nearby {
         Ok(())
     }
 
+    /// Announces this computer under its name for `window`, and listens on
+    /// the port the announcement names.
+    fn announce_own(
+        self: &Arc<Self>,
+        daemon: &mdns_sd::ServiceDaemon,
+        wanted: &Wanted,
+        window: u64,
+    ) -> AppResult<Announced> {
+        let instance = wanted.key.presence_name(&wanted.me, window);
+        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let info = ServiceInfo::new(
+            OWN_SERVICE_TYPE,
+            &instance,
+            &format!("{instance}.local."),
+            (),
+            port,
+            &[("v", OWN_VERSION)][..],
+        )
+        .map_err(mdns_error)?
+        .enable_addr_auto();
+        let fullname = info.get_fullname().to_owned();
+        daemon.register(info).map_err(mdns_error)?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let nearby = Arc::clone(self);
+        let flag = Arc::clone(&stop);
+        thread::spawn(move || nearby.listen_for_own(&listener, &flag));
+        Ok(Announced { fullname, stop })
+    }
+
+    /// Whether this computer is announced to the user's devices now: they
+    /// can reach it.
+    pub(super) fn announced(&self) -> bool {
+        self.lock()
+            .presence
+            .as_ref()
+            .is_some_and(|presence| presence.announced.is_some())
+    }
+
     fn stop_presence(&self) {
         let mut inner = self.lock();
         if let Some(presence) = inner.presence.take() {
-            presence.stop.store(true, Ordering::SeqCst);
+            if let Some(announced) = &presence.announced {
+                announced.stop.store(true, Ordering::SeqCst);
+            }
             if let Some(daemon) = &inner.mdns {
-                let _ = daemon.unregister(&presence.fullname);
+                if let Some(announced) = &presence.announced {
+                    let _ = daemon.unregister(&announced.fullname);
+                }
                 let _ = daemon.stop_browse(OWN_SERVICE_TYPE);
             }
         }
@@ -269,9 +318,11 @@ impl Nearby {
                     .fullname
                     .strip_suffix(&format!(".{OWN_SERVICE_TYPE}"))
                     .unwrap_or_default();
-                if service.fullname == presence.fullname
-                    || service.get_property_val_str("v") != Some(OWN_VERSION)
-                {
+                let mine = presence
+                    .announced
+                    .as_ref()
+                    .is_some_and(|announced| announced.fullname == service.fullname);
+                if mine || service.get_property_val_str("v") != Some(OWN_VERSION) {
                     return true;
                 }
                 let Some(key) =

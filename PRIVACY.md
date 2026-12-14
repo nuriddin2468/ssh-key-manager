@@ -183,6 +183,11 @@ It talks to the local network only for **Nearby**, and only when you ask:
   The vault's paired browsers and other settings of this computer stay on it. If your
   vault is in a cloud folder, its entries don't go this way: the cloud service
   already keeps the file in step.
+- With **Sync automatically** on (in **Nearby → My devices**, off unless you turn it
+  on), the same sync happens without you pressing Sync, with your computers on this
+  network that have it on too, while your vault is unlocked. What needs your choice
+  waits for you. The app may then show a system notification that changes from one of
+  your computers wait for you; it names the computer, never what changed.
 
 Each computer you pair with is recorded in your vault with the name it gave and the
 date, and so is each of your own computers. You can remove them on the Nearby page.

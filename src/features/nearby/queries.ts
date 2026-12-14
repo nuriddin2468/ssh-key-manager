@@ -9,8 +9,12 @@ import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { invalidateAll, queryClient, useVaultStatus } from '@/api/queries';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
+import type { Pairing } from '@/bindings/Pairing';
+import type { SyncSummary } from '@/bindings/SyncSummary';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import i18n from '@/i18n';
-import { summaryLine } from './model';
+import { changedHere, summaryLine } from './model';
+import { openSyncHistory } from './syncHistory';
 
 /** Emitted by the backend with the whole status (see `nearby/mod.rs`). */
 const CHANGED_EVENT = 'nearby-changed';
@@ -104,6 +108,9 @@ export function useSyncRecord(id: string | null) {
   });
 }
 
+/** A sync's toast keeps to three lines: a long summary is in the history. */
+const SHORT_DESCRIPTION = '!line-clamp-3';
+
 /** Steps after which the vault or `~/.ssh` changed. */
 const CHANGES = new Set(['received', 'added', 'joined', 'synced']);
 
@@ -115,14 +122,48 @@ export function setStatus(status: NearbyStatus): void {
   const step = pairing?.phase.type;
   const was = before?.pairing?.id === pairing?.id ? before?.pairing?.phase.type : undefined;
   if (!pairing || !step || step === was) return;
+  const phase = pairing.phase;
+  // An automatic sync that changed nothing here has nothing to show.
+  const unchanged = pairing.auto && (phase.type !== 'synced' || !changedHere(phase.summary));
   // Something went into the vault or ~/.ssh: show it everywhere.
-  if (CHANGES.has(step)) void invalidateAll();
-  // A sync another of the user's devices started: only a word about it.
-  if (pairing.phase.type === 'synced' && pairing.kind === 'sync' && !pairing.outgoing) {
-    toast.success(i18n.t('nearby.sync.notice', { peer: pairing.peer ?? '' }), {
-      description: summaryLine(i18n.t, pairing.phase.summary),
-    });
-  }
+  if (CHANGES.has(step) && !unchanged) void invalidateAll();
+  // A sync ended: the devices' rows say what waits and how syncs went.
+  else if (pairing.kind === 'sync' && (step === 'synced' || step === 'failed'))
+    void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
+  if (phase.type === 'synced') syncNotice(pairing, phase.summary);
+}
+
+/**
+ * A word after a sync the user didn't watch: one another of their devices
+ * started, or an automatic one that changed something here or left changes
+ * waiting, while the window shows. "Undo…" opens its Undo when the history
+ * keeps it.
+ */
+function syncNotice(pairing: Pairing, summary: SyncSummary): void {
+  if (pairing.kind !== 'sync' || (pairing.outgoing && !pairing.auto)) return;
+  const changed = changedHere(summary);
+  const waiting = summary.deferred + summary.conflicts;
+  if (pairing.auto && (document.visibilityState !== 'visible' || (!changed && waiting === 0)))
+    return;
+  // First what waits, as the device's row says it (a sync by hand reviews
+  // it), then what changed: at most three lines, the rest in the history.
+  const lines: string[] = waiting > 0 ? [i18n.t('nearby.devices.waits', { count: waiting })] : [];
+  if (changed || !pairing.auto) lines.push(summaryLine(i18n.t, summary));
+  // Nothing changed here: nothing to undo.
+  const record = changed ? summary.record : null;
+  toast.success(i18n.t('nearby.sync.notice', { peer: pairing.peer ?? '' }), {
+    description: lines.join('; '),
+    classNames: { ...TOAST_ACTION_CLASSES, description: SHORT_DESCRIPTION },
+    ...(record
+      ? {
+          duration: 10_000,
+          action: {
+            label: i18n.t('nearby.sync.undoToast'),
+            onClick: () => openSyncHistory({ record, undo: true }),
+          },
+        }
+      : {}),
+  });
 }
 
 /** App-wide: follows the backend's events. Mounted once in the shell. */

@@ -347,9 +347,13 @@ pub trait SyncUi: Send + Sync {
     fn allow_risky_variables(&self, peer: String, environments: Vec<RiskyEnvironment>) -> bool;
     /// A sync a computer started ended.
     fn ended(&self, end: SyncEnd);
-    /// Whether an automatic sync a computer starts may go on now: never
-    /// over what this user looks at (a sync's summary, a review), so the
-    /// phone hangs up on it, and the computer takes it for busy.
+    /// Whether an automatic sync may go on now. One a computer starts:
+    /// never over what this user looks at (a sync's summary, a review), so
+    /// the phone hangs up on it, and the computer takes it for busy. One
+    /// this phone starts ([`PhoneDevice::auto_sync`]) is asked once it has
+    /// the phone's turn, before it dials: a cancel that came before the turn
+    /// doesn't stand, so the app says here whether it still takes it (on
+    /// screen, unlocked, nothing held).
     fn takes_auto(&self) -> bool;
     /// An automatic sync a computer started ended: nothing was shown of
     /// it, and nobody was asked anything.
@@ -562,6 +566,11 @@ impl PhoneDevice {
                 reason: reason.into(),
             })
         };
+        // A cancel from now on stands; one that came before the turn
+        // didn't (`turn` clears it): the app says whether it still takes it.
+        if auto && !ui.takes_auto() {
+            return early(PairingFailure::Cancelled);
+        }
         let Some(key) = self.session_key() else {
             return early(match self.unkeyed() {
                 Failure::VaultLocked => PairingFailure::VaultLocked,
@@ -872,22 +881,21 @@ impl PhoneDevice {
             let Ok(hello) = session.recv() else {
                 return;
             };
-            // An automatic sync never takes the phone from what its user
-            // looks at: hung up on, the computer takes it for busy and tries
-            // again later. With the switch off here, it goes on as far as
-            // the `Hello`s, which turn it away.
             let auto = says_auto(&hello);
-            if auto && device.auto.on() && !ui.takes_auto() {
-                return;
-            }
             let session = session.map_stream(Deadline::into_inner);
             drop(place);
             let Some(_turn) = device.turn() else {
                 return;
             };
-            if let Ok(socket) = session.stream().try_clone() {
-                *lock(&device.socket) = Some(socket);
+            // An automatic sync never takes the phone from what its user
+            // looks at: hung up on, the computer takes it for busy and tries
+            // again later. Asked once it has the turn, so the app's cancel
+            // from then on (a code being scanned) stands. With the switch
+            // off here, it goes on as far as the `Hello`s, which turn it away.
+            if auto && device.auto.on() && !ui.takes_auto() {
+                return;
             }
+            device.hold(session.stream());
             // Nothing shows an automatic one, nor counts it as use.
             if !auto {
                 ui.started(device.known_name(peer), true);

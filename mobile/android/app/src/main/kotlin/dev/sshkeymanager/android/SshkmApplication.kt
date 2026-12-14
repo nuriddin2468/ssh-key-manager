@@ -13,7 +13,7 @@ import androidx.annotation.VisibleForTesting
  *
  * Holds the [AppGraph], and tells the vault when the app comes on screen and
  * leaves it, for locking after a while away, and automatic syncs, which run
- * only on screen.
+ * only while [MainActivity] is on screen.
  */
 class SshkmApplication : Application() {
     private var current: AppGraph? = null
@@ -63,22 +63,23 @@ class SshkmApplication : Application() {
         override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
-    /** Counts the app's started activities: the app is on screen while there is one. */
+    /**
+     * Counts the app's started activities: the app is on screen while there
+     * is one. Automatic syncs count only [MainActivity], where what they
+     * tell shows: not autofill's activity over another app.
+     */
     private inner class OnScreen : ActivityLifecycleCallbacks {
         private var started = 0
+        private var main = 0
 
         override fun onActivityStarted(activity: Activity) {
-            if (started++ == 0) {
-                graph.session.appForeground()
-                graph.autoSync.foreground()
-            }
+            if (started++ == 0) graph.session.appForeground()
+            if (activity is MainActivity && main++ == 0) graph.autoSync.foreground()
         }
 
         override fun onActivityStopped(activity: Activity) {
-            if (--started == 0) {
-                graph.session.appBackground()
-                graph.autoSync.background()
-            }
+            if (--started == 0) graph.session.appBackground()
+            if (activity is MainActivity && --main == 0) graph.autoSync.background()
         }
 
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

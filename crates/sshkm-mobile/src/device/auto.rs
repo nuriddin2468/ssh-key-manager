@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use sshkm_core::p2p::PeerKey;
-use sshkm_core::p2p::conversation::{PairingPhase, store};
+use sshkm_core::p2p::conversation::{PairingFailure, PairingPhase, store};
 use sshkm_core::p2p::net::on_local_network;
 use sshkm_core::sync::auto::{self, Ended, Next, Note, Outcome, Schedule, Tries, busy_wait};
 
@@ -260,7 +260,9 @@ impl PhoneDevice {
     /// started it (`outgoing`) or the other device did; automatically
     /// (`auto`) or by hand. The schedule and the row hear of it, whether the
     /// switch is on or not: an automatic sync a lock ended is over, and the
-    /// next one may start.
+    /// next one may start. One the app called off ([`Self::cancel`]: a
+    /// lock, the app leaving the screen, the scanner) ended `Cancelled`,
+    /// however the hang-up showed: nothing is held against the other.
     pub(super) fn heard(
         &self,
         peer: PeerKey,
@@ -269,6 +271,13 @@ impl PhoneDevice {
         auto: bool,
         end: &PairingPhase,
     ) {
+        let called_off = PairingPhase::Failed {
+            reason: PairingFailure::Cancelled,
+        };
+        let end = match end {
+            PairingPhase::Failed { .. } if self.is_cancelled() => &called_off,
+            end => end,
+        };
         let outcome = Outcome {
             end,
             outgoing,

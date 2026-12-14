@@ -265,7 +265,8 @@ desktop's in PR 2, the phone's in PR 3.
 **Decided: the phone auto-syncs only while the app is open and unlocked (decision 5).**
 
 - **When**: the vault unlocks, or the app comes to the front with the vault unlocked; and 15
-  seconds after a change on the phone, while it is open. Each time it browses
+  seconds after a change on the phone, while it is open. "The front" is the app's own screens:
+  autofill's over another app doesn't count. Each time it browses
   (`NsdManager`, the multicast lock on Android 10–13) for up to 30 seconds and syncs with each
   of the user's devices it finds that has auto sync on, one at a time, then stops browsing. A
   device it found that is due within 2 minutes (the 2 minutes between syncs with one device)
@@ -281,18 +282,21 @@ desktop's in PR 2, the phone's in PR 3.
 - **Permissions**: turning the switch on is when `ACCESS_LOCAL_NETWORK` is asked for (Android
   17), if it wasn't allowed already. Auto sync never asks on its own; denied, the screen's own
   note says why, above the switch, with Open settings (one message for both).
-- **Switching apps**: coming to the front browses only if the last browse ended more than 2
-  minutes ago, and a device synced in the last 2 minutes isn't synced again (the limit per
+- **Switching apps**: coming to the front browses only if the last browse that ran its course
+  ended more than 2 minutes ago (one cut short by leaving doesn't count), and a device synced in the last 2 minutes isn't synced again (the limit per
   device, section 1). Going back and forth between apps doesn't browse and sync each time.
 - **Auto-lock**: an auto sync doesn't count as use, as on a computer.
 - **What the user is looking at comes first** (section 3): no auto sync starts while a sync's
   summary or review is on the Devices screen, the QR scanner or the codes are open, or an Undo
   preview is; once they close, it browses again. Opening the scanner or the codes stops a
-  running auto sync. A sync by hand (or an Undo) waits for one already running, as on a
+  running auto sync, the phone's or a computer's. A sync by hand (or an Undo) waits for one already running, as on a
   computer, and is turned away as busy only after the 2 minutes and 15 seconds; a computer's
   auto sync that comes while the user's own one shows is hung up on as busy.
 - **Locking** ends a running auto sync and the browse, and keeps what was due for the next
-  unlock. While locked nothing is dialled; with the switch off the phone neither browses nor
+  unlock. An auto sync the app stops (a lock, leaving the app, the scanner) ends as called off,
+  however the hang-up shows: nothing is held against the other device. Its cancel stands from
+  when the sync has the phone's one turn; the core then asks the app whether it still takes the
+  sync, so a stop just before it is not lost. While locked nothing is dialled; with the switch off the phone neither browses nor
   sends its own-device identity for an auto sync.
 - **Starting with it on**: the 15 seconds after turning the switch on (section 6) are only
   for the user's switch; an app that starts with the switch already on syncs with the devices

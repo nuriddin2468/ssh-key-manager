@@ -703,7 +703,7 @@ class DevicesViewModel(
         }
 
         // Nothing shows here (no sync, no summary) and nothing else holds them.
-        override fun takesAuto(): Boolean = state.value.sync == SyncState.Idle && auto.takes()
+        override fun takesAuto(): Boolean = state.value.sync == SyncState.Idle && auto.answer()
 
         override fun autoEnded(end: SyncEnd) = auto.heard(end)
     }

@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -336,7 +337,7 @@ private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWOR
 private const val MAX_NAME = 64
 
 @Composable
-private fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: () -> Unit, onRename: () -> Unit) {
+internal fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: () -> Unit, onRename: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -474,9 +475,12 @@ private fun autoReason(reason: Failure): Int =
 @Composable
 private fun RowNote(icon: ImageVector, text: String, warning: Boolean = false) {
     val color = if (warning) AppTheme.notes.warning.icon else MaterialTheme.colorScheme.onSurfaceVariant
+    val style = MaterialTheme.typography.bodySmall
+    // As tall as a line of the note, whatever the text size.
+    val size = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.padding(top = 1.dp).size(16.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(size))
+        Text(text, style = style, color = color)
     }
 }
 
@@ -672,6 +676,7 @@ private fun ReviewScreen(
     val apply = remember { mutableStateMapOf<String, Boolean>() }
     var delete by remember { mutableStateOf(false) }
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.review_title, peer), onBack = { onDecide(null) }) },
     ) { padding ->

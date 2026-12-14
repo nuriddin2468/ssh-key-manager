@@ -64,6 +64,9 @@ class AutoSyncTest {
         /** Runs as the core is told who is here: what happens meanwhile. */
         var meanwhile: () -> Unit = {}
 
+        /** Runs while a sync runs, once it has the phone's turn: what happens meanwhile. */
+        var during: (SyncUi) -> Unit = {}
+
         override fun setOn(on: Boolean, byUser: Boolean) {
             told += "on=$on byUser=$byUser"
         }
@@ -85,6 +88,7 @@ class AutoSyncTest {
 
         override fun sync(device: FoundDevice, ui: SyncUi): SyncEnd {
             synced += device.key
+            during(ui)
             return sync(device)
         }
 
@@ -330,6 +334,19 @@ class AutoSyncTest {
         }
 
     @Test
+    fun a_look_cut_short_has_the_next_front_look_again() =
+        test {
+            val world = World(this)
+            world.open()
+            // Left two seconds in: that look didn't count.
+            advanceTimeBy(2_000)
+            world.auto.background()
+            assertFalse(world.browse.looking)
+            world.auto.foreground()
+            assertEquals(2, world.browse.starts)
+        }
+
+    @Test
     fun a_change_here_is_told_the_core_and_looks_once_it_has_been_quiet() =
         test {
             val world = World(this)
@@ -363,13 +380,19 @@ class AutoSyncTest {
         test {
             val world = World(this, io = StandardTestDispatcher(testScheduler))
             world.core.sync = { SyncEnd.Failed(null, Failure.VAULT_LOCKED) }
+            // The sync runs; the vault locks meanwhile.
+            var goesOn = true
+            world.core.during = { ui ->
+                world.auto.locked()
+                goesOn = ui.takesAuto()
+            }
             world.open()
             world.browse.find("mac")
-            // The sync runs; the vault locks meanwhile.
-            world.auto.locked()
             runCurrent()
             assertEquals(listOf("mac"), world.core.synced)
             assertEquals(1, world.core.cancelled)
+            // Asked once the sync has the turn, the app says it doesn't go on.
+            assertFalse(goesOn)
             assertFalse(world.browse.looking)
             assertEquals("present=", world.core.told.last())
             // Not switched off: nothing the core keeps due is dropped.
@@ -390,11 +413,35 @@ class AutoSyncTest {
         test {
             val world = World(this, io = StandardTestDispatcher(testScheduler))
             world.core.sync = { SyncEnd.Failed(null, Failure.CANCELLED) }
+            val goesOn = mutableListOf<Boolean>()
+            world.core.during = { ui ->
+                goesOn += ui.takesAuto()
+                world.auto.background()
+                goesOn += ui.takesAuto()
+            }
             world.open()
             world.browse.find("mac")
+            runCurrent()
+            assertEquals(listOf("mac"), world.core.synced)
+            assertEquals(1, world.core.cancelled)
+            assertFalse(world.browse.looking)
+            // The core asks once the sync has the phone's turn, as a cancel
+            // before it is lost: the app says whether it still takes it.
+            assertEquals(listOf(true, false), goesOn)
+        }
+
+    @Test
+    fun a_sync_stopped_before_it_begins_never_begins() =
+        test {
+            val world = World(this, io = StandardTestDispatcher(testScheduler))
+            world.open()
+            world.browse.find("mac")
+            // Due, and handed to the core's thread, which hasn't got to it:
+            // the app leaves the screen.
             world.auto.background()
             runCurrent()
-            assertEquals(1, world.core.cancelled)
+            assertEquals(emptyList<String>(), world.core.synced)
+            assertTrue(world.notices.isEmpty())
             assertFalse(world.browse.looking)
         }
 
@@ -426,8 +473,31 @@ class AutoSyncTest {
         test {
             val world = World(this, io = StandardTestDispatcher(testScheduler))
             world.core.sync = { SyncEnd.Failed(null, Failure.CANCELLED) }
+            var goesOn = true
+            world.core.during = { ui ->
+                world.auto.hold(Hold.CODE, true)
+                goesOn = ui.takesAuto()
+            }
             world.open()
             world.browse.find("mac")
+            runCurrent()
+            assertEquals(listOf("mac"), world.core.synced)
+            assertEquals(1, world.core.cancelled)
+            assertFalse(goesOn)
+        }
+
+    @Test
+    fun a_code_being_scanned_stops_a_computers_automatic_sync_too() =
+        test {
+            val world = World(this, io = StandardTestDispatcher(testScheduler))
+            world.open()
+            assertTrue(world.auto.answer())
+            world.auto.hold(Hold.CODE, true)
+            runCurrent()
+            assertEquals(1, world.core.cancelled)
+            // Ended: a code being scanned again stops nothing.
+            world.auto.hold(Hold.CODE, false)
+            world.auto.heard(SyncEnd.Failed(null, Failure.CANCELLED))
             world.auto.hold(Hold.CODE, true)
             runCurrent()
             assertEquals(1, world.core.cancelled)

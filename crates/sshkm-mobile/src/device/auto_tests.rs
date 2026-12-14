@@ -2,6 +2,7 @@
 //! dialled, what the rows say, what a computer's automatic sync shows, and
 //! what a lock leaves.
 
+use std::io::Read;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -9,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sshkm_core::p2p::conversation::{PairingFailure, PairingPhase, store};
-use sshkm_core::p2p::{PeerKey, connect_own};
+use sshkm_core::p2p::{Message, PeerKey, accept_own, connect_own};
 
 use super::sync::Goal;
 use super::sync_tests::{
@@ -370,4 +371,114 @@ fn an_automatic_sync_while_the_phone_is_busy_waits_a_moment() {
     drop(turn);
     // Tried again in a moment, nothing held against the computer.
     assert_eq!(row(&pair, true), None);
+}
+
+#[test]
+fn an_automatic_sync_the_app_calls_off_holds_nothing_against_the_other() {
+    let pair = taught();
+    // Due at once, as when the app starts with the switch on and finds it.
+    pair.phone.set_auto_sync(false, true);
+    pair.phone.heard(
+        computer_key(&pair),
+        ten_minutes_ago(),
+        true,
+        false,
+        &PairingPhase::Synced {
+            summary: sshkm_core::p2p::conversation::SyncSummary::default(),
+        },
+    );
+    pair.phone.set_auto_sync(true, false);
+    pair.phone.auto_present(vec![found(&pair)]);
+    let due = AutoNext::Sync {
+        key: pair.computer.key(),
+    };
+    assert_eq!(pair.phone.auto_next(), due);
+
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let at = listener.local_addr().unwrap();
+    let key = pair.computer.session_key().unwrap();
+    let peer = computer_key(&pair);
+    let nobody: Arc<dyn SyncUi> = Arc::new(SyncUser::default());
+    // The app calls it off (a lock, the app leaving the screen, the
+    // scanner) before the computer says a word, and while they talk: six
+    // times each, more than would have the row say it failed.
+    for talking in [false; 6].into_iter().chain([true; 6]) {
+        thread::scope(|scope| {
+            let computer = scope.spawn(|| {
+                let (mut stream, _) = listener.accept().unwrap();
+                if talking {
+                    let mut session = accept_own(stream, &pair.computer.identity, &key).unwrap();
+                    // The phone's `Hello`, then the hang-up.
+                    let _: Result<Message, _> = session.recv();
+                    let _: Result<Message, _> = session.recv();
+                } else {
+                    let _ = stream.read_to_end(&mut Vec::new());
+                }
+            });
+            let phone = scope.spawn(|| pair.phone.sync_at(&[at], Some(peer), &nobody, Goal::Auto));
+            let begun = || {
+                if talking {
+                    crate::vault::lock(&pair.phone.current).is_some()
+                } else {
+                    crate::vault::lock(&pair.phone.socket).is_some()
+                }
+            };
+            while !begun() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            pair.phone.cancel();
+            assert_eq!(failed(&phone.join().unwrap()), Failure::Cancelled);
+            computer.join().unwrap();
+        });
+    }
+    // However the hang-up showed: no failure on the row, and still due.
+    assert_eq!((row(&pair, true), pair.phone.auto_next()), (None, due));
+}
+
+#[test]
+fn an_automatic_sync_the_app_stopped_as_it_began_dials_nobody() {
+    let pair = taught();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let at = listener.local_addr().unwrap();
+    // The app left the screen as the sync began: its cancel came before
+    // the sync had the phone's turn, which clears it.
+    pair.phone.cancel();
+    let user = Arc::new(SyncUser::default());
+    user.looking.store(true, Ordering::SeqCst);
+    let ui: Arc<dyn SyncUi> = user;
+    let end = pair
+        .phone
+        .sync_at(&[at], Some(computer_key(&pair)), &ui, Goal::Auto);
+    // Asked once it has the turn, the app no longer takes it: nobody is
+    // dialled, and nothing is held against the computer.
+    assert_eq!(failed(&end), Failure::Cancelled);
+    assert!(listener.accept().is_err());
+    assert_eq!(row(&pair, true), None);
+    assert!(!pair.phone.busy.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_computers_automatic_sync_the_app_stops_just_after_taking_it_stops() {
+    let pair = taught();
+    add_login(&pair.computer, "Bank", "b1");
+    let user = Arc::new(SyncUser::default());
+    // The app takes it, then a code is scanned at once: its cancel comes
+    // after the sync has the phone's turn, so it stands.
+    let phone = Arc::clone(&pair.phone);
+    *crate::vault::lock(&user.on_take) = Some(Box::new(move || phone.cancel()));
+    let end = computer_calls(&pair, Goal::Auto, &user);
+    assert!(matches!(end, SyncEnd::Failed { .. }), "{end:?}");
+    assert!(!titles(&pair.phone).contains(&"Bank".to_owned()));
+    let ended = user.auto_ended.lock().unwrap().clone();
+    assert!(
+        matches!(
+            &ended[..],
+            [SyncEnd::Failed {
+                reason: Failure::Cancelled,
+                ..
+            }]
+        ),
+        "{ended:?}"
+    );
 }

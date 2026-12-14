@@ -61,7 +61,6 @@ import dev.sshkeymanager.android.settings.SettingsScreen
 import dev.sshkeymanager.android.settings.SettingsViewModel
 import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.devices.AutoNotice
-import dev.sshkeymanager.android.devices.AutoSync
 import dev.sshkeymanager.android.devices.DevicesScreen
 import dev.sshkeymanager.android.devices.Hold
 import dev.sshkeymanager.android.devices.DevicesViewModel
@@ -102,6 +101,7 @@ import dev.sshkeymanager.android.update.UpdateDialogs
 import dev.sshkeymanager.android.update.UpdateSettings
 import dev.sshkeymanager.android.update.rememberUpdateFlow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /** The app: whichever screen the vault's state calls for. */
@@ -150,7 +150,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
     BackHandler(enabled = navigator.entries.size > 1) { navigator.pop() }
     val back: () -> Unit = { navigator.pop() }
     val snackbar = remember { SnackbarHostState() }
-    AutoSyncNotices(graph.autoSync, snackbar, navigator)
+    AutoSyncNotices(graph.autoSync.notices, snackbar, navigator)
     // What no automatic sync takes the phone's turn from, while it is on top.
     val hold =
         when (entry.route) {
@@ -370,14 +370,14 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
 
 /**
  * What an automatic sync tells, on whichever screen is in front: what it
- * changed here, with Undo…, or that changes wait (not while My devices,
- * whose rows say it, is in front).
+ * changed here, with Undo…, or that changes wait, with Open for My devices
+ * (on My devices, without it: the row says what waits).
  */
 @Composable
-private fun AutoSyncNotices(auto: AutoSync, snackbar: SnackbarHostState, navigator: Navigator) {
+internal fun AutoSyncNotices(notices: Flow<AutoNotice>, snackbar: SnackbarHostState, navigator: Navigator) {
     val resources = LocalResources.current
-    LaunchedEffect(auto) {
-        auto.notices.collect { notice ->
+    LaunchedEffect(notices) {
+        notices.collect { notice ->
             val (text, action, open) =
                 when (notice) {
                     is AutoNotice.Synced ->

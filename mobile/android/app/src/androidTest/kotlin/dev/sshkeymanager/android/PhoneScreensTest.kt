@@ -2,10 +2,14 @@ package dev.sshkeymanager.android
 
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -13,16 +17,21 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.sshkeymanager.android.core.Answer
+import dev.sshkeymanager.android.core.AutoNote
 import dev.sshkeymanager.android.core.CodeKind
 import dev.sshkeymanager.android.core.ConversationUi
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.DeviceWaits
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PairingEnd
 import dev.sshkeymanager.android.core.Step
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.ThereReport
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.devices.AutoNotice
+import dev.sshkeymanager.android.devices.DeviceRow
 import dev.sshkeymanager.android.devices.SyncState
 import dev.sshkeymanager.android.devices.SyncStatus
 import dev.sshkeymanager.android.pairing.CheckedCode
@@ -30,9 +39,13 @@ import dev.sshkeymanager.android.pairing.PairingBridge
 import dev.sshkeymanager.android.pairing.PairingFlow
 import dev.sshkeymanager.android.pairing.PairingViewModel
 import dev.sshkeymanager.android.setup.receivedSummary
+import dev.sshkeymanager.android.ui.AutoSyncNotices
+import dev.sshkeymanager.android.ui.Navigator
+import dev.sshkeymanager.android.ui.Route
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -41,7 +54,8 @@ import org.junit.runner.RunWith
 /**
  * What the phone's screens show at the moments the first run with a real
  * phone looked at: the six digits at the code compare, a sync that failed,
- * what a sync changed on both sides, and what came with a vault.
+ * what a sync changed on both sides, and what came with a vault; and what
+ * automatic syncs show: a row's notes and the snackbar after one.
  */
 @RunWith(AndroidJUnit4::class)
 class PhoneScreensTest {
@@ -171,5 +185,75 @@ class PhoneScreensTest {
         val russian = resources(Locale.forLanguageTag("ru"))
         assertEquals("5 логинов и 2 пароля от серверов", receivedSummary(russian, 5, 2))
         assertEquals("1 логин", receivedSummary(russian, 1, 0))
+    }
+
+    private fun device(name: String, waits: DeviceWaits? = null, auto: AutoNote? = null) =
+        MyDevice(
+            key = "key of $name",
+            name = name,
+            `this` = false,
+            phone = false,
+            lastSync = null,
+            learnedFrom = null,
+            waits = waits,
+            auto = auto,
+        )
+
+    @Test
+    fun aRowSaysWhatWaitsAndWhatAutomaticSyncsWithItSay() {
+        compose.setContent {
+            Column {
+                DeviceRow(
+                    device("iMac", DeviceWaits(3u, 0u), AutoNote.Failing(Failure.TIMED_OUT)),
+                    here = true,
+                    busy = false,
+                    onSync = {},
+                    onRename = {},
+                )
+                DeviceRow(device("ThinkPad", auto = AutoNote.Learn), here = true, busy = false, onSync = {}, onRename = {})
+            }
+        }
+        // What waits, and why automatic syncs failed; its button reviews.
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.devices_waits, 3, 3)).assertIsDisplayed()
+        compose
+            .onNodeWithText(string(R.string.devices_auto_failed, string(R.string.devices_auto_reason_timed_out)))
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.devices_review_with, "iMac")).assertIsEnabled()
+        // Not taught yet: one sync by hand teaches it.
+        compose.onNodeWithText(string(R.string.devices_auto_learn)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.devices_sync_with, "ThinkPad")).assertIsEnabled()
+    }
+
+    @Test
+    fun anAutomaticSyncsSnackbarOpensItsUndoAndWhatWaitsOpensMyDevicesFromElsewhere() {
+        val notices = MutableSharedFlow<AutoNotice>(extraBufferCapacity = 4)
+        val navigator = Navigator()
+        val snackbar = SnackbarHostState()
+        compose.setContent {
+            SnackbarHost(snackbar)
+            AutoSyncNotices(notices, snackbar, navigator)
+        }
+        compose.waitUntil(5_000) { notices.subscriptionCount.value > 0 }
+
+        // What it changed here, with Undo… for that sync.
+        notices.tryEmit(AutoNotice.Synced("MacBook Pro", 2, "record-1"))
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.auto_synced, 2, "MacBook Pro", 2)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.auto_undo)).performClick()
+        compose.waitForIdle()
+        assertEquals(Route.SyncUndo("record-1"), navigator.top.route)
+
+        // What waits, on My devices: said, with nothing to open.
+        compose.runOnUiThread { navigator.push(Route.Devices) }
+        notices.tryEmit(AutoNotice.Waits("iMac"))
+        compose.onNodeWithText(string(R.string.auto_waits, "iMac")).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.auto_waits_open)).assertDoesNotExist()
+
+        // Elsewhere, Open goes to My devices.
+        compose.runOnUiThread { navigator.pop() }
+        notices.tryEmit(AutoNotice.Waits("Mac mini"))
+        compose.onNodeWithText(string(R.string.auto_waits, "Mac mini")).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.auto_waits_open)).performClick()
+        compose.waitForIdle()
+        assertEquals(Route.Devices, navigator.top.route)
     }
 }

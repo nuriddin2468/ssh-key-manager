@@ -227,7 +227,7 @@ class DevicesTest {
             holds += hold to held
         }
 
-        override fun takes() = takes
+        override fun answer() = takes
 
         override fun heard(end: SyncEnd) {
             heard += end

@@ -7,7 +7,7 @@
 //! either end is what a computer meets.
 
 use std::io::Read as _;
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -40,6 +40,9 @@ pub(super) const MASTER: &str = "phone master password";
 /// What a [`SyncUser`] does with a review before deciding.
 type OnReview = Box<dyn FnMut(&SyncReview) + Send>;
 
+/// What a [`SyncUser`] does as it says it takes an automatic sync.
+type OnTake = Box<dyn Fn() + Send>;
+
 /// A user deciding a sync's review as told, and allowing what is risky
 /// (variables unless `refuses_variables`).
 #[derive(Default)]
@@ -54,6 +57,8 @@ pub(super) struct SyncUser {
     /// Looks at something: an automatic sync a computer starts is hung up
     /// on.
     pub(super) looking: AtomicBool,
+    /// Runs as it says it takes an automatic sync: what happens just after.
+    pub(super) on_take: Mutex<Option<OnTake>>,
     /// How the automatic syncs a computer started ended.
     pub(super) auto_ended: Mutex<Vec<SyncEnd>>,
 }
@@ -84,7 +89,11 @@ impl SyncUi for SyncUser {
     fn ended(&self, _end: SyncEnd) {}
 
     fn takes_auto(&self) -> bool {
-        !self.looking.load(Ordering::SeqCst)
+        let takes = !self.looking.load(Ordering::SeqCst);
+        if let Some(on_take) = lock(&self.on_take).as_ref() {
+            on_take();
+        }
+        takes
     }
 
     fn auto_ended(&self, end: SyncEnd) {
@@ -1031,12 +1040,15 @@ fn a_sync_says_why_it_could_not_begin() {
     // away.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let at = listener.local_addr().unwrap();
-    // It reads the phone's first message, then hangs up: what the phone
-    // meets is the close, not a write cut short (which macOS reports in
-    // ways of its own).
+    // It closes its side at once, then reads all the phone sends till the
+    // phone hangs up too: what the phone meets is the close, whatever the
+    // timing. Closing with the phone's bytes unread would reset the
+    // connection, which shows as a broken pipe, or on macOS as an invalid
+    // argument when the next timeout is set.
     let hangs_up = thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
-        let _ = stream.read(&mut [0; 256]);
+        let _ = stream.shutdown(Shutdown::Write);
+        let _ = stream.read_to_end(&mut Vec::new());
     });
     assert_eq!(
         failed(

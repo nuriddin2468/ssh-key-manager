@@ -160,8 +160,12 @@ interface AutoControl : UserTurn {
 
     fun hold(hold: Hold, held: Boolean)
 
-    /** Whether a computer's automatic sync may go on now. */
-    fun takes(): Boolean
+    /**
+     * A computer's automatic sync asks to go on, once it has the phone's
+     * turn: whether it may. If so, it runs until [heard]; a code being
+     * scanned stops it.
+     */
+    fun answer(): Boolean
 
     /** A computer's automatic sync ended. */
     fun heard(end: SyncEnd)
@@ -180,7 +184,7 @@ interface AutoControl : UserTurn {
 
                 override fun hold(hold: Hold, held: Boolean) = Unit
 
-                override fun takes() = false
+                override fun answer() = false
 
                 override fun heard(end: SyncEnd) = Unit
 
@@ -249,6 +253,9 @@ class AutoSync(
     /** An automatic sync this phone started is running. */
     @Volatile private var syncing = false
 
+    /** A computer's automatic sync is running. */
+    @Volatile private var answering = false
+
     private var window: Job? = null
     private var quiet: Job? = null
 
@@ -261,7 +268,7 @@ class AutoSync(
     /** Counts the triggers that came while a look went on: each has it ask the core again. */
     private val pokes = MutableStateFlow(0)
 
-    /** When the last look ended. */
+    /** When the last look that ran its course ended. */
     private var lookedAt: Long? = null
 
     /** When the latest change was made that no look has covered yet. */
@@ -335,13 +342,26 @@ class AutoSync(
                 val count = (now[hold] ?: 0) + if (held) 1 else -1
                 if (count > 0) now + (hold to count) else now - hold
             }
-            if (held && hold == Hold.CODE) cancelSync()
+            // Pairing needs the phone's turn: an automatic sync, this
+            // phone's or a computer's, stops at its next step.
+            if (held && hold == Hold.CODE && (syncing || answering)) scope.launch(io) { bridge.cancel() }
             if (!held() && wanted) look()
         }
 
-    override fun takes(): Boolean = switch.value && unlocked && front && !held() && !syncing
+    /** Whether a computer's automatic sync may go on now. */
+    fun takes(): Boolean = goesOn() && !syncing
+
+    override fun answer(): Boolean = takes().also { if (it) answering = true }
+
+    /**
+     * Whether an automatic sync may go on: the switch on, the app on screen,
+     * the vault unlocked, nothing held. Read on any thread: what changes it
+     * is set before a sync is stopped.
+     */
+    private fun goesOn() = switch.value && unlocked && front && !held()
 
     override fun heard(end: SyncEnd) {
+        answering = false
         scope.launch { after(end) }
     }
 
@@ -396,23 +416,27 @@ class AutoSync(
             scope.launch(start = CoroutineStart.LAZY) {
                 previous?.join()
                 val found = MutableStateFlow<List<FoundDevice>>(emptyList())
-                discovery.start(
-                    // NsdManager's thread.
-                    onChange = { services -> found.value = bridge.recognize(services, networks.current()) },
-                    onDenied = {},
-                )
                 var done = false
                 try {
+                    discovery.start(
+                        // NsdManager's thread.
+                        onChange = { services -> found.value = bridge.recognize(services, networks.current()) },
+                        onDenied = {},
+                    )
                     syncDue(found)
                     done = true
                 } finally {
                     if (asking === coroutineContext[Job]) asking = null
                     discovery.stop()
-                    val now = clock()
-                    lookedAt = now
-                    // A change this look covered: its quiet time passed while it looked.
-                    if (done && changeAt?.let { it + quietMs <= now } == true) changeAt = null
-                    if (done && held()) wanted = true
+                    // Only a look that ran its course counts: one cut short
+                    // (the app left at once) has the next front look again.
+                    if (done) {
+                        val now = clock()
+                        lookedAt = now
+                        // A change this look covered: its quiet time passed while it looked.
+                        if (changeAt?.let { it + quietMs <= now } == true) changeAt = null
+                        if (held()) wanted = true
+                    }
                     withContext(NonCancellable + calls) { bridge.present(emptyList()) }
                 }
             }
@@ -456,11 +480,14 @@ class AutoSync(
             syncing = true
             val end =
                 try {
-                    withContext(io) { bridge.sync(device, Silent) }
+                    // Stopped before the core's thread got to it: not begun.
+                    // Once it has begun, the core asks [silent] again when it
+                    // has the phone's turn, as a stop until then is lost.
+                    withContext(io) { if (goesOn()) bridge.sync(device, silent) else null }
                 } finally {
                     syncing = false
                 }
-            after(end)
+            end?.let { after(it) }
         }
     }
 
@@ -501,22 +528,26 @@ class AutoSync(
         scope.launch { work() }
     }
 
-    /** Nobody watches an automatic sync this phone started: the core asks it nothing. */
-    private object Silent : SyncUi {
-        override fun started(peer: String?, incoming: Boolean) = Unit
+    /**
+     * Nobody watches an automatic sync this phone started: the core asks it
+     * nothing but, once the sync has the phone's turn, whether it may go on.
+     */
+    private val silent =
+        object : SyncUi {
+            override fun started(peer: String?, incoming: Boolean) = Unit
 
-        override fun decide(peer: String, review: SyncReview): SyncChoices? = null
+            override fun decide(peer: String, review: SyncReview): SyncChoices? = null
 
-        override fun allowRiskyHosts(peer: String, hosts: List<RiskyHost>) = false
+            override fun allowRiskyHosts(peer: String, hosts: List<RiskyHost>) = false
 
-        override fun allowRiskyVariables(peer: String, environments: List<RiskyEnvironment>) = false
+            override fun allowRiskyVariables(peer: String, environments: List<RiskyEnvironment>) = false
 
-        override fun ended(end: SyncEnd) = Unit
+            override fun ended(end: SyncEnd) = Unit
 
-        override fun takesAuto() = false
+            override fun takesAuto() = goesOn()
 
-        override fun autoEnded(end: SyncEnd) = Unit
-    }
+            override fun autoEnded(end: SyncEnd) = Unit
+        }
 
     companion object {
         /** How long a look lasts. */

@@ -1053,6 +1053,8 @@ const uz = {
       otherVault:
         'U kompyuterda oʻz ombori bor, ikki ombor esa hech qachon birlashtirilmaydi. Ikkalasida bitta ombordan foydalaning yoki hali ombori yoʻq kompyuterni qoʻshing.',
       notOwn: 'U kompyuter qurilmangiz emas yoki unda boshqa ombor bor.',
+      autoOff:
+        'Boshqa qurilma avtomatik sinxronlanmaydi, shuning uchun hech narsa oʻzgarmadi. Qoʻlda sinxronlang yoki u yerda «Avtomatik sinxronlash»ni yoqing. Eski ilovani avval yangilang.',
       done: 'Tayyor',
     },
   },

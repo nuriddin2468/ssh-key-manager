@@ -217,6 +217,10 @@ pub enum PairingFailure {
     /// The other computer is not one of the user's devices (any more), or
     /// doesn't have this vault.
     NotOwn,
+    /// An automatic sync with a device that doesn't take part in one:
+    /// automatic sync is off on one side, or the other side's version
+    /// doesn't know it. Nothing was said past the `Hello`s.
+    AutoOff,
 }
 
 /// What the side that connected came for.
@@ -231,6 +235,10 @@ pub enum Purpose<'a> {
     AddDevice,
     /// To sync with one of the user's devices.
     Sync,
+    /// To sync with one of the user's devices automatically: nobody started
+    /// it, so nobody is asked anything, and it goes on only if the other
+    /// device has automatic sync on too ([`Device::auto_sync`]).
+    AutoSync,
 }
 
 /// The whole conversation on one side: `purpose` on the side that
@@ -271,7 +279,7 @@ pub fn conversation_after(
         hello => hello,
     };
     let sync = match &purpose {
-        Some(purpose) => matches!(purpose, Purpose::Sync),
+        Some(purpose) => matches!(purpose, Purpose::Sync | Purpose::AutoSync),
         None => hello.as_ref().is_some_and(asks_to_sync),
     };
     if sync && !side.is_own(session.remote()) {
@@ -281,10 +289,17 @@ pub fn conversation_after(
     }
     let intent = match purpose {
         Some(Purpose::AddDevice) => Some(Intent::AddDevice),
-        Some(Purpose::Sync) => Some(Intent::Sync),
+        Some(Purpose::Sync | Purpose::AutoSync) => Some(Intent::Sync),
         _ => None,
     };
-    let met = match meet(session, side, intent, hello) {
+    // What this side's `Hello` says of automatic sync: from the side that
+    // connects, that this is one; from the other, only to a device that
+    // came to sync, whether it is on here.
+    let auto = match &purpose {
+        Some(purpose) => matches!(purpose, Purpose::AutoSync),
+        None => sync && side.auto_sync(),
+    };
+    let met = match meet(session, side, intent, auto, hello) {
         Ok(met) => met,
         Err(reason) => return PairingPhase::Failed { reason },
     };
@@ -295,7 +310,14 @@ pub fn conversation_after(
         (Met::Contacts(end, ..), Some(_)) => *end,
         (Met::Contacts(end, ..), None) => transfer::receive(session, side).unwrap_or(*end),
         (Met::AddDevice { peer, name, joins }, _) => own::add(session, side, peer, &name, joins),
-        (Met::Sync { peer, entries }, _) => sync::run(session, side, peer, entries),
+        (
+            Met::Sync {
+                peer,
+                entries,
+                auto,
+            },
+            _,
+        ) => sync::run(session, side, peer, entries, auto),
     }
 }
 
@@ -326,8 +348,12 @@ enum Met {
         joins: bool,
     },
     /// To sync, each one of the other's devices; what each said about
-    /// syncing the vault's entries.
-    Sync { peer: PeerKey, entries: Entries },
+    /// syncing the vault's entries, and whether the sync is automatic.
+    Sync {
+        peer: PeerKey,
+        entries: Entries,
+        auto: bool,
+    },
 }
 
 impl Met {
@@ -340,13 +366,14 @@ fn meet(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     intent: Option<Intent>,
+    auto: bool,
     hello: Option<Message>,
 ) -> Result<Met, PairingFailure> {
     let peer_key = session.remote();
     let initiator = session.is_initiator();
     let hash = session.handshake_hash().to_vec();
     let known = side.knows(peer_key)?;
-    let mine = hello_own(side, &hash, initiator, intent);
+    let mine = hello_own(side, &hash, initiator, (intent, auto));
     session
         .send(&Message::Hello {
             version: VERSION,
@@ -418,6 +445,16 @@ fn meet(
             })
         }
         Intent::Sync => {
+            // An automatic sync goes on only when the other side has it on
+            // too: either side ends it here, before anything else is said.
+            let (asked, on) = if initiator {
+                (mine.auto, theirs.auto)
+            } else {
+                (theirs.auto, mine.auto)
+            };
+            if asked && !on {
+                return Err(PairingFailure::AutoOff);
+            }
             confirm_own(session, same && side.is_own(peer_key))?;
             Ok(Met::Sync {
                 peer: peer_key,
@@ -425,6 +462,7 @@ fn meet(
                     mine: mine.entries,
                     theirs: theirs.entries,
                 },
+                auto: asked,
             })
         }
         Intent::Other => Err(PairingFailure::Version),
@@ -436,12 +474,13 @@ fn hello_own(
     side: &impl Side,
     hash: &[u8],
     initiator: bool,
-    intent: Option<Intent>,
+    (intent, auto): (Option<Intent>, bool),
 ) -> Option<Own> {
     side.vault(hash, initiator).map(|vault| Own {
         intent,
         vault,
         entries: side.entry_sync(),
+        auto,
     })
 }
 

@@ -51,9 +51,12 @@ pub const HISTORY_LABEL: &[u8] = b"sshkm sync history";
 /// own ([`UndoneParts`]), which a version of format 1 would read past and
 /// undo again.
 pub const FORMAT: u32 = 2;
-/// Most records kept: the newest.
-pub const KEPT_RECORDS: usize = 100;
-/// Most bytes the records' copies take together: the newest are kept.
+/// Most records kept: the newest. Automatic syncs keep one only when they
+/// changed something here, so the [`fsutil::KEPT_DAYS`] bind first, up to
+/// about 33 a day.
+pub const KEPT_RECORDS: usize = 1000;
+/// Most bytes the records' copies take together. Past it, copies go and
+/// their records stay ([`prune`]).
 pub const MAX_COPIES: u64 = MAX_DATABASE_SIZE;
 /// Largest record read.
 const MAX_RECORD: u64 = 16 * 1024 * 1024;
@@ -90,6 +93,10 @@ pub struct SyncRecord {
     pub peer_name: String,
     /// This device connected.
     pub initiator: bool,
+    /// An automatic sync: nobody started it. Versions before automatic
+    /// sync read past it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
     /// The vault the sync's vault part was of: its root group's UUID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vault_root: Option<String>,
@@ -358,8 +365,15 @@ impl SyncRecord {
     }
 
     /// Whether it is worth keeping: something changed on either side, or
-    /// something waits.
+    /// something waits. An automatic sync's only when something changed
+    /// here: there is nothing to undo here otherwise, and the other device
+    /// keeps its own record; what waits is in the device's state
+    /// ([`crate::p2p::conversation::SyncState::waits`]), so tries that find
+    /// the same still waiting don't fill the history.
     pub fn worth_keeping(&self) -> bool {
+        if self.auto {
+            return self.changed_here();
+        }
         let c = &self.counts;
         self.changed_here()
             || c.there.is_some_and(|there| there != Took::default())
@@ -683,11 +697,17 @@ fn files(data_dir: &Path) -> Vec<(String, PathBuf)> {
 }
 
 /// Forgets what is past keeping: records older than [`fsutil::KEPT_DAYS`]
-/// (by their time, or the file's for one that doesn't read), past
-/// [`KEPT_RECORDS`], and past [`MAX_COPIES`] of copies, the oldest first,
-/// each with its copy; and every copy whose record is missing or doesn't
-/// verify. Records that don't verify count apart, so planted ones can't
-/// push out real ones.
+/// (by their time, or the file's for one that doesn't read) and past
+/// [`KEPT_RECORDS`], each with its copy; copies past [`MAX_COPIES`],
+/// whose records stay (Undo then puts back all but the vault's changes
+/// and removals: [`VaultUndoOff::NoCopy`]); and every copy whose record is
+/// missing or doesn't verify. Records that don't verify count apart, so
+/// planted ones can't push out real ones.
+///
+/// Copies thin by day: the day whose copies take the most bytes gives up
+/// its oldest first, while it has more than one, so a busy day thins
+/// itself instead of pushing out the days before it; when each day has
+/// one, the oldest day's goes.
 pub fn prune(data_dir: &Path, key: &[u8; 32], now: OffsetDateTime) {
     let _store = lock();
     prune_within(data_dir, key, now, KEPT_RECORDS, MAX_COPIES);
@@ -723,7 +743,7 @@ fn prune_within(
     // Newest first, those that verify and those that don't each up to
     // the limit.
     records.sort_by(|a, b| b.0.cmp(&a.0));
-    let mut kept: Vec<(String, bool)> = Vec::new();
+    let mut kept: Vec<(String, OffsetDateTime, bool)> = Vec::new();
     let (mut good, mut bad) = (0, 0);
     for (id, at, verified) in records {
         let count = if verified { &mut good } else { &mut bad };
@@ -731,30 +751,14 @@ fn prune_within(
             remove_locked(data_dir, &id);
         } else {
             *count += 1;
-            kept.push((id, verified));
+            kept.push((id, at, verified));
         }
     }
-    // The copies' budget, newest first: past it, the older records with a
-    // copy go.
-    let size = |id: &str| std::fs::metadata(copy_path(data_dir, id)).map_or(0, |meta| meta.len());
-    let mut total: u64 = 0;
-    let mut over = false;
-    kept.retain(|(id, verified)| {
-        let bytes = if *verified { size(id) } else { 0 };
-        if bytes == 0 {
-            return true;
-        }
-        total = total.saturating_add(bytes);
-        over |= total > max_copies;
-        if over {
-            remove_locked(data_dir, id);
-        }
-        !over
-    });
+    thin_copies(data_dir, &kept, max_copies);
     let keep: BTreeSet<&str> = kept
         .iter()
-        .filter(|(_, verified)| *verified)
-        .map(|(id, _)| id.as_str())
+        .filter(|(_, _, verified)| *verified)
+        .map(|(id, _, _)| id.as_str())
         .collect();
     for path in copies(data_dir) {
         let id = path
@@ -764,6 +768,54 @@ fn prune_within(
         if !keep.contains(id) {
             let _ = std::fs::remove_file(&path);
         }
+    }
+}
+
+/// Removes copies of the `kept` records (by id, when, whether it verifies)
+/// until those left take at most `max_copies` bytes, as [`prune`] says;
+/// the records stay.
+fn thin_copies(data_dir: &Path, kept: &[(String, OffsetDateTime, bool)], max_copies: u64) {
+    let size = |id: &str| std::fs::metadata(copy_path(data_dir, id)).map_or(0, |meta| meta.len());
+    // Each copy: its day, its record's id (which sorts by time), its bytes.
+    let mut copies: Vec<(time::Date, &str, u64)> = kept
+        .iter()
+        .filter(|(_, _, verified)| *verified)
+        .map(|(id, at, _)| (at.date(), id.as_str(), size(id)))
+        .filter(|(_, _, bytes)| *bytes > 0)
+        .collect();
+    let mut total = copies
+        .iter()
+        .map(|(_, _, bytes)| *bytes)
+        .fold(0, u64::saturating_add);
+    while total > max_copies && !copies.is_empty() {
+        let mut days: BTreeMap<time::Date, (u64, usize)> = BTreeMap::new();
+        for (day, _, bytes) in &copies {
+            let (sum, count) = days.entry(*day).or_default();
+            *sum = sum.saturating_add(*bytes);
+            *count += 1;
+        }
+        // The busiest day with more than one copy, the earlier of two alike;
+        // else the oldest day.
+        let day = days
+            .iter()
+            .filter(|(_, (_, count))| *count > 1)
+            .max_by(|a, b| a.1.0.cmp(&b.1.0).then(b.0.cmp(a.0)))
+            .or_else(|| days.iter().next())
+            .map(|(day, _)| *day);
+        let Some(oldest) = copies
+            .iter()
+            .enumerate()
+            .filter(|(_, (of, _, _))| Some(*of) == day)
+            .min_by(|a, b| a.1.1.cmp(b.1.1))
+            .map(|(i, _)| i)
+        else {
+            break;
+        };
+        let (_, id, bytes) = copies.swap_remove(oldest);
+        // Best effort: one that can't be removed still counts as gone, so
+        // the loop ends.
+        let _ = std::fs::remove_file(copy_path(data_dir, id));
+        total = total.saturating_sub(bytes);
     }
 }
 

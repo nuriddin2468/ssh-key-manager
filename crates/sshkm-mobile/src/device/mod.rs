@@ -188,7 +188,10 @@ impl From<PairingFailure> for Failure {
             PairingFailure::PeerDeclined | PairingFailure::Refused | PairingFailure::Turned => {
                 Self::PeerDeclined
             }
-            PairingFailure::Cancelled => Self::Cancelled,
+            // This phone starts no automatic sync yet, and turns away those
+            // that come before anything is written: nothing to tell its
+            // user, as when a sync is called off.
+            PairingFailure::Cancelled | PairingFailure::AutoOff => Self::Cancelled,
             PairingFailure::PeerLeft => Self::PeerLeft,
             PairingFailure::TimedOut => Self::TimedOut,
             PairingFailure::VaultLocked => Self::VaultLocked,

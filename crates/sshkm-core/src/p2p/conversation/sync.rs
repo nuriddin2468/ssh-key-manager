@@ -57,7 +57,7 @@ use crate::sync::host_keys::{self, KeysDiffer, ServerKey};
 use crate::sync::hosts::{self, RiskyLine};
 use crate::sync::{
     Base, Change, Conflict, Hasher, MAX_MANIFEST, Manifest, agree, agree_hashed, digest, digests,
-    plan,
+    plan, vault_digest,
 };
 use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
@@ -71,8 +71,15 @@ use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, learned_devic
 /// can't get more by syncing under other names or through another one.
 pub const MASS_DELETE: usize = 5;
 /// Over how long deletions from the user's other devices are counted, in
-/// seconds.
+/// seconds; and what syncs write without this device's user.
 const DELETION_WINDOW: i64 = 24 * 60 * 60;
+/// More items than this written within [`DELETION_WINDOW`] by syncs this
+/// device's user didn't start (those it answers, and automatic ones), from
+/// all the user's devices together, hosts, server keys and the vault's
+/// items added or changed: a sync that would pass it writes none of its
+/// changes, which wait for a sync the user starts here. So a device can't
+/// push edit after edit until the history's oldest records are gone.
+pub const UNATTENDED_CHANGES: usize = 100;
 
 /// What a sync starts from on one side.
 pub struct SyncLocal {
@@ -113,35 +120,95 @@ pub struct SyncState {
     /// [`super::SyncStore::unasked`], never from a kept state.
     #[serde(skip)]
     pub unasked: Vec<(i64, u32)>,
+    /// What syncs this device's user didn't start wrote here, whichever
+    /// device they were with: when (seconds since 1970) and how many items.
+    /// Those of the last [`DELETION_WINDOW`] count towards
+    /// [`UNATTENDED_CHANGES`]. Kept apart as [`Self::unasked`] is
+    /// ([`super::SyncStore::sync_unattended`],
+    /// [`super::SyncStore::unattended`]).
+    #[serde(skip)]
+    pub unattended: Vec<(i64, u32)>,
+    /// What waits after the last sync with that device, for a user to look
+    /// at; `None` when nothing does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<Waits>,
+}
+
+/// What a sync left waiting, for the user of either device: it comes up in
+/// the next sync this device's user starts with that device (its review
+/// holds exactly those items: they still differ from the snapshot), or in
+/// one the other's user starts there.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waits {
+    /// Conflicts left for a later sync.
+    pub conflicts: u32,
+    /// Changes put off for this device's user.
+    pub here: u32,
+    /// Changes put off for the other device's user, as it said.
+    pub there: u32,
+    /// Since the first sync in a row that left something waiting: RFC
+    /// 3339, UTC.
+    pub since: String,
+}
+
+impl Waits {
+    /// What waits after a sync that ended with `summary` at `now`; `before`
+    /// is what waited after the one before, whose time stays.
+    fn after(summary: &SyncSummary, before: Option<&Self>, now: &str) -> Option<Self> {
+        let waits = Self {
+            conflicts: summary.conflicts,
+            here: summary.deferred,
+            there: summary.deferred_there,
+            since: before.map_or_else(|| now.to_owned(), |before| before.since.clone()),
+        };
+        (waits.conflicts > 0 || waits.here > 0 || waits.there > 0).then_some(waits)
+    }
+}
+
+/// How many in `counts` were made in the [`DELETION_WINDOW`] before `now`;
+/// one dated after `now` (a clock set back) counts too.
+fn recent(counts: &[(i64, u32)], now: i64) -> usize {
+    counts
+        .iter()
+        .filter(|(when, _)| now - when < DELETION_WINDOW)
+        .map(|(_, count)| usize::try_from(*count).unwrap_or(usize::MAX))
+        .fold(0, usize::saturating_add)
+}
+
+/// Remembers `made` in `counts` as of now, and forgets those older than
+/// [`DELETION_WINDOW`]; whether there were any.
+fn note(counts: &mut Vec<(i64, u32)>, now: i64, made: usize) -> bool {
+    counts.retain(|(when, _)| now - when < DELETION_WINDOW);
+    if made > 0 {
+        counts.push((now, count(made)));
+    }
+    made > 0
 }
 
 impl SyncState {
     /// Deletions made from the device without asking in the
-    /// [`DELETION_WINDOW`] before `now`; one dated after `now` (a clock set
-    /// back) counts too.
+    /// [`DELETION_WINDOW`] before `now`.
     fn recent_unasked(&self, now: i64) -> usize {
-        self.unasked
-            .iter()
-            .filter(|(when, _)| now - when < DELETION_WINDOW)
-            .map(|(_, count)| usize::try_from(*count).unwrap_or(usize::MAX))
-            .fold(0, usize::saturating_add)
+        recent(&self.unasked, now)
     }
 
-    /// Remembers `made` deletions made now without asking, and forgets
-    /// those older than [`DELETION_WINDOW`]; whether there were any.
+    /// Remembers `made` deletions made now without asking; whether there
+    /// were any.
     fn note_unasked(&mut self, now: i64, made: usize) -> bool {
-        self.unasked
-            .retain(|(when, _)| now - when < DELETION_WINDOW);
-        if made > 0 {
-            self.unasked.push((now, count(made)));
-        }
-        made > 0
+        note(&mut self.unasked, now, made)
     }
 
     /// What [`Self::unasked`] is when it can't be read: at the limit for a
     /// day, so that deletions wait for the user rather than go unasked.
     pub fn at_the_limit(now: i64) -> Vec<(i64, u32)> {
         vec![(now, count(MASS_DELETE))]
+    }
+
+    /// What [`Self::unattended`] is when it can't be read: at the limit for
+    /// a day, so that changes wait for the user rather than go unseen.
+    pub fn unattended_at_the_limit(now: i64) -> Vec<(i64, u32)> {
+        vec![(now, count(UNATTENDED_CHANGES))]
     }
 }
 
@@ -158,6 +225,9 @@ pub struct SyncWrite {
     pub contacts: Vec<ContactRecord>,
     /// The config loses hosts: a kept backup goes first.
     pub deletes: bool,
+    /// An automatic sync's: the files' backups go in the rotation of
+    /// automatic syncs' ([`crate::fsutil::auto_backup`]).
+    pub auto: bool,
 }
 
 /// How far a sync's write got: each file once it is as the sync wrote it,
@@ -378,14 +448,17 @@ impl VaultOff {
     }
 }
 
-/// The rest of the conversation on either side.
+/// The rest of the conversation on either side; `auto` for an automatic
+/// sync, which asks nobody anything.
 pub fn run(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     peer: PeerKey,
     entries: Entries,
+    auto: bool,
 ) -> PairingPhase {
-    talk(session, side, peer, entries).unwrap_or_else(|reason| PairingPhase::Failed { reason })
+    talk(session, side, peer, entries, auto)
+        .unwrap_or_else(|reason| PairingPhase::Failed { reason })
 }
 
 /// What a plan holds, sorted by who has to look at it.
@@ -409,28 +482,63 @@ struct VaultSorted {
     conflicts: Vec<VaultConflict>,
 }
 
+/// The vault's part of a sync.
+enum VaultPart {
+    /// Its entries don't sync.
+    Off,
+    /// Both vaults hold the same items ([`Manifest::vault`]): no copy
+    /// crossed. This side's items as they are.
+    Alike(VaultItems),
+    /// What to take from the other side's copy.
+    Plan(VaultPlan),
+}
+
+impl VaultPart {
+    fn plan(&self) -> Option<&VaultPlan> {
+        match self {
+            Self::Plan(plan) => Some(plan),
+            _ => None,
+        }
+    }
+}
+
 fn talk(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     peer: PeerKey,
     entries: Entries,
+    auto: bool,
 ) -> Result<PairingPhase, PairingFailure> {
     let initiator = session.is_initiator();
     side.show(None, &PairingPhase::Syncing);
     let mut local = side.sync_load(peer)?;
     local.state.unasked = unasked(side);
-    let (mine, theirs) = swap_manifests(session, &local)?;
-    let vault = match EntrySync::agreed(entries.mine, entries.theirs) {
-        Some(_) => Some(swap_vault(session, side, &local.state.vault)?),
+    local.state.unattended = unattended(side);
+    // The vault's items now, when its entries sync: their digest goes in
+    // the manifest, and when both are alike no copy crosses.
+    let items = match EntrySync::agreed(entries.mine, entries.theirs) {
+        Some(_) => Some(side.vault_items(&local.state.vault.pairs)?),
         None => None,
+    };
+    let (mine, theirs) = swap_manifests(session, &local, items.as_ref())?;
+    let vault = match items {
+        Some(items) if alike(&mine, &theirs) => VaultPart::Alike(items),
+        Some(_) => VaultPart::Plan(swap_vault(session, side, &local.state.vault)?),
+        None => VaultPart::Off,
     };
 
     let sorted = sort(
         &local,
         &plan(&local.state.base, &local.hasher, &mine.hosts, &theirs.hosts),
-        vault.as_ref(),
+        vault.plan(),
     );
-    let decisions = settle(session, side, &local.config, &sorted, vault.is_some())?;
+    let decisions = settle(
+        session,
+        side,
+        &local.config,
+        &sorted,
+        (vault.plan().is_some(), auto),
+    )?;
     let mut summary = SyncSummary {
         vault_off: VaultOff::of(entries),
         ..SyncSummary::default()
@@ -445,25 +553,21 @@ fn talk(
         decided_deletions(&sorted, &decisions)
     };
     let within = local.state.recent_unasked(now) + sorted.unasked + decided <= MASS_DELETE;
-    let unasked = sorted.unasked + if within { decided } else { 0 };
+    let mut unasked = sorted.unasked + if within { decided } else { 0 };
     let choice = Choice {
         initiator,
         within,
         decisions: &decisions,
     };
     let mut settled = Vec::new();
-    let vault_choices = choose_vault(
+    let mut vault_choices = choose_vault(
         &choice,
         &sorted.vault,
         &mut state,
         &mut summary,
         &mut settled,
     );
-    if state.note_unasked(now, unasked) {
-        // Kept before anything changes: a sync that ends early counts too.
-        side.sync_unasked(&state.unasked)?;
-    }
-    let changes = choose(
+    let mut changes = choose(
         &choice,
         &local.config,
         sorted,
@@ -471,14 +575,36 @@ fn talk(
         &mut summary,
         &mut settled,
     );
+    let undone_keys = side.undone_keys(&local.known);
+    let mut hosts = apply_hosts(&local, &changes, &theirs, &undone_keys, &mut summary);
+
+    // What this sync writes here without this device's user: its own
+    // syncs by hand don't count.
+    if !initiator || auto {
+        let written = written(&summary, vault.plan(), &vault_choices);
+        if recent(&local.state.unattended, now) + written > UNATTENDED_CHANGES {
+            hold(&mut summary, &mut changes, &mut vault_choices, &mut settled);
+            hosts = (local.config.clone(), local.known.clone(), Vec::new());
+            unasked = 0;
+        } else if note(&mut state.unattended, now, written) {
+            // Kept before anything changes, as the deletions are.
+            side.sync_unattended(&state.unattended)?;
+        }
+    }
+    if state.note_unasked(now, unasked) {
+        // Kept before anything changes: a sync that ends early counts too.
+        side.sync_unasked(&state.unasked)?;
+    }
     write(
         session,
         side,
         peer,
         Chosen {
             initiator,
+            auto,
             local,
             theirs,
+            hosts,
             vault,
             vault_choices,
             changes,
@@ -489,12 +615,76 @@ fn talk(
     )
 }
 
+/// Whether both manifests say the two vaults hold the same items: never
+/// when either has no digest (a version before it).
+fn alike(mine: &Manifest, theirs: &Manifest) -> bool {
+    mine.vault.is_some() && mine.vault == theirs.vault
+}
+
+/// How many items `summary` and `choices` write here, added or changed:
+/// hosts, server keys and the vault's items; deletions count apart
+/// ([`MASS_DELETE`]).
+fn written(summary: &SyncSummary, plan: Option<&VaultPlan>, choices: &VaultChoices) -> usize {
+    let hosts = [summary.added, summary.changed, summary.keys_added]
+        .into_iter()
+        .map(|n| usize::try_from(n).unwrap_or(usize::MAX))
+        .fold(0, usize::saturating_add);
+    let vault = plan.map_or(0, |plan| {
+        let changes = plan
+            .changes
+            .iter()
+            .filter(|c| !c.removal && choices.make.contains(&c.id))
+            .count();
+        let conflicts = plan
+            .conflicts
+            .iter()
+            .filter(|c| !removes(c) && choices.theirs.contains(&c.id))
+            .count();
+        changes + conflicts
+    });
+    hosts.saturating_add(vault)
+}
+
+/// Holds all of a sync's changes past [`UNATTENDED_CHANGES`]: none is
+/// written, each waits for a sync this device's user starts, its snapshot
+/// left as it was.
+fn hold(
+    summary: &mut SyncSummary,
+    changes: &mut Vec<Change>,
+    vault: &mut VaultChoices,
+    settled: &mut [SettledConflict],
+) {
+    let held = [
+        changes.len(),
+        usize::try_from(summary.keys_added).unwrap_or(usize::MAX),
+        vault.make.len(),
+        vault.theirs.len(),
+    ]
+    .into_iter()
+    .fold(0, usize::saturating_add);
+    summary.deferred = summary.deferred.saturating_add(count(held));
+    (summary.added, summary.changed, summary.removed) = (0, 0, 0);
+    (summary.keys_added, summary.failed) = (0, 0);
+    changes.clear();
+    vault.make.clear();
+    vault.theirs.clear();
+    for conflict in settled {
+        if conflict.settled == Settled::Theirs {
+            conflict.settled = Settled::Waits;
+        }
+    }
+}
+
 /// What a sync chose to change here, for [`write`].
 struct Chosen {
     initiator: bool,
+    auto: bool,
     local: SyncLocal,
     theirs: Manifest,
-    vault: Option<VaultPlan>,
+    /// The config and `known_hosts` after the sync, and the server keys it
+    /// adds ([`apply_hosts`]).
+    hosts: (SshConfig, KnownHosts, Vec<ServerKey>),
+    vault: VaultPart,
     vault_choices: VaultChoices,
     changes: Vec<Change>,
     state: SyncState,
@@ -512,8 +702,10 @@ fn write(
 ) -> Result<PairingPhase, PairingFailure> {
     let Chosen {
         initiator,
+        auto,
         local,
         theirs,
+        hosts: (config, known, keys_added),
         vault,
         vault_choices,
         changes,
@@ -521,9 +713,6 @@ fn write(
         mut summary,
         settled,
     } = chosen;
-    let undone_keys = side.undone_keys(&local.known);
-    let (config, known, keys_added) =
-        apply_hosts(&local, &changes, &theirs, &undone_keys, &mut summary);
     let learned = learned_devices(&local.devices, &theirs.devices);
     let mut on_disk = Wrote::default();
     let written = side.sync_write(
@@ -537,11 +726,12 @@ fn write(
             projects: theirs.projects.clone(),
             contacts: theirs.contacts.clone(),
             deletes: changes.iter().any(|c| matches!(c, Change::Delete(_))),
+            auto,
         },
         &mut on_disk,
     );
-    let vault_written = vault.as_ref().map(|plan| {
-        side.vault_apply(plan, &vault_choices).map(|applied| {
+    let vault_written = vault.plan().map(|plan| {
+        side.vault_apply(plan, &vault_choices, auto).map(|applied| {
             summary.vault = applied.counts;
             applied.history
         })
@@ -553,6 +743,7 @@ fn write(
         side.knows(peer).ok().flatten().unwrap_or_default(),
         initiator,
     );
+    record.auto = auto;
     // What reached the disk, even if a later step failed.
     record.took_files(on_disk, (&local.config, &config), keys_added);
     if written.is_ok() {
@@ -566,7 +757,7 @@ fn write(
     let mut kept =
         record.worth_keeping() && side.keep_record(&record, copy.as_deref().map(Vec::as_slice));
     drop(copy);
-    let vault_now = match &vault {
+    let vault_now = match vault.plan() {
         Some(plan) => Some(side.vault_items(&plan.pairs)?),
         None => None,
     };
@@ -605,16 +796,57 @@ fn write(
     summary.record = (kept && record.undoable()).then(|| record.id.clone());
 
     state.base = agree(&local.state.base, &local.hasher, &after, &there.hashes);
-    if let (Some(plan), Some(now)) = (&vault, &vault_now) {
-        remember_vault(&mut state, &local.state.vault, plan, now, &there.vault);
-    }
+    agree_vault(
+        &mut state,
+        &local.state,
+        &vault,
+        vault_now.as_ref(),
+        &there.vault,
+    );
+    dated(&mut state, &theirs, &summary, local.state.waits.as_ref());
+    side.sync_keep(peer, &state)?;
+    Ok(PairingPhase::Synced { summary })
+}
+
+/// Dates the snapshot `state` and keeps what waits after `summary` (since
+/// `before` if something waited already). A host turned down is
+/// remembered only while the other side still offers it as it was.
+fn dated(state: &mut SyncState, theirs: &Manifest, summary: &SyncSummary, before: Option<&Waits>) {
     let offered = digests(&theirs.hosts);
     state
         .declined
         .retain(|id, declined| offered.get(id) == Some(declined));
     state.synced = OffsetDateTime::now_utc().format(&Rfc3339).ok();
-    side.sync_keep(peer, &state)?;
-    Ok(PairingPhase::Synced { summary })
+    state.waits = Waits::after(summary, before, state.synced.as_deref().unwrap_or_default());
+}
+
+/// The vault's next snapshot in `state`, from `before` and what both sides
+/// have now: after a plan, what the two have alike (`there`, the other's
+/// digests); with no copy, every item as it is.
+fn agree_vault(
+    state: &mut SyncState,
+    before: &SyncState,
+    vault: &VaultPart,
+    now: Option<&VaultItems>,
+    there: &BTreeMap<String, String>,
+) {
+    match (vault, now) {
+        (VaultPart::Plan(plan), Some(now)) => {
+            remember_vault(state, &before.vault, plan, now, there);
+        }
+        // Alike on both sides: every item is in the snapshot as it is, and
+        // nothing turned down comes any more.
+        (VaultPart::Alike(now), _) => {
+            state.vault.base = agree_hashed(
+                &before.vault.base,
+                &now.snapshots,
+                &now.digests,
+                &now.digests,
+            );
+            state.vault_declined.clear();
+        }
+        _ => {}
+    }
 }
 
 /// What a side has after a sync, as its [`Message::Applied`] says.
@@ -653,10 +885,12 @@ fn swap_applied(
     })
 }
 
-/// Sends this side's manifest and reads the other's, checked.
+/// Sends this side's manifest and reads the other's, checked; with the
+/// digest of the vault's `items` when its entries sync.
 fn swap_manifests(
     session: &mut Session<impl Connection>,
     local: &SyncLocal,
+    items: Option<&VaultItems>,
 ) -> Result<(Manifest, Manifest), PairingFailure> {
     let hosts = hosts::portable(&local.config);
     let mine = Manifest {
@@ -665,6 +899,7 @@ fn swap_manifests(
         devices: local.devices.clone(),
         projects: local.projects.clone(),
         contacts: local.contacts.clone(),
+        vault: items.map(|items| vault_digest(&items.digests)),
     };
     let _ = session.stream().set_read_timeout(Some(STEP_TIMEOUT));
     let Message::Manifest { manifest: theirs } = swap(
@@ -755,13 +990,16 @@ fn swap_vault(
 
 /// What the users decided: on the side that connected, its user's choices
 /// on whatever needs one, less the risky ones they don't allow in the
-/// system dialog, sent to the other side; there, what came.
+/// system dialog, sent to the other side; there, what came. An automatic
+/// sync (`auto`) shows no review and asks nothing: none is chosen, so
+/// conflicts are left for later and the rest that needs a look waits.
+/// `vault`: the vault's plan has decisions too.
 fn settle(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     config: &SshConfig,
     sorted: &Sorted,
-    vault: bool,
+    (vault, auto): (bool, bool),
 ) -> Result<SyncDecisions, PairingFailure> {
     if session.is_initiator() {
         let review = Review {
@@ -781,13 +1019,15 @@ fn settle(
                 deletions: sorted.vault.removals.clone(),
             },
         };
-        let mut decisions = if review.is_empty() {
+        let mut decisions = if review.is_empty() || auto {
             SyncDecisions::default()
         } else {
             side.show(None, &PairingPhase::Decide { review });
             decide(session, side)?
         };
-        allow_risky(side, config, sorted, &mut decisions);
+        if !auto {
+            allow_risky(side, config, sorted, &mut decisions);
+        }
         session
             .send(&Message::Decisions {
                 initiator: decisions.mine.clone(),
@@ -926,6 +1166,18 @@ fn unasked(side: &impl Side) -> Vec<(i64, u32)> {
     side.unasked().unwrap_or_else(|_| {
         let at_the_limit = SyncState::at_the_limit(OffsetDateTime::now_utc().unix_timestamp());
         let _ = side.sync_unasked(&at_the_limit);
+        at_the_limit
+    })
+}
+
+/// What syncs wrote here without this device's user
+/// ([`SyncState::unattended`]); at the limit for a day when it can't be
+/// read, which is kept so, as [`unasked`] does.
+fn unattended(side: &impl Side) -> Vec<(i64, u32)> {
+    side.unattended().unwrap_or_else(|_| {
+        let at_the_limit =
+            SyncState::unattended_at_the_limit(OffsetDateTime::now_utc().unix_timestamp());
+        let _ = side.sync_unattended(&at_the_limit);
         at_the_limit
     })
 }
@@ -2316,5 +2568,340 @@ mod tests {
         let ((right_sum, right), _) = sync(right, left);
         assert_eq!(right_sum.vault.logins.removed, 6);
         assert_eq!(in_bin(&right), 6);
+    }
+
+    fn auto(left: Script, right: Script) -> ((PairingPhase, Script), (PairingPhase, Script)) {
+        talk(left, right, Purpose::AutoSync)
+    }
+
+    /// `side` with automatic sync on.
+    fn on(mut side: Script) -> Script {
+        side.auto_on = true;
+        side
+    }
+
+    fn retitle(side: &Script, id: &str, to: &str) {
+        side.real_vault()
+            .update_entry(
+                id,
+                &crate::vault::EntryInput {
+                    title: to.into(),
+                    ..crate::vault::EntryInput::default()
+                },
+            )
+            .unwrap();
+    }
+
+    /// The reviews a side showed its user.
+    fn reviews(side: &Script) -> Vec<Review> {
+        side.shown
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(_, phase)| match phase {
+                PairingPhase::Decide { review } => Some(review.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn waits(side: &Script) -> Option<Waits> {
+        side.sync_state.lock().unwrap().waits.clone()
+    }
+
+    const RISKY: &str = "Host c\n    HostName 10.0.0.3\n    ProxyCommand ssh -W %h:%p bastion\n";
+
+    #[test]
+    fn an_automatic_sync_writes_what_needs_nobody_and_leaves_the_rest_for_a_sync_by_hand() {
+        let (_dir, left, right, mail) = vault_pair();
+        let ((_, left), (_, right)) = sync(left, right);
+        let (mut left, right) = (on(left), on(right));
+        // A conflict, a risky host, and a login only one side added.
+        retitle(&left, &mail, "Mail (left)");
+        retitle(&right, &mail, "Mail (right)");
+        set(&right, &format!("{RIGHT}\n{RISKY}"));
+        let blog = add_login(&right, "Blog");
+        // Whatever this user would choose, nobody is asked.
+        left.decisions = SyncDecisions {
+            vault_theirs: vec![mail.clone()],
+            apply: vec!["c".into()],
+            ..SyncDecisions::default()
+        };
+        let ((left_end, left), (right_end, right)) = auto(left, right);
+        let (left_sum, right_sum) = (synced(&left_end), synced(&right_end));
+        assert_eq!(left_sum.vault.logins.added, 1);
+        assert_eq!(title(&left, &blog).as_deref(), Some("Blog"));
+        assert_eq!((left_sum.conflicts, right_sum.conflicts), (1, 1));
+        assert_eq!((left_sum.deferred, right_sum.deferred_there), (1, 1));
+        assert_eq!(title(&left, &mail).as_deref(), Some("Mail (left)"));
+        assert_eq!(title(&right, &mail).as_deref(), Some("Mail (right)"));
+        assert!(!left.config_text().contains("Host c"));
+        assert!(reviews(&left).is_empty() && reviews(&right).is_empty());
+        assert!(left.asked_risky.lock().unwrap().is_empty());
+        // What waits is kept on both, for each device's row.
+        let (here, there) = (waits(&left).unwrap(), waits(&right).unwrap());
+        assert_eq!((here.conflicts, here.here, here.there), (1, 1, 0));
+        assert_eq!((there.conflicts, there.here, there.there), (1, 0, 1));
+
+        // A sync by hand from here shows exactly what waited.
+        let mut left = left;
+        left.decisions = SyncDecisions {
+            vault_theirs: vec![mail.clone()],
+            apply: vec!["c".into()],
+            ..SyncDecisions::default()
+        };
+        let ((left_end, left), (_, right)) = sync_end(left, right);
+        let review = reviews(&left).pop().expect("a review");
+        let ids = |conflicts: &[VaultConflict]| -> Vec<String> {
+            conflicts.iter().map(|c| c.id.clone()).collect()
+        };
+        assert_eq!(ids(&review.vault.conflicts), std::slice::from_ref(&mail));
+        assert_eq!(
+            review
+                .risky
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            ["c"]
+        );
+        assert!(review.conflicts.is_empty() && review.deletions.is_empty());
+        assert_eq!(synced(&left_end).deferred, 0);
+        assert_eq!(title(&left, &mail).as_deref(), Some("Mail (right)"));
+        assert!(left.config_text().contains("Host c"));
+        assert_eq!((waits(&left), waits(&right)), (None, None));
+    }
+
+    /// [`talk`] by hand, each end as it is.
+    fn sync_end(left: Script, right: Script) -> ((PairingPhase, Script), (PairingPhase, Script)) {
+        talk(left, right, Purpose::Sync)
+    }
+
+    #[test]
+    fn deletions_past_the_daily_limit_wait_on_the_side_that_connects_automatically() {
+        let (_dir, left, right, _) = vault_pair();
+        let doomed: Vec<String> = (0..7)
+            .map(|n| add_login(&right, &format!("Old {n}")))
+            .collect();
+        let ((_, left), (_, right)) = sync(left, right);
+        for id in &doomed {
+            right.real_vault().trash_entry(id).unwrap();
+        }
+        let ((left_end, left), (right_end, _)) = auto(on(left), on(right));
+        assert_eq!(synced(&left_end).deferred, 7);
+        assert_eq!(synced(&right_end).deferred_there, 7);
+        assert!(
+            doomed
+                .iter()
+                .all(|id| !left.real_vault().entry(id).unwrap().summary.in_trash)
+        );
+        assert_eq!(reviews(&left).len(), 0);
+        assert_eq!(waits(&left).map(|waits| waits.here), Some(7));
+    }
+
+    #[test]
+    fn an_automatic_sync_ends_after_the_hellos_unless_both_have_it_on() {
+        // Off there, or a version before automatic sync, whose `Hello`
+        // says nothing of it: the same on the wire.
+        let ((left_end, left), (right_end, right)) = auto(
+            on(Script::own("alice", "s", LEFT)),
+            Script::own("bob", "s", RIGHT),
+        );
+        let off = PairingPhase::Failed {
+            reason: PairingFailure::AutoOff,
+        };
+        assert_eq!((&left_end, &right_end), (&off, &off));
+        // Nothing went past the `Hello`s on either side.
+        for side in [&left, &right] {
+            assert_eq!(*side.sync_state.lock().unwrap(), SyncState::default());
+            assert_eq!(records(side).len(), 0);
+            assert!(
+                !side
+                    .shown
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|(_, phase)| matches!(phase, PairingPhase::Syncing))
+            );
+        }
+        assert!(!left.config_text().contains("Host b"));
+        assert!(!right.config_text().contains("Host a"));
+        // By hand, they sync whether it is on or off; on there too,
+        // automatically.
+        let ((_, left), (_, right)) = sync(left, on(right));
+        assert!(right.config_text().contains("Host a"));
+        let ((left_end, _), (right_end, _)) = auto(left, right);
+        assert!(
+            matches!(left_end, PairingPhase::Synced { .. }),
+            "{left_end:?}"
+        );
+        assert!(
+            matches!(right_end, PairingPhase::Synced { .. }),
+            "{right_end:?}"
+        );
+    }
+
+    /// `n` hosts named `prefix` and a number.
+    fn many_hosts(prefix: &str, n: usize) -> String {
+        use std::fmt::Write as _;
+        (0..n).fold(String::new(), |mut text, i| {
+            let _ = writeln!(
+                text,
+                "Host {prefix}{i}\n    HostName 10.1.{}.{}",
+                i / 200,
+                i % 200 + 1
+            );
+            text
+        })
+    }
+
+    fn unattended(side: &Script) -> u32 {
+        side.sync_state
+            .lock()
+            .unwrap()
+            .unattended
+            .iter()
+            .map(|(_, n)| n)
+            .sum()
+    }
+
+    #[test]
+    fn past_a_hundred_items_a_day_the_side_that_answers_holds_a_whole_sync() {
+        // Started by hand on the left: the right, which answers, counts
+        // what it writes; the left's own sync doesn't count.
+        let ((left_sum, left), (right_sum, right)) = sync(
+            Script::own("alice", "s", &many_hosts("a", 60)),
+            Script::own("bob", "s", RIGHT),
+        );
+        assert_eq!((left_sum.added, right_sum.added), (1, 60));
+        assert_eq!((unattended(&left), unattended(&right)), (0, 60));
+        // Fifty more the same day would pass it: none of them is written.
+        set(
+            &left,
+            &format!("{}{}", left.config_text(), many_hosts("b", 50)),
+        );
+        let ((left_sum, left), (right_sum, right)) = sync(left, right);
+        assert_eq!((right_sum.added, right_sum.deferred), (0, 50));
+        assert_eq!(left_sum.deferred_there, 50);
+        assert!(!right.config_text().contains("Host b0"));
+        assert_eq!(unattended(&right), 60);
+        assert_eq!(waits(&right).map(|waits| waits.here), Some(50));
+        assert!(
+            records(&right)
+                .iter()
+                .all(|record| record.hosts.len() != 50)
+        );
+        // Its user syncs from there: they all come, and nothing waits.
+        let ((right_sum, right), _) = sync(right, left);
+        assert_eq!(right_sum.added, 50);
+        assert!(right.config_text().contains("Host b49"));
+        assert_eq!(waits(&right), None);
+        assert_eq!(unattended(&right), 60);
+    }
+
+    #[test]
+    fn past_a_hundred_items_an_automatic_sync_holds_on_the_side_that_connects_too() {
+        let ((left_end, left), (right_end, _)) = auto(
+            on(Script::own("alice", "s", LEFT)),
+            on(Script::own("bob", "s", &many_hosts("h", 101))),
+        );
+        let (left_sum, right_sum) = (synced(&left_end), synced(&right_end));
+        assert_eq!((left_sum.added, left_sum.deferred), (0, 101));
+        assert_eq!(right_sum.added, 1);
+        assert!(!left.config_text().contains("Host h0"));
+        assert_eq!(unattended(&left), 0);
+        // Kept but unreadable, it counts at the limit for a day: one more
+        // waits too, and that is kept.
+        let mut right = on(Script::own("bob", "s", RIGHT));
+        right.unattended_unreadable = true;
+        let ((_, _), (right_end, right)) = sync_end(Script::own("alice", "s", LEFT), right);
+        assert_eq!(synced(&right_end).deferred, 1);
+        assert_eq!(unattended(&right), 100);
+    }
+
+    #[test]
+    fn no_copy_crosses_between_alike_vaults() {
+        let (_dir, left, right, mail) = vault_pair();
+        let copies = |side: &Script| *side.vault_copies.lock().unwrap();
+        let snapshot = |side: &Script| side.sync_state.lock().unwrap().vault.clone();
+        // Copies of one vault: alike from the start.
+        let ((left_sum, left), (right_sum, right)) = sync(left, right);
+        assert_eq!((copies(&left), copies(&right)), (0, 0));
+        assert_eq!((left_sum.vault_off, right_sum.vault_off), (None, None));
+        assert!(snapshot(&left).base.items.contains_key(&mail));
+        assert_eq!(
+            snapshot(&left).base.items.keys().collect::<Vec<_>>(),
+            snapshot(&right).base.items.keys().collect::<Vec<_>>()
+        );
+        // One entry changed on one side: the copies cross, and it goes.
+        retitle(&left, &mail, "Mail (new)");
+        let ((_, left), (right_sum, right)) = sync(left, right);
+        assert_eq!((copies(&left), copies(&right)), (1, 1));
+        assert_eq!(right_sum.vault.logins.changed, 1);
+        assert_eq!(title(&right, &mail).as_deref(), Some("Mail (new)"));
+        // The echo of it finds them alike: a handshake and two manifests.
+        let (left_base, right_base) = (snapshot(&left), snapshot(&right));
+        let ((left_sum, left), (_, right)) = sync(left, right);
+        assert_eq!((copies(&left), copies(&right)), (1, 1));
+        assert_eq!(left_sum.vault, VaultCounts::default());
+        assert_eq!((snapshot(&left), snapshot(&right)), (left_base, right_base));
+        // Hosts still go both ways meanwhile.
+        set(
+            &right,
+            &format!("{}Host z\n    HostName 10.0.0.9\n", right.config_text()),
+        );
+        let ((left_sum, _), _) = sync(left, right);
+        assert_eq!(left_sum.added, 1);
+    }
+
+    #[test]
+    fn vaults_are_alike_only_when_both_manifests_say_so() {
+        let with = |digest: Option<&str>| Manifest {
+            vault: digest.map(str::to_owned),
+            ..Manifest::default()
+        };
+        assert!(alike(&with(Some("d")), &with(Some("d"))));
+        assert!(!alike(&with(Some("d")), &with(Some("e"))));
+        // A version before it sends none: the copies cross as before.
+        assert!(!alike(&with(Some("d")), &with(None)));
+        assert!(!alike(&with(None), &with(None)));
+    }
+
+    #[test]
+    fn an_automatic_sync_keeps_a_record_only_where_it_changed_something() {
+        let (_dir, left, right, _) = vault_pair();
+        // The same hosts on both: only the login goes, to the left.
+        set(&right, LEFT);
+        let blog = add_login(&right, "Blog");
+        let ((left_end, left), (right_end, right)) = auto(on(left), on(right));
+        let kept = records(&left);
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].auto && kept[0].initiator);
+        assert!(kept[0].vault.iter().any(|item| item.id == blog));
+        assert_eq!(synced(&left_end).record, Some(kept[0].id.clone()));
+        // Nothing changed on the right: nothing to undo there.
+        assert_eq!(records(&right).len(), 0);
+        assert_eq!(synced(&right_end).record, None);
+        // Its save went in the rotation of automatic syncs' backups.
+        assert_eq!(*left.vault_saves.lock().unwrap(), [true]);
+        let backups = &left.real.as_ref().unwrap().1;
+        assert_eq!(fsutil_autos(backups), 1);
+        // Nothing changed since: no record, on either side.
+        let ((_, left), (_, right)) = auto(left, right);
+        assert_eq!((records(&left).len(), records(&right).len()), (1, 0));
+        // By hand, the side that only gave keeps one, as before.
+        set(
+            &left,
+            &format!("{}Host z\n    HostName 10.0.0.9\n", left.config_text()),
+        );
+        let ((_, left), (_, right)) = sync(left, right);
+        assert_eq!((records(&left).len(), records(&right).len()), (2, 1));
+        assert_eq!(
+            records(&left).iter().filter(|record| !record.auto).count(),
+            1
+        );
+    }
+
+    fn fsutil_autos(backups: &std::path::Path) -> usize {
+        crate::fsutil::list_auto_backups(backups, "vault.kdbx").len()
     }
 }

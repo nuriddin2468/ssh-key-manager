@@ -466,6 +466,15 @@ impl SyncStore for PhoneSide<'_> {
         store::load_unasked(&self.device.folder).ok_or(PairingFailure::NotSaved)
     }
 
+    fn sync_unattended(&self, unattended: &[(i64, u32)]) -> Result<(), PairingFailure> {
+        store::save_unattended(&self.device.folder, unattended)
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        store::load_unattended(&self.device.folder).ok_or(PairingFailure::NotSaved)
+    }
+
     fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
         self.vault(Vault::sync_copy)?
             .map_err(|_| PairingFailure::NotSaved)
@@ -493,6 +502,8 @@ impl SyncStore for PhoneSide<'_> {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
+        // This phone starts and takes no automatic sync yet.
+        _auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         let hasher = self.vault_hasher();
         let peer = lock(&self.device.current)

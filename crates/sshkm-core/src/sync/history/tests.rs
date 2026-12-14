@@ -148,8 +148,20 @@ fn a_copy_without_its_record_goes_with_the_next_pruning() {
     assert_eq!(copies(dir.path()), Vec::<PathBuf>::new());
 }
 
+/// Writes `record` sealed, and its `copy`, without the pruning [`keep`]
+/// does each time.
+fn put(data_dir: &Path, record: &SyncRecord, copy: Option<&[u8]>) {
+    fsutil::ensure_private_dir(&data_dir.join("sync")).unwrap();
+    fsutil::ensure_private_dir(&dir(data_dir)).unwrap();
+    if let Some(copy) = copy {
+        std::fs::write(copy_path(data_dir, &record.id), copy).unwrap();
+    }
+    let sealed = seal(&KEY, record).unwrap();
+    std::fs::write(record_path(data_dir, &record.id), sealed).unwrap();
+}
+
 #[test]
-fn records_are_kept_thirty_days_and_a_hundred_at_most() {
+fn records_are_kept_thirty_days_and_a_thousand_at_most() {
     let dir = tempfile::tempdir().unwrap();
     let old = with_copy(record_at(fsutil::KEPT_DAYS + 1, 0));
     let recent = record_at(fsutil::KEPT_DAYS - 1, 0);
@@ -157,9 +169,10 @@ fn records_are_kept_thirty_days_and_a_hundred_at_most() {
     keep(dir.path(), &KEY, &recent, None).unwrap();
     assert_eq!(ids(dir.path()), [recent.id.as_str()]);
     assert_eq!(copies(dir.path()), Vec::<PathBuf>::new());
+    assert_eq!(KEPT_RECORDS, 1000);
     for n in 0..KEPT_RECORDS {
         let ms = i64::try_from(n).unwrap();
-        keep(dir.path(), &KEY, &record_at(0, ms), None).unwrap();
+        put(dir.path(), &record_at(0, ms), None);
     }
     let kept = ids(dir.path());
     assert_eq!(kept.len(), KEPT_RECORDS);
@@ -167,18 +180,87 @@ fn records_are_kept_thirty_days_and_a_hundred_at_most() {
 }
 
 #[test]
-fn copies_past_their_budget_go_oldest_first_with_their_records() {
+fn an_automatic_syncs_record_says_so_and_one_from_before_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut record = record_at(0, 0);
+    let before = serde_json::to_string(&record).unwrap();
+    assert!(!before.contains("auto"));
+    record.auto = true;
+    keep(dir.path(), &KEY, &record, None).unwrap();
+    assert!(load(dir.path(), &KEY, &record.id).unwrap().auto);
+    // A record from before automatic sync reads as one by hand.
+    let old: SyncRecord = serde_json::from_str(&before).unwrap();
+    assert!(!old.auto);
+    // An automatic one is kept only when it changed something here: one
+    // that left a conflict waiting isn't.
+    assert!(old.worth_keeping());
+    assert!(!record.worth_keeping());
+    record.keys = vec![server_key("a")];
+    assert!(record.worth_keeping());
+}
+
+#[test]
+fn copies_past_their_budget_go_and_their_records_stay() {
     let dir = tempfile::tempdir().unwrap();
     let records: Vec<SyncRecord> = (0..3).map(|n| with_copy(record_at(0, n))).collect();
     for record in &records {
         keep(dir.path(), &KEY, record, Some(&[0; 10])).unwrap();
     }
     prune_within(dir.path(), &KEY, OffsetDateTime::now_utc(), 100, 25);
+    // Every record stays; the oldest's copy is gone, so Undo puts back all
+    // but its vault's changes and removals (`VaultUndoOff::NoCopy`).
     assert_eq!(
         ids(dir.path()),
-        [records[2].id.clone(), records[1].id.clone()]
+        [
+            records[2].id.clone(),
+            records[1].id.clone(),
+            records[0].id.clone()
+        ]
     );
     assert_eq!(copies(dir.path()).len(), 2);
+    let oldest = load(dir.path(), &KEY, &records[0].id).unwrap();
+    assert_eq!(read_copy(dir.path(), &oldest), None);
+    assert!(read_copy(dir.path(), &records[1]).is_some());
+}
+
+#[test]
+fn a_busy_day_thins_its_own_copies_and_leaves_the_days_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = with_copy(record_at(2, 0));
+    let yesterday = with_copy(record_at(1, 0));
+    // Today's, well after midnight whenever the test runs.
+    let midnight = OffsetDateTime::now_utc().replace_time(time::Time::MIDNIGHT);
+    let today: Vec<SyncRecord> = (0..4)
+        .map(|n| {
+            let at = midnight + time::Duration::minutes(n);
+            with_copy(SyncRecord {
+                id: new_id(at),
+                at: at.format(&Rfc3339).unwrap(),
+                ..record_at(0, 0)
+            })
+        })
+        .collect();
+    for record in [&before, &yesterday].into_iter().chain(&today) {
+        put(dir.path(), record, Some(&[0; 10]));
+    }
+    let now = midnight + time::Duration::hours(1);
+    let has_copy = |record: &SyncRecord| read_copy(dir.path(), record).is_some();
+    // 60 bytes in 45: today gives up its two oldest.
+    prune_within(dir.path(), &KEY, now, 1000, 45);
+    assert!(has_copy(&before) && has_copy(&yesterday));
+    assert_eq!(
+        today.iter().map(has_copy).collect::<Vec<_>>(),
+        [false, false, true, true]
+    );
+    // In 15: today keeps its newest, then the oldest days go first.
+    prune_within(dir.path(), &KEY, now, 1000, 15);
+    assert!(!has_copy(&before) && !has_copy(&yesterday));
+    assert_eq!(
+        today.iter().map(has_copy).collect::<Vec<_>>(),
+        [false, false, false, true]
+    );
+    // The records all stay.
+    assert_eq!(ids(dir.path()).len(), 6);
 }
 
 #[test]

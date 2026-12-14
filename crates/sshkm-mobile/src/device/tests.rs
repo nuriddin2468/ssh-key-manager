@@ -184,6 +184,10 @@ impl SyncStore for Computer {
     fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
         Ok(Vec::new())
     }
+
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        Ok(Vec::new())
+    }
 }
 
 /// The phone's user, as the app answers for them.
@@ -779,4 +783,11 @@ fn cancelling_hangs_up_whatever_the_conversation_waits_for() {
     let turn = phone.turn().unwrap();
     assert!(!phone.is_cancelled());
     drop(turn);
+}
+
+#[test]
+fn an_automatic_sync_turned_away_tells_this_phones_user_nothing() {
+    // The phone answers one before anything is written: as a sync called
+    // off, which its screens leave unsaid.
+    assert_eq!(Failure::from(PairingFailure::AutoOff), Failure::Cancelled);
 }

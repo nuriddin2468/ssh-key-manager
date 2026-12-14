@@ -1407,7 +1407,10 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   devices share, the key of `.env` revisions, the chat's key, other programs'
   settings) and without entries or groups marked `sshkm.local`. The receiver opens it
   only with its own secret and only if its root is this vault's: two vaults are never
-  merged. The copy is written without compression, and the receiver refuses one that
+  merged. Each manifest first carries a digest of all the vault's items, a SHA-256 over
+  their ids and keyed field hashes; when both are the same, no copy is sent either way
+  and the snapshot is taken from the items as they are. A version before it sends none
+  and gets the copies as before. The copy is written without compression, and the receiver refuses one that
   is compressed, decrypts it itself and checks it before the KeePass library parses
   anything: an outer header of at most 64 KiB, key derivation parameters each of its
   own type and within bounds as used, at most 65,536 attachments, its XML at most 96
@@ -1453,6 +1456,25 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   After a merge, removal records stay within what a copy may carry, and entries and
   groups within the limits. Contacts sync as records, the one changed last winning; a
   removed one stays as a tombstone.
+- **Changes this device's user didn't start.** A device writes at most 100 changes a day
+  from syncs its own user didn't start, from all the user's other devices together: hosts
+  and vault items added or changed, server keys added, and conflicts settled for the other
+  device's version (deletions have their own limit above). That is every sync this device
+  answers and every automatic one. They are counted over 24 hours in `sync/unattended.json`,
+  written before the sync changes anything, as the deletions are; a file that can't be read
+  counts as at the limit, and is written so for a day. A sync that would pass the limit
+  writes none of them: they wait until this device's user syncs from it and sees them in
+  the review, and what waits is kept with the other device's snapshot to be shown. The
+  devices', projects' and contacts' records still sync.
+- **Automatic syncs** ([design](docs/auto-sync.md)). The device that starts one says so in
+  the encrypted `Own` message, and the other says whether it has automatic sync on; unless
+  both do, the sync ends after the `Hello`s, before any manifest, with nothing written. On
+  the device that starts one nobody answers the review: it takes no choices, so conflicts,
+  deletions past the daily limit and the risky changes above wait as on the device that
+  answers, and no system dialog is shown. The switch is local and never synced. Such a sync
+  keeps a record only where it changed something, and its vault saves keep their backups
+  in a rotation of their own (`<vault>.<time>.auto.bak`, at most one an hour, the 10
+  newest), so they never push out the 20 backups of the user's own saves.
 - **Sync history and Undo** ([design](docs/sync-history.md)). After each sync the
   computer keeps a record in `sync/history/` (owner-only, never synced, never sent): ids,
   names, the names of the fields and hashes keyed with a key derived from the device
@@ -1463,6 +1485,9 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   were before the sync are kept next to it in a small KDBX encrypted with the vault's
   secret, read with the sync copy's bounded reader, used (for Undo, and for their titles)
   only for items whose hashes match the record, and re-encrypted with a new recovery key.
+  Records are kept 30 days, at most 1,000. Past 256 MiB of copies a copy goes before its
+  record, the busiest day's oldest first, so a burst of syncs can't age out the record of
+  an earlier change; that record still undoes its hosts, server keys and the items it added.
   - _What Undo writes._ Only this computer's own earlier state, as a change like any other:
     the three-way merge runs again with the copy as the other side. What changed since
     the sync, or that a later sync touched, is the user's choice, item by item; nothing

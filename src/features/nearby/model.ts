@@ -68,6 +68,7 @@ export function canRetry(reason: PairingFailure): boolean {
     'turned',
     'otherVault',
     'notOwn',
+    'autoOff',
     'unsupported',
     'peerUnsupported',
   ].includes(reason);

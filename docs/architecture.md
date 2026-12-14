@@ -151,7 +151,10 @@ real `~/.ssh`. Its modules:
     between two of them (`sync`): manifests both ways, then (when both sync the
     vault's entries and neither vault is in a cloud folder) the vaults' copies, each
     side's plan, the decisions of the user who started it, writing the files and the
-    vault, and agreeing on the next snapshot. It runs over any `connection::Connection`
+    vault, and agreeing on the next snapshot. An automatic sync (`Purpose::AutoSync`) is
+    the same sync between two devices that both have it on, with nobody answering the
+    review on the side that starts it; what is written without a device's user is counted
+    toward a daily limit there. It runs over any `connection::Connection`
     (a socket, or an in-memory `pipe` in the tests) and reaches the device through
     `Side`, three traits by who answers: `User` (the page, the confirmation before a
     device is added, the system dialogs), `Device` (its name, contacts, own devices
@@ -167,7 +170,8 @@ real `~/.ssh`. Its modules:
     options in place and new blocks before `Host *`.
   - `host_keys` collects the server keys for those hosts and adds the other's where
     there are none, reporting different keys of one type.
-  - The vault syncs by entries in `vault::sync` (`docs/vault-sync.md`): each device
+  - The vault syncs by entries in `vault::sync` (`docs/vault-sync.md`): unless both
+    manifests carry the same digest of all its items (`sync::vault_digest`), each device
     sends a copy of its database without what never syncs (database custom data,
     anything marked `sshkm.local`), and the other plans the same three-way merge on
     entries and groups as items of keyed field hashes (`merge::plan_hashed`), then
@@ -177,6 +181,10 @@ real `~/.ssh`. Its modules:
     before it in a small encrypted copy, for 30 days ([design](sync-history.md)). Undo
     runs the same merges once more with the copy as the other side (`vault::sync::undo`,
     `history::undo_hosts`, `history::undo_keys`).
+  - `auto` decides when to sync without the user: which devices are due after a change
+    and how long to wait, who connects, what to do after a failure
+    ([design](auto-sync.md)). It has no network and no clock of its own; the desktop and
+    the phone feed it what happens and start the syncs it names.
 
 Errors have a stable `code` (`wrong_passphrase`, `agent_unavailable`, …) that the UI
 translates.

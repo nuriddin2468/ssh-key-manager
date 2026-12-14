@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "Syncing two devices whose vaults are already the same is quicker: the vault isn’t sent between them. Both need this version.",
+  "ru": "Синхронизация двух устройств с уже одинаковыми хранилищами стала быстрее: хранилище между ними не передаётся. На обоих нужна эта версия.",
+  "uz": "Omborlari allaqachon bir xil boʻlgan ikki qurilmani sinxronlash tezlashdi: ombor ular oʻrtasida yuborilmaydi. Ikkalasida ham shu versiya kerak."
+}

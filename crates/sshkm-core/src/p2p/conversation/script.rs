@@ -139,6 +139,14 @@ pub struct Script {
     pub device_records: Vec<DeviceRecord>,
     /// The deletions made without asking were kept but can't be read.
     pub unasked_unreadable: bool,
+    /// What syncs wrote without the user was kept but can't be read.
+    pub unattended_unreadable: bool,
+    /// Automatic sync is on here.
+    pub auto_on: bool,
+    /// How many times this side made its copy of the vault for a sync.
+    pub vault_copies: Mutex<u32>,
+    /// Whether each vault save a sync made was an automatic sync's.
+    pub vault_saves: Mutex<Vec<bool>>,
     /// Gives a new device its vault as the saved, compressed file, as
     /// versions before the moved-vault check did.
     pub sends_compressed: bool,
@@ -204,6 +212,10 @@ impl Script {
             vault_write_fails: false,
             device_records: Vec::new(),
             unasked_unreadable: false,
+            unattended_unreadable: false,
+            auto_on: false,
+            vault_copies: Mutex::default(),
+            vault_saves: Mutex::default(),
             sends_compressed: false,
             folder: None,
             records: Mutex::default(),
@@ -466,16 +478,25 @@ impl Device for Script {
     fn entry_sync(&self) -> Option<EntrySync> {
         self.entries
     }
+
+    fn auto_sync(&self) -> bool {
+        self.auto_on
+    }
 }
 
 impl SyncStore for Script {
     fn sync_load(&self, _: PeerKey) -> Result<SyncLocal, PairingFailure> {
         // As a state kept per device with serde: without the deletions made
-        // without asking, which `unasked` gives.
+        // without asking, which `unasked` gives, and what syncs wrote
+        // without the user, which `unattended` gives.
         let state = SyncState {
             unasked: Vec::new(),
+            unattended: Vec::new(),
             ..self.sync_state.lock().unwrap().clone()
         };
+        // A sync of its own, as a conversation's slot in the app: no copy
+        // of the other side's yet.
+        *self.peer_vault.lock().unwrap() = None;
         Ok(SyncLocal {
             config: self.config.lock().unwrap().clone(),
             known: self.known.lock().unwrap().clone(),
@@ -521,8 +542,10 @@ impl SyncStore for Script {
         // asking, which only `sync_unasked` keeps.
         let mut kept = self.sync_state.lock().unwrap();
         let unasked = std::mem::take(&mut kept.unasked);
+        let unattended = std::mem::take(&mut kept.unattended);
         *kept = SyncState {
             unasked,
+            unattended,
             ..state.clone()
         };
         Ok(())
@@ -540,7 +563,20 @@ impl SyncStore for Script {
         Ok(self.sync_state.lock().unwrap().unasked.clone())
     }
 
+    fn sync_unattended(&self, unattended: &[(i64, u32)]) -> Result<(), PairingFailure> {
+        self.sync_state.lock().unwrap().unattended = unattended.to_vec();
+        Ok(())
+    }
+
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        if self.unattended_unreadable {
+            return Err(PairingFailure::NotSaved);
+        }
+        Ok(self.sync_state.lock().unwrap().unattended.clone())
+    }
+
     fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+        *self.vault_copies.lock().unwrap() += 1;
         self.real_vault()
             .sync_copy()
             .map_err(|_| PairingFailure::NotSaved)
@@ -560,6 +596,7 @@ impl SyncStore for Script {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
+        auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         if self.vault_write_fails {
             return Err(PairingFailure::NotSaved);
@@ -573,7 +610,13 @@ impl SyncStore for Script {
         // Saved when the app saves: something counted, or a version kept.
         if applied.changed() {
             let backups = &self.real.as_ref().expect("a script with a vault").1;
-            vault.save(backups).map_err(|_| PairingFailure::NotSaved)?;
+            if auto {
+                vault.save_auto(backups)
+            } else {
+                vault.save(backups)
+            }
+            .map_err(|_| PairingFailure::NotSaved)?;
+            self.vault_saves.lock().unwrap().push(auto);
         }
         Ok(applied)
     }
@@ -600,7 +643,9 @@ impl SyncStore for Script {
     }
 
     fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
-        if self.hangs_up {
+        // After the other side's copy was opened: the items once the sync
+        // applied it, not those for the manifest.
+        if self.hangs_up && self.peer_vault.lock().unwrap().is_some() {
             return Err(PairingFailure::Broken);
         }
         let vault = self.real_vault();
@@ -669,7 +714,7 @@ pub fn talk_on<C: Connection + Send + 'static>(
 /// when both have the same vault: a sync with any other side opens without
 /// one, so it can fail in the conversation instead.
 fn own_session_key(left: &Script, right: &Script, purpose: &Purpose<'_>) -> Option<[u8; 32]> {
-    if !matches!(purpose, Purpose::Sync) {
+    if !matches!(purpose, Purpose::Sync | Purpose::AutoSync) {
         return None;
     }
     let (left, right) = (

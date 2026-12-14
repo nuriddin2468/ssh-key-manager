@@ -105,23 +105,29 @@ changes them.
   the private `sync/` folder that already holds the snapshots); on the phone in
   `noBackupFilesDir/sync/history/`. Never in the vault, never in a copy of it, never
   synced, never sent.
-- **30 days** (`fsutil::KEPT_DAYS`, as long as the kept backups), **at most 100 records**,
-  and their copies together **at most 256 MiB** (`MAX_DATABASE_SIZE`): past any of these
-  the oldest go first. An undone record stays until it ages out.
+- **30 days** (`fsutil::KEPT_DAYS`, as long as the kept backups) and **at most 1,000
+  records** (`KEPT_RECORDS`): past either the oldest go first, each with its copy. An undone
+  record stays until it ages out. An automatic sync ([auto-sync](auto-sync.md)) keeps a
+  record only on a device where it changed something.
+- **Copies together at most 256 MiB** (`MAX_COPIES`): past it a copy goes and its record
+  stays. The first to go is the oldest copy of the day holding the most bytes among the days
+  with more than one; once each day has one, the oldest day's. A busy day thins itself
+  instead of pushing out the days before. Such a record still undoes the hosts, the server
+  keys and the vault items the sync added; the preview says why the rest stays (`NoCopy`).
 - **A new recovery key** re-encrypts the copies along with the backups; a copy that can't
   be rewritten is deleted, and its record can no longer undo the vault's part. The copies
   are rewritten under the history's lock (`history::reencrypt`), from listing them to the
   last rewrite, so none is kept or pruned in between. The app doesn't change the recovery
   key while a sync or Undo runs: a copy a sync made under the old secret and kept after
   would stay readable with the old key.
-- **A copy goes with its record.** When a record ages out, is pruned or is removed, its
-  `.kdbx` goes with it, in the same step. A copy whose record is missing or doesn't verify
+- **A copy never outlives its record.** When a record ages out, is pruned or is removed,
+  its `.kdbx` goes with it, in the same step. A copy whose record is missing or doesn't verify
   is deleted by the next pruning, which runs whenever a record is kept or the list is read.
 - **The vault removed from the device** (step 6) removes its history too, copies included.
 - **One at a time.** Keeping, listing, reading a copy, pruning, marking undone, removing
   and re-encrypting the copies take one lock in the process, so a list read while a sync
   keeps its record never prunes the new copy.
-- **Files that don't verify count apart**, at most 100 of them: newer files planted in the
+- **Files that don't verify count apart**, at most 1,000 of them: newer files planted in the
   folder don't push a real record out. A record or copy is read only up to its size limit,
   and a copy only under a record's own id.
 - **The phone after a new recovery key on the computer.** The phone's copies stay under the
@@ -306,7 +312,7 @@ owner-only, like the rest of `sync/`.
 | A script in the page pressing Undo                       | Undo writes only this device's own earlier state; entries go to the bin, never deleted for good; kept backups first; history kept          |
 | Undo used to delete on the other devices                 | they count its deletions toward their daily limit                                                                                          |
 | A copy built to exhaust memory                           | read with the sync copy's bounded reader (size, KDF bounds, no compression, XML scanned first)                                             |
-| The history filling the disk                             | 30 days, 100 records, 256 MiB of copies                                                                                                    |
+| The history filling the disk                             | 30 days, 1,000 records, 256 MiB of copies                                                                                                  |
 
 ## The phone
 
@@ -423,7 +429,8 @@ Core:
   kept when the connection breaks after the writes; `there` added after `Applied`; no value
   of the test vault anywhere in the record's JSON;
 - the seal: an edited record and one sealed under another device key are refused;
-- keeping: 30 days, 100 records, 256 MiB, an undone record kept, a later format skipped;
+- keeping: 30 days, 1,000 records, a copy past 256 MiB going before its record (the busiest
+  day's first), an undone record kept, a later format skipped;
   a record's copy removed with it; a copy whose record is missing or doesn't verify removed
   by the next pruning;
 - what refers to an entry brought back with a new id: an environment in a project, with a
@@ -458,7 +465,7 @@ preview; screenshots from the preview's mock backend, light and dark, en, ru and
 5. An undone server key is removed here and isn't taken again here; it stays on the other
    devices, as key removals never spread.
 6. Records of devices, projects and contacts aren't undone.
-7. Kept for 30 days, at most 100 records and 256 MiB of copies.
+7. Kept for 30 days, at most 1,000 records and 256 MiB of copies.
 8. Undo is confirmed in the page, without a system dialog.
 9. A sync that changed nothing on either side isn't recorded.
 10. The phone keeps records from the core PR on; its screen comes in a later PR.

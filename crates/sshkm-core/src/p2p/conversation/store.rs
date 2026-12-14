@@ -2,7 +2,8 @@
 //! snapshot of its last sync and the changes its user turned down, in
 //! `sync/<device>.json` in the app's data folder. And for all of them
 //! together: the deletions made from them without asking, in
-//! `sync/unasked.json`, and the devices learned of through a sync, in
+//! `sync/unasked.json`, what syncs wrote without this device's user, in
+//! `sync/unattended.json`, and the devices learned of through a sync, in
 //! `sync/learned.json`. Hashes, counts and names only, no values. The
 //! desktop app and the phone keep them alike.
 
@@ -32,6 +33,11 @@ const MAX_STATE: u64 = 64 * 1024 * 1024;
 const MAX_UNASKED: u64 = 64 * 1024;
 /// The deletions made without asking, for this computer.
 const UNASKED: &str = "unasked.json";
+/// What syncs wrote without this device's user, for this computer.
+const UNATTENDED: &str = "unattended.json";
+/// Largest file of what syncs wrote without the user read: an entry for
+/// each such sync, at most one an item.
+const MAX_UNATTENDED: u64 = 64 * 1024;
 /// The devices learned of through a sync.
 const LEARNED: &str = "learned.json";
 /// Largest file of devices learned read.
@@ -83,14 +89,26 @@ pub fn load(data_dir: &Path, peer: &PeerKey) -> SyncState {
 /// as none, and keeps that ([`save_unasked`]), to count for a day from
 /// now.
 pub fn load_unasked(data_dir: &Path) -> Option<Vec<(i64, u32)>> {
-    let path = file(data_dir, UNASKED);
-    match std::fs::symlink_metadata(&path) {
+    load_counts(&file(data_dir, UNASKED), MAX_UNASKED)
+}
+
+/// What syncs wrote here without this device's user: as
+/// [`load_unasked`], from its own file ([`save_unattended`]).
+pub fn load_unattended(data_dir: &Path) -> Option<Vec<(i64, u32)>> {
+    load_counts(&file(data_dir, UNATTENDED), MAX_UNATTENDED)
+}
+
+/// Counts by time in `path`: none if it isn't there, `None` if it is but
+/// can't be read or is over `max` bytes.
+fn load_counts(path: &Path, max: u64) -> Option<Vec<(i64, u32)>> {
+    match std::fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Vec::new()),
-        _ => read(&path, MAX_UNASKED),
+        _ => read(path, max),
     }
 }
 
-/// Keeps `state`, but for [`SyncState::unasked`] ([`save_unasked`]).
+/// Keeps `state`, but for [`SyncState::unasked`] ([`save_unasked`]) and
+/// [`SyncState::unattended`] ([`save_unattended`]).
 pub fn save(data_dir: &Path, peer: &PeerKey, state: &SyncState) -> Result<()> {
     write(&path(data_dir, peer, ".json"), state)
 }
@@ -98,6 +116,11 @@ pub fn save(data_dir: &Path, peer: &PeerKey, state: &SyncState) -> Result<()> {
 /// Keeps the deletions this computer made without asking.
 pub fn save_unasked(data_dir: &Path, unasked: &[(i64, u32)]) -> Result<()> {
     write(&file(data_dir, UNASKED), &unasked)
+}
+
+/// Keeps what syncs wrote here without this device's user.
+pub fn save_unattended(data_dir: &Path, unattended: &[(i64, u32)]) -> Result<()> {
+    write(&file(data_dir, UNATTENDED), &unattended)
 }
 
 /// A device this computer learned of through a sync.
@@ -199,6 +222,23 @@ mod tests {
         for bad in [b"[[1".to_vec(), vec![b' '; 65 * 1024]] {
             std::fs::write(&unasked, bad).unwrap();
             assert_eq!(load_unasked(dir.path()), None);
+        }
+    }
+
+    #[test]
+    fn what_was_written_without_the_user_is_kept_apart_and_never_reads_as_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = Identity::generate().unwrap().public();
+        assert_eq!(load_unattended(dir.path()), Some(Vec::new()));
+        save_unattended(dir.path(), &[(1_000, 40)]).unwrap();
+        save_unasked(dir.path(), &[(1_000, 3)]).unwrap();
+        save(dir.path(), &a, &SyncState::default()).unwrap();
+        assert_eq!(load(dir.path(), &a).unattended, []);
+        assert_eq!(load_unattended(dir.path()), Some(vec![(1_000, 40)]));
+        assert_eq!(load_unasked(dir.path()), Some(vec![(1_000, 3)]));
+        for bad in [b"{".to_vec(), vec![b' '; 65 * 1024]] {
+            std::fs::write(file(dir.path(), UNATTENDED), bad).unwrap();
+            assert_eq!(load_unattended(dir.path()), None);
         }
     }
 

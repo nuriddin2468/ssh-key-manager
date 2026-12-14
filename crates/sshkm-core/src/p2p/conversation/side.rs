@@ -21,18 +21,23 @@
 //!
 //! The methods for the user's own devices have defaults for a side that
 //! has none, such as `examples/nearby_peer.rs` in its plain modes: no
-//! vault, no device of the user's, nothing allowed, nothing kept. Two have
-//! none, as no answer is right for every side: whether a device was removed from the
-//! user's ([`Device::removed`]), and the deletions this device made without
-//! asking ([`SyncStore::unasked`]). Every method that can fail says why in
-//! a [`PairingFailure`], which ends the conversation.
+//! vault, no device of the user's, nothing allowed, nothing kept. Three
+//! have none, as no answer is right for every side: whether a device was
+//! removed from the user's ([`Device::removed`]), the deletions this device
+//! made without asking ([`SyncStore::unasked`]), and what syncs wrote here
+//! without this device's user ([`SyncStore::unattended`]). Every method
+//! that can fail says why in a [`PairingFailure`], which ends the
+//! conversation.
 //!
 //! What stays the conversation's own, whatever the side: a vault that comes
 //! for a new device is checked before [`Device::take_vault`] sees it
 //! ([`check_moved`]); a sync starts only with one of the user's devices,
-//! before either side says anything ([`Device::is_own`]); and deletions from
+//! before either side says anything ([`Device::is_own`]); deletions from
 //! the user's other devices are counted over a day from what
-//! [`SyncStore::unasked`] gives, at the limit when that can't be read.
+//! [`SyncStore::unasked`] gives, and what syncs write here without this
+//! device's user from what [`SyncStore::unattended`] gives, each at the
+//! limit when it can't be read; and an automatic sync asks nobody
+//! anything.
 //!
 //! [`conversation`]: super::conversation
 //! [`check_moved`]: crate::vault::sync::check_moved
@@ -153,6 +158,12 @@ pub trait Device {
     fn entry_sync(&self) -> Option<EntrySync> {
         None
     }
+    /// Whether automatic sync is on here: an automatic sync another of the
+    /// user's devices starts goes on only then, and ends after the `Hello`s
+    /// otherwise ([`PairingFailure::AutoOff`]).
+    fn auto_sync(&self) -> bool {
+        false
+    }
     /// Records this computer and `peer`, named `name`, as the user's devices.
     fn add_device(&self, _peer: PeerKey, _name: &str) -> Result<(), PairingFailure> {
         Err(PairingFailure::Broken)
@@ -195,12 +206,20 @@ pub trait Device {
 ///   the recycle bin ([`deletes`]), keep a backup that outlives the rotation
 ///   first ([`keep_backup`]); nothing of an apply that fails halfway is kept
 ///   ([`Vault::snapshot`], [`Vault::restore`]); save after a backup.
-/// - [`unasked`](Self::unasked) and [`sync_unasked`](Self::sync_unasked):
-///   one list for the device, whichever device a sync is with, kept apart
-///   from the per-device state that [`sync_keep`](Self::sync_keep) keeps.
+/// - [`unasked`](Self::unasked) and [`sync_unasked`](Self::sync_unasked),
+///   [`unattended`](Self::unattended) and
+///   [`sync_unattended`](Self::sync_unattended): one list each for the
+///   device, whichever device a sync is with, kept apart from the
+///   per-device state that [`sync_keep`](Self::sync_keep) keeps.
+/// - With [`SyncWrite::auto`], and `auto` for
+///   [`vault_apply`](Self::vault_apply): an automatic sync's backups go in
+///   a rotation of their own ([`auto_backup`], [`Vault::save_auto`]), so
+///   the backups of the user's own saves reach as far back as without it.
 ///
 /// [`ensure_revision`]: crate::fsutil::ensure_revision
 /// [`keep_backup`]: crate::fsutil::keep_backup
+/// [`auto_backup`]: crate::fsutil::auto_backup
+/// [`Vault::save_auto`]: crate::vault::Vault::save_auto
 /// [`drop_trusted_elsewhere`]: crate::sync::host_keys::drop_trusted_elsewhere
 /// [`Vault::refresh`]: crate::vault::Vault::refresh
 /// [`Vault::snapshot`]: crate::vault::Vault::snapshot
@@ -240,6 +259,18 @@ pub trait SyncStore {
     /// read: the conversation then counts them at the limit for a day, and
     /// keeps that.
     fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure>;
+    /// Keeps what syncs wrote here without this device's user, from all
+    /// the user's devices ([`SyncState::unattended`]): before a sync
+    /// writes anything.
+    fn sync_unattended(&self, _unattended: &[(i64, u32)]) -> Result<(), PairingFailure> {
+        Err(PairingFailure::NotSaved)
+    }
+    /// What syncs wrote here without this device's user, from all the
+    /// user's devices, as [`sync_unattended`](Self::sync_unattended) kept
+    /// it: nothing when nothing was kept yet. `Err` when it was kept but
+    /// can't be read: the conversation then counts it at the limit for a
+    /// day, and keeps that.
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure>;
     /// This side's copy of the vault for a sync ([`Vault::sync_copy`]).
     ///
     /// [`Vault::sync_copy`]: crate::vault::Vault::sync_copy
@@ -252,11 +283,14 @@ pub trait SyncStore {
         Err(PairingFailure::Broken)
     }
     /// Makes the changes of `plan` the `choices` name and settles its
-    /// conflicts as they say, then saves the vault after a backup.
+    /// conflicts as they say, then saves the vault after a backup: for an
+    /// automatic sync (`auto`), in the rotation of automatic syncs'
+    /// ([`Vault::save_auto`](crate::vault::Vault::save_auto)).
     fn vault_apply(
         &self,
         _plan: &VaultPlan,
         _choices: &VaultChoices,
+        _auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         Err(PairingFailure::NotSaved)
     }

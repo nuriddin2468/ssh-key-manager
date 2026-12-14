@@ -1,6 +1,6 @@
 {
   "kind": "improved",
-  "en": "Sync history keeps up to 1,000 syncs from the last 30 days. When the vault copies it keeps for Undo take too much room, the busiest day’s oldest go first and those syncs stay listed: Undo still puts back their servers and server keys.",
-  "ru": "История синхронизаций хранит до 1000 синхронизаций за последние 30 дней. Когда копии хранилища для отмены занимают слишком много места, первыми удаляются самые старые копии самого загруженного дня, а сами синхронизации остаются в списке: отмена по-прежнему вернёт их серверы и ключи серверов.",
-  "uz": "Sinxronlash tarixi oxirgi 30 kundagi 1000 tagacha sinxronlashni saqlaydi. Bekor qilish uchun saqlanadigan ombor nusxalari juda koʻp joy egallasa, eng band kunning eng eski nusxalari birinchi oʻchiriladi, sinxronlashlarning oʻzi esa roʻyxatda qoladi: bekor qilish ularning serverlari va server kalitlarini baribir qaytaradi."
+  "en": "Sync history keeps up to 1,000 syncs from the last 30 days. When the vault copies it keeps for Undo take too much room, the busiest day’s oldest go first and those syncs stay listed: Undo still puts back their servers and server keys and removes what they added.",
+  "ru": "История синхронизаций хранит до 1000 синхронизаций за последние 30 дней. Когда копии хранилища для отмены занимают слишком много места, первыми удаляются самые старые копии самого загруженного дня, а сами синхронизации остаются в списке: отмена по-прежнему вернёт их серверы и ключи серверов и уберёт то, что они добавили.",
+  "uz": "Sinxronlash tarixi oxirgi 30 kundagi 1000 tagacha sinxronlashni saqlaydi. Bekor qilish uchun saqlanadigan ombor nusxalari juda koʻp joy egallasa, eng band kunning eng eski nusxalari birinchi oʻchiriladi, sinxronlashlarning oʻzi esa roʻyxatda qoladi: bekor qilish ularning serverlari va server kalitlarini baribir qaytaradi va ular qoʻshganini olib tashlaydi."
 }

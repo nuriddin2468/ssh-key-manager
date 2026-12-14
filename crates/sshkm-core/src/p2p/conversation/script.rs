@@ -296,7 +296,7 @@ impl Script {
 
     /// The key of the vault: one per secret, as if each vault had made its
     /// own.
-    fn own_key(&self) -> Option<OwnKey> {
+    pub fn own_key(&self) -> Option<OwnKey> {
         match self.vault {
             Vault::Open(secret) if !secret.is_empty() => {
                 Some(OwnKey::from_seed(&Sha256::digest(secret).into()))

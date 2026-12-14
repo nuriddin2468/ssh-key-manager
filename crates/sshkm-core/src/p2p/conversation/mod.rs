@@ -43,7 +43,7 @@ pub use self::sync::{
 };
 use super::connection::Connection;
 use super::protocol::{
-    EntrySync, Intent, Item, ItemSummary, Own, VERSION, VaultState, clean_name, features,
+    AUTO_SYNC, EntrySync, Intent, Item, ItemSummary, Own, VERSION, VaultState, clean_name, features,
 };
 use super::{Message, PeerKey, Session};
 
@@ -287,6 +287,13 @@ pub fn conversation_after(
             reason: PairingFailure::NotOwn,
         };
     }
+    // Nor does an automatic sync go to a device that hasn't said it knows
+    // them: an older version would take it for one by hand and show it.
+    if matches!(purpose, Some(Purpose::AutoSync)) && !knows_auto(side, session.remote()) {
+        return PairingPhase::Failed {
+            reason: PairingFailure::AutoOff,
+        };
+    }
     let intent = match purpose {
         Some(Purpose::AddDevice) => Some(Intent::AddDevice),
         Some(Purpose::Sync | Purpose::AutoSync) => Some(Intent::Sync),
@@ -315,9 +322,10 @@ pub fn conversation_after(
                 peer,
                 entries,
                 auto,
+                knows_auto,
             },
             _,
-        ) => sync::run(session, side, peer, entries, auto),
+        ) => sync::run(session, side, peer, entries, (auto, knows_auto)),
     }
 }
 
@@ -348,11 +356,13 @@ enum Met {
         joins: bool,
     },
     /// To sync, each one of the other's devices; what each said about
-    /// syncing the vault's entries, and whether the sync is automatic.
+    /// syncing the vault's entries, whether the sync is automatic, and
+    /// whether the other knows automatic syncs.
     Sync {
         peer: PeerKey,
         entries: Entries,
         auto: bool,
+        knows_auto: bool,
     },
 }
 
@@ -452,6 +462,12 @@ fn meet(
             } else {
                 (theirs.auto, mine.auto)
             };
+            let knows_auto = their_features.iter().any(|feature| feature == AUTO_SYNC);
+            if initiator && asked && !knows_auto {
+                // An older version now (one put back): none goes to it
+                // again until a sync shows it knows them.
+                forget_auto(side, peer_key);
+            }
             if asked && !on {
                 return Err(PairingFailure::AutoOff);
             }
@@ -463,9 +479,26 @@ fn meet(
                     theirs: theirs.entries,
                 },
                 auto: asked,
+                knows_auto,
             })
         }
         Intent::Other => Err(PairingFailure::Version),
+    }
+}
+
+/// Whether `peer`'s `Hello` at the last sync with it said it knows
+/// automatic syncs ([`sync::SyncState::knows_auto`]).
+fn knows_auto(side: &impl Side, peer: PeerKey) -> bool {
+    side.sync_load(peer)
+        .is_ok_and(|local| local.state.knows_auto)
+}
+
+/// Notes that `peer` no longer knows automatic syncs, as far as it can.
+fn forget_auto(side: &impl Side, peer: PeerKey) {
+    if let Ok(local) = side.sync_load(peer) {
+        let mut state = local.state;
+        state.knows_auto = false;
+        let _ = side.sync_keep(peer, &state);
     }
 }
 

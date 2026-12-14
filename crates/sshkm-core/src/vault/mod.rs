@@ -1243,8 +1243,6 @@ fn in_group(group: GroupId, ancestor: Option<uuid::Uuid>, db: &Database) -> bool
     false
 }
 
-/// Settings for databases made here. The password is a random 256-bit key, so
-/// a moderate Argon2id cost is plenty and KeePassXC opens it quickly too.
 /// Which backup of the previous file a save keeps.
 #[derive(Debug, Clone, Copy)]
 enum Backup {
@@ -1256,6 +1254,8 @@ enum Backup {
     Auto,
 }
 
+/// Settings for databases made here. The password is a random 256-bit key, so
+/// a moderate Argon2id cost is plenty and KeePassXC opens it quickly too.
 fn new_config() -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.outer_cipher_config = OuterCipherConfig::ChaCha20;
@@ -1298,8 +1298,8 @@ fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
     KeySlots::read(&paths.keys)?.ok_or_else(|| Error::NotFound(paths.keys.display().to_string()))
 }
 
-/// Re-encrypts with `new` the database's backups (those a sync kept
-/// included) and conflict copies in `backup_dir` that `old` opens. A
+/// Re-encrypts with `new` the database's backups (those a sync kept and
+/// those automatic syncs took included) and conflict copies in `backup_dir` that `old` opens. A
 /// backup that can't be rewritten is deleted; a conflict copy is kept,
 /// since it may hold the only copy of changes made elsewhere. Files the old
 /// secret doesn't open (another vault's with the same name) stay as they
@@ -1322,6 +1322,7 @@ fn reencrypt_copies(
     let mut copies: Vec<(PathBuf, bool)> = fsutil::list_backups(backup_dir, name)
         .into_iter()
         .chain(fsutil::list_kept_backups(backup_dir, name))
+        .chain(fsutil::list_auto_backups(backup_dir, name))
         .map(|path| (path, false))
         .collect();
     if let Ok(entries) = std::fs::read_dir(backup_dir) {

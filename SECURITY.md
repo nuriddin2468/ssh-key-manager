@@ -1466,9 +1466,12 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   writes none of them: they wait until this device's user syncs from it and sees them in
   the review, and what waits is kept with the other device's snapshot to be shown. The
   devices', projects' and contacts' records still sync.
-- **Automatic syncs** ([design](docs/auto-sync.md)). The device that starts one says so in
-  the encrypted `Own` message, and the other says whether it has automatic sync on; unless
-  both do, the sync ends after the `Hello`s, before any manifest, with nothing written. On
+- **Automatic syncs** ([design](docs/auto-sync.md)). One is started only with a device whose
+  `Hello` at the last sync with it said it knows them (`auto-sync/1`); otherwise it ends
+  after the handshake, before this device says anything, so a version before them never
+  sees one. The device that starts one says so in the encrypted `Own` message, and the
+  other says whether it has automatic sync on; unless both do, the sync ends after the
+  `Hello`s, before any manifest, with nothing written. On
   the device that starts one nobody answers the review: it takes no choices, so conflicts,
   deletions past the daily limit and the risky changes above wait as on the device that
   answers, and no system dialog is shown. The switch is local and never synced. Such a sync

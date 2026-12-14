@@ -673,8 +673,9 @@ const AUTO_BACKUP_EVERY: time::Duration = time::Duration::hours(1);
 /// the backup an automatic sync takes before it writes, in a rotation of
 /// its own, so that the [`BACKUPS_TO_KEEP`] backups of the user's own saves
 /// reach as far back as without automatic sync. At most one an hour: none
-/// while the newest is younger (one dated ahead of the clock doesn't
-/// count); the [`AUTO_BACKUPS_TO_KEEP`] newest stay.
+/// while the newest is younger; the [`AUTO_BACKUPS_TO_KEEP`] newest stay.
+/// One dated ahead of the clock (since set back) counts as the oldest: it
+/// neither holds a new one back nor stays in place of a real one.
 ///
 /// Returns the backup's path, or `None` if `path` doesn't exist or the
 /// newest is younger than an hour.
@@ -696,12 +697,21 @@ pub fn auto_backup(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
         })
     };
     let (stamp, recent) = (format(now)?, format(now - AUTO_BACKUP_EVERY)?);
-    let autos = list_tagged(backup_dir, &name, AUTO);
-    let newest = autos
+    // Oldest first, those dated ahead of the clock before the rest.
+    let autos = || {
+        let (ahead, past): (Vec<PathBuf>, Vec<PathBuf>) = list_tagged(backup_dir, &name, AUTO)
+            .into_iter()
+            .partition(|path| {
+                tagged_stamp(path, &name, AUTO).is_some_and(|(at, _)| at > stamp.as_str())
+            });
+        (ahead, past)
+    };
+    let (_, past) = autos();
+    let newest = past
         .last()
         .and_then(|newest| tagged_stamp(newest, &name, AUTO))
-        .map(|(stamp, _)| stamp.to_owned());
-    if newest.is_some_and(|newest| newest > recent && newest <= stamp) {
+        .map(|(at, _)| at.to_owned());
+    if newest.is_some_and(|newest| newest > recent) {
         return Ok(None);
     }
     let mut dest = backup_dir.join(format!("{name}.{stamp}.{AUTO}.bak"));
@@ -712,7 +722,8 @@ pub fn auto_backup(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
     }
     let contents = fs::read(path).map_err(|e| Error::io(e, path))?;
     write_new(&dest, &contents, 0o600)?;
-    let autos = list_tagged(backup_dir, &name, AUTO);
+    let (mut autos, past) = autos();
+    autos.extend(past);
     for old in autos.iter().rev().skip(AUTO_BACKUPS_TO_KEEP) {
         // Best effort, as for the rotation.
         let _ = fs::remove_file(old);
@@ -1184,15 +1195,27 @@ mod tests {
         assert!(!older[0].exists() && !older[1].exists() && older[2].exists());
         assert_eq!(list_backups(&backups, "vault.kdbx").len(), BACKUPS_TO_KEEP);
 
-        // One dated ahead of the clock (set back) doesn't hold them up.
+        // One dated ahead of the clock (set back) doesn't hold them up,
+        // nor make one each time after, and goes first.
         let ahead = (OffsetDateTime::now_utc() + time::Duration::days(3))
             .format(BACKUP_TS)
             .unwrap();
         for path in list_auto_backups(&backups, "vault.kdbx") {
             fs::remove_file(path).unwrap();
         }
-        fs::write(backups.join(format!("vault.kdbx.{ahead}.auto.bak")), "x").unwrap();
-        assert!(auto_backup(&file, &backups).unwrap().is_some());
+        let ahead = backups.join(format!("vault.kdbx.{ahead}.auto.bak"));
+        fs::write(&ahead, "x").unwrap();
+        let real = auto_backup(&file, &backups).unwrap().unwrap();
+        assert_eq!(auto_backup(&file, &backups).unwrap(), None);
+        for path in older.iter().skip(2) {
+            fs::write(path, "older").unwrap();
+        }
+        assert_eq!(list_auto_backups(&backups, "vault.kdbx").len(), 11);
+        fs::remove_file(&real).unwrap();
+        let again = auto_backup(&file, &backups).unwrap().unwrap();
+        let autos = list_auto_backups(&backups, "vault.kdbx");
+        assert_eq!(autos.len(), AUTO_BACKUPS_TO_KEEP);
+        assert!(!ahead.exists() && autos.contains(&again));
     }
 
     #[test]

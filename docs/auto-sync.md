@@ -166,9 +166,18 @@ dialling each other at once.
 left out when false). From the side that connects it says "this is an auto sync"; from the
 side that answers, "auto sync is on here". An auto sync goes past the two `Hello`s only if
 both say `auto`; otherwise either side ends it there, before any manifest or vault copy, and
-the side that answered shows nothing. An older version doesn't send the field, so it never
-takes part in one; a sync by hand between versions is unchanged. No new message, no new
-intent (an older version would turn an unknown intent away as a failed conversation).
+the side that answered shows nothing. No new message, no new intent (an older version would
+turn an unknown intent away as a failed conversation).
+
+**Never to an older version.** An older version doesn't send the field, but it would take an
+auto sync for one by hand: answer it, show it, and fail when the other hangs up. So the
+`Hello` also names a feature, `auto-sync/1`, and each device remembers per device whether
+that device's `Hello` named it at the last sync between them, whoever started it
+(`SyncState.knows_auto`). An auto sync starts only with a device that did: with any other it
+ends after the handshake, before this device's `Hello`, and the other sees nothing. A device
+put back to an older version is forgotten at the first auto sync after, which it sees once.
+After both update, the first sync by hand between two devices teaches them; until then that
+device syncs only when the user syncs. A sync by hand between versions is unchanged.
 
 **One at a time.** An auto sync takes the same conversation slot as any sync (`Nearby::claim`)
 and never takes it from anything:
@@ -417,10 +426,13 @@ mock backend, Android on this session's emulator), light and dark, in Uzbek.
 
 ## Compatibility
 
-- Two optional fields: `Own.auto` and `Manifest.vault`. An older version never takes part in an
-  auto sync and sees nothing of the attempt; with it, syncs by hand send the vault copies as
-  before. Between new versions, alike vaults send none.
-- `SyncRecord.auto` and `SyncState.waits` are `serde(default)`. A record keeps format 2. An
+- Two optional fields, `Own.auto` and `Manifest.vault`, and a feature, `auto-sync/1`. An older
+  version never takes part in an auto sync and sees nothing of the attempt: none starts with a
+  device until its `Hello` at a sync named the feature (section 3). With it, syncs by hand send
+  the vault copies as before. Between new versions, alike vaults send none.
+- After the update, auto sync starts with a device only after one sync by hand with it, which
+  shows both have the new version.
+- `SyncRecord.auto`, `SyncState.waits` and `SyncState.knows_auto` are `serde(default)`. A record keeps format 2. An
   older version that marks such a record undone writes it without `auto`, so it then reads as
   a sync by hand; nothing else changes.
 - The setting is new and off, on every device, after the update.

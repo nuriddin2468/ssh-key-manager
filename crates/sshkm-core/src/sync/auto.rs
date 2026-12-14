@@ -13,7 +13,10 @@
 //!   at the next trigger; after the other was busy, after a moment
 //!   ([`busy_wait`]).
 //! - A device that turns automatic syncs away isn't tried for
-//!   [`TURNED_AWAY`], or until it appears again or syncs from there.
+//!   [`TURNED_AWAY`], or until it appears again or syncs from there. So
+//!   is one that hasn't said it knows them: the conversation ends those
+//!   before a word ([`crate::p2p::conversation::SyncState::knows_auto`]),
+//!   and the app may leave them out of [`Schedule::present`] instead.
 //! - When both are due at once because they found each other, the one
 //!   whose key sorts first connects; the other waits [`SECOND`], unless
 //!   the other device can't reach it.
@@ -57,7 +60,8 @@ pub enum Ended {
     /// The other device was in another conversation: tried again after
     /// `wait` ([`busy_wait`]).
     Busy { wait: Duration },
-    /// It doesn't take part in automatic syncs ([`PairingFailure::AutoOff`]).
+    /// It doesn't take part in automatic syncs, or hasn't said it knows
+    /// them ([`PairingFailure::AutoOff`]).
     TurnedAway,
     /// Anything else: not reached, no answer in time, a broken connection.
     Failed,
@@ -202,14 +206,16 @@ impl Schedule {
 
     /// A sync with `peer` that began at `began` ended `now` as `how`: one
     /// this schedule gave, or one the user started here, or one the other
-    /// device started.
+    /// device started. A device it hasn't seen on the network yet (a phone
+    /// that connected while it doesn't announce itself) is noted too.
     pub fn ended(&mut self, peer: &PeerKey, began: Instant, how: Ended, now: Instant) {
         if self.running.as_ref() == Some(peer) {
             self.running = None;
         }
-        let Some(state) = self.peers.get_mut(peer) else {
+        if *peer == self.own {
             return;
-        };
+        }
+        let state = self.peers.entry(*peer).or_default();
         match how {
             Ended::Synced {
                 wrote_here,
@@ -432,6 +438,27 @@ mod tests {
         // One that only the other side took from doesn't.
         synced(&mut schedule, &b, t + QUIET, false);
         assert!(!schedule.is_due(&a) && !schedule.is_due(&b));
+    }
+
+    #[test]
+    fn a_sync_with_a_device_not_seen_yet_that_wrote_here_makes_the_others_due() {
+        let (own, a) = keys();
+        let phone = Identity::generate().unwrap().public();
+        let t0 = Instant::now();
+        let mut schedule = settled(own, &[a], t0);
+        let t = t0 + BETWEEN;
+        // A phone that doesn't announce itself syncs into this device.
+        synced(&mut schedule, &phone, t, true);
+        assert!(schedule.is_due(&a));
+        assert_eq!(schedule.next(t + QUIET), Next::Sync(a));
+        // It isn't dialled until it is seen, and then not within
+        // `BETWEEN` of that sync.
+        assert!(!schedule.is_due(&phone));
+        schedule.present([&a, &phone], t + QUIET);
+        assert!(schedule.is_due(&phone));
+        schedule.begin(&a);
+        synced(&mut schedule, &a, t + QUIET, false);
+        assert_eq!(schedule.next(t + QUIET), Next::At(t + BETWEEN));
     }
 
     #[test]

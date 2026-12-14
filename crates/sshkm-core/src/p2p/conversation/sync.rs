@@ -659,9 +659,10 @@ fn written(summary: &SyncSummary, plan: Option<&VaultPlan>, choices: &VaultChoic
 }
 
 /// Holds all of a sync's changes past [`UNATTENDED_CHANGES`]: none is
-/// written, the other's versions of conflicts kept here included, so the
-/// vault isn't saved at all; each waits for a sync this device's user
-/// starts, its snapshot left as it was.
+/// written, so the vault isn't saved at all; each waits for a sync this
+/// device's user starts, its snapshot left as it was. A conflict settled
+/// for this side's version waits for nothing: the other side takes it, and
+/// only the other's version doesn't go among the entry's earlier ones here.
 fn hold(
     summary: &mut SyncSummary,
     changes: &mut Vec<Change>,
@@ -673,7 +674,6 @@ fn hold(
         usize::try_from(summary.keys_added).unwrap_or(usize::MAX),
         vault.make.len(),
         vault.theirs.len(),
-        vault.kept.len(),
     ]
     .into_iter()
     .fold(0, usize::saturating_add);
@@ -685,11 +685,9 @@ fn hold(
     vault.theirs.clear();
     vault.kept.clear();
     for conflict in settled {
-        conflict.settled = match conflict.settled {
-            Settled::Theirs => Settled::Waits,
-            Settled::Mine => Settled::Later,
-            other => other,
-        };
+        if conflict.settled == Settled::Theirs {
+            conflict.settled = Settled::Waits;
+        }
     }
 }
 
@@ -2961,11 +2959,13 @@ mod tests {
         let versions = right.real_vault().entry(&mail).unwrap().history_len;
         let saves = right.vault_saves.lock().unwrap().len();
         // The left's user takes the right's version: on the right, where
-        // it is held, the left's doesn't go among the earlier ones.
+        // it is held, the left's doesn't go among the earlier ones, and
+        // the conflict is settled all the same.
         left.decisions.vault_theirs = vec![mail.clone()];
         let ((left_sum, left), (right_sum, right)) = sync(left, right);
-        assert_eq!(right_sum.deferred, 102);
-        assert_eq!(left_sum.deferred_there, 102);
+        assert_eq!(right_sum.deferred, 101);
+        assert_eq!(left_sum.deferred_there, 101);
+        assert_eq!(waits(&right).map(|waits| waits.here), Some(101));
         assert_eq!(title(&left, &mail).as_deref(), Some("Mail (right)"));
         assert_eq!(
             right.real_vault().entry(&mail).unwrap().history_len,
@@ -2973,6 +2973,13 @@ mod tests {
         );
         assert_eq!(right.vault_saves.lock().unwrap().len(), saves);
         assert!(!right.config_text().contains("Host h0"));
+        let record = records(&right).pop().expect("a record");
+        let settled = record.conflicts.iter().find(|c| c.id == mail).unwrap();
+        assert_eq!(settled.settled, Settled::Mine);
+        // Its user syncs: the hosts come, and no conflict is left.
+        let ((right_sum, right), _) = sync(right, left);
+        assert_eq!((right_sum.added, right_sum.conflicts), (101, 0));
+        assert_eq!(waits(&right), None);
     }
 
     #[test]

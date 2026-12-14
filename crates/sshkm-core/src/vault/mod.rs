@@ -1299,11 +1299,12 @@ fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
 }
 
 /// Re-encrypts with `new` the database's backups (those a sync kept and
-/// those automatic syncs took included) and conflict copies in `backup_dir` that `old` opens. A
-/// backup that can't be rewritten is deleted; a conflict copy is kept,
-/// since it may hold the only copy of changes made elsewhere. Files the old
-/// secret doesn't open (another vault's with the same name) stay as they
-/// are. Returns how many files were rewritten or deleted.
+/// those automatic syncs took included) and conflict copies in
+/// `backup_dir` that `old` opens. A backup that can't be rewritten is
+/// deleted; a conflict copy is kept, since it may hold the only copy of
+/// changes made elsewhere. Files the old secret doesn't open (another
+/// vault's with the same name) stay as they are. Returns how many files
+/// were rewritten or deleted.
 fn reencrypt_copies(
     paths: &VaultPaths,
     backup_dir: &Path,

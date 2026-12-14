@@ -664,6 +664,84 @@ pub fn keep_backup(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
 /// Most of the newest kept backups of a file that stay, whatever their day.
 pub const KEPT_NEWEST: usize = 16;
 
+/// Most backups [`auto_backup`] keeps of a file: the newest.
+pub const AUTO_BACKUPS_TO_KEEP: usize = 10;
+/// Least time between two backups [`auto_backup`] takes of a file.
+const AUTO_BACKUP_EVERY: time::Duration = time::Duration::hours(1);
+
+/// Copies `path` into `backup_dir` as `<file name>.<UTC timestamp>.auto.bak`:
+/// the backup an automatic sync takes before it writes, in a rotation of
+/// its own, so that the [`BACKUPS_TO_KEEP`] backups of the user's own saves
+/// reach as far back as without automatic sync. At most one an hour: none
+/// while the newest is younger; the [`AUTO_BACKUPS_TO_KEEP`] newest stay.
+/// One dated ahead of the clock (since set back) counts as the oldest: it
+/// neither holds a new one back nor stays in place of a real one.
+///
+/// Returns the backup's path, or `None` if `path` doesn't exist or the
+/// newest is younger than an hour.
+pub fn auto_backup(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let name = path
+        .file_name()
+        .ok_or_else(|| Error::invalid(format!("not a file: {}", path.display())))?
+        .to_string_lossy()
+        .into_owned();
+    ensure_private_dir(backup_dir)?;
+    let now = OffsetDateTime::now_utc();
+    let format = |at: OffsetDateTime| {
+        at.format(BACKUP_TS).map_err(|e| Error::Io {
+            context: "formatting backup timestamp".into(),
+            source: io::Error::other(e),
+        })
+    };
+    let (stamp, recent) = (format(now)?, format(now - AUTO_BACKUP_EVERY)?);
+    // Oldest first, those dated ahead of the clock before the rest.
+    let autos = || {
+        let (ahead, past): (Vec<PathBuf>, Vec<PathBuf>) = list_tagged(backup_dir, &name, AUTO)
+            .into_iter()
+            .partition(|path| {
+                tagged_stamp(path, &name, AUTO).is_some_and(|(at, _)| at > stamp.as_str())
+            });
+        (ahead, past)
+    };
+    let (_, past) = autos();
+    let newest = past
+        .last()
+        .and_then(|newest| tagged_stamp(newest, &name, AUTO))
+        .map(|(at, _)| at.to_owned());
+    if newest.is_some_and(|newest| newest > recent) {
+        return Ok(None);
+    }
+    let mut dest = backup_dir.join(format!("{name}.{stamp}.{AUTO}.bak"));
+    let mut n = 1;
+    while fs::symlink_metadata(&dest).is_ok() {
+        dest = backup_dir.join(format!("{name}.{stamp}-{n}.{AUTO}.bak"));
+        n += 1;
+    }
+    let contents = fs::read(path).map_err(|e| Error::io(e, path))?;
+    write_new(&dest, &contents, 0o600)?;
+    let (mut autos, past) = autos();
+    autos.extend(past);
+    for old in autos.iter().rev().skip(AUTO_BACKUPS_TO_KEEP) {
+        // Best effort, as for the rotation.
+        let _ = fs::remove_file(old);
+    }
+    Ok(Some(dest))
+}
+
+/// Lists the backups [`auto_backup`] took of `file_name` in `backup_dir`,
+/// oldest first.
+pub fn list_auto_backups(backup_dir: &Path, file_name: &str) -> Vec<PathBuf> {
+    list_tagged(backup_dir, file_name, AUTO)
+}
+
+/// What the names of [`keep_backup`]'s backups end in, before `.bak`.
+const KEPT: &str = "kept";
+/// The same for [`auto_backup`]'s.
+const AUTO: &str = "auto";
+
 /// Removes the kept backups of `name` that [`keep_backup`] no longer keeps.
 fn prune_kept(backup_dir: &Path, name: &str, now: OffsetDateTime) {
     let oldest = (now - time::Duration::days(KEPT_DAYS))
@@ -673,7 +751,7 @@ fn prune_kept(backup_dir: &Path, name: &str, now: OffsetDateTime) {
     let newest_from = kept.len().saturating_sub(KEPT_NEWEST);
     let mut days = std::collections::BTreeSet::new();
     for (i, path) in kept.iter().enumerate() {
-        let stamp = kept_stamp(path, name).map_or("", |(stamp, _)| stamp);
+        let stamp = tagged_stamp(path, name, KEPT).map_or("", |(stamp, _)| stamp);
         let first_of_day = days.insert(stamp.get(..8).unwrap_or_default().to_owned());
         let stays = stamp >= oldest.as_str() && (first_of_day || i >= newest_from);
         if !stays {
@@ -686,6 +764,12 @@ fn prune_kept(backup_dir: &Path, name: &str, now: OffsetDateTime) {
 /// Lists the backups [`keep_backup`] took of `file_name` in `backup_dir`,
 /// oldest first.
 pub fn list_kept_backups(backup_dir: &Path, file_name: &str) -> Vec<PathBuf> {
+    list_tagged(backup_dir, file_name, KEPT)
+}
+
+/// The backups of `file_name` in `backup_dir` whose names end in
+/// `.<tag>.bak`, oldest first.
+fn list_tagged(backup_dir: &Path, file_name: &str, tag: &str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(backup_dir) else {
         return Vec::new();
     };
@@ -693,7 +777,7 @@ pub fn list_kept_backups(backup_dir: &Path, file_name: &str) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .filter_map(|e| {
             let path = e.path();
-            let (stamp, seq) = kept_stamp(&path, file_name)?;
+            let (stamp, seq) = tagged_stamp(&path, file_name, tag)?;
             Some((stamp.to_owned(), seq, path))
         })
         .collect();
@@ -701,14 +785,16 @@ pub fn list_kept_backups(backup_dir: &Path, file_name: &str) -> Vec<PathBuf> {
     found.into_iter().map(|(_, _, path)| path).collect()
 }
 
-/// The timestamp and sequence of a backup [`keep_backup`] took of
-/// `file_name`.
-fn kept_stamp<'a>(path: &'a Path, file_name: &str) -> Option<(&'a str, u32)> {
+/// The timestamp and sequence of a backup of `file_name` whose name ends
+/// in `.<tag>.bak`.
+fn tagged_stamp<'a>(path: &'a Path, file_name: &str, tag: &str) -> Option<(&'a str, u32)> {
     let candidate = path.file_name()?.to_str()?;
     let rest = candidate
         .strip_prefix(file_name)?
         .strip_prefix('.')?
-        .strip_suffix(".kept.bak")?;
+        .strip_suffix(".bak")?
+        .strip_suffix(tag)?
+        .strip_suffix('.')?;
     let (_, seq) = parse_backup_name(&format!("{file_name}.{rest}.bak"), file_name)?;
     Some((rest.split('-').next()?, seq))
 }
@@ -1065,6 +1151,72 @@ fn prune_backups(backup_dir: &Path, file_name: &str, keep: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_syncs_backups_rotate_apart_one_an_hour() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, backups) = (dir.path().join("vault.kdbx"), dir.path().join("backups"));
+        assert_eq!(auto_backup(&file, &backups).unwrap(), None);
+        fs::write(&file, "mine").unwrap();
+        for _ in 0..BACKUPS_TO_KEEP {
+            backup(&file, &backups).unwrap();
+        }
+        fs::write(&file, "before the sync").unwrap();
+        let first = auto_backup(&file, &backups).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(&first).unwrap(), "before the sync");
+        // Within the hour, none more.
+        fs::write(&file, "after the sync").unwrap();
+        assert_eq!(auto_backup(&file, &backups).unwrap(), None);
+        // The user's own backups are untouched, and not among the others.
+        assert_eq!(list_backups(&backups, "vault.kdbx").len(), BACKUPS_TO_KEEP);
+        assert_eq!(
+            list_auto_backups(&backups, "vault.kdbx"),
+            std::slice::from_ref(&first)
+        );
+        assert_eq!(list_kept_backups(&backups, "vault.kdbx").len(), 0);
+        assert_eq!(list_auto_backups(&backups, "vault").len(), 0);
+
+        // An hour on, another; past the newest ten, the oldest go.
+        let at = |hours: i64| {
+            let stamp = (OffsetDateTime::now_utc() - time::Duration::hours(hours))
+                .format(BACKUP_TS)
+                .unwrap();
+            backups.join(format!("vault.kdbx.{stamp}.auto.bak"))
+        };
+        fs::remove_file(&first).unwrap();
+        let older: Vec<PathBuf> = (2..=12).rev().map(at).collect();
+        for path in &older {
+            fs::write(path, "older").unwrap();
+        }
+        let newest = auto_backup(&file, &backups).unwrap().unwrap();
+        let autos = list_auto_backups(&backups, "vault.kdbx");
+        assert_eq!(autos.len(), AUTO_BACKUPS_TO_KEEP);
+        assert_eq!(autos.last(), Some(&newest));
+        assert!(!older[0].exists() && !older[1].exists() && older[2].exists());
+        assert_eq!(list_backups(&backups, "vault.kdbx").len(), BACKUPS_TO_KEEP);
+
+        // One dated ahead of the clock (set back) doesn't hold them up,
+        // nor make one each time after, and goes first.
+        let ahead = (OffsetDateTime::now_utc() + time::Duration::days(3))
+            .format(BACKUP_TS)
+            .unwrap();
+        for path in list_auto_backups(&backups, "vault.kdbx") {
+            fs::remove_file(path).unwrap();
+        }
+        let ahead = backups.join(format!("vault.kdbx.{ahead}.auto.bak"));
+        fs::write(&ahead, "x").unwrap();
+        let real = auto_backup(&file, &backups).unwrap().unwrap();
+        assert_eq!(auto_backup(&file, &backups).unwrap(), None);
+        for path in older.iter().skip(2) {
+            fs::write(path, "older").unwrap();
+        }
+        assert_eq!(list_auto_backups(&backups, "vault.kdbx").len(), 11);
+        fs::remove_file(&real).unwrap();
+        let again = auto_backup(&file, &backups).unwrap().unwrap();
+        let autos = list_auto_backups(&backups, "vault.kdbx");
+        assert_eq!(autos.len(), AUTO_BACKUPS_TO_KEEP);
+        assert!(!ahead.exists() && autos.contains(&again));
+    }
 
     #[test]
     fn a_kept_backup_outlives_the_rotation_and_goes_after_its_days() {

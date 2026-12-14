@@ -87,6 +87,20 @@ impl Terminal {
             _ => None,
         }
     }
+
+    /// The counts by time kept in `name`: none kept yet, or none without
+    /// a folder; a file that doesn't read is the conversation's to count
+    /// at the limit.
+    fn counts(&self, name: &str) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        let Some(dir) = self.dir() else {
+            return Ok(Vec::new());
+        };
+        match std::fs::read(dir.join(name)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(_) => Err(PairingFailure::NotSaved),
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| PairingFailure::NotSaved),
+        }
+    }
 }
 
 impl User for Terminal {
@@ -401,14 +415,21 @@ impl SyncStore for Terminal {
     /// None kept yet, or what `sync_unasked` kept; a file that doesn't
     /// read is the conversation's to count at the limit.
     fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
-        let Some(dir) = self.dir() else {
-            return Ok(Vec::new());
-        };
-        match std::fs::read(dir.join("unasked.json")) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(_) => Err(PairingFailure::NotSaved),
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| PairingFailure::NotSaved),
-        }
+        self.counts("unasked.json")
+    }
+
+    fn sync_unattended(&self, unattended: &[(i64, u32)]) -> Result<(), PairingFailure> {
+        let file = self
+            .dir()
+            .ok_or(PairingFailure::NotOwn)?
+            .join("unattended.json");
+        let json = serde_json::to_vec(unattended).map_err(|_| PairingFailure::NotSaved)?;
+        std::fs::write(file, json).map_err(|_| PairingFailure::NotSaved)
+    }
+
+    /// As `unasked`, for what syncs wrote without the user.
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        self.counts("unattended.json")
     }
 
     fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
@@ -439,6 +460,7 @@ impl SyncStore for Terminal {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
+        auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         let peer = self
             .peer_vault
@@ -451,7 +473,11 @@ impl SyncStore for Terminal {
         let applied = self
             .with_vault(|vault| {
                 let applied = vault.apply_sync(&peer, plan, &hasher, choices).ok()?;
-                vault.save(&backups).ok()?;
+                if auto {
+                    vault.save_auto(&backups).ok()?;
+                } else {
+                    vault.save(&backups).ok()?;
+                }
                 Some(applied)
             })
             .flatten()

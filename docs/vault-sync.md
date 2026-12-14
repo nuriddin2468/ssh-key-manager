@@ -82,9 +82,12 @@ side that connected, `Decisions`, apply, `Applied` swap, `agree`). Entry sync ad
 
    Entries sync only when both say `On`; each uses the lower version. Otherwise the sync is
    PR 1's, and the summary says why passwords didn't go (see [UI](#ui)).
-2. **Manifest** as in PR 1, plus `contacts: Vec<ContactRecord>` (`serde(default)`).
+2. **Manifest** as in PR 1, plus `contacts: Vec<ContactRecord>` (`serde(default)`), and
+   later `vault: Option<String>`, a digest of all the vault's items (`sync::vault_digest`,
+   over their ids and keyed field hashes; [auto-sync](auto-sync.md)).
 3. **Vault copy** (as `Message::Bytes` and `Part`s, which own devices already use to move
-   the vault, the side that connected first, only when both said `On`): this computer's
+   the vault, the side that connected first, only when both said `On`, and not when both
+   manifests carry the same digest: then the snapshot is the items as they are): this computer's
    database as a KDBX 4 file, encrypted with the vault secret, with what never syncs taken
    out ([`copy`](#code)): no database custom data, no local-marked items, no browser data.
    The receiver takes up to `MAX_DATABASE_SIZE` (256 MiB) and checks its SHA-256.

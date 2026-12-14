@@ -1857,3 +1857,46 @@ fn groups_follow_the_merge_rules_too() {
     );
     assert!(a.vault.db.group(gone).is_none());
 }
+
+#[test]
+fn the_vaults_digest_tells_attachments_moves_and_deletions() {
+    use crate::sync::vault_digest;
+
+    let (_dir, mut a, _b) = two();
+    let id = a.login("Server", "p");
+    let work = add_group(&mut a.vault, "Work");
+    let pairs = Pairs::default();
+    let digest =
+        |device: &Device| vault_digest(&digests(&device.vault.sync_items(&pairs, &shared())));
+    let first = digest(&a);
+    let mut last = first.clone();
+    let mut differs = |device: &Device, what: &str| {
+        let now = digest(device);
+        assert_ne!(now, last, "{what} left the digest as it was");
+        last = now;
+    };
+    let uuid = EntryId::from_uuid(id.parse().unwrap());
+    // An attachment, and nothing else of the entry.
+    a.vault
+        .db
+        .entry_mut(uuid)
+        .unwrap()
+        .add_attachment("note.txt", Value::unprotected(b"one".to_vec()));
+    differs(&a, "an attachment added");
+    a.vault
+        .db
+        .entry_mut(uuid)
+        .unwrap()
+        .remove_attachment_by_name("note.txt");
+    differs(&a, "an attachment removed");
+    // As it was, the digest is as it was too.
+    assert_eq!(digest(&a), first);
+    // Moved to another group, and to the recycle bin.
+    a.vault.db.entry_mut(uuid).unwrap().move_to(work).unwrap();
+    differs(&a, "a move");
+    a.vault.trash_entry(&id).unwrap();
+    differs(&a, "a move to the bin");
+    // Deleted for good.
+    a.vault.delete_entry(&id).unwrap();
+    differs(&a, "a deletion");
+}

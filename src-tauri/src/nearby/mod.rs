@@ -2457,6 +2457,15 @@ impl SyncStore for AppSide<'_> {
         store::load_unasked(&self.nearby.data_dir).ok_or(PairingFailure::NotSaved)
     }
 
+    fn sync_unattended(&self, unattended: &[(i64, u32)]) -> Result<(), PairingFailure> {
+        store::save_unattended(&self.nearby.data_dir, unattended)
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        store::load_unattended(&self.nearby.data_dir).ok_or(PairingFailure::NotSaved)
+    }
+
     fn keep_record(&self, record: &SyncRecord, copy: Option<&[u8]>) -> bool {
         let Ok(identity) = self.nearby.identity() else {
             return false;
@@ -2507,6 +2516,8 @@ impl SyncStore for AppSide<'_> {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
+        // This computer starts and takes no automatic sync yet.
+        _auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         let hasher = self.vault_hasher()?;
         let peer = self

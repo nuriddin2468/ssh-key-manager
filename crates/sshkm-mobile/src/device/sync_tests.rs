@@ -521,6 +521,7 @@ fn a_server_key_the_terminal_trusts_during_a_sync_is_kept() {
         projects: Vec::new(),
         contacts: Vec::new(),
         deletes: false,
+        auto: false,
     };
     assert_eq!(
         side.sync_write(
@@ -792,6 +793,7 @@ fn host_files_changed_since_the_sync_read_them_are_not_overwritten() {
         projects: Vec::new(),
         contacts: Vec::new(),
         deletes: false,
+        auto: false,
     };
     // The host blocks changed meanwhile.
     let read = side.sync_load(peer).unwrap();
@@ -857,6 +859,7 @@ fn deleting_hosts_keeps_a_backup_first() {
             projects: Vec::new(),
             contacts: Vec::new(),
             deletes: true,
+            auto: false,
         },
         &mut Wrote::default(),
     )
@@ -1169,6 +1172,10 @@ impl Device for NewComputer {
 
 impl SyncStore for NewComputer {
     fn unasked(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
+        Ok(Vec::new())
+    }
+
+    fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
         Ok(Vec::new())
     }
 }

@@ -65,8 +65,19 @@ pub const SERVER_PASSWORD: &str = "server-password/1";
 /// ([`Item::for_peer`]): older versions save them, and set them in a shell
 /// without asking.
 pub const ENV_CODE_VARS: &str = "env-code-vars/1";
+/// It knows automatic syncs ([`Own::auto`]). An automatic sync is only
+/// ever started with a device whose `Hello` named it at its last sync
+/// ([`super::conversation::SyncState::knows_auto`]): an older version
+/// would take it for one by hand, and show it.
+pub const AUTO_SYNC: &str = "auto-sync/1";
 /// What this version can do beyond version 1, as its `Hello` says.
-pub const FEATURES: &[&str] = &[CHAT, PERSONAL_ENV, SERVER_PASSWORD, ENV_CODE_VARS];
+pub const FEATURES: &[&str] = &[
+    CHAT,
+    PERSONAL_ENV,
+    SERVER_PASSWORD,
+    ENV_CODE_VARS,
+    AUTO_SYNC,
+];
 
 /// [`FEATURES`], as a `Hello` carries them.
 pub fn features() -> Vec<String> {
@@ -217,6 +228,13 @@ pub struct Own {
     /// send nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<EntrySync>,
+    /// From the side that connects: this is an automatic sync, which nobody
+    /// started on either side. From the side that answers: automatic sync
+    /// is on here. An automatic sync goes past the `Hello`s only when both
+    /// say so. Versions before it send nothing, so they never take part in
+    /// one, and none is started with them ([`AUTO_SYNC`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
 }
 
 /// What a side says about syncing the vault's entries. Entries sync only
@@ -1074,6 +1092,7 @@ mod tests {
                     proof: "cHJvb2Y=".into(),
                 },
                 entries: None,
+                auto: false,
             }),
             features: Vec::new(),
         };
@@ -1109,6 +1128,7 @@ mod tests {
             intent: Some(Intent::Sync),
             vault: VaultState::Locked,
             entries: Some(EntrySync::On { version: 1 }),
+            auto: false,
         };
         let json = serde_json::to_string(&own).unwrap();
         assert_eq!(
@@ -1152,6 +1172,39 @@ mod tests {
         assert_eq!(EntrySync::agreed(on(1), later.entries), None);
         assert_eq!(EntrySync::agreed(on(1), cloud.entries), None);
         assert_eq!(EntrySync::agreed(on(0), on(1)), None);
+    }
+
+    #[test]
+    fn an_automatic_sync_says_so_and_older_versions_read_past_it() {
+        /// `Own` as a version before automatic sync reads it.
+        #[derive(Deserialize)]
+        struct OldOwn {
+            intent: Option<Intent>,
+            vault: VaultState,
+        }
+        let own = Own {
+            intent: Some(Intent::Sync),
+            vault: VaultState::Locked,
+            entries: None,
+            auto: true,
+        };
+        let json = serde_json::to_string(&own).unwrap();
+        assert_eq!(
+            json,
+            r#"{"intent":"sync","vault":{"state":"locked"},"auto":true}"#
+        );
+        assert_eq!(serde_json::from_str::<Own>(&json).unwrap(), own);
+        let old: OldOwn = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            (old.intent, old.vault),
+            (Some(Intent::Sync), VaultState::Locked)
+        );
+        // A version before it says nothing: not automatic, not on.
+        let older: Own = serde_json::from_str(r#"{"vault":{"state":"locked"}}"#).unwrap();
+        assert!(!older.auto);
+        // Off, it isn't sent.
+        let off = Own { auto: false, ..own };
+        assert!(!serde_json::to_string(&off).unwrap().contains("auto"));
     }
 
     #[test]
@@ -1282,7 +1335,7 @@ mod tests {
         let json = serde_json::to_string(&hello).unwrap();
         assert_eq!(
             json,
-            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1"]}"#
+            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1","auto-sync/1"]}"#
         );
         assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), hello);
         // An older version reads it as it always did, and its Hello has none.

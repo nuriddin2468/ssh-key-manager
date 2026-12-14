@@ -14,10 +14,13 @@
 //! Each computer keeps its own snapshot of each other device. It holds
 //! keyed hashes, never values.
 
+pub mod auto;
 pub mod history;
 pub mod host_keys;
 pub mod hosts;
 mod merge;
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +54,29 @@ pub struct Manifest {
     /// The contacts' records; missing from versions before entry sync.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contacts: Vec<ContactRecord>,
+    /// When the vault's entries sync, one digest over all its items as this
+    /// side has them ([`vault_digest`]). The same on both sides, the two
+    /// vaults hold the same items, and no copy of either crosses. Missing
+    /// from versions before it, and when entries don't sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault: Option<String>,
+}
+
+/// One digest over the digests of all a vault's items (by id, as
+/// [`crate::vault::sync::digests`] makes them with the key own devices
+/// share), for [`Manifest::vault`].
+pub fn vault_digest(digests: &BTreeMap<String, String>) -> String {
+    use base64ct::{Base64, Encoding};
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(b"sshkm sync vault\0");
+    for (id, digest) in digests {
+        for part in [id, digest] {
+            hash.update(u64::try_from(part.len()).unwrap_or(u64::MAX).to_be_bytes());
+            hash.update(part.as_bytes());
+        }
+    }
+    Base64::encode_string(&hash.finalize())
 }
 
 impl Manifest {
@@ -95,6 +121,14 @@ impl Manifest {
         // one this version can't read is skipped, never the whole sync.
         if self.contacts.len() > MAX_CONTACTS {
             return Err(Error::invalid("too many contacts"));
+        }
+        if self.vault.as_ref().is_some_and(|digest| {
+            digest.len() > 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+        }) {
+            return Err(Error::invalid("not a vault's digest"));
         }
         check_records(&self.devices)
     }
@@ -179,6 +213,7 @@ mod tests {
             devices: Vec::new(),
             projects: Vec::new(),
             contacts: Vec::new(),
+            vault: Some(vault_digest(&BTreeMap::from([("id".into(), "d".into())]))),
         };
         assert!(fine.check().is_ok());
         let with = |item: Item| Manifest {
@@ -206,5 +241,30 @@ mod tests {
         let mut evil_keys = fine.clone();
         evil_keys.host_keys[0].host = "a b".into();
         assert!(evil_keys.check().is_err());
+        let mut evil_digest = fine.clone();
+        evil_digest.vault = Some("a\nb".into());
+        assert!(evil_digest.check().is_err());
+    }
+
+    #[test]
+    fn the_vaults_digest_is_of_every_item_and_older_versions_ignore_it() {
+        let one = BTreeMap::from([("a".to_owned(), "1".to_owned())]);
+        let two = BTreeMap::from([
+            ("a".to_owned(), "1".to_owned()),
+            ("b".to_owned(), "2".to_owned()),
+        ]);
+        let changed = BTreeMap::from([("a".to_owned(), "9".to_owned())]);
+        assert_eq!(vault_digest(&one), vault_digest(&one.clone()));
+        assert_ne!(vault_digest(&one), vault_digest(&two));
+        assert_ne!(vault_digest(&one), vault_digest(&changed));
+        // Ids and digests can't run into each other.
+        let joined = BTreeMap::from([("a1".to_owned(), String::new())]);
+        assert_ne!(vault_digest(&one), vault_digest(&joined));
+        // Left out when there is none; a manifest without one reads.
+        let none = serde_json::to_string(&Manifest::default()).unwrap();
+        assert!(!none.contains("vault"));
+        let read: Manifest =
+            serde_json::from_str(r#"{"hosts":[],"hostKeys":[],"devices":[]}"#).unwrap();
+        assert_eq!(read.vault, None);
     }
 }

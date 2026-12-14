@@ -677,7 +677,20 @@ impl Vault {
             self.db.config = new_config();
         }
         let bytes = serialize(&self.db, &self.secret)?;
-        self.write_database(&bytes, backup_dir, true)
+        self.write_database(&bytes, backup_dir, Backup::Rotating)
+    }
+
+    /// Like [`Self::save`], for an automatic sync: the backup of the
+    /// previous file goes in the rotation of automatic syncs'
+    /// ([`fsutil::auto_backup`]: at most one an hour, the newest ten), so
+    /// the backups of the user's own saves reach as far back as without
+    /// automatic sync.
+    pub fn save_auto(&mut self, backup_dir: &Path) -> Result<()> {
+        if !matches!(self.db.config.version, DatabaseVersion::KDB4(_)) {
+            self.db.config = new_config();
+        }
+        let bytes = serialize(&self.db, &self.secret)?;
+        self.write_database(&bytes, backup_dir, Backup::Auto)
     }
 
     /// Like [`Self::save`], without a backup of the previous file: for a
@@ -689,10 +702,10 @@ impl Vault {
             return self.save(backup_dir);
         }
         let bytes = serialize(&self.db, &self.secret)?;
-        self.write_database(&bytes, backup_dir, false)
+        self.write_database(&bytes, backup_dir, Backup::None)
     }
 
-    fn write_database(&mut self, bytes: &[u8], backup_dir: &Path, backup: bool) -> Result<()> {
+    fn write_database(&mut self, bytes: &[u8], backup_dir: &Path, backup: Backup) -> Result<()> {
         let on_disk = match std::fs::read(&self.paths.database) {
             Ok(current) => Some(sha256(&current)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -702,8 +715,14 @@ impl Vault {
             let copy = self.write_conflict_copy(bytes, backup_dir)?;
             return Err(Error::Conflict(copy.display().to_string()));
         }
-        if backup {
-            fsutil::backup(&self.paths.database, backup_dir)?;
+        match backup {
+            Backup::Rotating => {
+                fsutil::backup(&self.paths.database, backup_dir)?;
+            }
+            Backup::Auto => {
+                fsutil::auto_backup(&self.paths.database, backup_dir)?;
+            }
+            Backup::None => {}
         }
         fsutil::atomic_write(&self.paths.database, bytes, 0o600)?;
         self.disk_hash = sha256(bytes);
@@ -790,7 +809,7 @@ impl Vault {
         // The keys first: on a crash in between, the old recovery key still
         // opens the database and sets the master password again.
         self.write_slots(slots)?;
-        self.write_database(&bytes, backup_dir, true)?;
+        self.write_database(&bytes, backup_dir, Backup::Rotating)?;
         self.db = db;
         let old = std::mem::replace(&mut self.secret, duplicate(&secret));
         reencrypt_copies(&self.paths, backup_dir, &old, &secret);
@@ -1224,6 +1243,17 @@ fn in_group(group: GroupId, ancestor: Option<uuid::Uuid>, db: &Database) -> bool
     false
 }
 
+/// Which backup of the previous file a save keeps.
+#[derive(Debug, Clone, Copy)]
+enum Backup {
+    /// None: [`Vault::save_without_backup`].
+    None,
+    /// In the rotation of the user's saves ([`fsutil::backup`]).
+    Rotating,
+    /// In the rotation of automatic syncs' ([`fsutil::auto_backup`]).
+    Auto,
+}
+
 /// Settings for databases made here. The password is a random 256-bit key, so
 /// a moderate Argon2id cost is plenty and KeePassXC opens it quickly too.
 fn new_config() -> DatabaseConfig {
@@ -1268,12 +1298,13 @@ fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
     KeySlots::read(&paths.keys)?.ok_or_else(|| Error::NotFound(paths.keys.display().to_string()))
 }
 
-/// Re-encrypts with `new` the database's backups (those a sync kept
-/// included) and conflict copies in `backup_dir` that `old` opens. A
-/// backup that can't be rewritten is deleted; a conflict copy is kept,
-/// since it may hold the only copy of changes made elsewhere. Files the old
-/// secret doesn't open (another vault's with the same name) stay as they
-/// are. Returns how many files were rewritten or deleted.
+/// Re-encrypts with `new` the database's backups (those a sync kept and
+/// those automatic syncs took included) and conflict copies in
+/// `backup_dir` that `old` opens. A backup that can't be rewritten is
+/// deleted; a conflict copy is kept, since it may hold the only copy of
+/// changes made elsewhere. Files the old secret doesn't open (another
+/// vault's with the same name) stay as they are. Returns how many files
+/// were rewritten or deleted.
 fn reencrypt_copies(
     paths: &VaultPaths,
     backup_dir: &Path,
@@ -1292,6 +1323,7 @@ fn reencrypt_copies(
     let mut copies: Vec<(PathBuf, bool)> = fsutil::list_backups(backup_dir, name)
         .into_iter()
         .chain(fsutil::list_kept_backups(backup_dir, name))
+        .chain(fsutil::list_auto_backups(backup_dir, name))
         .map(|path| (path, false))
         .collect();
     if let Ok(entries) = std::fs::read_dir(backup_dir) {

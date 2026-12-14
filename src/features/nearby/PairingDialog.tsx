@@ -42,6 +42,7 @@ export const FAILURES = {
   notSaved: 'nearby.pairing.notSaved',
   otherVault: 'nearby.pairing.otherVault',
   notOwn: 'nearby.pairing.notOwn',
+  autoOff: 'nearby.pairing.autoOff',
 } as const satisfies Record<PairingFailure, string>;
 
 /** What the receiver reads before accepting, by what is offered. */

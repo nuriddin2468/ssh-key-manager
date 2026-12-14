@@ -500,12 +500,17 @@ fn a_new_recovery_key_re_encrypts_backups_and_conflict_copies() {
     let kept = fsutil::keep_backup(&fx.paths.database, &fx.backups())
         .unwrap()
         .unwrap();
+    // And one an automatic sync took.
+    let auto = fsutil::auto_backup(&fx.paths.database, &fx.backups())
+        .unwrap()
+        .unwrap();
     let new_key = vault.new_recovery_key(&s("master"), &fx.backups()).unwrap();
     let mut copies = fsutil::list_backups(&fx.backups(), "vault.kdbx");
     copies.push(kept);
+    copies.push(auto);
     copies.retain(|path| path != &stranger);
     copies.push(PathBuf::from(copy));
-    assert!(copies.len() >= 4);
+    assert!(copies.len() >= 5);
     for copy in copies {
         let bytes = std::fs::read(&copy).unwrap();
         assert!(Database::parse(&bytes, key(&old_key)).is_err(), "{copy:?}");

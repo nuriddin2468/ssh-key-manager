@@ -1030,6 +1030,8 @@ const en = {
       otherVault:
         'That computer has a vault of its own, and two vaults are never merged. Use the same vault on both, or add a computer that has none yet.',
       notOwn: 'That computer isn’t one of your devices, or has another vault.',
+      autoOff:
+        'The other device doesn’t sync automatically, so nothing changed. Sync by hand, or turn on “Sync automatically” there. An older app needs updating first.',
       done: 'Done',
     },
   },

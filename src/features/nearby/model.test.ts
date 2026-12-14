@@ -83,6 +83,8 @@ describe('canRetry', () => {
     expect(canRetry('peerDeclined')).toBe(false);
     expect(canRetry('cancelled')).toBe(false);
     expect(canRetry('otherVault')).toBe(false);
+    // Trying again doesn't turn the other device's switch on.
+    expect(canRetry('autoOff')).toBe(false);
   });
 });
 

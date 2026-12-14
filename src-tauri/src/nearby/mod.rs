@@ -68,7 +68,7 @@ use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
     self, Device, IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, RiskyChange, RiskyVariables,
     Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, Wrote,
-    broken, conversation_after,
+    broken, conversation_after, says_auto,
 };
 use sshkm_core::p2p::deadline::Deadline;
 use sshkm_core::p2p::net::on_local_network;
@@ -2976,21 +2976,6 @@ fn write_files(state: &AppState, write: &SyncWrite, done: &mut Wrote) -> AppResu
         done.known = true;
     }
     Ok(written)
-}
-
-/// Whether `hello` comes for an automatic sync.
-fn says_auto(hello: &Message) -> bool {
-    matches!(
-        hello,
-        Message::Hello {
-            own: Some(p2p::protocol::Own {
-                intent: Some(Intent::Sync),
-                auto: true,
-                ..
-            }),
-            ..
-        }
-    )
 }
 
 /// The IPv4 addresses a service was resolved to, on the local network.

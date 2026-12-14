@@ -77,6 +77,10 @@ pub struct HistoryCounts {
 }
 
 /// A record as the history lists it.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each says one thing of the record, as the list shows it"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncHistoryItem {
     pub id: String,
@@ -86,6 +90,9 @@ pub struct SyncHistoryItem {
     pub peer_name: String,
     /// This phone started it.
     pub initiator: bool,
+    /// Nobody started it: an automatic sync, whichever side connected.
+    #[uniffi(default = false)]
+    pub auto: bool,
     /// It doesn't read or doesn't verify: it can't be opened or undone.
     pub unreadable: bool,
     /// When it was undone, every part of it: RFC 3339, UTC.
@@ -547,6 +554,7 @@ impl PhoneDevice {
                 .iter()
                 .any(|change| matches!(change, Change::Delete(_))),
             keep_known_backup: false,
+            auto: false,
         })?;
         Ok(())
     }
@@ -572,6 +580,7 @@ impl PhoneDevice {
                 known_revision: pending.known_revision.clone(),
                 keep_config_backup: false,
                 keep_known_backup: true,
+                auto: false,
             })?;
         }
         // The lines are out: a note that wasn't written lets a later sync
@@ -645,6 +654,7 @@ fn item_of(listed: &Listed) -> SyncHistoryItem {
             at: record.at.clone(),
             peer_name: record.peer_name.clone(),
             initiator: record.initiator,
+            auto: record.auto,
             unreadable: false,
             undone: record.undone.clone(),
             undone_in_part: record.undone_in_part().map(str::to_owned),
@@ -656,6 +666,7 @@ fn item_of(listed: &Listed) -> SyncHistoryItem {
             at: undo::kept_at(id),
             peer_name: String::new(),
             initiator: false,
+            auto: false,
             unreadable: true,
             undone: None,
             undone_in_part: None,

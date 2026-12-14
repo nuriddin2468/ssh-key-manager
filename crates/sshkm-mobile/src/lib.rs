@@ -31,11 +31,11 @@ mod update;
 mod vault;
 
 pub use device::{
-    Answer, Authorization, CodeKind, ConflictField, ConversationUi, Counts, Failure, FoundDevice,
-    FoundService, HostConflict, LocalNetwork, MyDevice, PairingEnd, PhoneDevice, Retirement,
-    RiskyEnvironment, RiskyHost, RiskyVariable, ScannedCode, Step, SyncChoices, SyncEnd,
-    SyncReport, SyncReview, SyncUi, ThereReport, VaultItem, VaultItemConflict, VaultItemKind,
-    VaultNotSynced, new_device_key, read_code,
+    Answer, Authorization, AutoNext, AutoNote, CodeKind, ConflictField, ConversationUi, Counts,
+    DeviceWaits, Failure, FoundDevice, FoundService, HostConflict, LocalNetwork, MyDevice,
+    PairingEnd, PhoneDevice, Retirement, RiskyEnvironment, RiskyHost, RiskyVariable, ScannedCode,
+    Step, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, ThereReport, VaultItem,
+    VaultItemConflict, VaultItemKind, VaultNotSynced, new_device_key, read_code,
 };
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};

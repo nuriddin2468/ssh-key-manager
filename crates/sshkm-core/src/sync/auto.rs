@@ -77,6 +77,13 @@ impl Ended {
     }
 }
 
+/// A number drawn from the system's random source, for [`busy_wait`] and
+/// [`Tries::heard`].
+pub fn random() -> u64 {
+    use rand_core::{OsRng, RngCore};
+    OsRng.next_u64()
+}
+
 /// A random wait in [`BUSY`] from `random`, any number the app drew.
 pub fn busy_wait(random: u64) -> Duration {
     let (least, most) = BUSY;

@@ -35,6 +35,7 @@ fn write_both(store: &HostStore, config: &str, known: &str) -> HostsWrite {
         known_revision: now.known_revision(),
         keep_config_backup: false,
         keep_known_backup: false,
+        auto: false,
     }
 }
 
@@ -227,6 +228,7 @@ fn a_sync_racing_the_terminal_loses_no_trusted_key() {
                     known_revision: read.known_revision(),
                     keep_config_backup: false,
                     keep_known_backup: false,
+                    auto: false,
                 };
                 match store.replace(&write) {
                     Ok(_) => {}
@@ -280,6 +282,40 @@ fn the_server_keys_are_backed_up_when_they_change() {
                 .to_string_lossy()
                 .starts_with("config."))
     );
+}
+
+#[test]
+fn an_automatic_syncs_backups_are_at_most_one_an_hour() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let names = || -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir.path().join("hosts/backups"))
+            .map(|entries| {
+                entries
+                    .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                    .filter(|name| name.starts_with("config."))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    };
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    for config in [CONFIG_B, CONFIG_A, CONFIG_B] {
+        let write = HostsWrite {
+            auto: true,
+            ..write_both(&store, config, "")
+        };
+        assert!(store.replace(&write).unwrap());
+    }
+    // Three automatic writes in a row: one backup, in their own rotation.
+    let autos = names();
+    assert_eq!(autos.len(), 1, "{autos:?}");
+    assert!(autos[0].ends_with(".auto.bak"), "{autos:?}");
+    // The user's own (here an Undo) still get one each.
+    store.replace(&write_both(&store, CONFIG_A, "")).unwrap();
+    store.replace(&write_both(&store, CONFIG_B, "")).unwrap();
+    assert_eq!(names().len(), 3, "{:?}", names());
 }
 
 #[test]

@@ -12,6 +12,9 @@
 //! app answers what it asks through [`ConversationUi`], which may block
 //! (the code compare waits for the user).
 
+mod auto;
+#[cfg(test)]
+mod auto_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;
@@ -35,6 +38,7 @@ use sshkm_core::p2p::protocol::clean_name;
 use sshkm_core::{ErrorCode, SecretString};
 use zeroize::Zeroizing;
 
+pub use self::auto::{AutoNext, AutoNote, DeviceWaits};
 pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
@@ -188,9 +192,10 @@ impl From<PairingFailure> for Failure {
             PairingFailure::PeerDeclined | PairingFailure::Refused | PairingFailure::Turned => {
                 Self::PeerDeclined
             }
-            // This phone starts no automatic sync yet, and turns away those
-            // that come before anything is written: nothing to tell its
-            // user, as when a sync is called off.
+            // An automatic sync turned away, by either side, before
+            // anything is written: nothing to tell this phone's user, as
+            // when a sync is called off. The row of a device that turns
+            // them away says so ([`AutoNote::Off`]).
             PairingFailure::Cancelled | PairingFailure::AutoOff => Self::Cancelled,
             PairingFailure::PeerLeft => Self::PeerLeft,
             PairingFailure::TimedOut => Self::TimedOut,
@@ -247,6 +252,8 @@ pub struct PhoneDevice {
     pending: Arc<Mutex<sync::Pending>>,
     /// The sync going on, for the values the user asks to see.
     current: Mutex<Option<sync::Current>>,
+    /// Automatic syncs: the switch, the schedule and how they went.
+    auto: auto::Auto,
 }
 
 impl std::fmt::Debug for PhoneDevice {
@@ -286,6 +293,7 @@ impl PhoneDevice {
             listening: Mutex::new(None),
             pending: Arc::default(),
             current: Mutex::new(None),
+            auto: auto::Auto::new(),
         }))
     }
 

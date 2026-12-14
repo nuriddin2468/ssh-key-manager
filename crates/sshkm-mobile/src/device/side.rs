@@ -355,6 +355,10 @@ impl Device for PhoneSide<'_> {
         })
     }
 
+    fn auto_sync(&self) -> bool {
+        self.device.auto.on()
+    }
+
     /// The vault file and its secret, for a new computer: from the open
     /// vault, not compressed, so the computer reads it within bounds. They
     /// go from here to the session, never to the app.
@@ -431,13 +435,14 @@ impl SyncStore for PhoneSide<'_> {
                 known_revision: write.known_revision.clone(),
                 keep_config_backup: write.deletes,
                 keep_known_backup: false,
+                auto: write.auto,
             })
             .map_err(|_| PairingFailure::NotSaved)?;
         // Both files go in one change.
         done.config = write.config.is_some();
         done.known = write.known.is_some();
         // The other device's records, saved as one change.
-        let learned = self.device.vault.change_when(|vault| {
+        let learned = self.device.vault.change_when_as(write.auto, |vault| {
             let learned = vault::learned_devices(&vault.device_records(), &write.devices);
             let devices = vault.merge_own_devices(&write.devices)?;
             let projects = vault.merge_projects(&write.projects)?;
@@ -502,8 +507,7 @@ impl SyncStore for PhoneSide<'_> {
         &self,
         plan: &VaultPlan,
         choices: &VaultChoices,
-        // This phone starts and takes no automatic sync yet.
-        _auto: bool,
+        auto: bool,
     ) -> Result<VaultApplied, PairingFailure> {
         let hasher = self.vault_hasher();
         let peer = lock(&self.device.current)
@@ -516,9 +520,11 @@ impl SyncStore for PhoneSide<'_> {
             let (database, backups) = self.device.vault.files();
             fsutil::keep_backup(database, backups).map_err(|_| PairingFailure::NotSaved)?;
         }
+        // An automatic sync's backup goes in the rotation of automatic
+        // syncs', so the user's own reach as far back as without them.
         self.device
             .vault
-            .change_when(|vault| {
+            .change_when_as(auto, |vault| {
                 let applied = vault.apply_sync(&peer, plan, &hasher, choices)?;
                 // A version kept in history changes the vault too.
                 let changed = applied.changed();

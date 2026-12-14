@@ -28,6 +28,7 @@ use tempfile::TempDir;
 use zeroize::Zeroizing;
 
 use super::side::PhoneSide;
+use super::sync::Goal;
 use super::tests::{Computer, PhoneUser, add, phone};
 use super::*;
 use super::{pairing, sync};
@@ -44,12 +45,17 @@ type OnReview = Box<dyn FnMut(&SyncReview) + Send>;
 #[derive(Default)]
 pub(super) struct SyncUser {
     choices: Mutex<Option<SyncChoices>>,
-    reviews: Mutex<Vec<SyncReview>>,
-    started: Mutex<Vec<(Option<String>, bool)>>,
+    pub(super) reviews: Mutex<Vec<SyncReview>>,
+    pub(super) started: Mutex<Vec<(Option<String>, bool)>>,
     asked_hosts: Mutex<Vec<RiskyHost>>,
     asked_variables: Mutex<Vec<RiskyEnvironment>>,
     refuses_variables: bool,
     on_review: Mutex<Option<OnReview>>,
+    /// Looks at something: an automatic sync a computer starts is hung up
+    /// on.
+    pub(super) looking: AtomicBool,
+    /// How the automatic syncs a computer started ended.
+    pub(super) auto_ended: Mutex<Vec<SyncEnd>>,
 }
 
 impl SyncUi for SyncUser {
@@ -76,6 +82,14 @@ impl SyncUi for SyncUser {
     }
 
     fn ended(&self, _end: SyncEnd) {}
+
+    fn takes_auto(&self) -> bool {
+        !self.looking.load(Ordering::SeqCst)
+    }
+
+    fn auto_ended(&self, end: SyncEnd) {
+        self.auto_ended.lock().unwrap().push(end);
+    }
 }
 
 /// The phone, added by the computer and with the vault open, and the
@@ -143,6 +157,17 @@ pub(super) fn sync(
     answers: &PhoneDevice,
     answers_ui: Arc<SyncUser>,
 ) -> (SyncEnd, SyncEnd) {
+    sync_for(Goal::ByHand, connects, connects_ui, answers, answers_ui)
+}
+
+/// [`sync`], for `goal`.
+pub(super) fn sync_for(
+    goal: Goal,
+    connects: &PhoneDevice,
+    connects_ui: Arc<SyncUser>,
+    answers: &PhoneDevice,
+    answers_ui: Arc<SyncUser>,
+) -> (SyncEnd, SyncEnd) {
     let key = connects.session_key().unwrap();
     let (near, far) = pipe();
     thread::scope(|scope| {
@@ -153,7 +178,7 @@ pub(super) fn sync(
             answers.synced_after(session, answers_ui, hello)
         });
         let session = connect_own(near, &connects.identity, &key).unwrap();
-        let mine = connects.synced(session, connects_ui, true);
+        let mine = connects.synced(session, connects_ui, goal);
         (mine, other.join().unwrap())
     })
 }
@@ -247,13 +272,13 @@ fn a_sync_both_ways_brings_logins_hosts_and_devices() {
     pair.phone.set_name("Work phone");
     assert!(
         pair.phone
-            .my_devices()
+            .my_devices(Vec::new())
             .unwrap()
             .iter()
             .any(|d| d.this && d.name == "Work phone")
     );
     // Each knows when it last synced with the other.
-    let devices = pair.phone.my_devices().unwrap();
+    let devices = pair.phone.my_devices(Vec::new()).unwrap();
     let computer = devices.iter().find(|d| d.name == "MacBook Pro").unwrap();
     assert!(computer.last_sync.is_some() && !computer.phone && !computer.this);
     let me = devices.iter().find(|d| d.this).unwrap();
@@ -996,7 +1021,10 @@ fn a_sync_says_why_it_could_not_begin() {
     let nobody = closed.local_addr().unwrap();
     drop(closed);
     assert_eq!(
-        failed(pair.phone.sync_at(&[nobody], None, &nobody_asks())),
+        failed(
+            pair.phone
+                .sync_at(&[nobody], None, &nobody_asks(), Goal::ByHand)
+        ),
         Failure::NotReached
     );
     // The device hangs up before the handshake: busy, or turning the phone
@@ -1011,19 +1039,25 @@ fn a_sync_says_why_it_could_not_begin() {
         let _ = stream.read(&mut [0; 256]);
     });
     assert_eq!(
-        failed(pair.phone.sync_at(&[at], None, &nobody_asks())),
+        failed(
+            pair.phone
+                .sync_at(&[at], None, &nobody_asks(), Goal::ByHand)
+        ),
         Failure::PeerLeft
     );
     hangs_up.join().unwrap();
     // Not one of the user's devices; the vault locked.
     let (_dir, stranger) = with_the_vault_only(&pair);
     assert_eq!(
-        failed(stranger.sync_at(&[at], None, &nobody_asks())),
+        failed(stranger.sync_at(&[at], None, &nobody_asks(), Goal::ByHand)),
         Failure::NotOwn
     );
     pair.phone.vault.lock();
     assert_eq!(
-        failed(pair.phone.sync_at(&[at], None, &nobody_asks())),
+        failed(
+            pair.phone
+                .sync_at(&[at], None, &nobody_asks(), Goal::ByHand)
+        ),
         Failure::VaultLocked
     );
 }
@@ -1037,6 +1071,8 @@ fn handshake_failures_are_told_apart() {
         context: "handshake".into(),
         source: io::Error::from(kind),
     };
+    let by_hand = |error: &Error| Failure::from(sync::hung_up(error, false));
+    let auto = |error: &Error| Failure::from(sync::hung_up(error, true));
     for kind in [
         ErrorKind::ConnectionReset,
         ErrorKind::ConnectionAborted,
@@ -1044,15 +1080,22 @@ fn handshake_failures_are_told_apart() {
         ErrorKind::NotConnected,
         ErrorKind::UnexpectedEof,
     ] {
-        assert_eq!(sync::handshake_failure(&io(kind)), Failure::PeerLeft);
+        assert_eq!(by_hand(&io(kind)), Failure::PeerLeft);
+        assert_eq!(auto(&io(kind)), Failure::PeerLeft);
         assert_eq!(pairing::handshake_failure(io(kind)), Failure::CodeClosed);
     }
     for kind in [ErrorKind::TimedOut, ErrorKind::WouldBlock] {
-        assert_eq!(sync::handshake_failure(&io(kind)), Failure::TimedOut);
+        assert_eq!(by_hand(&io(kind)), Failure::TimedOut);
+        assert_eq!(auto(&io(kind)), Failure::TimedOut);
         assert_eq!(pairing::handshake_failure(io(kind)), Failure::NotReached);
     }
+    // An automatic sync takes any other hang-up for the other being busy,
+    // however it shows; one by hand says the connection broke.
+    assert_eq!(by_hand(&io(ErrorKind::InvalidInput)), Failure::Broken);
+    assert_eq!(auto(&io(ErrorKind::InvalidInput)), Failure::PeerLeft);
     let broken = || Error::Parse("noise".into());
-    assert_eq!(sync::handshake_failure(&broken()), Failure::Broken);
+    assert_eq!(by_hand(&broken()), Failure::Broken);
+    assert_eq!(auto(&broken()), Failure::Broken);
     assert_eq!(pairing::handshake_failure(broken()), Failure::WrongComputer);
 }
 
@@ -1087,7 +1130,7 @@ fn a_phone_with_a_new_key_retires_its_old_record_once_it_is_added_again() {
     );
     assert_eq!(renewed.retire(&old).unwrap(), Retirement::Retired);
     let keys: Vec<String> = renewed
-        .my_devices()
+        .my_devices(Vec::new())
         .unwrap()
         .into_iter()
         .map(|device| device.key)
@@ -1245,7 +1288,7 @@ fn the_phone_gives_a_new_computer_its_vault_on_its_user_s_master_password() {
     assert_eq!(came.logins, 1);
     assert_eq!(came.servers, 1);
     // The computer is one of the user's devices now.
-    let devices = pair.phone.my_devices().unwrap();
+    let devices = pair.phone.my_devices(Vec::new()).unwrap();
     assert!(
         devices
             .iter()

@@ -122,6 +122,9 @@ pub struct VaultRuntime {
     /// Told after every change saved and every unlock: the managed `.env`
     /// files follow the vault ([`crate::env_files`]).
     after_change: OnceLock<Box<dyn Fn() + Send + Sync>>,
+    /// Told after every change saved here, by the user's hand: the user's
+    /// devices are due for an automatic sync ([`crate::nearby`]).
+    after_save: OnceLock<Box<dyn Fn() + Send + Sync>>,
     /// What the vault's locks and unlocks mean for the managed `.env` files
     /// written only while it is unlocked ([`VaultHooks`]).
     hooks: OnceLock<VaultHooks>,
@@ -230,6 +233,7 @@ impl VaultRuntime {
             session: AtomicU64::new(0),
             app: OnceLock::new(),
             after_change: OnceLock::new(),
+            after_save: OnceLock::new(),
             hooks: OnceLock::new(),
         }
     }
@@ -280,6 +284,14 @@ impl VaultRuntime {
         if let Some(hook) = self.after_change.get() {
             hook();
         }
+    }
+
+    /// Calls `hook` after every change saved here through [`Self::change`]
+    /// and its kin, and after an edit of a managed file taken into the vault
+    /// ([`Self::with_files`]), from then on: not after an unlock or a sync's
+    /// save. It runs while the vault is held, so it must only signal.
+    pub fn on_save(&self, hook: impl Fn() + Send + Sync + 'static) {
+        let _ = self.after_save.set(Box::new(hook));
     }
 
     /// The user's session at the computer, as a number that changes when it
@@ -656,6 +668,9 @@ impl VaultRuntime {
                 }
                 self.remember_projects(vault);
                 self.changed();
+                if let Some(hook) = self.after_save.get() {
+                    hook();
+                }
                 Ok(result)
             },
             on_changed,
@@ -663,7 +678,8 @@ impl VaultRuntime {
     }
 
     /// Runs `work` on the unlocked vault with a way to save it, without a
-    /// backup and without telling [`Self::on_change`]'s hook: for keeping
+    /// backup and without telling [`Self::on_change`]'s hook (a save still
+    /// tells [`Self::on_save`]'s): for keeping
     /// the managed `.env` files in step, which saves edits of files (the
     /// entry's history keeps what they replaced) and then writes files.
     /// Counts as activity only when the user asked for it (`activity`).
@@ -682,6 +698,11 @@ impl VaultRuntime {
                     return Err(error.into());
                 }
                 self.remember_projects(vault);
+                // An edit of a file taken into the vault is a change of the
+                // vault's, as any save is: the user's devices are due.
+                if let Some(hook) = self.after_save.get() {
+                    hook();
+                }
                 Ok(())
             };
             work(vault, &save)

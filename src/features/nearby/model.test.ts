@@ -7,8 +7,11 @@ import type { SyncUndone } from '@/bindings/SyncUndone';
 import type { VaultChange } from '@/bindings/VaultChange';
 import type { VaultConflict } from '@/bindings/VaultConflict';
 import {
+  autoFailure,
+  blocksUser,
   canRetry,
   canShow,
+  changedHere,
   clock,
   conflictRows,
   conflictStory,
@@ -56,6 +59,7 @@ describe('isActive', () => {
     outgoing: true,
     kind: 'pair',
     phone: false,
+    auto: false,
     received: null,
     phase,
   });
@@ -72,6 +76,25 @@ describe('isActive', () => {
     expect(isActive(pairing({ type: 'joined' }))).toBe(false);
     expect(isActive(pairing({ type: 'failed', reason: 'unreachable' }))).toBe(false);
     expect(isActive(null)).toBe(false);
+  });
+
+  it('leaves an automatic sync out of what the user waits for', () => {
+    const syncing = pairing({ type: 'syncing' });
+    expect(blocksUser(syncing)).toBe(true);
+    expect(blocksUser({ ...syncing, kind: 'sync', auto: true })).toBe(false);
+    expect(blocksUser(pairing({ type: 'paired' }))).toBe(false);
+  });
+});
+
+describe('autoFailure', () => {
+  it('puts the failures of automatic syncs in a few short reasons', () => {
+    expect(autoFailure('unreachable')).toBe('unreachable');
+    expect(autoFailure('timedOut')).toBe('timedOut');
+    expect(autoFailure('peerLeft')).toBe('broken');
+    expect(autoFailure('broken')).toBe('broken');
+    expect(autoFailure('peerUnsupported')).toBe('version');
+    expect(autoFailure('vaultLocked')).toBe('locked');
+    expect(autoFailure('notSaved')).toBe('other');
   });
 });
 
@@ -120,6 +143,17 @@ describe('summaryLine', () => {
     there: null,
     record: null,
   };
+
+  it('knows whether anything changed here', () => {
+    expect(changedHere(summary)).toBe(true);
+    const nothing = { ...summary, added: 0, removed: 0 };
+    expect(changedHere(nothing)).toBe(false);
+    // What waits or changed there only isn't a change here.
+    expect(changedHere({ ...nothing, deferred: 2, conflicts: 1 })).toBe(false);
+    expect(changedHere({ ...nothing, devicesAdded: ['Pixel 9'] })).toBe(true);
+    const login = { ...summary.vault, logins: { added: 0, changed: 1, removed: 0 } };
+    expect(changedHere({ ...nothing, vault: login })).toBe(true);
+  });
 
   it('names what changed, and says when nothing did', () => {
     expect(summaryLine(t, summary)).toBe('nearby.sync.added:2, nearby.sync.removed:1');

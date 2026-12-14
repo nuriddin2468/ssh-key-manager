@@ -50,6 +50,17 @@ pub(super) struct Invited {
     stop: Arc<AtomicBool>,
 }
 
+#[cfg(test)]
+impl Invited {
+    /// A code on screen, as far as the slot is concerned.
+    pub(super) fn showing() -> Self {
+        Self {
+            until: OffsetDateTime::now_utc() + INVITE_FOR,
+            stop: Arc::default(),
+        }
+    }
+}
+
 /// What a code's conversation is.
 fn role(kind: InviteKind) -> Role {
     match kind {
@@ -154,6 +165,7 @@ impl Nearby {
                 return false;
             }
             self.code_shown.store(true, Ordering::SeqCst);
+            inner.stop_auto();
             inner.invite.replace(invited)
         };
         if let Some(replaced) = replaced {
@@ -856,6 +868,27 @@ mod tests {
                 .is_none()
         );
         assert!(!closed.used.load(Ordering::SeqCst));
+    }
+
+    /// A code shown while an automatic sync runs stops it, so a phone that
+    /// scans finds the slot free; a sync by hand goes on.
+    #[test]
+    fn a_code_shown_stops_a_running_automatic_sync() {
+        let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
+        let peer = Identity::generate().unwrap().public();
+        let (auto, _answers, cancelled) = nearby.claim_auto(peer).unwrap();
+        assert!(nearby.place_invite(nearby.begin_invite(), Invited::showing()));
+        assert!(cancelled.load(Ordering::SeqCst));
+        nearby.finish(
+            auto,
+            PairingPhase::Failed {
+                reason: PairingFailure::Cancelled,
+            },
+        );
+        nearby.end_invite();
+        let (_sync, _answers, by_hand) = nearby.claim(true, ConversationKind::Sync).unwrap();
+        assert!(nearby.place_invite(nearby.begin_invite(), Invited::showing()));
+        assert!(!by_hand.load(Ordering::SeqCst));
     }
 
     #[test]

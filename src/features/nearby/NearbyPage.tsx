@@ -44,7 +44,7 @@ import { AddPhoneDialog } from './AddPhoneDialog';
 import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
-import { clock, isActive, isAddress } from './model';
+import { blocksUser, clock, isAddress } from './model';
 import { setStatus, useContacts, useNearby } from './queries';
 import { useCountdown } from './useCountdown';
 
@@ -113,7 +113,7 @@ export function NearbyPage() {
   const data = status.data;
   const visible = left !== null && left > 0;
   const joining = visible && (data?.joining ?? false);
-  const busy = isActive(data?.pairing) || pair.isPending || addDevice.isPending;
+  const busy = blocksUser(data?.pairing) || pair.isPending || addDevice.isPending;
   const devices = data?.devices ?? [];
 
   return (
@@ -294,6 +294,7 @@ export function NearbyPage() {
                             <UserPlus aria-hidden="true" className="size-3.5" strokeWidth={2} />
                           }
                           aria-label={t('nearby.devices.addWith', { name: device.name })}
+                          loading={addDevice.isPending && addDevice.variables === device.id}
                           onClick={() => addDevice.mutate(device.id)}
                         >
                           {t('nearby.devices.add')}
@@ -306,6 +307,7 @@ export function NearbyPage() {
                             disabled={!unlocked || busy}
                             icon={<Plug aria-hidden="true" className="size-3.5" strokeWidth={2} />}
                             aria-label={t('nearby.pairWith', { name: device.name })}
+                            loading={pair.isPending && pair.variables === device.id}
                             onClick={() => pair.mutate(device.id)}
                           >
                             {t('nearby.pair')}

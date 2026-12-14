@@ -17,7 +17,12 @@ outgoing: boolean, kind: ConversationKind,
 /**
  * The other device is a phone that scanned this computer's QR code.
  */
-phone: boolean, phase: PairingPhase, 
+phone: boolean, 
+/**
+ * An automatic sync, which nobody started: the page shows nothing of
+ * it but, once it changed something here, a word.
+ */
+auto: boolean, phase: PairingPhase, 
 /**
  * A vault that came and waits for this computer's master password:
  * what it holds, for the user to tell it is theirs.

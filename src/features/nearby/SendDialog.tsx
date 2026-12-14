@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { DialogBody, DialogContent, DialogHeader } from '@/components/ui/Dialog';
 import { SwitchGroup, SwitchRow } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
-import { isActive } from './model';
+import { blocksUser } from './model';
 import { setStatus, useNearby } from './queries';
 
 /** What to send, as the page that opens the dialog knows it. */
@@ -70,7 +70,7 @@ export function SendDialog({ what, name, onStarted }: SendDialogProps) {
     onSuccess: onStarted,
   });
   const devices = status.data?.devices ?? [];
-  const busy = send.isPending || isActive(status.data?.pairing);
+  const busy = send.isPending || blocksUser(status.data?.pairing);
 
   return (
     <DialogContent section="nearby" className="max-w-[480px]">

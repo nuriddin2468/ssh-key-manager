@@ -49,6 +49,7 @@ import {
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { SendDialog } from '@/features/nearby/SendDialog';
 import { MASK, REVEAL_MS } from '@/features/passwords/SavedSecret';
 import { toastVaultError, useSecretCall, useVaultMutation } from '@/features/passwords/vault';
@@ -158,10 +159,7 @@ export function EnvPane({ summary, all, onEdit, onGone, onImport }: EnvPaneProps
       toast.success(t('envs.movedToTrash', { name: label }), {
         duration: 8_000,
         action: { label: t('envs.undo'), onClick: () => void undo() },
-        classNames: {
-          actionButton:
-            '!h-7 !rounded-lg !border !border-ink/15 !bg-ink/10 !px-2.5 !text-[12.5px] !font-medium !text-fg hover:!bg-ink/15',
-        },
+        classNames: TOAST_ACTION_CLASSES,
       });
     },
   });

@@ -629,6 +629,25 @@ const uz = {
       sync: 'Sinxronlash',
       syncWith: '{{name}} bilan sinxronlash',
       syncAll: 'Hozir sinxronlash',
+      auto: 'Avtomatik sinxronlash',
+      autoHint:
+        'Ombor ochiq turganida, shu tarmoqdagi, bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
+      waits_one: '{{count}} ta oʻzgarish sizni kutmoqda',
+      waits_other: '{{count}} ta oʻzgarish sizni kutmoqda',
+      review: 'Koʻrib chiqish',
+      reviewWith: '{{name}} oʻzgarishlarini koʻrib chiqish',
+      autoFailed: 'Avtomatik sinxronlanmadi: {{reason}}',
+      autoReason: {
+        unreachable: 'unga ulanib boʻlmadi',
+        timedOut: 'u javob bermay qoʻydi',
+        broken: 'aloqa uzildi',
+        version: 'undagi ilovani yangilash kerak',
+        locked: 'uning ombori qulflangan',
+        other: 'nimadir xato ketdi',
+      },
+      autoOffThere: 'Faqat qoʻlda: unda avtomatik sinxronlash oʻchiq',
+      autoLearn: 'Bir marta qoʻlda sinxronlangach, avtomatik sinxronlanadi',
+      autoOld: 'Faqat qoʻlda: undagi ilovani yangilash kerak',
       unreachable:
         'Hozir qurilmalaringizdan birortasi ham shu tarmoqda yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.',
       remove: '{{name}}ni qurilmalarimdan olib tashlash',
@@ -856,6 +875,7 @@ const uz = {
         'Shu kompyuter va {{peer}} bu serverlarning turli kalitlariga ishonadi. Har biri oʻzinikini saqladi; ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
       openHosts: '«Serverlar»ni ochish',
       notice: '{{peer}} bilan sinxronlandi',
+      undoToast: 'Bekor qilish…',
       vault: {
         changedBoth: 'Bu yerda ham, {{peer}}da ham oʻzgartirilgan',
         deletedHere: 'Bu yerda oʻchirilgan, {{peer}}da oʻzgartirilgan',
@@ -925,6 +945,7 @@ const uz = {
       emptyText: 'Qurilmalaringizdan biri bilan har bir sinxronlash bu yerda 30 kun saqlanadi.',
       startedHere: 'Shu yerda boshlangan',
       startedThere: 'Oʻsha qurilmada boshlangan',
+      automatic: 'Avtomatik',
       undone: 'Bekor qilingan',
       undoneInPart: 'Qisman bekor qilingan',
       undoneInPartText:

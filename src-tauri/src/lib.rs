@@ -192,6 +192,7 @@ pub fn run() {
             commands::nearby::nearby_lost_phones,
             commands::nearby::nearby_lost_handled,
             commands::nearby::nearby_set_reachable,
+            commands::nearby::nearby_set_auto,
             commands::nearby::nearby_sync,
             commands::nearby::nearby_decide,
             commands::nearby::nearby_sync_value,

@@ -22,6 +22,10 @@ peerName: string,
  */
 initiator: boolean, 
 /**
+ * An automatic sync, which nobody started.
+ */
+auto: boolean, 
+/**
  * It doesn't read or doesn't verify: it can't be opened or undone.
  */
 unreadable: boolean, 

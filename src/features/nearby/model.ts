@@ -43,6 +43,47 @@ export function isActive(pairing: Pairing | null | undefined): boolean {
   return ACTIVE.has(type);
 }
 
+/**
+ * A conversation going on that the user's own wait for: not an automatic
+ * sync, which a sync or pairing the user starts waits out on its own.
+ */
+export function blocksUser(pairing: Pairing | null | undefined): boolean {
+  return isActive(pairing) && !pairing?.auto;
+}
+
+/** Whether a sync changed anything on this computer: hosts, server keys, the vault or the devices. */
+export function changedHere(summary: SyncSummary): boolean {
+  const { vault } = summary;
+  const counts = [vault.logins, vault.environments, vault.shared, vault.folders];
+  return (
+    summary.added + summary.changed + summary.removed + summary.keysAdded > 0 ||
+    summary.devicesAdded.length > 0 ||
+    counts.some((c) => c.added + c.changed + c.removed > 0)
+  );
+}
+
+/** Why automatic syncs with a device keep failing, in short. */
+export type AutoReason = 'unreachable' | 'timedOut' | 'broken' | 'version' | 'locked' | 'other';
+
+/** The short reason for a failure, as the end of "Didn't sync automatically: …". */
+export function autoFailure(reason: PairingFailure): AutoReason {
+  switch (reason) {
+    case 'unreachable':
+    case 'timedOut':
+      return reason;
+    case 'peerLeft':
+    case 'broken':
+      return 'broken';
+    case 'version':
+    case 'peerUnsupported':
+      return 'version';
+    case 'vaultLocked':
+      return 'locked';
+    default:
+      return 'other';
+  }
+}
+
 const ACTIVE = new Set([
   'connecting',
   'compare',

@@ -52,7 +52,8 @@ export function SyncDialog() {
   const { navigate } = useRouter();
   const status = useNearby();
   const pairing = status.data?.pairing ?? null;
-  const ours = pairing?.kind === 'sync' && pairing.outgoing ? pairing : null;
+  // An automatic sync shows nothing: only a word once it changed something.
+  const ours = pairing?.kind === 'sync' && pairing.outgoing && !pairing.auto ? pairing : null;
   // The last sync shown stays while the dialog animates out.
   const shown = useRef<Pairing | null>(null);
   if (ours) shown.current = ours;

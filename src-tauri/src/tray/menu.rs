@@ -20,6 +20,8 @@ pub const QUICK: &str = "tray:quick";
 pub const NEARBY: &str = "tray:nearby";
 /// Nearby's chats, when messages wait there unread.
 pub const CHATS: &str = "tray:chats";
+/// My devices, when changes from one of them wait for the user.
+pub const DEVICES: &str = "tray:devices";
 /// Followed by the alias.
 pub const HOST: &str = "tray:host:";
 pub const ALL_HOSTS: &str = "tray:hosts";
@@ -53,6 +55,8 @@ pub struct Input<'a> {
     pub waiting: Option<Waiting>,
     /// Chat messages the user hasn't read.
     pub unread: u32,
+    /// The user's devices whose changes wait for the user here.
+    pub waits_from: &'a [String],
     /// The tunnels that are on, in the Tunnels tool's order.
     pub tunnels: &'a [Active],
 }
@@ -92,6 +96,26 @@ fn nearby(input: &Input, items: &mut Vec<Item>) {
             ),
         };
         items.push(action(NEARBY, waiting));
+    }
+
+    if !input.waits_from.is_empty() && input.vault == Vault::Unlocked {
+        items.push(Item::Separator);
+        let text = match input.waits_from {
+            [peer] => Localized::new(
+                format!("Changes from {peer} wait for you"),
+                format!("Изменения от {peer} ждут вас"),
+                format!("{peer} oʻzgarishlari sizni kutmoqda"),
+            ),
+            many => {
+                let count = many.len();
+                Localized::new(
+                    format!("Changes from {count} devices wait for you"),
+                    format!("Изменения от {count} устройств ждут вас"),
+                    format!("{count} ta qurilma oʻzgarishlari sizni kutmoqda"),
+                )
+            }
+        };
+        items.push(action(DEVICES, text.pick().to_owned()));
     }
 
     if input.unread > 0 && input.vault == Vault::Unlocked {
@@ -372,6 +396,7 @@ mod tests {
             history: &history,
             waiting: None,
             unread: 0,
+            waits_from: &[],
             tunnels: &[],
         });
         assert_eq!(
@@ -401,6 +426,7 @@ mod tests {
             }),
             // Locked: unread chats aren't counted aloud.
             unread: 3,
+            waits_from: &[],
             tunnels: &[],
         });
         assert_eq!(
@@ -419,6 +445,7 @@ mod tests {
             history: &history,
             waiting: None,
             unread: 2,
+            waits_from: &[],
             tunnels: &[],
         });
         let chats = items
@@ -431,6 +458,42 @@ mod tests {
     }
 
     #[test]
+    fn changes_that_wait_lead_to_my_devices_while_the_vault_is_unlocked() {
+        static ONE: std::sync::LazyLock<Vec<String>> =
+            std::sync::LazyLock::new(|| vec!["iMac".into()]);
+        static TWO: std::sync::LazyLock<Vec<String>> =
+            std::sync::LazyLock::new(|| vec!["iMac".into(), "Pixel".into()]);
+        let history = HostHistory::new();
+        let input = |vault, waits_from: &'static [String]| {
+            items(&Input {
+                vault,
+                aliases: &[],
+                history: &history,
+                waiting: None,
+                unread: 0,
+                waits_from,
+                tunnels: &[],
+            })
+        };
+        let text = |items: &[Item]| {
+            items.iter().find_map(|item| match item {
+                Item::Action { id, text } if id == DEVICES => Some(text.clone()),
+                _ => None,
+            })
+        };
+        assert_eq!(
+            text(&input(Vault::Unlocked, &ONE)).as_deref(),
+            Some("Changes from iMac wait for you")
+        );
+        assert_eq!(
+            text(&input(Vault::Unlocked, &TWO)).as_deref(),
+            Some("Changes from 2 devices wait for you")
+        );
+        assert_eq!(text(&input(Vault::Locked, &ONE)), None);
+        assert_eq!(text(&input(Vault::Unlocked, &[])), None);
+    }
+
+    #[test]
     fn without_a_vault_there_is_nothing_to_lock() {
         let history = HostHistory::new();
         let items = items(&Input {
@@ -439,6 +502,7 @@ mod tests {
             history: &history,
             waiting: None,
             unread: 0,
+            waits_from: &[],
             tunnels: &[],
         });
         assert_eq!(ids(&items), [OPEN, QUICK, "-", QUIT]);
@@ -463,6 +527,7 @@ mod tests {
             history: &history,
             waiting: None,
             unread: 0,
+            waits_from: &[],
             tunnels: &tunnels,
         });
         assert_eq!(

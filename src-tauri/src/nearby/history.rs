@@ -37,6 +37,10 @@ pub const HISTORY_EVENT: &str = "sync-history-changed";
     derive(ts_rs::TS),
     ts(export, export_to = crate::types::BINDINGS, rename = "SyncHistoryItem")
 )]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the record's own flags, as the page shows them"
+)]
 pub struct HistoryItem {
     pub id: String,
     /// When: RFC 3339, UTC; for one that can't be read, from its id.
@@ -45,6 +49,8 @@ pub struct HistoryItem {
     pub peer_name: String,
     /// This computer started it.
     pub initiator: bool,
+    /// An automatic sync, which nobody started.
+    pub auto: bool,
     /// It doesn't read or doesn't verify: it can't be opened or undone.
     pub unreadable: bool,
     /// When it was undone, every part of it: RFC 3339, UTC.
@@ -382,6 +388,8 @@ impl Nearby {
             self.undo_vault(&pending, &record.vault, &put_back, &hasher, done)
         });
         let _ = app.emit(HISTORY_EVENT, ());
+        // An Undo is a change here: the user's devices get it too.
+        self.auto_changed();
         Ok(done)
     }
 
@@ -622,6 +630,7 @@ fn item_of(listed: &Listed) -> HistoryItem {
             at: record.at.clone(),
             peer_name: record.peer_name.clone(),
             initiator: record.initiator,
+            auto: record.auto,
             unreadable: false,
             undone: record.undone.clone(),
             undone_in_part: record.undone_in_part().map(str::to_owned),
@@ -633,6 +642,7 @@ fn item_of(listed: &Listed) -> HistoryItem {
             at: undo::kept_at(id),
             peer_name: String::new(),
             initiator: false,
+            auto: false,
             unreadable: true,
             undone: None,
             undone_in_part: None,

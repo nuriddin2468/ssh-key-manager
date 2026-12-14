@@ -33,6 +33,7 @@ function status(pairing: Pairing | null): NearbyStatus {
     firstSync: null,
     reachable: true,
     present: true,
+    auto: false,
     ownFound: [],
     devices: [],
     pairing,
@@ -50,7 +51,16 @@ const login: ItemSummary = {
 };
 
 function sending(phase: PairingPhase): Pairing {
-  return { id: 3, peer: 'iMac', outgoing: true, kind: 'pair', phone: false, phase, received: null };
+  return {
+    id: 3,
+    peer: 'iMac',
+    outgoing: true,
+    kind: 'pair',
+    phone: false,
+    auto: false,
+    phase,
+    received: null,
+  };
 }
 
 /** The backend's `nearby-changed` event. */
@@ -198,6 +208,7 @@ describe('PairingDialog', () => {
       outgoing: true,
       kind: 'pair',
       phone: false,
+      auto: false,
       received: null,
       phase: { type: 'paired' },
     });
@@ -226,6 +237,7 @@ describe('PairingDialog', () => {
       outgoing: false,
       kind: 'device',
       phone: true,
+      auto: false,
       received: { logins: 42, servers: 1 },
       phase: { type: 'setMaster' },
     });
@@ -255,6 +267,7 @@ describe('PairingDialog', () => {
       outgoing: false,
       kind: 'device',
       phone: true,
+      auto: false,
       received: null,
       phase: { type: 'joined' },
     });
@@ -266,6 +279,7 @@ describe('PairingDialog', () => {
           outgoing: false,
           kind: 'device',
           phone: true,
+          auto: false,
           received: null,
           phase: { type: 'joined' },
         }),

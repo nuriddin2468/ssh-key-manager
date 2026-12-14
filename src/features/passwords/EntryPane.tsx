@@ -32,6 +32,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/Menu';
 import { Popover, PopoverTrigger } from '@/components/ui/Popover';
 import { Tile, TONES } from '@/components/ui/Tile';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { HostPreview } from '@/features/hosts/HostPreview';
 import { KeyPreview } from '@/features/keys/KeyPreview';
 import { SendDialog } from '@/features/nearby/SendDialog';
@@ -141,10 +142,7 @@ export function EntryPane({ entry, onEdit, onGone }: EntryPaneProps) {
       toast.success(t('passwords.movedToTrash', { name: title }), {
         duration: 8_000,
         action: { label: t('passwords.restore'), onClick: () => void undo() },
-        classNames: {
-          actionButton:
-            '!h-7 !rounded-lg !border !border-ink/15 !bg-ink/10 !px-2.5 !text-[12.5px] !font-medium !text-fg hover:!bg-ink/15',
-        },
+        classNames: TOAST_ACTION_CLASSES,
       });
     },
   });

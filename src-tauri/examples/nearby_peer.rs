@@ -9,6 +9,7 @@
 //! cargo run -p sshkm-app --example nearby_peer -- "Test peer" --send key
 //! cargo run -p sshkm-app --example nearby_peer -- "Test peer" --join /tmp/peer
 //! cargo run -p sshkm-app --example nearby_peer -- "Test peer" --sync /tmp/peer
+//! cargo run -p sshkm-app --example nearby_peer -- "Test peer" --sync /tmp/peer --auto
 //! ```
 //!
 //! - Without an option it shows itself as the app does after "Show for 10
@@ -24,6 +25,8 @@
 //! - With `--sync <dir>` it is that computer later: it unlocks the vault in
 //!   `<dir>`, announces itself to the user's devices, and answers a sync
 //!   from the app with `<dir>/ssh/config` and `<dir>/ssh/known_hosts`.
+//!   With `--auto` it has automatic sync on: it takes an automatic sync
+//!   the app starts, once a sync by hand showed the app it knows them.
 //!
 //! It does one conversation and exits.
 
@@ -60,6 +63,8 @@ struct Terminal {
     mode: Mode,
     /// The other device's copy of the vault during a sync.
     peer_vault: Mutex<Option<PeerVault>>,
+    /// Automatic sync is on (`--auto`).
+    auto: bool,
 }
 
 enum Mode {
@@ -326,6 +331,10 @@ impl Device for Terminal {
                 .collect::<Vec<_>>()
         );
         Ok(())
+    }
+
+    fn auto_sync(&self) -> bool {
+        self.auto
     }
 
     fn entry_sync(&self) -> Option<EntrySync> {
@@ -729,6 +738,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         identity,
         mode,
         peer_vault: Mutex::new(None),
+        auto: args.iter().any(|arg| arg == "--auto"),
     };
 
     let end = if let Some(kind) = send {

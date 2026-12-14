@@ -283,12 +283,14 @@ function List({ from, onOpen }: { from: string | null; onOpen: (id: string) => v
   );
 }
 
-/** "11 Dec 2026, 14:05 · Started on Laptop". */
+/** "11 Dec 2026, 14:05 · Started here", or "· Automatic" for a sync nobody started. */
 function when(t: TFunction, item: SyncHistoryItem, locale: string): string {
-  return t('nearby.history.when', {
-    date: formatDateTime(item.at, locale),
-    who: item.initiator ? t('nearby.history.startedHere') : t('nearby.history.startedThere'),
-  });
+  const who = item.auto
+    ? t('nearby.history.automatic')
+    : item.initiator
+      ? t('nearby.history.startedHere')
+      : t('nearby.history.startedThere');
+  return t('nearby.history.when', { date: formatDateTime(item.at, locale), who });
 }
 
 function changesLine(t: TFunction, item: SyncHistoryItem): string {

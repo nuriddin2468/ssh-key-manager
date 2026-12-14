@@ -52,6 +52,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Switch } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
 import { Tooltip } from '@/components/ui/Tooltip';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { SendDialog } from '@/features/nearby/SendDialog';
 import { BackToProject } from '@/features/projects/BackToProject';
 import { ProjectDots, useProjectMenu } from '@/features/projects/ProjectMenu';
@@ -113,9 +114,6 @@ const DROP =
   'border-[rgb(var(--accent-rgb)/0.55)] bg-[rgb(var(--accent-rgb)/0.07)] shadow-[0_0_0_3px_rgb(var(--accent-rgb)/0.12)]';
 
 const EMPTY_VIEW: HostsFileView = { entries: [], invalid: [], groups: [] };
-
-const TOAST_ACTION =
-  '!h-7 !rounded-lg !border !border-ink/15 !bg-ink/10 !px-2.5 !text-[12.5px] !font-medium !text-fg hover:!bg-ink/15';
 
 type OpenDialog =
   | { kind: 'lookup' }
@@ -311,7 +309,7 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
             if (revisionNow.current === at) update((d) => moveEntry(d, row, from));
           },
         },
-        classNames: { actionButton: TOAST_ACTION },
+        classNames: TOAST_ACTION_CLASSES,
       },
     );
   };

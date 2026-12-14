@@ -159,6 +159,17 @@ impl KnownHosts {
         Ok(backup)
     }
 
+    /// Like [`Self::save`], for an automatic sync: the backup goes in the
+    /// rotation of automatic syncs' ([`fsutil::auto_backup`]).
+    pub fn save_auto(&self, path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            fsutil::ensure_private_dir(parent)?;
+        }
+        let backup = fsutil::auto_backup(path, backup_dir)?;
+        fsutil::atomic_write(path, self.to_string().as_bytes(), 0o644)?;
+        Ok(backup)
+    }
+
     /// All parsed entries.
     pub fn entries(&self) -> Vec<KnownHostEntry> {
         self.parsed()
@@ -545,6 +556,30 @@ mod tests {
     const HASHED_GITHUB: &str = "|1|7OnEpkCfd62ApXJ9JCLHvQM0qE8=|WdcFteNcQm/sb3U5RHrKRL7XG9k=";
     /// `[git.example.com]:2222`, hashed by `ssh-keygen -H`.
     const HASHED_PORT: &str = "|1|xa2oqDsMeHpnThNMXpu8gE/dOoI=|4WKgcm39ho5uYGibUAqaPxjYNAk=";
+
+    #[test]
+    fn an_automatic_syncs_save_backs_up_apart_from_the_users_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, backups) = (dir.path().join("known_hosts"), dir.path().join("backups"));
+        let line = format!("github.com {KEY}\n");
+        let known = KnownHosts::parse(&line);
+        known.save(&path, &backups).unwrap();
+        known.save(&path, &backups).unwrap();
+        let own = fsutil::list_backups(&backups, "known_hosts");
+        let synced = KnownHosts::parse(&format!("{line}gitlab.com {KEY}\n"));
+        let auto = synced.save_auto(&path, &backups).unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(&auto).unwrap(), line);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("gitlab.com")
+        );
+        assert_eq!(fsutil::list_backups(&backups, "known_hosts"), own);
+        assert_eq!(
+            fsutil::list_auto_backups(&backups, "known_hosts"),
+            vec![auto]
+        );
+    }
 
     fn sample() -> String {
         format!(

@@ -42,6 +42,11 @@ firstSync: string | null,
  */
 reachable: boolean, 
 /**
+ * Syncs automatically with the user's devices that do too, while the
+ * vault is unlocked: the setting.
+ */
+auto: boolean, 
+/**
  * Announced to the user's devices now.
  */
 present: boolean, 

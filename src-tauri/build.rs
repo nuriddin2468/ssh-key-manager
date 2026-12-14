@@ -94,6 +94,7 @@ const COMMANDS: &[&str] = &[
     "nearby_lost_phones",
     "nearby_lost_handled",
     "nearby_set_reachable",
+    "nearby_set_auto",
     "nearby_sync",
     "nearby_decide",
     "nearby_sync_value",

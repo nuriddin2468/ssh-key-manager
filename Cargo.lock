@@ -6426,6 +6426,7 @@ version = "0.12.1"
 dependencies = [
  "arboard",
  "auto-launch",
+ "chrono",
  "dirs 7.0.0",
  "gethostname",
  "if-addrs",

@@ -490,14 +490,14 @@ fn meet(
 /// automatic syncs ([`sync::SyncState::knows_auto`]).
 fn knows_auto(side: &impl Side, peer: PeerKey) -> bool {
     side.sync_load(peer)
-        .is_ok_and(|local| local.state.knows_auto)
+        .is_ok_and(|local| local.state.knows_auto == Some(true))
 }
 
 /// Notes that `peer` no longer knows automatic syncs, as far as it can.
 fn forget_auto(side: &impl Side, peer: PeerKey) {
     if let Ok(local) = side.sync_load(peer) {
         let mut state = local.state;
-        state.knows_auto = false;
+        state.knows_auto = Some(false);
         let _ = side.sync_keep(peer, &state);
     }
 }

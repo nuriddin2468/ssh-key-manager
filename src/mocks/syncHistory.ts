@@ -65,9 +65,17 @@ function counts(record: Omit<SyncHistoryRecord, 'counts'>, there: boolean): Sync
 
 function record(
   at: number,
-  rest: Omit<SyncHistoryRecord, 'counts' | 'id' | 'at' | 'unreadable'>,
+  rest: Omit<SyncHistoryRecord, 'counts' | 'id' | 'at' | 'unreadable' | 'auto'> & {
+    auto?: boolean;
+  },
 ): SyncHistoryRecord {
-  const base = { ...rest, id: `${at}-mock`, at: new Date(at).toISOString(), unreadable: false };
+  const base = {
+    ...rest,
+    auto: rest.auto ?? false,
+    id: `${at}-mock`,
+    at: new Date(at).toISOString(),
+    unreadable: false,
+  };
   return { ...base, counts: counts(base, rest.initiator) };
 }
 
@@ -175,6 +183,7 @@ const unreadable: SyncHistoryItem = {
   at: new Date(now - 6 * 24 * HOUR).toISOString(),
   peerName: '',
   initiator: false,
+  auto: false,
   unreadable: true,
   undone: null,
   undoneInPart: null,
@@ -198,14 +207,18 @@ function item(record: SyncHistoryRecord): SyncHistoryItem {
   return rest;
 }
 
-/** Keeps a mock sync in the history, as the app does when one ends: its id for the summary. */
-export function keepSyncRecord(peerName: string, summary: SyncSummary): string {
+/**
+ * Keeps a mock sync in the history, as the app does when one ends: its id
+ * for the summary. `auto`: an automatic sync.
+ */
+export function keepSyncRecord(peerName: string, summary: SyncSummary, auto = false): string {
   const at = Date.now();
   const kept: SyncHistoryRecord = {
     id: `${at}-mock`,
     at: new Date(at).toISOString(),
     peerName,
     initiator: true,
+    auto,
     unreadable: false,
     undone: null,
     undoneInPart: null,

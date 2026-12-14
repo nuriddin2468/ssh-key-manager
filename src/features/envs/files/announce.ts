@@ -20,6 +20,7 @@ import type { EnvFile } from '@/bindings/EnvFile';
 import type { EnvFileChange } from '@/bindings/EnvFileChange';
 import type { EnvFileStatus } from '@/bindings/EnvFileStatus';
 import type { EnvFilesSynced } from '@/bindings/EnvFilesSynced';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { toastVaultError } from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
 import { whereLabel } from '../model';
@@ -32,12 +33,6 @@ const EVENT = 'env-files-changed';
 const LEFT_EVENT = 'env-files-left';
 /** Names a toast lists before "…". */
 const SHOWN_NAMES = 4;
-
-/** The Undo button in a toast, as the recycle bin's Undo looks. */
-export const TOAST_ACTION_CLASSES = {
-  actionButton:
-    '!h-7 !rounded-lg !border !border-ink/15 !bg-ink/10 !px-2.5 !text-[12.5px] !font-medium !text-fg hover:!bg-ink/15',
-};
 
 /** Conflicts already told of, so a round that changes nothing says nothing. */
 let toldConflicts = new Set<string>();

@@ -410,6 +410,17 @@ impl PhoneVault {
         &self,
         work: impl FnOnce(&mut Vault) -> sshkm_core::Result<(T, bool)>,
     ) -> Result<T, CoreError> {
+        self.change_when_as(false, work)
+    }
+
+    /// [`Self::change_when`]; for an automatic sync (`auto`), the backup of
+    /// the file goes in the rotation of automatic syncs'
+    /// ([`Vault::save_auto`]).
+    pub(crate) fn change_when_as<T>(
+        &self,
+        auto: bool,
+        work: impl FnOnce(&mut Vault) -> sshkm_core::Result<(T, bool)>,
+    ) -> Result<T, CoreError> {
         let mut open = lock(&self.open);
         let vault = open.as_mut().ok_or_else(locked)?;
         let before = vault.snapshot();
@@ -420,7 +431,15 @@ impl PhoneVault {
                 return Err(error.into());
             }
         };
-        if changed && let Err(error) = vault.save(&self.backups) {
+        if !changed {
+            return Ok(result);
+        }
+        let saved = if auto {
+            vault.save_auto(&self.backups)
+        } else {
+            vault.save(&self.backups)
+        };
+        if let Err(error) = saved {
             vault.restore(before);
             let _ = vault.refresh();
             return Err(error.into());

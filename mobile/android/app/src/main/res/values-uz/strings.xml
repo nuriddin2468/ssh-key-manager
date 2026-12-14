@@ -102,6 +102,32 @@
     <string name="devices_here">Shu tarmoqda</string>
     <string name="devices_away">Shu tarmoqda emas</string>
     <string name="devices_sync">Sinxronlash</string>
+    <string name="devices_auto">Avtomatik sinxronlash</string>
+    <string name="devices_auto_hint">Ilova va ombor ochiq turganida, shu tarmoqdagi, bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.</string>
+    <plurals name="devices_waits">
+        <item quantity="one">%d ta oʻzgarish sizni kutmoqda</item>
+        <item quantity="other">%d ta oʻzgarish sizni kutmoqda</item>
+    </plurals>
+    <string name="devices_review">Koʻrib chiqish</string>
+    <string name="devices_sync_with">%1$s bilan sinxronlash</string>
+    <string name="devices_review_with">%1$s oʻzgarishlarini koʻrib chiqish</string>
+    <string name="devices_auto_failed">Avtomatik sinxronlanmadi: %1$s</string>
+    <string name="devices_auto_reason_unreachable">unga ulanib boʻlmadi</string>
+    <string name="devices_auto_reason_timed_out">u javob bermay qoʻydi</string>
+    <string name="devices_auto_reason_broken">aloqa uzildi</string>
+    <string name="devices_auto_reason_version">undagi ilovani yangilash kerak</string>
+    <string name="devices_auto_reason_locked">uning ombori qulflangan</string>
+    <string name="devices_auto_reason_other">nimadir xato ketdi</string>
+    <string name="devices_auto_off_there">Faqat qoʻlda: unda avtomatik sinxronlash oʻchiq</string>
+    <string name="devices_auto_old">Faqat qoʻlda: undagi ilovani yangilash kerak</string>
+    <string name="devices_auto_learn">Bir marta qoʻlda sinxronlangach, avtomatik sinxronlanadi</string>
+    <plurals name="auto_synced">
+        <item quantity="one">%1$s bilan sinxronlandi: %2$d ta oʻzgarish</item>
+        <item quantity="other">%1$s bilan sinxronlandi: %2$d ta oʻzgarish</item>
+    </plurals>
+    <string name="auto_undo">Bekor qilish…</string>
+    <string name="auto_waits">%1$s oʻzgarishlari «Mening qurilmalarim» boʻlimida sizni kutmoqda</string>
+    <string name="auto_waits_open">Ochish</string>
     <string name="sync_running">%1$s bilan sinxronlanmoqda…</string>
     <string name="sync_running_unnamed">Sinxronlanmoqda…</string>
     <string name="sync_done">%1$s bilan sinxronlandi</string>
@@ -647,6 +673,7 @@
     <string name="history_empty_text">Qurilmalaringizdan biri bilan har bir sinxronlash bu yerda 30 kun saqlanadi.</string>
     <string name="history_started_here">Shu telefonda boshlangan</string>
     <string name="history_started_there">Oʻsha qurilmada boshlangan</string>
+    <string name="history_automatic">Avtomatik</string>
     <string name="history_when">%1$s · %2$s</string>
     <string name="history_undone">Bekor qilingan</string>
     <string name="history_undone_in_part">Qisman bekor qilingan</string>

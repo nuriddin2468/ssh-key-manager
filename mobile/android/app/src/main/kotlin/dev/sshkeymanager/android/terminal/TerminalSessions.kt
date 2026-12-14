@@ -85,6 +85,8 @@ class TerminalSessions(
     private val route: (config: String, alias: String) -> List<SshHop> = ::sshRoute,
     /** The user typed into a session: it counts as using the app. */
     private val onUse: () -> Unit = {},
+    /** The user trusted a server key, which the phone keeps: a change for the user's other devices. */
+    private val onKeyKept: () -> Unit = {},
 ) {
     val questions = Questions()
 
@@ -242,7 +244,9 @@ class TerminalSessions(
             scope.launch(io) {
                 // Not kept: the connection goes on, and the user hears that
                 // the next one asks again.
-                if (runCatching { hosts.addKnownHost(line) }.isFailure) tab.notice(TerminalTab.Notice.KEY_NOT_KEPT)
+                runCatching { hosts.addKnownHost(line) }
+                    .onSuccess { added -> if (added) onKeyKept() }
+                    .onFailure { tab.notice(TerminalTab.Notice.KEY_NOT_KEPT) }
             }
         }
 

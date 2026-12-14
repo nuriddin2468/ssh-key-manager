@@ -1,7 +1,7 @@
 package dev.sshkeymanager.android.settings
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,18 +9,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,6 +33,7 @@ import dev.sshkeymanager.android.logins.enablePromptText
 import dev.sshkeymanager.android.ui.NoticeEffect
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.SwitchRow
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 import dev.sshkeymanager.android.vault.LockAfter
 
@@ -59,7 +56,7 @@ fun SettingsScreen(
     updates: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     NoticeEffect(viewModel.notice, snackbar)
     val enableText = enablePromptText()
     Scaffold(
@@ -104,40 +101,20 @@ fun SettingsScreen(
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
             val available = state.fingerprint == Availability.AVAILABLE
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .toggleable(
-                            value = state.fingerprintOn,
-                            enabled = (available || state.fingerprintOn) && !state.busy,
-                            role = Role.Switch,
-                            onValueChange = { viewModel.setFingerprint(it, prompter, enableText) },
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.settings_fingerprint), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text =
-                            stringResource(
-                                when (state.fingerprint) {
-                                    Availability.AVAILABLE -> R.string.settings_fingerprint_body
-                                    Availability.NONE_ENROLLED -> R.string.settings_fingerprint_none
-                                    Availability.UNSUPPORTED -> R.string.settings_fingerprint_unsupported
-                                },
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = state.fingerprintOn,
-                    onCheckedChange = null,
-                    enabled = (available || state.fingerprintOn) && !state.busy,
-                )
-            }
+            SwitchRow(
+                title = stringResource(R.string.settings_fingerprint),
+                checked = state.fingerprintOn,
+                onChange = { viewModel.setFingerprint(it, prompter, enableText) },
+                body =
+                    stringResource(
+                        when (state.fingerprint) {
+                            Availability.AVAILABLE -> R.string.settings_fingerprint_body
+                            Availability.NONE_ENROLLED -> R.string.settings_fingerprint_none
+                            Availability.UNSUPPORTED -> R.string.settings_fingerprint_unsupported
+                        },
+                    ),
+                enabled = (available || state.fingerprintOn) && !state.busy,
+            )
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             SecondaryButton(stringResource(R.string.settings_lock_now), onClick = viewModel::lockNow)
 

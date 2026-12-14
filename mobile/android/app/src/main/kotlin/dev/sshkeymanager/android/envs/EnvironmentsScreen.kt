@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.envs
 
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import dev.sshkeymanager.android.ui.theme.tone
 fun EnvironmentsScreen(viewModel: EnvironmentsViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         topBar = { VaultTopBar(title = stringResource(R.string.envs_title), onBack = onBack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->

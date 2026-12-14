@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use crate::p2p::PeerKey;
-use crate::p2p::conversation::PairingFailure;
+use crate::p2p::conversation::{PairingFailure, PairingPhase, SyncSummary};
 
 /// How long after the last change here devices are due: edits close
 /// together make one sync.
@@ -75,6 +75,13 @@ impl Ended {
             _ => Self::Failed,
         }
     }
+}
+
+/// A number drawn from the system's random source, for [`busy_wait`] and
+/// [`Tries::heard`].
+pub fn random() -> u64 {
+    use rand_core::{OsRng, RngCore};
+    OsRng.next_u64()
 }
 
 /// A random wait in [`BUSY`] from `random`, any number the app drew.
@@ -249,6 +256,25 @@ impl Schedule {
         }
     }
 
+    /// A sync with `peer` ended in a way that says nothing of when to sync
+    /// with it (called off, locked here, a decision of the user's): the
+    /// automatic sync under way, if it was that one, is over all the same.
+    pub fn stopped(&mut self, peer: &PeerKey) {
+        if self.running.as_ref() == Some(peer) {
+            self.running = None;
+        }
+    }
+
+    /// How a sync with `peer` that began at `began` ended `now`, as
+    /// [`Tries::heard`] gave it: [`Self::ended`], or [`Self::stopped`] when
+    /// it says nothing.
+    pub fn heard(&mut self, peer: &PeerKey, began: Instant, how: Option<Ended>, now: Instant) {
+        match how {
+            Some(how) => self.ended(peer, began, how, now),
+            None => self.stopped(peer),
+        }
+    }
+
     /// Drops what is due, for every device: while automatic sync is off,
     /// nothing that happens makes a sync wait for it to be turned on. The
     /// next trigger after makes devices due again.
@@ -349,10 +375,375 @@ fn trigger(peer: &mut Peer, reason: Reason, now: Instant) {
     peer.retry = None;
 }
 
+/// Failed tries in a row while a device is here before its row says so.
+pub const FAILING_AFTER: u32 = 3;
+
+/// Hang-ups in a row taken for busy before one counts as failed: a device
+/// that always hangs up (its vault key differs) ends up failing.
+const BUSY_IN_A_ROW: u32 = 4;
+
+/// A sync with one of the user's devices that ended, as automatic syncs
+/// hear of it: started here (`outgoing`) or there, automatic or by hand,
+/// and whether this device's vault was locked when it ended.
+#[derive(Debug, Clone, Copy)]
+pub struct Outcome<'a> {
+    pub end: &'a PairingPhase,
+    pub outgoing: bool,
+    pub auto: bool,
+    pub locked_here: bool,
+}
+
+/// How automatic syncs with one device went lately, for its row and for
+/// how the schedule hears of the next.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Tries {
+    /// Failed in a row, and why the last did.
+    failed: u32,
+    last: Option<PairingFailure>,
+    /// Busy in a row.
+    busy: u32,
+    /// It turned the last one away: automatic sync is off there.
+    off: bool,
+}
+
+/// What a device's row says of automatic syncs with it, while they are on
+/// here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Note {
+    /// It hasn't synced since this version: it syncs automatically once
+    /// the user has synced with it by hand, if it knows automatic syncs.
+    Learn,
+    /// A sync showed it doesn't know automatic syncs (an older version):
+    /// it syncs only when the user syncs, until it is updated.
+    Old,
+    /// Automatic sync is off there: it syncs only when the user syncs.
+    Off,
+    /// The last [`FAILING_AFTER`] tries while it was here failed, the last
+    /// for `reason`.
+    Failing { reason: PairingFailure },
+}
+
+impl Tries {
+    /// How the schedule hears of `outcome`, if it does: a decision of the
+    /// user's on either side isn't a failure. `random` is any number the
+    /// app drew, for the wait after the other was busy.
+    pub fn ended_as(&self, outcome: &Outcome<'_>, random: u64) -> Option<Ended> {
+        match outcome.end {
+            PairingPhase::Synced { summary } => Some(Ended::Synced {
+                wrote_here: wrote_here(summary),
+                from_there: !outcome.outgoing,
+            }),
+            // A sync the other device started and that failed says nothing
+            // of when to sync with it.
+            PairingPhase::Failed { .. } if !outcome.outgoing => None,
+            PairingPhase::Failed { reason } => match reason {
+                PairingFailure::AutoOff => Some(Ended::TurnedAway),
+                // Hung up before the handshake: in another conversation.
+                PairingFailure::PeerLeft if outcome.auto && self.busy + 1 < BUSY_IN_A_ROW => {
+                    Some(Ended::Busy {
+                        wait: busy_wait(random),
+                    })
+                }
+                // Locked here: nothing to hold against the other device.
+                PairingFailure::VaultLocked if outcome.locked_here => None,
+                PairingFailure::Cancelled
+                | PairingFailure::Declined
+                | PairingFailure::PeerDeclined
+                | PairingFailure::Refused
+                | PairingFailure::Turned => None,
+                _ => Some(Ended::Failed),
+            },
+            _ => None,
+        }
+    }
+
+    /// Hears of `outcome`, and returns how the schedule hears of it
+    /// ([`Self::ended_as`]). What the row says changes only after an
+    /// automatic sync this device started, or a sync that went through: a
+    /// sync by hand that failed says nothing of automatic ones.
+    pub fn heard(&mut self, outcome: &Outcome<'_>, random: u64) -> Option<Ended> {
+        let how = self.ended_as(outcome, random);
+        if outcome.auto && outcome.outgoing || matches!(outcome.end, PairingPhase::Synced { .. }) {
+            *self = self.after(outcome, how);
+        }
+        how
+    }
+
+    /// The tries after `outcome`, which the schedule heard of as `how`.
+    #[must_use]
+    pub fn after(self, outcome: &Outcome<'_>, how: Option<Ended>) -> Self {
+        match (how, outcome.end) {
+            (Some(Ended::Synced { .. }), _) => Self {
+                // Synced automatically: on there. By hand, it says nothing
+                // of the switch there.
+                off: self.off && !outcome.auto,
+                ..Self::default()
+            },
+            (Some(Ended::Busy { .. }), _) => Self {
+                busy: self.busy + 1,
+                ..self
+            },
+            (Some(Ended::TurnedAway), _) => Self {
+                off: true,
+                ..Self::default()
+            },
+            (Some(Ended::Failed), PairingPhase::Failed { reason }) => Self {
+                failed: self.failed + 1,
+                last: Some(*reason),
+                busy: 0,
+                off: self.off,
+            },
+            _ => self,
+        }
+    }
+}
+
+/// What the row of a device says of automatic syncs with it, while they
+/// are on here: from whether it said it knows them (`knows_auto`, unknown
+/// until a sync since this version), how they went (`tries`), and whether
+/// it is `here` (failures say nothing once it left).
+pub fn note(knows_auto: Option<bool>, tries: &Tries, here: bool) -> Option<Note> {
+    match knows_auto {
+        None => return Some(Note::Learn),
+        Some(false) => return Some(Note::Old),
+        Some(true) => {}
+    }
+    match tries.last {
+        Some(reason) if here && tries.failed >= FAILING_AFTER => Some(Note::Failing { reason }),
+        _ if tries.off => Some(Note::Off),
+        _ => None,
+    }
+}
+
+/// Whether a sync changed anything on this device: hosts, server keys,
+/// the vault, or the user's devices.
+pub fn wrote_here(summary: &SyncSummary) -> bool {
+    let vault = &summary.vault;
+    summary.added + summary.changed + summary.removed + summary.keys_added > 0
+        || !summary.devices_added.is_empty()
+        || [
+            vault.logins,
+            vault.environments,
+            vault.shared,
+            vault.folders,
+        ]
+        .iter()
+        .any(|counts| counts.added + counts.changed + counts.removed > 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::p2p::Identity;
+
+    fn failed(reason: PairingFailure) -> PairingPhase {
+        PairingPhase::Failed { reason }
+    }
+
+    fn went_through(summary: SyncSummary) -> PairingPhase {
+        PairingPhase::Synced { summary }
+    }
+
+    fn outcome(outgoing: bool, auto: bool, end: &PairingPhase) -> Outcome<'_> {
+        Outcome {
+            end,
+            outgoing,
+            auto,
+            locked_here: false,
+        }
+    }
+
+    /// The tries after each of `ends`, of automatic syncs this device
+    /// started.
+    fn after(ends: &[PairingPhase]) -> Tries {
+        ends.iter().fold(Tries::default(), |tries, end| {
+            let outcome = outcome(true, true, end);
+            tries.after(&outcome, tries.ended_as(&outcome, 7))
+        })
+    }
+
+    /// The row of a device that knows automatic syncs.
+    fn row(tries: &Tries, here: bool) -> Option<Note> {
+        note(Some(true), tries, here)
+    }
+
+    #[test]
+    fn an_automatic_sync_that_says_nothing_still_ends() {
+        let (me, peer) = keys();
+        let start = Instant::now();
+        let mut schedule = Schedule::new(me, false);
+        schedule.present(&[peer], start);
+        assert_eq!(schedule.next(start), Next::Sync(peer));
+        schedule.begin(&peer);
+        assert_eq!(schedule.next(start), Next::Idle);
+        // Another device's says nothing of this one.
+        schedule.heard(&me, start, None, start);
+        assert_eq!(schedule.next(start), Next::Idle);
+        let end = failed(PairingFailure::Cancelled);
+        let how = Tries::default().heard(&outcome(true, true, &end), 7);
+        assert_eq!(how, None);
+        schedule.heard(&peer, start, how, start + secs(1));
+        // Still due: called off, it didn't sync.
+        assert_eq!(schedule.next(start + secs(1)), Next::Sync(peer));
+    }
+
+    #[test]
+    fn a_row_tells_a_device_not_heard_from_one_that_showed_it_is_older() {
+        let none = Tries::default();
+        assert_eq!(note(None, &none, true), Some(Note::Learn));
+        assert_eq!(note(Some(false), &none, true), Some(Note::Old));
+        assert_eq!(note(Some(true), &none, true), None);
+    }
+
+    #[test]
+    fn a_lock_here_is_held_against_nobody() {
+        let end = failed(PairingFailure::VaultLocked);
+        let locked = |locked_here| {
+            let outcome = Outcome {
+                locked_here,
+                ..outcome(true, true, &end)
+            };
+            Tries::default().ended_as(&outcome, 7)
+        };
+        assert_eq!(locked(true), None);
+        assert_eq!(locked(false), Some(Ended::Failed));
+    }
+
+    #[test]
+    fn a_sync_wrote_here_only_when_something_here_changed() {
+        assert!(!wrote_here(&SyncSummary::default()));
+        let mut summary = SyncSummary {
+            deferred: 3,
+            deferred_there: 2,
+            conflicts: 1,
+            ..SyncSummary::default()
+        };
+        assert!(!wrote_here(&summary));
+        summary.keys_added = 1;
+        assert!(wrote_here(&summary));
+        let mut summary = SyncSummary::default();
+        summary.vault.shared.removed = 1;
+        assert!(wrote_here(&summary));
+        let summary = SyncSummary {
+            devices_added: vec!["Pixel".into()],
+            ..SyncSummary::default()
+        };
+        assert!(wrote_here(&summary));
+    }
+
+    #[test]
+    fn the_schedule_hears_of_failures_not_of_decisions() {
+        let none = Tries::default();
+        let ours = |end: PairingPhase| none.ended_as(&outcome(true, false, &end), 7);
+        assert_eq!(
+            ours(failed(PairingFailure::Unreachable)),
+            Some(Ended::Failed)
+        );
+        assert_eq!(ours(failed(PairingFailure::PeerLeft)), Some(Ended::Failed));
+        assert_eq!(ours(failed(PairingFailure::Cancelled)), None);
+        assert_eq!(ours(failed(PairingFailure::Declined)), None);
+        let off = failed(PairingFailure::AutoOff);
+        assert_eq!(
+            none.ended_as(&outcome(true, true, &off), 7),
+            Some(Ended::TurnedAway)
+        );
+        // A failure of one the other device started says nothing.
+        let broken = failed(PairingFailure::Broken);
+        assert_eq!(none.ended_as(&outcome(false, true, &broken), 7), None);
+        let nothing = went_through(SyncSummary::default());
+        assert_eq!(
+            none.ended_as(&outcome(false, false, &nothing), 7),
+            Some(Ended::Synced {
+                wrote_here: false,
+                from_there: true,
+            })
+        );
+    }
+
+    #[test]
+    fn a_device_that_hangs_up_is_busy_a_few_times_then_failing() {
+        let end = failed(PairingFailure::PeerLeft);
+        let busy = outcome(true, true, &end);
+        let mut tries = Tries::default();
+        for _ in 1..BUSY_IN_A_ROW {
+            let how = tries.ended_as(&busy, 7);
+            assert!(matches!(how, Some(Ended::Busy { wait }) if wait >= BUSY.0));
+            tries = tries.after(&busy, how);
+        }
+        assert_eq!(tries.ended_as(&busy, 7), Some(Ended::Failed));
+    }
+
+    #[test]
+    fn a_row_says_failing_after_three_tries_in_a_row_while_here() {
+        let unreachable = failed(PairingFailure::Unreachable);
+        let two = after(&[unreachable.clone(), unreachable.clone()]);
+        assert_eq!(row(&two, true), None);
+        let three = after(&[
+            unreachable.clone(),
+            failed(PairingFailure::PeerLeft),
+            failed(PairingFailure::PeerLeft),
+            unreachable.clone(),
+            failed(PairingFailure::TimedOut),
+        ]);
+        assert_eq!(
+            row(&three, true),
+            Some(Note::Failing {
+                reason: PairingFailure::TimedOut
+            })
+        );
+        // Away, it says nothing of the tries.
+        assert_eq!(row(&three, false), None);
+        // A sync that went through starts afresh.
+        let synced_after = after(&[
+            unreachable.clone(),
+            unreachable.clone(),
+            unreachable,
+            went_through(SyncSummary::default()),
+        ]);
+        assert_eq!(row(&synced_after, true), None);
+    }
+
+    #[test]
+    fn a_sync_by_hand_that_failed_says_nothing_of_automatic_ones() {
+        let end = failed(PairingFailure::Unreachable);
+        let mut tries = Tries::default();
+        for _ in 0..FAILING_AFTER {
+            assert_eq!(
+                tries.heard(&outcome(true, false, &end), 7),
+                Some(Ended::Failed)
+            );
+        }
+        assert_eq!(row(&tries, true), None);
+        for _ in 0..FAILING_AFTER {
+            tries.heard(&outcome(true, true, &end), 7);
+        }
+        assert_eq!(
+            row(&tries, true),
+            Some(Note::Failing {
+                reason: PairingFailure::Unreachable
+            })
+        );
+        // One by hand that went through starts afresh.
+        let nothing = went_through(SyncSummary::default());
+        tries.heard(&outcome(true, false, &nothing), 7);
+        assert_eq!(row(&tries, true), None);
+    }
+
+    #[test]
+    fn a_device_that_turned_one_away_syncs_only_by_hand_until_one_goes_through() {
+        let off = after(&[failed(PairingFailure::AutoOff)]);
+        assert_eq!(row(&off, true), Some(Note::Off));
+        assert_eq!(row(&off, false), Some(Note::Off));
+        // A sync by hand says nothing of the switch there.
+        let nothing = went_through(SyncSummary::default());
+        let by_hand = outcome(true, false, &nothing);
+        let still = off.after(&by_hand, off.ended_as(&by_hand, 7));
+        assert_eq!(row(&still, true), Some(Note::Off));
+        // An automatic one does: it is on there.
+        let auto = outcome(false, true, &nothing);
+        let on = still.after(&auto, still.ended_as(&auto, 7));
+        assert_eq!(row(&on, true), None);
+    }
 
     /// Two keys, the first sorting before the second.
     fn keys() -> (PeerKey, PeerKey) {

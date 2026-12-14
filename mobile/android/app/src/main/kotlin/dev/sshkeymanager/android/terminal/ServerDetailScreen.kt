@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.terminal
 
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,7 @@ fun ServerDetailScreen(
     val context = LocalContext.current
     val askNotifications = rememberNotificationAsk { TerminalService.update(context, sessions.live.value.map { it.alias }, running = true) }
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         topBar = { VaultTopBar(title = alias, onBack = onBack) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->

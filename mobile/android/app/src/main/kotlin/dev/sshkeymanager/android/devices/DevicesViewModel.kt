@@ -25,13 +25,18 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -41,7 +46,8 @@ import kotlinx.coroutines.withContext
 
 /** What syncing asks of the core (`PhoneDevice`); tests stand in for it. */
 interface SyncBridge {
-    fun myDevices(): List<MyDevice>
+    /** The user's devices; `here`, the keys of those found on the network now, for what their rows say. */
+    fun myDevices(here: List<String>): List<MyDevice>
 
     fun presenceName(): String?
 
@@ -88,7 +94,7 @@ class RustSync(
     private val identity: DeviceIdentity,
     private val keys: PhoneKeys,
 ) : SyncBridge {
-    override fun myDevices() = device().myDevices()
+    override fun myDevices(here: List<String>) = device().myDevices(here)
 
     override fun presenceName() = device().presenceName()
 
@@ -188,6 +194,8 @@ data class DevicesState(
     /** The new computer this phone gave its vault to, which is to sync with it now. */
     val waitingFor: String? = null,
     val sync: SyncState = SyncState.Idle,
+    /** Automatic sync is on. */
+    val auto: Boolean = false,
 ) {
     /** This phone is one of the user's devices: else it is added again from a computer. */
     val added: Boolean get() = !loaded || devices.any { it.`this` }
@@ -204,6 +212,11 @@ data class DevicesState(
  * [Conversation], one question at a time, each answered once (by the user,
  * or with "no" when the sync ends). While a sync runs the vault doesn't
  * lock: `onUse` is called every [keepAwakeMs] until it ends.
+ *
+ * Automatic syncs ([auto]) never take the phone's one turn from what this
+ * screen shows: a sync by hand waits for one in its way, and while a sync
+ * shows here a computer's is hung up on. A computer's automatic sync shows
+ * nothing here and is no use of the vault; the rows say what it left.
  */
 class DevicesViewModel(
     private val bridge: SyncBridge,
@@ -219,8 +232,9 @@ class DevicesViewModel(
     private val firstSyncMs: Long = FIRST_SYNC_MS,
     /** Whether the sync history's record `id` is undone, every part of it. */
     private val undone: (String) -> Boolean = { false },
+    private val auto: AutoControl = AutoControl.NONE,
 ) : ViewModel() {
-    private val state = MutableStateFlow(DevicesState())
+    private val state = MutableStateFlow(DevicesState(auto = auto.on.value))
     val uiState: StateFlow<DevicesState> = state.asStateFlow()
 
     private val talk = Conversation()
@@ -229,7 +243,32 @@ class DevicesViewModel(
     /** Ends the wait for a new computer's first sync when its time is up. */
     private var waitTimer: Job? = null
 
+    /** A sync by hand waiting for an automatic sync in its way: cancelling stops the wait. */
+    private var turnWait: Job? = null
+
+    /** This screen holds automatic syncs: a sync shows. */
+    private var holding = false
+
     init {
+        viewModelScope.launch {
+            auto.on.drop(1).collect { on ->
+                state.update { it.copy(auto = on) }
+                readRows()
+            }
+        }
+        // What an automatic sync left: the rows say it.
+        viewModelScope.launch { auto.ended.collect { readRows() } }
+        viewModelScope.launch {
+            state.map { it.sync != SyncState.Idle }.distinctUntilChanged().collect { shown ->
+                if (shown != holding) {
+                    holding = shown
+                    auto.hold(Hold.SYNC, shown)
+                }
+            }
+        }
+        viewModelScope.launch {
+            state.map { it.reachable }.distinctUntilChanged().collect { auto.reachable(it) }
+        }
         // A computer this phone just gave its vault to syncs with it next:
         // the screen says so for a while, the phone reachable meanwhile.
         viewModelScope.launch {
@@ -270,6 +309,15 @@ class DevicesViewModel(
         look()
     }
 
+    /**
+     * The user turned automatic sync on or off. On, it needs the local
+     * network: Android 17 asks for it now, if it wasn't allowed.
+     */
+    fun setAuto(on: Boolean) {
+        auto.setOn(on)
+        if (on && !access.granted()) state.update { it.copy(needsPermission = true) }
+    }
+
     /** The user answered Android's question about the local network. */
     fun permissionAnswered(granted: Boolean) {
         if (granted) {
@@ -286,7 +334,10 @@ class DevicesViewModel(
             onChange = { services ->
                 // NsdManager's thread: nothing may be thrown here.
                 val found = runCatching { bridge.recognize(services, networks.current()) }.getOrDefault(emptyList())
+                val before = state.value.found.keys
                 state.update { it.copy(found = found.associateBy { device -> device.key }) }
+                // A device came or went: what its row says may change.
+                if (state.value.found.keys != before) viewModelScope.launch { readRows() }
             },
             onDenied = { state.update { it.copy(denied = true, reachable = false) } },
         )
@@ -365,9 +416,10 @@ class DevicesViewModel(
     }
 
     private suspend fun reload() {
+        val here = state.value.found.keys.toList()
         val read =
             withContext(io) {
-                runCatching { bridge.myDevices() }.onSuccess { devices ->
+                runCatching { bridge.myDevices(here) }.onSuccess { devices ->
                     if (devices.any { it.`this` }) {
                         // One of the user's devices again with a new key: the
                         // old key's record goes.
@@ -389,28 +441,51 @@ class DevicesViewModel(
         }
     }
 
+    /** What the rows say, read again: a device came or went, an automatic sync ended. */
+    private suspend fun readRows() {
+        val here = state.value.found.keys.toList()
+        withContext(io) { runCatching { bridge.myDevices(here) } }
+            .onSuccess { devices -> state.update { it.copy(devices = devices) } }
+    }
+
     /** Syncs with the device of `key`, found on the network. */
     fun sync(key: String) {
         val device = state.value.found[key] ?: return
         if (state.value.sync.busy) return
         state.update { it.copy(sync = SyncState.Running(null, incoming = false)) }
         val token = talk.begin()
+        // An automatic sync in the way (this phone's, or a computer's): this
+        // one waits for it, instead of failing as busy. Cancel stops the
+        // wait from now on.
+        val attempt =
+            viewModelScope.async {
+                auto.take(busy = { it is SyncEnd.Failed && it.reason == Failure.BUSY }) {
+                    withContext(io) { syncWith(device) }
+                }
+            }
+        turnWait = attempt
         viewModelScope.launch {
             val end =
-                withContext(io) {
-                    try {
-                        bridge.sync(device, talk)
-                    } catch (error: CoreException) {
-                        SyncEnd.Failed(null, Failure.BROKEN)
-                    } catch (error: Exception) {
-                        // This phone's device key couldn't be read.
-                        state.update { it.copy(keyProblem = error.message ?: error.toString()) }
-                        SyncEnd.Failed(null, Failure.CANCELLED)
-                    }
+                try {
+                    attempt.await()
+                } catch (_: CancellationException) {
+                    SyncEnd.Failed(null, Failure.CANCELLED)
                 }
+            if (turnWait === attempt) turnWait = null
             finished(end, token)
         }
     }
+
+    private fun syncWith(device: FoundDevice): SyncEnd =
+        try {
+            bridge.sync(device, talk)
+        } catch (error: CoreException) {
+            SyncEnd.Failed(null, Failure.BROKEN)
+        } catch (error: Exception) {
+            // This phone's device key couldn't be read.
+            state.update { it.copy(keyProblem = error.message ?: error.toString()) }
+            SyncEnd.Failed(null, Failure.CANCELLED)
+        }
 
     /**
      * The sync of `token` ended. A sync that began since (one of the user's
@@ -477,6 +552,7 @@ class DevicesViewModel(
 
     fun cancel() {
         talk.cancelQuestion()
+        turnWait?.cancel()
         runCatching { bridge.cancel() }
     }
 
@@ -506,6 +582,8 @@ class DevicesViewModel(
         leave()
         if (state.value.sync.busy) cancel()
         awake.getAndSet(null)?.second?.cancel()
+        if (holding) auto.hold(Hold.SYNC, false)
+        auto.reachable(false)
     }
 
     /** Keeps the vault from locking while the sync of `token` runs: a sync counts as use. */
@@ -623,6 +701,11 @@ class DevicesViewModel(
             end(token)
             viewModelScope.launch { finished(end, token) }
         }
+
+        // Nothing shows here (no sync, no summary) and nothing else holds them.
+        override fun takesAuto(): Boolean = state.value.sync == SyncState.Idle && auto.answer()
+
+        override fun autoEnded(end: SyncEnd) = auto.heard(end)
     }
 
     companion object {

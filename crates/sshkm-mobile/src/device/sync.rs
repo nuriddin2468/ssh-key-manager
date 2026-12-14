@@ -21,11 +21,11 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use sshkm_core::p2p::conversation::{
-    IO_TIMEOUT, PairingPhase, Purpose, Review, SyncDecisions, SyncSummary, VaultOff, conversation,
-    conversation_after, store,
+    IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, Review, SyncDecisions, SyncSummary,
+    VaultOff, conversation, conversation_after, says_auto, store,
 };
 use sshkm_core::p2p::deadline::Deadline;
 use sshkm_core::p2p::net::on_local_network;
@@ -35,6 +35,7 @@ use sshkm_core::vault::sync::{ChangeOp, ItemKind, Party, PeerVault, VaultChange,
 use sshkm_core::vault::{DeviceKind, envs::files::CloudService};
 use sshkm_core::{ErrorCode, ExposeSecret};
 
+use super::auto::{AutoNote, DeviceWaits};
 use super::side::PhoneSide;
 use super::{Failure, LocalNetwork, PhoneDevice, failed};
 use crate::CoreError;
@@ -78,6 +79,20 @@ pub struct MyDevice {
     pub last_sync: Option<String>,
     /// The device a sync made it one of the user's through, by its name then.
     pub learned_from: Option<String>,
+    /// What the last sync with it left for this phone's user: changes put
+    /// off and conflicts, for a sync by hand to review.
+    #[uniffi(default = None)]
+    pub waits: Option<DeviceWaits>,
+    /// What automatic syncs with it say, while they are on here.
+    #[uniffi(default = None)]
+    pub auto: Option<AutoNote>,
+}
+
+/// What a sync is for: the user's, or an automatic one nobody started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Goal {
+    ByHand,
+    Auto,
 }
 
 /// A service `NsdManager` found and resolved.
@@ -332,6 +347,17 @@ pub trait SyncUi: Send + Sync {
     fn allow_risky_variables(&self, peer: String, environments: Vec<RiskyEnvironment>) -> bool;
     /// A sync a computer started ended.
     fn ended(&self, end: SyncEnd);
+    /// Whether an automatic sync may go on now. One a computer starts:
+    /// never over what this user looks at (a sync's summary, a review), so
+    /// the phone hangs up on it, and the computer takes it for busy. One
+    /// this phone starts ([`PhoneDevice::auto_sync`]) is asked once it has
+    /// the phone's turn, before it dials: a cancel that came before the turn
+    /// doesn't stand, so the app says here whether it still takes it (on
+    /// screen, unlocked, nothing held).
+    fn takes_auto(&self) -> bool;
+    /// An automatic sync a computer started ended: nothing was shown of
+    /// it, and nobody was asked anything.
+    fn auto_ended(&self, end: SyncEnd);
 }
 
 /// The sync going on: the computer's copy of the vault and the review, for
@@ -376,23 +402,39 @@ impl Pending {
 #[uniffi::export]
 impl PhoneDevice {
     /// The user's devices, this phone among them; `VaultLocked` while the
-    /// vault is.
-    pub fn my_devices(&self) -> Result<Vec<MyDevice>, CoreError> {
+    /// vault is. `here`: the keys of those found on the network now, for
+    /// what their rows say of automatic syncs.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes lists by value"
+    )]
+    pub fn my_devices(&self, here: Vec<String>) -> Result<Vec<MyDevice>, CoreError> {
         let me = self.key();
         let devices = self.vault.read(|vault| Ok(vault.own_devices()))?;
         let learned = store::learned(&self.folder);
         Ok(devices
             .into_iter()
             .map(|device| {
-                let last_sync = PeerKey::from_base64(&device.key)
-                    .ok()
-                    .and_then(|key| store::load(&self.folder, &key).synced);
                 let this = device.key == me;
+                let key = PeerKey::from_base64(&device.key).ok().filter(|_| !this);
+                let state = key
+                    .as_ref()
+                    .map(|key| store::load(&self.folder, key))
+                    .unwrap_or_default();
+                let waits = state.waits.as_ref().map(|waits| DeviceWaits {
+                    changes: waits.here,
+                    conflicts: waits.conflicts,
+                });
+                let auto = key.as_ref().and_then(|key| {
+                    self.auto_note(key, state.knows_auto, here.contains(&device.key))
+                });
                 MyDevice {
                     this,
                     phone: device.kind == DeviceKind::Phone,
                     learned_from: learned.get(&device.key).map(|l| l.from.clone()),
-                    last_sync,
+                    last_sync: state.synced,
+                    waits,
+                    auto,
                     key: device.key,
                     // This phone by the name it goes by now (the user may
                     // have renamed it), which it tells its devices.
@@ -489,43 +531,62 @@ impl PhoneDevice {
             .filter(|address: &SocketAddr| on_local_network(address.ip(), &[]))
             .collect();
         let peer = PeerKey::from_base64(&device.key).ok();
-        self.sync_at(&addresses, peer, &ui)
+        self.sync_at(&addresses, peer, &ui, Goal::ByHand)
     }
 }
 
 impl PhoneDevice {
-    /// [`Self::sync`] with `peer` at `addresses`, those on the local network.
+    /// [`Self::sync`] with `peer` at `addresses`, those on the local
+    /// network, for `goal`. However it ends, automatic syncs hear of it.
     pub(super) fn sync_at(
         &self,
         addresses: &[SocketAddr],
         peer: Option<PeerKey>,
         ui: &Arc<dyn SyncUi>,
+        goal: Goal,
     ) -> SyncEnd {
+        let auto = goal == Goal::Auto;
         let Some(_turn) = self.turn() else {
+            if let Some(peer) = peer.filter(|_| auto) {
+                self.auto_busy_here(peer);
+            }
             return SyncEnd::Failed {
                 peer: None,
                 reason: Failure::Busy,
             };
         };
-        let Some(key) = self.session_key() else {
-            return SyncEnd::Failed {
+        let began = Instant::now();
+        // Before a word with the other device: heard as such.
+        let early = |reason: PairingFailure| {
+            if let Some(peer) = peer {
+                self.heard(peer, began, true, auto, &PairingPhase::Failed { reason });
+            }
+            self.settle_sync(SyncEnd::Failed {
                 peer: None,
-                reason: self.unkeyed(),
-            };
+                reason: reason.into(),
+            })
+        };
+        // A cancel from now on stands; one that came before the turn
+        // didn't (`turn` clears it): the app says whether it still takes it.
+        if auto && !ui.takes_auto() {
+            return early(PairingFailure::Cancelled);
+        }
+        let Some(key) = self.session_key() else {
+            return early(match self.unkeyed() {
+                Failure::VaultLocked => PairingFailure::VaultLocked,
+                _ => PairingFailure::NotOwn,
+            });
         };
         let Some(stream) = addresses.iter().find_map(|address| {
             (!self.is_cancelled())
                 .then(|| TcpStream::connect_timeout(address, CONNECT_TIMEOUT).ok())
                 .flatten()
         }) else {
-            return SyncEnd::Failed {
-                peer: None,
-                reason: if self.is_cancelled() {
-                    Failure::Cancelled
-                } else {
-                    Failure::NotReached
-                },
-            };
+            return early(if self.is_cancelled() {
+                PairingFailure::Cancelled
+            } else {
+                PairingFailure::Unreachable
+            });
         };
         self.hold(&stream);
         let _ = stream.set_nodelay(true);
@@ -535,17 +596,17 @@ impl PhoneDevice {
             &key,
         )
         .map(|session| session.map_stream(Deadline::into_inner));
-        let end = match session {
+        match session {
             Ok(session) => {
-                ui.started(peer.and_then(|peer| self.known_name(peer)), false);
-                self.synced(session, Arc::clone(ui), true)
+                // Nobody watches an automatic one.
+                if !auto {
+                    ui.started(peer.and_then(|peer| self.known_name(peer)), false);
+                }
+                let end = self.synced(session, Arc::clone(ui), goal);
+                self.settle_sync(end)
             }
-            Err(error) => SyncEnd::Failed {
-                peer: None,
-                reason: handshake_failure(&error),
-            },
-        };
-        self.settle_sync(end)
+            Err(error) => early(hung_up(&error, auto)),
+        }
     }
 }
 
@@ -713,24 +774,27 @@ impl PhoneDevice {
             .flatten()
     }
 
-    /// The rest of a sync on an open session.
+    /// The rest of a sync this phone started, for `goal`, on an open
+    /// session.
     pub(crate) fn synced(
         &self,
         mut session: Session<impl sshkm_core::p2p::connection::Connection>,
         ui: Arc<dyn SyncUi>,
-        connects: bool,
+        goal: Goal,
     ) -> SyncEnd {
+        let began = Instant::now();
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
         *lock(&self.current) = Some(Current::new());
         let peer_key = session.remote();
         let side = PhoneSide::syncing(self, ui);
-        let end = if connects {
-            conversation(&mut session, &side, Some(Purpose::Sync))
-        } else {
-            conversation_after(&mut session, &side, None, None)
+        let purpose = match goal {
+            Goal::ByHand => Purpose::Sync,
+            Goal::Auto => Purpose::AutoSync,
         };
+        let end = conversation(&mut session, &side, Some(purpose));
         lock(&self.current).take();
+        self.heard(peer_key, began, true, goal == Goal::Auto, &end);
         let peer = side.peer();
         match end {
             PairingPhase::Synced { summary } => SyncEnd::Synced {
@@ -817,17 +881,31 @@ impl PhoneDevice {
             let Ok(hello) = session.recv() else {
                 return;
             };
+            let auto = says_auto(&hello);
             let session = session.map_stream(Deadline::into_inner);
             drop(place);
             let Some(_turn) = device.turn() else {
                 return;
             };
-            if let Ok(socket) = session.stream().try_clone() {
-                *lock(&device.socket) = Some(socket);
+            // An automatic sync never takes the phone from what its user
+            // looks at: hung up on, the computer takes it for busy and tries
+            // again later. Asked once it has the turn, so the app's cancel
+            // from then on (a code being scanned) stands. With the switch
+            // off here, it goes on as far as the `Hello`s, which turn it away.
+            if auto && device.auto.on() && !ui.takes_auto() {
+                return;
             }
-            ui.started(device.known_name(peer), true);
-            let end = device.synced_after(session, Arc::clone(&ui), hello);
-            ui.ended(device.settle_sync(end));
+            device.hold(session.stream());
+            // Nothing shows an automatic one, nor counts it as use.
+            if !auto {
+                ui.started(device.known_name(peer), true);
+            }
+            let end = device.settle_sync(device.synced_after(session, Arc::clone(&ui), hello));
+            if auto {
+                ui.auto_ended(end);
+            } else {
+                ui.ended(end);
+            }
         });
     }
 
@@ -844,6 +922,8 @@ impl PhoneDevice {
         ui: Arc<dyn SyncUi>,
         hello: sshkm_core::p2p::Message,
     ) -> SyncEnd {
+        let began = Instant::now();
+        let auto = says_auto(&hello);
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
         *lock(&self.current) = Some(Current::new());
@@ -851,6 +931,7 @@ impl PhoneDevice {
         let side = PhoneSide::syncing(self, ui);
         let end = conversation_after(&mut session, &side, None, Some(hello));
         lock(&self.current).take();
+        self.heard(peer_key, began, false, auto, &end);
         let peer = side.peer();
         match end {
             PairingPhase::Synced { summary } => SyncEnd::Synced {
@@ -910,20 +991,24 @@ impl Drop for Place {
 /// says it: the device hung up before it (it is busy with another
 /// conversation, or turned this phone away), it took too long, or the
 /// connection broke.
-pub(super) fn handshake_failure(error: &sshkm_core::Error) -> Failure {
+/// Why the handshake failed, as the conversation names it. For an
+/// automatic sync (`auto`) any hang-up but a time out is the other device
+/// being busy (`PeerLeft`), however it shows: a computer in another
+/// conversation, or showing its user something, hangs up before a word.
+pub(super) fn hung_up(error: &sshkm_core::Error, auto: bool) -> PairingFailure {
     match error {
-        sshkm_core::Error::Io { source, .. } if super::pairing::closed(source.kind()) => {
-            Failure::PeerLeft
-        }
         sshkm_core::Error::Io { source, .. }
             if matches!(
                 source.kind(),
                 std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
             ) =>
         {
-            Failure::TimedOut
+            PairingFailure::TimedOut
         }
-        _ => Failure::Broken,
+        sshkm_core::Error::Io { source, .. } if auto || super::pairing::closed(source.kind()) => {
+            PairingFailure::PeerLeft
+        }
+        _ => PairingFailure::Broken,
     }
 }
 

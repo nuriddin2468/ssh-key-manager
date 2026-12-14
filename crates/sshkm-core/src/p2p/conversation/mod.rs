@@ -329,6 +329,23 @@ pub fn conversation_after(
     }
 }
 
+/// Whether the other side's `Hello` comes for an automatic sync: the side
+/// connected to shows nothing of one, and may hang up on it while the user
+/// is busy with something else (the other takes it for busy).
+pub fn says_auto(hello: &Message) -> bool {
+    matches!(
+        hello,
+        Message::Hello {
+            own: Some(Own {
+                intent: Some(Intent::Sync),
+                auto: true,
+                ..
+            }),
+            ..
+        }
+    )
+}
+
 /// Whether the other side's `Hello` comes for a sync.
 fn asks_to_sync(hello: &Message) -> bool {
     matches!(

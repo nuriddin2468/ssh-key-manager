@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.terminal
 
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -73,6 +74,7 @@ fun ServersScreen(
     // The first session's notification went out before the user's yes: again now.
     val askNotifications = rememberNotificationAsk { TerminalService.update(context, sessions.live.value.map { it.alias }, running = true) }
     Scaffold(
+        snackbarHost = { AppSnackbarHost() },
         topBar = {
             VaultTopBar(
                 title = stringResource(R.string.servers_title),

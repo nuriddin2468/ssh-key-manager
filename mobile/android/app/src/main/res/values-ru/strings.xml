@@ -108,6 +108,36 @@
     <string name="devices_here">В этой сети</string>
     <string name="devices_away">Не в этой сети</string>
     <string name="devices_sync">Синхронизировать</string>
+    <string name="devices_auto">Синхронизировать автоматически</string>
+    <string name="devices_auto_hint">Пока приложение открыто и хранилище разблокировано, с вашими устройствами в этой сети, где это тоже включено. Всё, где нужен ваш выбор, подождёт вас.</string>
+    <plurals name="devices_waits">
+        <item quantity="one">%d изменение ждёт вас</item>
+        <item quantity="few">%d изменения ждут вас</item>
+        <item quantity="many">%d изменений ждут вас</item>
+        <item quantity="other">%d изменения ждут вас</item>
+    </plurals>
+    <string name="devices_review">Посмотреть</string>
+    <string name="devices_sync_with">Синхронизировать с %1$s</string>
+    <string name="devices_review_with">Посмотреть изменения от %1$s</string>
+    <string name="devices_auto_failed">Не синхронизировалось автоматически: %1$s</string>
+    <string name="devices_auto_reason_unreachable">не удаётся связаться</string>
+    <string name="devices_auto_reason_timed_out">оно перестало отвечать</string>
+    <string name="devices_auto_reason_broken">связь прервалась</string>
+    <string name="devices_auto_reason_version">на нём нужно обновить приложение</string>
+    <string name="devices_auto_reason_locked">его хранилище заблокировано</string>
+    <string name="devices_auto_reason_other">что-то пошло не так</string>
+    <string name="devices_auto_off_there">Только вручную: на нём выключена автоматическая синхронизация</string>
+    <string name="devices_auto_old">Только вручную: на нём нужно обновить приложение</string>
+    <string name="devices_auto_learn">Будет синхронизироваться автоматически после одной синхронизации вручную</string>
+    <plurals name="auto_synced">
+        <item quantity="one">Синхронизировано с %1$s: %2$d изменение</item>
+        <item quantity="few">Синхронизировано с %1$s: %2$d изменения</item>
+        <item quantity="many">Синхронизировано с %1$s: %2$d изменений</item>
+        <item quantity="other">Синхронизировано с %1$s: %2$d изменения</item>
+    </plurals>
+    <string name="auto_undo">Отменить…</string>
+    <string name="auto_waits">Изменения от %1$s ждут вас в разделе «Мои устройства»</string>
+    <string name="auto_waits_open">Открыть</string>
     <string name="sync_running">Синхронизация с %1$s…</string>
     <string name="sync_running_unnamed">Синхронизация…</string>
     <string name="sync_done">Синхронизировано с %1$s</string>
@@ -673,6 +703,7 @@
     <string name="history_empty_text">Каждая синхронизация с вашим устройством хранится здесь 30 дней.</string>
     <string name="history_started_here">Начата на этом телефоне</string>
     <string name="history_started_there">Начата на том устройстве</string>
+    <string name="history_automatic">Автоматическая</string>
     <string name="history_when">%1$s · %2$s</string>
     <string name="history_undone">Отменена</string>
     <string name="history_undone_in_part">Отменена частично</string>

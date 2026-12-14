@@ -123,6 +123,11 @@ pub struct HostsWrite {
     pub keep_config_backup: bool,
     /// The server keys lose lines: the same for them.
     pub keep_known_backup: bool,
+    /// An automatic sync writes it: the backups of what it replaces go in
+    /// the rotation of automatic syncs' ([`fsutil::auto_backup`]: at most
+    /// one an hour, the newest ten), so those of the user's own changes
+    /// reach as far back as without automatic sync.
+    pub auto: bool,
 }
 
 /// Which files written get a kept backup first ([`HostsWrite`]).
@@ -130,6 +135,8 @@ pub struct HostsWrite {
 struct Kept {
     config: bool,
     known: bool,
+    /// The rotating backups are automatic syncs' ([`HostsWrite::auto`]).
+    auto: bool,
 }
 
 impl Kept {
@@ -137,6 +144,7 @@ impl Kept {
     const NONE: Self = Self {
         config: false,
         known: false,
+        auto: false,
     };
 }
 
@@ -241,6 +249,7 @@ impl HostStore {
         let kept = Kept {
             config: write.keep_config_backup,
             known: write.keep_known_backup,
+            auto: write.auto,
         };
         self.commit(generation, &current, config, known, kept)?;
         Ok(true)
@@ -320,11 +329,16 @@ impl HostStore {
             if kept.known && known.is_some() {
                 fsutil::keep_backup(&folder.join(KNOWN_HOSTS), &backups)?;
             }
+            let backup = if kept.auto {
+                fsutil::auto_backup
+            } else {
+                fsutil::backup
+            };
             if config.is_some() {
-                fsutil::backup(&folder.join(CONFIG), &backups)?;
+                backup(&folder.join(CONFIG), &backups)?;
             }
             if known.is_some() {
-                fsutil::backup(&folder.join(KNOWN_HOSTS), &backups)?;
+                backup(&folder.join(KNOWN_HOSTS), &backups)?;
             }
         }
         let next = generation

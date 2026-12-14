@@ -200,7 +200,8 @@ a computer does.
   time (two per address), a deadline on each handshake: the computer's rules, moved into the
   core so both apps use one copy.
 - A sync in progress counts as use throughout, however long the other device's user takes,
-  so the auto-lock doesn't cut it off; listening alone doesn't. Each question the core asks
+  so the auto-lock doesn't cut it off; listening alone doesn't, and neither does an automatic
+  sync (docs/auto-sync.md, section 5). Each question the core asks
   the phone's user has an answer of its own, given once: by the user, or "no" when the sync
   ends meanwhile, so an answer never reaches a later sync.
 - Discovery and listening start only once Android 17 allowed the local network; the screen

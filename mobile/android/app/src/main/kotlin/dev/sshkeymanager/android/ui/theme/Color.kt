@@ -35,6 +35,10 @@ internal val DarkColors =
         onError = Color(0xFF3B0712),
         errorContainer = Color(0xFF4A1219),
         onErrorContainer = Color(0xFFFFBDBD), // --color-critical-strong
+        // A snackbar: the light theme's card, text and accent.
+        inverseSurface = Color(0xFFF2F4F8),
+        inverseOnSurface = Color(0xFF0F1420),
+        inversePrimary = Color(0xFF0F766E),
     )
 
 internal val LightColors =
@@ -63,6 +67,10 @@ internal val LightColors =
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFFEE4E2),
         onErrorContainer = Color(0xFF912018), // --color-critical-strong
+        // A snackbar: the dark theme's popover, text and accent.
+        inverseSurface = Color(0xFF161B27),
+        inverseOnSurface = Color(0xFFF2F4F8),
+        inversePrimary = Color(0xFF5EEAD4),
     )
 
 /**

@@ -17,11 +17,17 @@ import dev.sshkeymanager.android.core.ThereReport
 import dev.sshkeymanager.android.ui.toCount
 import dev.sshkeymanager.android.device.Networks
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -127,7 +133,13 @@ class DevicesTest {
         /** What a computer that connects talks to. */
         @Volatile var incoming: SyncUi? = null
 
-        override fun myDevices() = devices
+        /** The `here` of each read of the rows. */
+        val asked = CopyOnWriteArrayList<List<String>>()
+
+        override fun myDevices(here: List<String>): List<MyDevice> {
+            asked += here
+            return devices
+        }
 
         override fun presenceName() = "0011223344556677"
 
@@ -177,6 +189,7 @@ class DevicesTest {
         firstSync: FirstSyncWait = FirstSyncWait(),
         firstSyncMs: Long = DevicesViewModel.FIRST_SYNC_MS,
         undone: (String) -> Boolean = { false },
+        auto: AutoControl = AutoControl.NONE,
     ) = DevicesViewModel(
         bridge,
         discovery,
@@ -190,7 +203,49 @@ class DevicesTest {
         firstSync = firstSync,
         firstSyncMs = firstSyncMs,
         undone = undone,
+        auto = auto,
     )
+
+    /** Automatic syncs, as the screen sees them. */
+    private class FakeAuto(on: Boolean = false) : AutoControl {
+        override val on = MutableStateFlow(on)
+        val endings = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        override val ended: Flow<Unit> = endings
+        val holds = CopyOnWriteArrayList<Pair<Hold, Boolean>>()
+        val heard = CopyOnWriteArrayList<SyncEnd>()
+        val reachable = CopyOnWriteArrayList<Boolean>()
+        @Volatile var takes = true
+
+        /** Until done, what the user started waits as for an automatic sync that never ends. */
+        var turn: CompletableDeferred<Unit>? = null
+
+        override fun setOn(on: Boolean) {
+            this.on.value = on
+        }
+
+        override fun hold(hold: Hold, held: Boolean) {
+            holds += hold to held
+        }
+
+        override fun answer() = takes
+
+        override fun heard(end: SyncEnd) {
+            heard += end
+        }
+
+        override fun reachable(reachable: Boolean) {
+            this.reachable += reachable
+        }
+
+        override suspend fun <T> take(busy: (T) -> Boolean, work: suspend () -> T): T {
+            turn?.await()
+            repeat(10) {
+                val result = work()
+                if (!busy(result)) return result
+            }
+            error("still busy")
+        }
+    }
 
     /** On screen, once it is reachable and has its list: the work [DevicesViewModel.show] starts is done. */
     private suspend fun DevicesViewModel.showAndSettle() {
@@ -201,6 +256,10 @@ class DevicesTest {
     /** Waits in real time: the core's thread is a real one, which the test's virtual clock doesn't wait for. */
     private suspend fun DevicesViewModel.reaches(predicate: (DevicesState) -> Boolean): DevicesState =
         withContext(Dispatchers.Default) { withTimeout(5_000) { uiState.first(predicate) } }
+
+    /** Waits in real time until `condition` holds: what runs on the main thread may come after the test's next step. */
+    private suspend fun eventually(condition: () -> Boolean) =
+        withContext(Dispatchers.Default) { withTimeout(5_000) { while (!condition()) delay(10) } }
 
     private suspend fun DevicesViewModel.findMac(discovery: FakeDiscovery) {
         discovery.onChange!!(listOf(FoundService("mac-presence", listOf("192.168.1.24"), 5000u, "2")))
@@ -485,7 +544,7 @@ class DevicesTest {
             val unreadable = java.security.KeyStoreException("keystore is busy")
             val bridge =
                 object : FakeSync({ throw unreadable }) {
-                    override fun myDevices(): List<MyDevice> = throw unreadable
+                    override fun myDevices(here: List<String>): List<MyDevice> = throw unreadable
 
                     override fun presenceName(): String = throw unreadable
 
@@ -678,6 +737,123 @@ class DevicesTest {
             model.reaches { it.waitingFor == "Mac mini" }
             model.reaches { it.waitingFor == null }
             model.hide()
+        }
+
+    @Test
+    fun `a computer's automatic sync shows nothing, is no use, and is turned away while a sync shows`() =
+        runTest(main.dispatcher) {
+            val auto = FakeAuto(on = true)
+            val bridge = FakeSync { SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro") }
+            val discovery = FakeDiscovery()
+            val uses = AtomicInteger()
+            val model = model(bridge, discovery, uses, auto = auto)
+            model.showAndSettle()
+            val computer = bridge.incoming!!
+            assertTrue(computer.takesAuto())
+            // Something else holds them: a code scanned, an Undo.
+            auto.takes = false
+            assertFalse(computer.takesAuto())
+            auto.takes = true
+
+            val before = uses.get()
+            computer.autoEnded(SyncEnd.Synced("Mac mini", report, "key of Mac mini"))
+            assertEquals(listOf<SyncEnd>(SyncEnd.Synced("Mac mini", report, "key of Mac mini")), auto.heard)
+            assertEquals(SyncState.Idle, model.uiState.value.sync)
+            assertEquals(before, uses.get())
+
+            // A sync's summary on screen: held, and a computer's is hung up on.
+            model.findMac(discovery)
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Done }
+            assertFalse(computer.takesAuto())
+            assertEquals(Hold.SYNC to true, auto.holds.first())
+            model.dismiss()
+            assertTrue(computer.takesAuto())
+            eventually { auto.holds.size == 2 }
+            assertEquals(listOf(Hold.SYNC to true, Hold.SYNC to false), auto.holds.toList())
+            model.hide()
+        }
+
+    @Test
+    fun `turning automatic sync on asks for the local network, if it isn't allowed`() =
+        runTest(main.dispatcher) {
+            val auto = FakeAuto()
+            var granted = false
+            val model = model(FakeSync { error("not reached") }, FakeDiscovery(), access = { granted }, auto = auto)
+            assertFalse(model.uiState.value.auto)
+            model.show()
+            model.permissionAnswered(false)
+            assertTrue(model.uiState.value.denied)
+
+            model.setAuto(true)
+            assertTrue(auto.on.value)
+            assertTrue(model.uiState.value.auto)
+            assertTrue(model.uiState.value.needsPermission)
+            model.permissionAnswered(false)
+            assertTrue(model.uiState.value.auto && model.uiState.value.denied)
+
+            // Allowed: nothing to ask.
+            model.setAuto(false)
+            granted = true
+            model.setAuto(true)
+            assertFalse(model.uiState.value.needsPermission)
+            model.hide()
+        }
+
+    @Test
+    fun `a sync by hand waits for an automatic sync in its way, and cancelling stops the wait`() =
+        runTest(main.dispatcher) {
+            val auto = FakeAuto()
+            val tries = AtomicInteger()
+            val bridge =
+                FakeSync {
+                    // This phone's one turn is taken twice, then free.
+                    if (tries.incrementAndGet() < 3) {
+                        SyncEnd.Failed(null, Failure.BUSY)
+                    } else {
+                        SyncEnd.Synced("MacBook Pro", report, "key of MacBook Pro")
+                    }
+                }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery, auto = auto)
+            model.showAndSettle()
+            model.findMac(discovery)
+            model.sync("mac")
+            model.reaches { it.sync is SyncState.Done }
+            assertEquals(3, tries.get())
+            model.dismiss()
+
+            // Never free: the user cancels while it waits.
+            auto.turn = CompletableDeferred()
+            model.sync("mac")
+            assertTrue(model.uiState.value.sync is SyncState.Running)
+            model.cancel()
+            model.reaches { it.sync == SyncState.Idle }
+            assertEquals(3, tries.get())
+            model.hide()
+        }
+
+    @Test
+    fun `the rows are read with the devices here, when one comes or goes and after an automatic sync`() =
+        runTest(main.dispatcher) {
+            val auto = FakeAuto(on = true)
+            val bridge = FakeSync { error("not reached") }
+            val discovery = FakeDiscovery()
+            val model = model(bridge, discovery, auto = auto)
+            assertTrue(model.uiState.value.auto)
+            model.showAndSettle()
+            assertEquals(emptyList<String>(), bridge.asked.last())
+            eventually { auto.reachable.lastOrNull() == true }
+            model.findMac(discovery)
+            eventually { bridge.asked.last() == listOf("mac") }
+
+            val reads = bridge.asked.size
+            auto.endings.emit(Unit)
+            eventually { bridge.asked.size > reads }
+            assertEquals(listOf("mac"), bridge.asked.last())
+
+            model.hide()
+            eventually { auto.reachable.last() == false }
         }
 
     @Test

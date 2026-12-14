@@ -108,6 +108,8 @@ class VaultSession(
     private val vaultThread: CoroutineDispatcher,
     /** Called whenever the vault locks: clears a copied secret. */
     private val onLock: () -> Unit = {},
+    /** Called after each change the user saved ([change]), not one a sync made. */
+    private val onChange: () -> Unit = {},
 ) {
     private val state = MutableStateFlow<VaultState>(VaultState.Loading)
     val vaultState: StateFlow<VaultState> = state.asStateFlow()
@@ -237,7 +239,11 @@ class VaultSession(
     suspend fun <T> read(work: VaultBridge.() -> T): T = withContext(vaultThread) { guard { vault.work() } }
 
     /** Runs a change of the open vault on [vaultThread]; the core saves it. */
-    suspend fun <T> change(work: VaultBridge.() -> T): T = read(work).also { changeCount.update { it + 1 } }
+    suspend fun <T> change(work: VaultBridge.() -> T): T =
+        read(work).also {
+            changeCount.update { it + 1 }
+            onChange()
+        }
 
     /** The user did something in the app: a touch, a key, typing. */
     fun touch() = autoLock.touch()

@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.terminal
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import android.graphics.Typeface
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -28,7 +29,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,7 +84,7 @@ fun TerminalScreen(
     val title by tab.title.collectAsStateWithLifecycle()
     val modifiers = remember { ModifierKeys() }
     var view by remember { mutableStateOf<TerminalView?>(null) }
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     val keyNotKept = stringResource(R.string.terminal_key_not_kept)
     val notice by tab.notice.collectAsStateWithLifecycle()
     LaunchedEffect(notice) {

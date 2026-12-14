@@ -61,6 +61,7 @@ import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.Step
 import dev.sshkeymanager.android.device.DeviceIdentity
+import dev.sshkeymanager.android.ui.AppSnackbarHost
 import dev.sshkeymanager.android.ui.components.AppTile
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
@@ -113,7 +114,7 @@ fun PairingFlow(
         viewModel.done()
         onLeave?.invoke()
     }
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(snackbarHost = { AppSnackbarHost() }, containerColor = MaterialTheme.colorScheme.background) { padding ->
         ScreenColumn(Modifier.padding(padding), spacing = 20) {
             when (val current = state) {
                 PairingState.Intro ->

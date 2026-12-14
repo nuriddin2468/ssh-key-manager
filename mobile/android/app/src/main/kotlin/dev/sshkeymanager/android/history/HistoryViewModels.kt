@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.ErrorCode
+import dev.sshkeymanager.android.devices.UserTurn
 import dev.sshkeymanager.android.core.SyncHistoryItem
 import dev.sshkeymanager.android.core.SyncHistoryRecord
 import dev.sshkeymanager.android.core.UndoChoices
@@ -106,6 +107,8 @@ class UndoViewModel(
     private val io: CoroutineDispatcher,
     /** The vault changed: what shows it reads it again. */
     private val onChanged: suspend () -> Unit = {},
+    /** The Undo needs the phone's one turn: it waits for an automatic sync in its way. */
+    private val turn: UserTurn = UserTurn.NONE,
 ) : ViewModel() {
     sealed interface State {
         data object Loading : State
@@ -174,7 +177,9 @@ class UndoViewModel(
             // vault reads it again even if this screen went meanwhile.
             val done =
                 withContext(NonCancellable) {
-                    attempt(io) { bridge.undo(id, choices) }.also { if (it.isSuccess) onChanged() }
+                    turn
+                        .take(busy = { it.exceptionOrNull()?.coreCode == ErrorCode.BUSY }) { attempt(io) { bridge.undo(id, choices) } }
+                        .also { if (it.isSuccess) onChanged() }
                 }
             mutableState.value =
                 done.fold(

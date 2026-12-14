@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.terminal
 
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +16,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -93,7 +92,7 @@ fun PhoneKeyScreen(viewModel: PhoneKeyViewModel, clipboard: Clipboard, onBack: (
     val state by viewModel.state.collectAsStateWithLifecycle()
     val failed by viewModel.failed.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = rememberAppSnackbar()
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.phone_key_copied)
     val label = stringResource(R.string.phone_key_title)

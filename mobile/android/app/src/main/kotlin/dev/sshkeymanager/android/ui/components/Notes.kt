@@ -87,6 +87,30 @@ private val CancelIcon: ImageVector =
             fill = SolidColor(Color.Black),
         ).build()
 
+/** Material's filled Inbox icon: changes that wait for the user. */
+val InboxIcon: ImageVector =
+    ImageVector.Builder(name = "Filled.Inbox", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            pathData =
+                addPathNodes(
+                    "M19,3H4.99c-1.11,0 -1.98,0.89 -1.98,2L3,19c0,1.1 0.88,2 1.99,2H19c1.1,0 2,-0.9 2,-2V5C21,3.89 20.1,3 19,3z" +
+                        "M19,15h-4c0,1.66 -1.35,3 -3,3s-3,-1.34 -3,-3H4.99V5H19V15z",
+                ),
+            fill = SolidColor(Color.Black),
+        ).build()
+
+/** Material's filled PauseCircle icon: something that waits for the user to act elsewhere. */
+val PauseCircleIcon: ImageVector =
+    ImageVector.Builder(name = "Filled.PauseCircle", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            pathData =
+                addPathNodes(
+                    "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2z" +
+                        "M11,16H9V8h2v8zM15,16h-2V8h2v8z",
+                ),
+            fill = SolidColor(Color.Black),
+        ).build()
+
 /** A tone's colours and icon. */
 private class Look(val container: Color, val content: Color, val icon: Color, val symbol: ImageVector, val border: Color? = null)
 

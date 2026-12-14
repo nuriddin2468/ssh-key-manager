@@ -16,11 +16,14 @@ import dev.sshkeymanager.android.core.HostStore
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.devices.AutoSync
 import dev.sshkeymanager.android.devices.Discovery
 import dev.sshkeymanager.android.devices.FirstSyncWait
 import dev.sshkeymanager.android.devices.LocalNetworkAccess
 import dev.sshkeymanager.android.devices.NsdDiscovery
+import dev.sshkeymanager.android.devices.RustAuto
 import dev.sshkeymanager.android.devices.RustSync
+import dev.sshkeymanager.android.devices.SharedDiscovery
 import dev.sshkeymanager.android.history.HistoryBridge
 import dev.sshkeymanager.android.history.RustHistory
 import dev.sshkeymanager.android.devices.SyncBridge
@@ -45,6 +48,7 @@ import dev.sshkeymanager.android.vault.Prefs
 import dev.sshkeymanager.android.vault.RustVaultBridge
 import dev.sshkeymanager.android.vault.VaultBridge
 import dev.sshkeymanager.android.vault.VaultSession
+import dev.sshkeymanager.android.vault.VaultState
 import dev.sshkeymanager.android.update.AndroidUpdateSystem
 import dev.sshkeymanager.android.update.CoreManifestReader
 import dev.sshkeymanager.android.update.HttpUpdateNet
@@ -98,6 +102,8 @@ class AppGraph(private val app: Application) {
             scope = scope,
             vaultThread = vaultThread,
             onLock = clipboard::clearSecret,
+            // Made below: called only once the user changed something.
+            onChange = { autoSync.changed() },
         )
 
     /** The phone's own SSH key, in Keystore. */
@@ -123,6 +129,7 @@ class AppGraph(private val app: Application) {
             users = userNames,
             clipboard = SystemTerminalClipboard(app),
             onUse = session::touch,
+            onKeyKept = { autoSync.changed() },
         )
 
     init {
@@ -153,6 +160,8 @@ class AppGraph(private val app: Application) {
                     // Best effort: only for retiring its record should the key
                     // ever be gone.
                     runCatching { identity.remember(it.key()) }
+                    // Its first `Hello` says the switch as it is.
+                    it.setAutoSync(prefs.autoSync, false)
                 }
             } finally {
                 key.fill(0)
@@ -170,7 +179,10 @@ class AppGraph(private val app: Application) {
     val pairing: PairingBridge = RustPairing({ device }, ::madeDevice)
 
     /** Syncing with the user's devices, and finding them on the Wi-Fi. */
-    val syncing: SyncBridge = RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys)
+    /** Made-up devices in place of the real ones (debug builds only, DebugTools.devices). */
+    private val sampleDevices = DebugTools.devices(app) { prefs.autoSync }
+
+    val syncing: SyncBridge = sampleDevices?.first ?: RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys)
 
     /** The sync history and its Undo (docs/sync-history.md); a debug build's may be made-up (DebugTools). */
     val history: HistoryBridge = DebugTools.history(app) ?: RustHistory({ device }, ::madeDevice)
@@ -180,7 +192,34 @@ class AppGraph(private val app: Application) {
         Build.VERSION.SDK_INT < ANDROID_17 ||
             ContextCompat.checkSelfPermission(app, ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
     }
-    val discovery: Discovery = NsdDiscovery(app)
+    /** One browse for the Devices screen and automatic syncs; each looks through a client of its own. */
+    private val sharedDiscovery = SharedDiscovery(NsdDiscovery(app))
+    val discovery: Discovery = sampleDevices?.second ?: sharedDiscovery.client()
+
+    /**
+     * Syncing automatically (docs/auto-sync.md, section 5): while the
+     * switch is on, the app on screen and the vault unlocked.
+     */
+    val autoSync: AutoSync =
+        AutoSync(
+            bridge = RustAuto({ device }, ::madeDevice),
+            discovery = sharedDiscovery.client(),
+            networks = networks,
+            access = localNetwork,
+            setting = prefs,
+            scope = scope,
+            io = Dispatchers.IO,
+            onChanged = { session.changed() },
+            clock = SystemClock::elapsedRealtime,
+        )
+
+    init {
+        scope.launch {
+            session.vaultState.collect { state ->
+                if (state is VaultState.Unlocked) autoSync.unlocked() else autoSync.locked()
+            }
+        }
+    }
 
     /** The new computer this phone gave its vault to, until it synced with it. */
     val firstSync = FirstSyncWait()

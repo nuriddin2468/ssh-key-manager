@@ -196,6 +196,11 @@ translates.
   the hosts that use each key.
 - **Process helpers.** Run `ssh -V`, `ssh-keyscan` and `ssh` without a console window and
   with timeouts.
+- **Confirmation dialogs.** `src-tauri/src/confirm.rs`: native questions the page can't
+  answer, worded in Rust in the language the page last told (copied to the data folder for
+  the next start). The dialog plugin draws them on macOS and Windows; on Linux
+  `confirm/linux.rs` draws a GTK message dialog on the main thread, as `rfd`'s can't be
+  made to keep its text unselected, its title once and a default answer.
 - **Askpass.** The app executable doubles as `ssh`'s `SSH_ASKPASS` program, so `ssh` can
   ask for a password, one-time code or key passphrase without a terminal.
   - `main` runs the helper before Tauri starts when `SSHKM_ASKPASS_*` is set: it sends the

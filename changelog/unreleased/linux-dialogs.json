@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "On Linux, confirmation dialogs no longer open with their text selected or show the question twice. Enter chooses the highlighted button, Escape or closing the dialog means no, and while the app’s window is open the question stays on top of it.",
+  "ru": "В Linux окна подтверждения больше не открываются с выделенным текстом и не показывают вопрос дважды. Enter выбирает подсвеченную кнопку, Esc или закрытие окна означает «нет», а пока окно приложения открыто, вопрос остаётся поверх него.",
+  "uz": "Linuxda tasdiqlash oynalari endi belgilangan matn bilan ochilmaydi va savolni ikki marta koʻrsatmaydi. Enter ajratib koʻrsatilgan tugmani tanlaydi, Esc yoki oynani yopish «yoʻq» degani, ilova oynasi ochiq turganda esa savol uning ustida qoladi."
+}

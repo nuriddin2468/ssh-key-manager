@@ -679,7 +679,12 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
   - A script in the page can't answer that dialog, and a yes given less than a second
     after a dialog appeared doesn't count: the dialog is asked again (three times at
     most, then the answer is no), so a script can't open one under a key press meant
-    for the page. This holds for every confirmation dialog in the app.
+    for the page. This holds for every confirmation dialog in the app. On Linux the
+    app draws these dialogs itself with GTK, still outside the webview: their text is
+    plain (never markup, so a name can't format or hide anything) and can't be
+    selected, the question shows once, the default answer has the focus, Escape and
+    closing the window are no, the dialog belongs to the main window while it is
+    shown, and only one is open at a time.
   - Whatever the page asks, the app runs `ssh` (connection tests, key installs, the
     in-app and system terminal) only with a host alias of letters, digits and
     `. _ - @ : [ ]`, no part of which (around an `@` or `:`) starts with `-`. OpenSSH

@@ -5,25 +5,36 @@
 //! page can neither click it nor change its text. Every text shown here is
 //! built in Rust; the page only chooses the language.
 //!
+//! On macOS and Windows the dialog plugin draws them; on Linux the app draws
+//! them with GTK itself ([`linux`] says why).
+//!
 //! The page can choose when a dialog opens, though, and the approving button
 //! is the default one (Return): rfd adds it first, and neither rfd nor the
 //! dialog plugin can pick another default. Putting Cancel first instead would
-//! turn Escape and closing the dialog into a yes on Windows and Linux, where
-//! the plugin reports those as the second button. So a yes that comes within
-//! a second of the dialog appearing doesn't count, and the dialog is shown
-//! again: it may have been a key press or click meant for the page.
+//! turn Escape and closing the dialog into a yes on Windows, where the plugin
+//! reports those as the second button. So a yes that comes within a second
+//! of the dialog appearing doesn't count, and the dialog is shown again: it
+//! may have been a key press or click meant for the page. The Linux dialogs
+//! keep the same default and the same rule.
 
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
+#[cfg(not(target_os = "linux"))]
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_os = "linux"))]
+use std::time::Instant;
 
 use sshkm_core::{ErrorCode, fsutil};
 use tauri::{AppHandle, Manager};
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::error::{AppError, AppResult};
+
+#[cfg(target_os = "linux")]
+mod linux;
 
 /// The interface language: 0 English, 1 Russian, 2 Uzbek; [`UNKNOWN`]
 /// (English) until the page or the copy in the data folder tells it.
@@ -230,6 +241,23 @@ fn ask(mut show: impl FnMut(bool) -> (bool, Duration)) -> bool {
 
 /// Shows one dialog and waits for it to close: whether the user chose
 /// `approve`, and how long the dialog had been open by then.
+#[cfg(target_os = "linux")]
+fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -> (bool, Duration) {
+    linux::ask(
+        app,
+        linux::Question {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            act: approve.to_owned(),
+            other: cancel.to_owned(),
+            act_is_default: true,
+        },
+    )
+}
+
+/// Shows one dialog and waits for it to close: whether the user chose
+/// `approve`, and how long the dialog had been open by then.
+#[cfg(not(target_os = "linux"))]
 fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -> (bool, Duration) {
     let mut dialog = app
         .dialog()
@@ -269,11 +297,11 @@ fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -
 /// again). Escape and closing the dialog are `keep`. For a question whose
 /// safe answer is no. Blocks like [`require`].
 ///
-/// The dialog plugin reports Escape as the second button, so this one is
-/// drawn with `rfd` itself: `keep` first, so it is the default, and anything
-/// but a click on `act` is no. Where `rfd` names the buttons it reports
-/// (macOS, Windows, and on Linux only its blocking dialog: the other one
-/// reports a click on `act` and Escape alike), Escape is told apart.
+/// The dialog plugin reports Escape as the second button, so on macOS and
+/// Windows this one is drawn with `rfd` itself: `keep` first, so it is the
+/// default, and anything but a click on `act` is no; `rfd` names the button
+/// chosen there, so Escape is told apart. On Linux it is the app's own GTK
+/// dialog ([`linux`]), with `keep` as its default.
 pub fn ask_default_no(
     app: &AppHandle,
     title: &Localized,
@@ -300,12 +328,14 @@ pub fn ask_default_no(
 }
 
 /// The buttons of [`ask_default_no`]'s dialog: `keep` first, the default.
+#[cfg(not(target_os = "linux"))]
 fn default_no_buttons(act: &str, keep: &str) -> rfd::MessageButtons {
     rfd::MessageButtons::OkCancelCustom(keep.to_owned(), act.to_owned())
 }
 
 /// Whether `result` is a click on `act`: Escape, closing the dialog and
 /// the other button are not.
+#[cfg(not(target_os = "linux"))]
 fn chose(result: &rfd::MessageDialogResult, act: &str) -> bool {
     matches!(result, rfd::MessageDialogResult::Custom(label) if label == act)
 }
@@ -313,25 +343,25 @@ fn chose(result: &rfd::MessageDialogResult, act: &str) -> bool {
 /// Shows one [`ask_default_no`] dialog and waits for it to close: whether
 /// the user chose `act`, and how long the dialog had been open by then.
 ///
-/// Linux: `rfd`'s blocking dialog, on its own GTK thread, as the plugin's
-/// dialogs are. Its asynchronous one reports both a click on the second
-/// button and Escape as `Cancel`, so "Fill in" could never be told apart.
+/// Linux: the app's own GTK dialog, `keep` the default and on the left.
 #[cfg(target_os = "linux")]
 fn show_default_no(
-    _app: &AppHandle,
+    app: &AppHandle,
     title: &str,
     body: &str,
     act: &str,
     keep: &str,
 ) -> (bool, Duration) {
-    let opened = Instant::now();
-    let result = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title(title)
-        .set_description(body)
-        .set_buttons(default_no_buttons(act, keep))
-        .show();
-    (chose(&result, act), opened.elapsed())
+    linux::ask(
+        app,
+        linux::Question {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            act: act.to_owned(),
+            other: keep.to_owned(),
+            act_is_default: false,
+        },
+    )
 }
 
 /// Shows one [`ask_default_no`] dialog and waits for it to close: whether
@@ -386,6 +416,7 @@ fn show_default_no(
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn only_a_click_on_the_action_is_a_yes() {
         // The safe answer comes first, so it is the default (Return).

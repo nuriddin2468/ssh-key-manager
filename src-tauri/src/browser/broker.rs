@@ -847,12 +847,11 @@ impl Broker {
             } else {
                 Asked::Login(key.clone())
             };
-            let when = When {
-                session: env.session(),
-                locks: env.locks(),
-                at: Instant::now(),
-            };
+            let when = When::now(env);
             let mut state = lock(&self.fills.state);
+            // A level changed outside the app (another computer writing the
+            // shared vault file) counts as a change too.
+            state.level_read(ask);
             if state.generation != generation {
                 continue;
             }
@@ -885,6 +884,7 @@ impl Broker {
                         when.session
                     );
                     state.asking = Some(question.clone());
+                    state.asking_forgotten = false;
                     drop(state);
                     let answer = Arc::new(OnceLock::new());
                     own_answer = Some(Arc::clone(&answer));
@@ -893,19 +893,21 @@ impl Broker {
                     env.confirm_fill(
                         prompt,
                         Box::new(move |allowed| {
-                            let _ = answer.set(allowed);
-                            fills.answer(&asked, when, generation, allowed);
+                            fills.answer(&asked, when, generation, allowed, &answer);
                         }),
                     );
                     state = lock(&self.fills.state);
                 }
             }
             let deadline = Instant::now() + self.fill_wait;
-            // The fill shown waits for its answer; the others stop waiting
-            // when the level changes, as the answer is about the old one.
-            while state.asking.as_ref() == Some(&question)
-                && (own_answer.is_some() || state.generation == generation)
-            {
+            // The fill shown waits for its own answer (the same question may
+            // be asked again at once after it); the others wait while it is
+            // open, and stop when the level changes, as the answer is about
+            // the old one.
+            while match &own_answer {
+                Some(answer) => answer.get().is_none(),
+                None => state.asking.as_ref() == Some(&question) && state.generation == generation,
+            } {
                 let now = Instant::now();
                 if now >= deadline {
                     return Err(ReplyError::Expired);
@@ -924,7 +926,9 @@ impl Broker {
                 // The answer was about the level read then: under a new
                 // one, this fill starts over.
                 None if state.generation != generation => continue,
-                None => state.allows(&key, ask, when),
+                // As things are now: a yes to the browser given before the
+                // vault locked again doesn't count after it.
+                None => state.allows(&key, ask, When::now(env)),
             };
             return if allowed {
                 Ok(())
@@ -940,15 +944,17 @@ impl Broker {
         self.fills.forget(client_id);
     }
 
-    /// The user changed how often they are asked before a fill: what they
-    /// allowed is forgotten, and a yes to a question asked before the
-    /// change allows the fill shown only.
-    pub fn ask_before_fill_changed(&self) {
+    /// The user changed how often they are asked before a fill, to `ask`:
+    /// what they allowed is forgotten, and a yes to a question asked before
+    /// the change allows the fill shown only. Nothing, if a fill read `ask`
+    /// already (and so saw the change) or it is the level there was.
+    pub fn ask_before_fill_changed(&self, ask: AskBeforeFill) {
         let mut state = lock(&self.fills.state);
-        state.generation += 1;
-        state.allowed.clear();
-        state.browsers.clear();
-        self.fills.answered.notify_all();
+        if state.level != Some(ask) {
+            state.level_changed();
+            state.level = Some(ask);
+            self.fills.answered.notify_all();
+        }
     }
 }
 
@@ -1016,6 +1022,16 @@ enum Asked {
     Browser(String),
 }
 
+impl Asked {
+    /// The client id of the browser asked about.
+    fn client(&self) -> &str {
+        match self {
+            Self::Login(key) => &key.client,
+            Self::Browser(client) => client,
+        }
+    }
+}
+
 /// The fills the user allowed, and the one they are asked about.
 #[derive(Default)]
 struct Fills {
@@ -1032,6 +1048,17 @@ struct When {
     at: Instant,
 }
 
+impl When {
+    /// Now, as `env` tells the session and the locks.
+    fn now(env: &impl Env) -> Self {
+        Self {
+            session: env.session(),
+            locks: env.locks(),
+            at: Instant::now(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct FillState {
     /// When each fill was allowed: it counts for the rest of the session.
@@ -1045,9 +1072,31 @@ struct FillState {
     prompts: Limiter,
     /// Bumped whenever the user changes how often they are asked.
     generation: u64,
+    /// The level the last fill read, to notice one changed elsewhere.
+    level: Option<AskBeforeFill>,
+    /// The browser asked about now was forgotten (disconnected) since.
+    asking_forgotten: bool,
 }
 
 impl FillState {
+    /// The level changed: what the user allowed is forgotten, and answers
+    /// to questions asked before count for the fill shown only.
+    fn level_changed(&mut self) {
+        self.generation += 1;
+        self.allowed.clear();
+        self.browsers.clear();
+    }
+
+    /// A fill read the level `ask` from the vault: if it is not the one read
+    /// last, the level changed without the app (another computer, through a
+    /// vault file both use).
+    fn level_read(&mut self, ask: AskBeforeFill) {
+        if self.level.is_some_and(|level| level != ask) {
+            self.level_changed();
+        }
+        self.level = Some(ask);
+    }
+
     /// Whether the user allowed `key` by `now`, less than [`ALLOWED_FOR`]
     /// ago, as `ask` counts it: that fill, in the same session; or, asked
     /// once after each unlock, every fill of its browser, since the vault
@@ -1069,10 +1118,21 @@ impl FillState {
 
 impl Fills {
     /// Records the user's answer about `asked`, asked `when` under the level
-    /// of `generation`: a yes allows what it was about, unless the user
-    /// changed the level since.
-    fn answer(&self, asked: &Asked, when: When, generation: u64, allowed: bool) {
+    /// of `generation`, and tells the fill shown (`own`): a yes allows what
+    /// it was about, unless the user changed the level since, and nothing
+    /// if the browser was disconnected meanwhile.
+    fn answer(
+        &self,
+        asked: &Asked,
+        when: When,
+        generation: u64,
+        allowed: bool,
+        own: &OnceLock<bool>,
+    ) {
         let mut state = lock(&self.state);
+        let open = state.asking.as_ref() == Some(asked);
+        let allowed = allowed && !(open && state.asking_forgotten);
+        let _ = own.set(allowed);
         if allowed && state.generation == generation {
             let at = When {
                 at: Instant::now(),
@@ -1083,17 +1143,26 @@ impl Fills {
                 Asked::Browser(client) => state.browsers.insert(client.clone(), at),
             };
         }
-        if state.asking.as_ref() == Some(asked) {
+        if open {
             state.asking = None;
+            state.asking_forgotten = false;
         }
         self.answered.notify_all();
     }
 
-    /// Forgets what a browser was allowed: its pairing is gone.
+    /// Forgets what a browser was allowed: its pairing is gone. A yes to a
+    /// question about it that is open now allows nothing.
     fn forget(&self, client_id: &str) {
         let mut state = lock(&self.state);
         state.allowed.retain(|key, _| key.client != client_id);
         state.browsers.remove(client_id);
+        if state
+            .asking
+            .as_ref()
+            .is_some_and(|asked| asked.client() == client_id)
+        {
+            state.asking_forgotten = true;
+        }
     }
 }
 

@@ -160,7 +160,7 @@ pub async fn browser_set_ask_before_fill(
 ) -> AppResult<BrowserStatus> {
     let bridge = Arc::clone(&bridge);
     blocking(&state, move |state| {
-        change_ask_before_fill(
+        let changed = change_ask_before_fill(
             ask,
             || {
                 state
@@ -182,7 +182,9 @@ pub async fn browser_set_ask_before_fill(
                 })
             },
         )?;
-        bridge.broker().ask_before_fill_changed();
+        if changed {
+            bridge.broker().ask_before_fill_changed(ask);
+        }
         Ok(status(&app, state, &bridge))
     })
     .await
@@ -190,21 +192,23 @@ pub async fn browser_set_ask_before_fill(
 
 /// Changes how often the user is asked before a fill from what `current`
 /// reads to `to`, saving it with `save` (told both); a change that asks less
-/// first needs `confirm`, and isn't saved if that fails.
+/// first needs `confirm`, and isn't saved if that fails. Whether it saved:
+/// not when the level was `to` already.
 fn change_ask_before_fill(
     to: AskBeforeFill,
     current: impl FnOnce() -> AppResult<AskBeforeFill>,
     confirm: impl FnOnce(AskBeforeFill) -> AppResult<()>,
     save: impl FnOnce(AskBeforeFill, AskBeforeFill) -> AppResult<()>,
-) -> AppResult<()> {
+) -> AppResult<bool> {
     let from = current()?;
     if from == to {
-        return Ok(());
+        return Ok(false);
     }
     if from.loosened_by(to) {
         confirm(to)?;
     }
-    save(from, to)
+    save(from, to)?;
+    Ok(true)
 }
 
 /// Sets `vault`'s level to `to` if it is still `from`, the level the change
@@ -402,7 +406,7 @@ mod tests {
         }
         assert_eq!(
             change(OnceAfterUnlock, true),
-            (Ok(()), Some(OnceAfterUnlock))
+            (Ok(true), Some(OnceAfterUnlock))
         );
         assert_eq!(saved(), OnceAfterUnlock);
         assert_eq!(
@@ -410,13 +414,14 @@ mod tests {
             (Err(ErrorCode::Cancelled), Some(Never))
         );
         assert_eq!(saved(), OnceAfterUnlock);
-        assert_eq!(change(Never, true), (Ok(()), Some(Never)));
+        assert_eq!(change(Never, true), (Ok(true), Some(Never)));
         assert_eq!(saved(), Never);
-        // Asking more, or the same, asks nothing.
-        assert_eq!(change(Never, false), (Ok(()), None));
-        assert_eq!(change(OnceAfterUnlock, false), (Ok(()), None));
+        // Asking more, or the same, asks nothing; the same saves nothing (so
+        // what browsers were allowed stays).
+        assert_eq!(change(Never, false), (Ok(false), None));
+        assert_eq!(change(OnceAfterUnlock, false), (Ok(true), None));
         assert_eq!(saved(), OnceAfterUnlock);
-        assert_eq!(change(EachLogin, false), (Ok(()), None));
+        assert_eq!(change(EachLogin, false), (Ok(true), None));
         assert_eq!(saved(), EachLogin);
     }
 

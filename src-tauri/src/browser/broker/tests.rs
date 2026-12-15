@@ -1199,7 +1199,7 @@ fn changing_the_level_forgets_what_was_allowed() {
     assert_eq!(env.prompts(), 1);
 
     env.set_ask(AskBeforeFill::EachLogin);
-    broker.ask_before_fill_changed();
+    broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
     // Each login is asked about on its own, the one shown in the question
     // too.
     for (page, id) in [
@@ -1212,13 +1212,13 @@ fn changing_the_level_forgets_what_was_allowed() {
     assert!(!lock(&env.prompts)[2].whole_browser);
     // Going back to once after unlock doesn't bring the old yes back.
     env.set_ask(AskBeforeFill::OnceAfterUnlock);
-    broker.ask_before_fill_changed();
+    broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
     fill(&chrome, &broker, &env, "https://shop.example", &shop);
     assert_eq!(env.prompts(), 4);
     assert!(lock(&env.prompts)[3].whole_browser);
     // Nor a yes to one login, when it is each login again.
     env.set_ask(AskBeforeFill::EachLogin);
-    broker.ask_before_fill_changed();
+    broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
     fill(&chrome, &broker, &env, "https://shop.example", &shop);
     assert_eq!(env.prompts(), 5);
 }
@@ -1229,7 +1229,7 @@ fn a_browser_disconnected_in_the_app_loses_what_it_was_allowed() {
     let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
     for ask in [AskBeforeFill::EachLogin, AskBeforeFill::OnceAfterUnlock] {
         env.set_ask(ask);
-        broker.ask_before_fill_changed();
+        broker.ask_before_fill_changed(ask);
         let before = env.prompts();
         fill(&chrome, &broker, &env, "https://github.com", &github);
         fill(&chrome, &broker, &env, "https://github.com", &github);
@@ -1264,7 +1264,7 @@ fn asked_once_after_unlock_any_lock_asks_again() {
 
     // A yes to one login keeps its session rule: such a lock doesn't end it.
     env.set_ask(AskBeforeFill::EachLogin);
-    broker.ask_before_fill_changed();
+    broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
     fill(&chrome, &broker, &env, "https://github.com", &github);
     assert_eq!(env.prompts(), 3);
     env.relock();
@@ -1293,7 +1293,7 @@ fn a_whole_browser_yes_after_the_level_changed_allows_only_the_fill_shown() {
         thread::sleep(Duration::from_millis(300));
         // The user goes back to being asked for each login, then says yes.
         env.set_ask(AskBeforeFill::EachLogin);
-        broker.ask_before_fill_changed();
+        broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
         thread::sleep(Duration::from_millis(50));
         env.answer(true);
         (shown.join().unwrap(), waiting.join().unwrap())
@@ -1310,7 +1310,7 @@ fn a_whole_browser_yes_after_the_level_changed_allows_only_the_fill_shown() {
     );
     // Once after unlock again: the yes didn't allow the browser.
     env.set_ask(AskBeforeFill::OnceAfterUnlock);
-    broker.ask_before_fill_changed();
+    broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
     assert_eq!(
         fill(&chrome, &broker, &env, "https://shop.example", &shop),
         error("denied")
@@ -1361,6 +1361,92 @@ fn never_asked_a_fill_still_needs_everything_else() {
     );
     assert_eq!(lock(&env.copies).len(), 1);
     assert_eq!(env.prompts(), 0);
+}
+
+/// A broker that waits `wait` for answers, its fake app with the user's
+/// answers left open, and Chrome paired, with two logins.
+fn waiting_on_the_user(wait: Duration) -> (Arc<Broker>, Arc<Fake>, Extension, String, String) {
+    let broker = Arc::new(Broker::default().with_fill_wait(wait));
+    let env = Arc::new(Fake::new());
+    let mut chrome = Extension::new();
+    chrome.pair(&broker, &env, true);
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    *lock(&env.answers) = None;
+    (broker, env, chrome, github, shop)
+}
+
+#[test]
+fn a_whole_browser_yes_given_after_a_lock_fills_no_waiting_fill() {
+    let (broker, env, chrome, github, shop) = waiting_on_the_user(Duration::from_secs(5));
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    let (shown, waiting) = thread::scope(|scope| {
+        let shown = scope.spawn(|| fill(&chrome, &broker, &env, "https://github.com", &github));
+        while env.prompts() == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let waiting = scope.spawn(|| fill(&chrome, &broker, &env, "https://shop.example", &shop));
+        thread::sleep(Duration::from_millis(300));
+        // The vault locks after inactivity and is unlocked again; then the
+        // user says yes to the question from before.
+        env.relock();
+        env.answer(true);
+        (shown.join().unwrap(), waiting.join().unwrap())
+    });
+    assert_eq!(shown["password"], "hunter2");
+    assert_eq!(waiting, error("denied"));
+    // And it allowed the browser nothing in the new unlock.
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("denied")
+    );
+    assert_eq!(env.prompts(), 2);
+}
+
+#[test]
+fn a_level_changed_elsewhere_forgets_what_was_allowed() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    let mail = env.add("Mail", "me", "https://mail.example", "pw4");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://github.com", &github);
+    assert_eq!(env.prompts(), 1);
+    // Another computer, sharing the vault file, sets each login, then once
+    // after unlock again; this app only reads it.
+    env.set_ask(AskBeforeFill::EachLogin);
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 2);
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://mail.example", &mail);
+    assert_eq!(env.prompts(), 3, "the old yes to the browser came back");
+    // A change to the same level forgets nothing.
+    broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 3);
+}
+
+#[test]
+fn a_yes_after_the_browser_was_disconnected_allows_nothing() {
+    let (broker, env, chrome, github, shop) = waiting_on_the_user(Duration::from_secs(5));
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    let shown = thread::scope(|scope| {
+        let shown = scope.spawn(|| fill(&chrome, &broker, &env, "https://github.com", &github));
+        while env.prompts() == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        broker.forget_browser(CLIENT);
+        env.answer(true);
+        shown.join().unwrap()
+    });
+    assert_eq!(shown, error("denied"));
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("denied")
+    );
+    assert_eq!(env.prompts(), 2);
 }
 
 #[test]

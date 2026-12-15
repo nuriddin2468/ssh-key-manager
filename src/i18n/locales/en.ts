@@ -4754,7 +4754,7 @@ const en = {
     askOnceAfterUnlockHint:
       'Asks once for each browser after you unlock the vault. That browser then fills any login until you lock the vault or the screen.',
     askNeverHint:
-      'Browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords.',
+      'Connected browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords.',
     connected: 'Connected browsers',
     connectedNone:
       'No browser is connected yet. Install the extension, open it and choose Connect.',
@@ -4765,7 +4765,8 @@ const en = {
     disconnectText:
       'It will stop filling passwords from this vault. You can connect it again from the extension.',
     disconnected: '{{browser}} disconnected',
-    locked: 'Unlock the vault to see connected browsers.',
+    locked:
+      'Unlock the vault to see connected browsers and choose how often to ask before filling.',
     problem: 'Browsers can’t reach the app: {{error}}',
     temporary:
       'Browsers aren’t set up: SSH Key Manager is running from a temporary folder ({{path}}), which goes away when the app quits. Move the app (for an AppImage, the .AppImage file) to a permanent folder and open it from there.',

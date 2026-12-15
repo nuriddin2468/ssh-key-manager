@@ -23,6 +23,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
+import { useVaultMutation } from '@/features/passwords/vault';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { useBrowserStatus } from './queries';
@@ -73,8 +74,9 @@ export function BrowserAutofillSection() {
   const [confirm, setConfirm] = useState<PairedBrowser | null>(null);
 
   const toggle = useAppMutation((enabled: boolean) => api.browserSetEnabled(enabled));
-  // Asking less is confirmed in a native dialog; a no leaves the setting as it was.
-  const setAsk = useAppMutation((ask: AskBeforeFill) => api.browserSetAskBeforeFill(ask));
+  // Asking less is confirmed in a native dialog; a no leaves the setting as it
+  // was and, as every declined confirmation, says nothing.
+  const setAsk = useVaultMutation((ask: AskBeforeFill) => api.browserSetAskBeforeFill(ask));
   const revoke = useAppMutation((browser: PairedBrowser) => api.browserRevoke(browser.id), {
     success: (_, browser) => t('browser.disconnected', { browser: browser.browser }),
     onSuccess: () => setConfirm(null),
@@ -225,6 +227,7 @@ export function BrowserAutofillSection() {
                   <Select
                     aria-label={t('browser.ask')}
                     aria-describedby={`${switchId}-ask`}
+                    aria-busy={setAsk.isPending}
                     size="sm"
                     // Room for the longest level, "Один раз после разблокировки", in any system font.
                     className="w-[280px]"

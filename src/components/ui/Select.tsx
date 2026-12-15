@@ -28,6 +28,8 @@ interface SelectProps {
   'aria-label'?: string;
   /** Text elsewhere that describes the field, when `hint` doesn't. */
   'aria-describedby'?: string;
+  /** A change picked here is being made. */
+  'aria-busy'?: boolean;
   /** Runs when the list closes; `preventDefault()` keeps focus off the field, e.g. to move it on. */
   onCloseAutoFocus?: (event: Event) => void;
 }
@@ -51,6 +53,7 @@ export function Select({
   className,
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
+  'aria-busy': busy,
   onCloseAutoFocus,
 }: SelectProps) {
   const id = useId();
@@ -63,6 +66,7 @@ export function Select({
         id={id}
         aria-label={ariaLabel}
         aria-describedby={hint ? `${id}-hint` : describedBy}
+        aria-busy={busy || undefined}
         className={cn(
           'field pressable-soft group flex w-full min-w-0 items-center gap-2 text-left text-fg outline-none',
           'hover:bg-ink/[0.07] focus-visible:border-[rgb(var(--accent-rgb)/var(--edge-alpha))] focus-visible:shadow-[0_0_0_3px_rgb(var(--accent-rgb)/0.15)]',

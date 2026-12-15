@@ -12,6 +12,8 @@ const api = vi.hoisted(() => ({
   browserSetAskBeforeFill: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', async (original) => ({ ...(await original<object>()), toast }));
 vi.mock('@/app/dialogs', () => ({ useDialogs: () => ({ unlockVault: vi.fn() }) }));
 
 function status(extra: Partial<BrowserStatus> = {}): BrowserStatus {
@@ -91,10 +93,42 @@ describe('browser autofill settings', () => {
     await waitFor(() => expect(api.browserSetAskBeforeFill).toHaveBeenCalledWith('never'));
   });
 
+  it('says nothing when the user says no in the system dialog, and shows the saved level', async () => {
+    let decline: (error: unknown) => void = () => {};
+    api.browserSetAskBeforeFill.mockReset();
+    api.browserSetAskBeforeFill.mockReturnValue(
+      new Promise((_, reject) => {
+        decline = reject;
+      }),
+    );
+    show(status());
+    const select = await screen.findByRole('combobox', { name: 'Ask before filling' });
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Never' }));
+    // While the app asks, the pick shows and the field says it is busy.
+    await waitFor(() => expect(select).toHaveAttribute('aria-busy', 'true'));
+    expect(select).toHaveTextContent('Never');
+    // Another pick meanwhile asks nothing more.
+    fireEvent.keyDown(select, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Once after each unlock' }));
+    expect(api.browserSetAskBeforeFill).toHaveBeenCalledTimes(1);
+
+    // The command fails as a declined confirmation does.
+    decline({ code: 'cancelled', message: 'not approved' });
+    await waitFor(() => expect(select).toHaveTextContent('Each new login and site'));
+    expect(select).not.toHaveAttribute('aria-busy');
+    expect(select).toHaveAccessibleDescription(
+      /Asks the first time a browser fills each login on a site/,
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it('hides it while the vault is locked', async () => {
     show(status({ paired: null, askBeforeFill: null }));
     expect(
-      await screen.findByText('Unlock the vault to see connected browsers.'),
+      await screen.findByText(
+        'Unlock the vault to see connected browsers and choose how often to ask before filling.',
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Ask before filling' })).not.toBeInTheDocument();
   });

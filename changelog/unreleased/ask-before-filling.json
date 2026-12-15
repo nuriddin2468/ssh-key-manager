@@ -1,6 +1,6 @@
 {
   "kind": "new",
-  "en": "Choose how often the app asks before a browser fills a login: Settings → Browser autofill → Ask before filling. Each new login and site stays the default; Once after each unlock and Never ask less, after you confirm in a system dialog.",
-  "ru": "Можно выбрать, как часто приложение спрашивает, прежде чем браузер заполнит логин: «Настройки» → «Автозаполнение в браузере» → «Спрашивать перед заполнением». По умолчанию остаётся «Каждый новый логин и сайт»; «Один раз после разблокировки» и «Никогда» спрашивают реже, после подтверждения в системном окне.",
-  "uz": "Brauzer login toʻldirishidan oldin ilova qanchalik tez-tez soʻrashini tanlash mumkin: «Sozlamalar» → «Brauzerda avtomatik toʻldirish» → «Toʻldirishdan oldin soʻrash». Standart holat «Har yangi login va sayt» boʻlib qoladi; «Ochilgandan keyin bir marta» va «Hech qachon» tizim oynasida tasdiqlaganingizdan keyin kamroq soʻraydi."
+  "en": "Choose how often the app asks before a browser fills a login: Settings → Browser autofill → Ask before filling. Each new login and site stays the default; asking less, or never, needs your yes in a system dialog first.",
+  "ru": "Можно выбрать, как часто приложение спрашивает, прежде чем браузер заполнит логин: «Настройки» → «Автозаполнение в браузере» → «Спрашивать перед заполнением». По умолчанию остаётся «Каждый новый логин и сайт»; чтобы спрашивать реже или никогда, нужно подтвердить это в системном окне.",
+  "uz": "Brauzer login toʻldirishidan oldin ilova qanchalik tez-tez soʻrashini tanlash mumkin: «Sozlamalar» → «Brauzerda avtomatik toʻldirish» → «Toʻldirishdan oldin soʻrash». Standart holat «Har yangi login va sayt» boʻlib qoladi; kamroq yoki hech qachon soʻramaslik uchun avval tizim oynasida tasdiqlash kerak."
 }

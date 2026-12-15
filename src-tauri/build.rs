@@ -263,6 +263,7 @@ const COMMANDS: &[&str] = &[
     "browser_set_enabled",
     "browser_answer_pairing",
     "browser_revoke",
+    "browser_set_ask_before_fill",
     "background_status",
     "background_set_enabled",
     "autostart_status",

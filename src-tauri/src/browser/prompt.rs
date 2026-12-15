@@ -40,17 +40,46 @@ pub fn confirm_fill(app: &AppHandle, prompt: &FillPrompt) -> bool {
         }
     }
     crate::tray::show_window(app);
+    let (title, body, approve) = fill_question(prompt);
+    confirm::require(app, &title, &body, &approve).is_ok()
+}
+
+/// The dialog's title, text and approving button.
+fn fill_question(prompt: &FillPrompt) -> (Localized, Localized, Localized) {
     let browser = &prompt.browser;
     let login = login(prompt);
     let site = &prompt.site;
-    confirm::require(
-        app,
-        &Localized::new(
+    if prompt.whole_browser {
+        return (
+            Localized::new(
+                format!("Let {browser} fill logins?"),
+                format!("Разрешить {browser} заполнять логины?"),
+                format!("{browser} brauzeriga loginlarni toʻldirishga ruxsat berilsinmi?"),
+            ),
+            Localized::new(
+                format!(
+                    "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, {browser} will then fill your logins without asking, each on its own site.",
+                    login.en
+                ),
+                format!(
+                    "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, {browser} будет заполнять ваши логины без вопроса, каждый на своём сайте.",
+                    login.ru
+                ),
+                format!(
+                    "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, {browser} loginlaringizni soʻramasdan, har birini oʻz saytida toʻldiradi.",
+                    login.uz
+                ),
+            ),
+            Localized::new("Allow", "Разрешить", "Ruxsat berish"),
+        );
+    }
+    (
+        Localized::new(
             format!("Fill a login in {browser}?"),
             format!("Заполнить логин в {browser}?"),
             format!("{browser} brauzerida login toʻldirilsinmi?"),
         ),
-        &Localized::new(
+        Localized::new(
             format!(
                 "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, it then fills there without asking.",
                 login.en
@@ -64,9 +93,8 @@ pub fn confirm_fill(app: &AppHandle, prompt: &FillPrompt) -> bool {
                 login.uz
             ),
         ),
-        &Localized::new("Fill", "Заполнить", "Toʻldirish"),
+        Localized::new("Fill", "Заполнить", "Toʻldirish"),
     )
-    .is_ok()
 }
 
 /// The Touch ID or Windows Hello reason. macOS shows it after "*App* is
@@ -75,6 +103,17 @@ fn fill_reason(prompt: &FillPrompt) -> Localized {
     let browser = &prompt.browser;
     let login = login(prompt);
     let site = &prompt.site;
+    if prompt.whole_browser {
+        return Localized::new(
+            format!("let {browser} fill logins until you lock the vault or the screen"),
+            format!(
+                "разрешить {browser} заполнять логины, пока вы не заблокируете хранилище или экран"
+            ),
+            format!(
+                "{browser} brauzeriga ombor yoki ekran qulflanguncha loginlarni toʻldirishga ruxsat berish"
+            ),
+        );
+    }
     Localized::new(
         format!("fill {} on {site} in {browser}", login.en),
         format!("заполнить {} на {site} в {browser}", login.ru),
@@ -140,7 +179,41 @@ mod tests {
             title: "GitHub".into(),
             username: username.into(),
             site: "github.com".into(),
+            whole_browser: false,
         }
+    }
+
+    #[test]
+    fn a_question_about_the_whole_browser_says_so() {
+        let one = prompt("octo");
+        let whole = FillPrompt {
+            whole_browser: true,
+            ..prompt("octo")
+        };
+        for prompt in [&one, &whole] {
+            let (title, body, _) = fill_question(prompt);
+            assert!(title.en.contains("Chrome"), "{}", title.en);
+            // The login it was picked for, and where.
+            for text in [&body.en, &body.ru, &body.uz] {
+                assert!(text.contains("«GitHub» (octo)") || text.contains("“GitHub” (octo)"));
+                assert!(text.contains("github.com"), "{text}");
+            }
+        }
+        let (_, body, approve) = fill_question(&whole);
+        assert!(
+            body.en.contains("fill your logins without asking"),
+            "{}",
+            body.en
+        );
+        assert!(body.ru.contains("ваши логины без вопроса"), "{}", body.ru);
+        assert!(
+            body.uz.contains("loginlaringizni soʻramasdan"),
+            "{}",
+            body.uz
+        );
+        assert_eq!(approve.en, "Allow");
+        assert_eq!(fill_question(&one).2.en, "Fill");
+        assert!(fill_reason(&whole).en.starts_with("let Chrome fill logins"));
     }
 
     #[test]

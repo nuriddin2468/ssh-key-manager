@@ -5,6 +5,7 @@ import type { AddFromVaultReport } from '@/bindings/AddFromVaultReport';
 import type { AgentRulesView } from '@/bindings/AgentRulesView';
 import type { AgentTool } from '@/bindings/AgentTool';
 import type { AgentView } from '@/bindings/AgentView';
+import type { AskBeforeFill } from '@/bindings/AskBeforeFill';
 import type { AuditReport } from '@/bindings/AuditReport';
 import type { AuthorizedLine } from '@/bindings/AuthorizedLine';
 import type { AutostartStatus } from '@/bindings/AutostartStatus';
@@ -835,4 +836,10 @@ export const api = {
   browserAnswerPairing: (id: string, approve: boolean) =>
     call<void>('browser_answer_pairing', { id, approve }),
   browserRevoke: (id: string) => call<void>('browser_revoke', { id }),
+  /**
+   * How often to ask before a browser fills a login, kept in the vault. Asking less asks in a
+   * native dialog first; `cancelled` if the user says no, and the setting stays.
+   */
+  browserSetAskBeforeFill: (ask: AskBeforeFill) =>
+    call<BrowserStatus>('browser_set_ask_before_fill', { ask }),
 };

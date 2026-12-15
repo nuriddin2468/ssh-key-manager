@@ -281,7 +281,11 @@ translates.
   - A login fills a page only after the user allowed it, in Touch ID, Windows Hello
     or a native dialog (`browser/prompt.rs`); the yes lasts for the vault runtime's
     session, which ends when the vault is locked by hand, the screen locks or the
-    computer sleeps. Each browser's keys change daily; the retired ones stay in the
+    computer sleeps (`VaultRuntime::end_session` logs why). How often it asks (each
+    login and page, once per browser after each unlock, or never) is
+    `AskBeforeFill`, kept in the vault's database custom data, which never syncs; the
+    broker reads it from the vault on each fill, and asking less is confirmed in a
+    native dialog (`commands/browser.rs`). Each browser's keys change daily; the retired ones stay in the
     vault, so a request sealed with a copy of them revokes the pairing (as does one
     sealed with new keys that a second key change replaced before their first use).
 - **Nearby.** `src-tauri/src/nearby/`.

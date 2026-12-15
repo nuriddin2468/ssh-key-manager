@@ -108,6 +108,37 @@ impl LockReason {
     }
 }
 
+/// Why the user's [session](VaultRuntime::session) ended, as the log says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// The vault locked, or was locked already, for a reason that ends it.
+    Lock(LockReason),
+    /// The screen locked, and the settings keep the vault unlocked then.
+    ScreenLock,
+    /// The timer didn't tick for this long: the computer was asleep.
+    Slept(Duration),
+    /// The settings point at another database file.
+    DatabaseSwitch,
+    /// The vault changed elsewhere in a way this copy can't follow.
+    ChangedElsewhere,
+}
+
+impl std::fmt::Display for SessionEnd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Lock(reason) => write!(f, "the vault locked ({reason:?})"),
+            Self::ScreenLock => f.write_str("the screen locked"),
+            Self::Slept(gap) => write!(
+                f,
+                "no timer tick for {} s, so the computer slept",
+                gap.as_secs()
+            ),
+            Self::DatabaseSwitch => f.write_str("another database file"),
+            Self::ChangedElsewhere => f.write_str("the vault changed elsewhere"),
+        }
+    }
+}
+
 /// The vault's runtime state, shared by all commands.
 pub struct VaultRuntime {
     data_dir: PathBuf,
@@ -304,9 +335,12 @@ impl VaultRuntime {
         self.session.load(Ordering::SeqCst)
     }
 
-    /// Ends the user's [session](Self::session).
-    pub fn end_session(&self) {
-        self.session.fetch_add(1, Ordering::SeqCst);
+    /// Ends the user's [session](Self::session), and says why in the log:
+    /// a browser asked again within what looked like one session shows what
+    /// ended it. Nothing about the vault's contents goes there.
+    pub fn end_session(&self, why: SessionEnd) {
+        let ended = self.session.fetch_add(1, Ordering::SeqCst);
+        log::info!("session {ended} ended: {why}");
     }
 
     pub fn settings(&self) -> VaultSettings {
@@ -347,7 +381,7 @@ impl VaultRuntime {
     /// Points the settings at another database file and saves them. The
     /// default place is stored as `None`, so it follows the data folder.
     pub fn set_database(&self, database: &Path) -> AppResult<VaultSettings> {
-        self.end_session();
+        self.end_session(SessionEnd::DatabaseSwitch);
         let mut settings = self.settings();
         settings.database =
             (database != self.default_paths().database).then(|| database.to_path_buf());
@@ -410,7 +444,7 @@ impl VaultRuntime {
     /// ([`VaultHooks::before_lock`]).
     pub fn lock(&self, app: &AppHandle, reason: LockReason) {
         if reason.ends_session() {
-            self.end_session();
+            self.end_session(SessionEnd::Lock(reason));
         }
         if self.is_unlocked()
             && let Some(hooks) = self.hooks.get()
@@ -592,7 +626,7 @@ impl VaultRuntime {
             if error.code() == ErrorCode::WrongPassphrase {
                 guard.take();
                 drop(guard);
-                self.end_session();
+                self.end_session(SessionEnd::ChangedElsewhere);
                 self.clear_copied_secret();
                 self.lost();
                 on_changed();
@@ -795,12 +829,12 @@ impl VaultRuntime {
             loop {
                 thread::sleep(TICK);
                 let now = SystemTime::now();
-                let slept = now
-                    .duration_since(last_tick)
-                    .is_ok_and(|gap| gap > SLEEP_GAP);
+                // A clock set back is no sleep.
+                let gap = now.duration_since(last_tick).unwrap_or_default();
+                let slept = gap > SLEEP_GAP;
                 last_tick = now;
                 if slept {
-                    runtime.end_session();
+                    runtime.end_session(SessionEnd::Slept(gap));
                 }
                 if let Some(reason) = runtime.lock_due(slept) {
                     runtime.lock(&app, reason);
@@ -973,6 +1007,27 @@ mod tests {
             .set_database(&dir.path().join("other.kdbx"))
             .unwrap();
         assert_ne!(runtime.session(), before, "another vault, another session");
+    }
+
+    #[test]
+    fn a_session_end_says_why_and_nothing_else() {
+        assert_eq!(
+            SessionEnd::Lock(LockReason::ScreenLock).to_string(),
+            "the vault locked (ScreenLock)"
+        );
+        assert_eq!(SessionEnd::ScreenLock.to_string(), "the screen locked");
+        assert_eq!(
+            SessionEnd::Slept(Duration::from_secs(75)).to_string(),
+            "no timer tick for 75 s, so the computer slept"
+        );
+        assert_eq!(
+            SessionEnd::DatabaseSwitch.to_string(),
+            "another database file"
+        );
+        assert_eq!(
+            SessionEnd::ChangedElsewhere.to_string(),
+            "the vault changed elsewhere"
+        );
     }
 
     #[test]

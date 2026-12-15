@@ -14,18 +14,28 @@
 //! again: it may have been a key press or click meant for the page.
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use sshkm_core::ErrorCode;
+use sshkm_core::{ErrorCode, fsutil};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::error::{AppError, AppResult};
 
-/// The interface language: 0 English, 1 Russian, 2 Uzbek.
-static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+/// The interface language: 0 English, 1 Russian, 2 Uzbek; [`UNKNOWN`]
+/// (English) until the page or the copy in the data folder tells it.
+static LANGUAGE: AtomicU8 = AtomicU8::new(UNKNOWN);
+/// The language the copy in the data folder names, so that it is written
+/// only when the page's language changes.
+static SAVED: AtomicU8 = AtomicU8::new(UNKNOWN);
+const UNKNOWN: u8 = u8::MAX;
+/// The copy of the page's language in the data folder: the dialogs and the
+/// tray menu use it before any page told the language, e.g. when the app
+/// starts in the tray or a browser starts it.
+const LANGUAGE_FILE: &str = "language";
 
 /// A yes given sooner than this after the dialog appeared is not taken.
 const MIN_ANSWER_TIME: Duration = Duration::from_secs(1);
@@ -112,20 +122,58 @@ pub fn invisible(c: char) -> bool {
 }
 
 /// Follows the interface's language (`en`, `ru` or `uz`; anything else is
-/// English).
+/// English), and keeps a copy in the data folder for the next start.
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri passes command arguments by value"
 )]
 pub fn set_ui_language(app: AppHandle, language: &str) {
-    let code = match language {
-        "ru" => 1,
-        "uz" => 2,
-        _ => 0,
-    };
+    let code = language_code(language).unwrap_or(0);
     LANGUAGE.store(code, Ordering::Relaxed);
+    if SAVED.swap(code, Ordering::Relaxed) != code
+        && let Ok(dir) = app.path().app_data_dir()
+    {
+        save_language(&dir.join(LANGUAGE_FILE), code);
+    }
     crate::tray::refresh(&app);
+}
+
+/// Takes the language the page last told from the data folder, unless a
+/// page told it already. Call it at start, before the tray and any dialog.
+pub fn install_language(data_dir: &Path) {
+    let Some(code) = read_language(&data_dir.join(LANGUAGE_FILE)) else {
+        return;
+    };
+    SAVED.store(code, Ordering::Relaxed);
+    let _ = LANGUAGE.compare_exchange(UNKNOWN, code, Ordering::Relaxed, Ordering::Relaxed);
+}
+
+fn language_code(language: &str) -> Option<u8> {
+    match language {
+        "en" => Some(0),
+        "ru" => Some(1),
+        "uz" => Some(2),
+        _ => None,
+    }
+}
+
+fn read_language(file: &Path) -> Option<u8> {
+    language_code(std::fs::read_to_string(file).ok()?.trim())
+}
+
+fn save_language(file: &Path, code: u8) {
+    let name = match code {
+        1 => "ru",
+        2 => "uz",
+        _ => "en",
+    };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(error) = fsutil::atomic_write(file, format!("{name}\n").as_bytes(), 0o600) {
+        log::warn!("language: not saved ({error})");
+    }
 }
 
 /// Shows `body` in a native dialog and returns `Ok` only if the user chose
@@ -360,6 +408,19 @@ mod tests {
         ] {
             assert!(!chose(&other, "Fill in"), "{other:?}");
         }
+    }
+
+    #[test]
+    fn the_language_copy_reads_what_it_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("nested").join(LANGUAGE_FILE);
+        assert_eq!(read_language(&file), None);
+        for code in [1, 2, 0] {
+            save_language(&file, code);
+            assert_eq!(read_language(&file), Some(code));
+        }
+        std::fs::write(&file, "de\n").unwrap();
+        assert_eq!(read_language(&file), None, "not a language of the app");
     }
 
     #[test]

@@ -4824,6 +4824,16 @@ const uz = {
     notSetUp: '{{name}} · sozlanmagan',
     noBrowsers: 'Mos brauzer topilmadi',
     setUpAgain: 'Qayta sozlash',
+    ask: 'Toʻldirishdan oldin soʻrash',
+    askEachLogin: 'Har yangi login va sayt',
+    askOnceAfterUnlock: 'Ochilgandan keyin bir marta',
+    askNever: 'Hech qachon',
+    askEachLoginHint:
+      'Brauzer har bir loginni saytda birinchi marta toʻldirganda, ombor yoki ekran qulflangandan keyin esa yana soʻraydi.',
+    askOnceAfterUnlockHint:
+      'Omborni ochganingizdan keyin har bir brauzer uchun bir marta soʻraydi. Keyin u brauzer ombor yoki ekran qulflanguncha istalgan loginni toʻldiradi.',
+    askNeverHint:
+      'Ombor ochiqligida brauzerlar loginlarni soʻramasdan toʻldiradi. Brauzer kalitlarini nusxalagan dastur parollaringizni olishi mumkin.',
     connected: 'Ulangan brauzerlar',
     connectedNone:
       'Hali hech qanday brauzer ulanmagan. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',

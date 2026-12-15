@@ -56,7 +56,7 @@ pub use self::audit::{VaultAuditInput, VaultFinding, VaultFindingKind};
 pub use self::breach::{
     BreachCache, BreachQuery, MAX_RANGE_BYTES, PADDING_HEADER, RANGE_URL, RangePrefix,
 };
-pub use self::browsers::{BrowserKeys, KeysUsed, PairedBrowser};
+pub use self::browsers::{AskBeforeFill, BrowserKeys, KeysUsed, PairedBrowser};
 pub use self::contacts::{Contact, ContactRecord, MAX_CONTACTS};
 pub use self::generator::{
     GenerateOptions, Generated, SecretPreset, Strength, TokenEncoding, UuidVersion, generate,

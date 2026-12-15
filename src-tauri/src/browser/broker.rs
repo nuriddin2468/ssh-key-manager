@@ -22,11 +22,15 @@
 //! - The one secret that leaves is the password of the login the user picked,
 //!   sealed for that browser. Listing and checking do not count as activity
 //!   for the auto-lock; filling and saving do.
-//! - A password leaves only once the user allowed that browser to fill that
-//!   login on that page, in a prompt the app shows and no other program can
-//!   answer ([`Env::confirm_fill`]). The answer lasts for the user's session
-//!   ([`Env::session`]), at most [`ALLOWED_FOR`]. So a program that copied
-//!   the browser's keys gets no password the user didn't just allow.
+//! - A password leaves only once the user allowed it, in a prompt the app
+//!   shows and no other program can answer ([`Env::confirm_fill`]), as often
+//!   as the vault's [`AskBeforeFill`] says: for that browser, login and page
+//!   (the default), or for every login of that browser (once after each
+//!   unlock). The answer lasts for the user's session ([`Env::session`]), at
+//!   most [`ALLOWED_FOR`]. So a program that copied the browser's keys gets no
+//!   password the user didn't just allow, or, asked once after each unlock,
+//!   none before the user allowed that browser in this session. Set to never,
+//!   the user is not asked; everything else below still holds.
 //! - A browser may check [`MAX_CHECKS`] typed logins a minute and ask the
 //!   user [`MAX_PROMPTS`] times, so whoever holds its keys can neither guess
 //!   saved passwords by checking nor wear the user down with prompts.
@@ -62,7 +66,7 @@ use sshkm_core::browser::protocol::{
     PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply, SealedRequest,
     StatusReply, VaultLock, vault_tag,
 };
-use sshkm_core::vault::{KeysUsed, PairedBrowser, Vault};
+use sshkm_core::vault::{AskBeforeFill, KeysUsed, PairedBrowser, Vault};
 use sshkm_core::{ErrorCode, ExposeSecret};
 use zeroize::Zeroizing;
 
@@ -133,6 +137,9 @@ pub struct FillPrompt {
     pub username: String,
     /// The page: `host[:port]`, with `http://` in front if it isn't https.
     pub site: String,
+    /// A yes covers every login and page of the browser for the session
+    /// ([`AskBeforeFill::OnceAfterUnlock`]), not only this one.
+    pub whole_browser: bool,
 }
 
 /// The user's answer to a [`FillPrompt`], once they give it.
@@ -797,9 +804,10 @@ impl Broker {
     }
 
     /// Returns once the user allowed `client_id` to fill `entry_id` on
-    /// `page` in this session, asking them if they haven't: `Denied` if they
-    /// say no, `Expired` if they don't answer in time, `Busy` while they are
-    /// asked about another fill, `TooMany` if the browser asked too often.
+    /// `page` in this session, asking them if they haven't, as often as the
+    /// vault's [`AskBeforeFill`] says: `Denied` if they say no, `Expired` if
+    /// they don't answer in time, `Busy` while they are asked about another
+    /// fill, `TooMany` if the browser asked too often.
     fn confirm_fill(
         &self,
         env: &impl Env,
@@ -807,40 +815,63 @@ impl Broker {
         page: &Origin,
         entry_id: &str,
     ) -> Result<(), ReplyError> {
+        let ask = env
+            .read(false, |vault| Ok(vault.ask_before_fill()))
+            .map_err(|e| reply_error(&e))?;
+        if ask == AskBeforeFill::Never {
+            // `fill_for` still checks that the login belongs to the page.
+            return Ok(());
+        }
         let key = FillKey {
             client: client_id.to_owned(),
             entry: entry_id.to_owned(),
             page: page.to_string(),
         };
+        let question = if ask == AskBeforeFill::OnceAfterUnlock {
+            Asked::Browser(client_id.to_owned())
+        } else {
+            Asked::Login(key.clone())
+        };
         let session = env.session();
         let mut state = lock(&self.fills.state);
-        if state.allows(&key, session, Instant::now()) {
+        if state.allows(&key, ask, session, Instant::now()) {
             return Ok(());
         }
         match &state.asking {
-            Some(asking) if *asking != key => return Err(ReplyError::Busy),
+            Some(asking) if *asking != question => return Err(ReplyError::Busy),
             // Picked again while the user is asked: the same answer will do.
             Some(_) => {}
             None => {
                 // Also checks that the login belongs to the page.
-                let prompt = fill_prompt(env, client_id, page, entry_id)?;
+                let mut prompt = fill_prompt(env, client_id, page, entry_id)?;
+                prompt.whole_browser = matches!(question, Asked::Browser(_));
                 if !state.prompts.take(client_id, MAX_PROMPTS, Instant::now()) {
                     log::warn!("browser: too many fills asked about; refusing");
                     return Err(ReplyError::TooMany);
                 }
-                state.asking = Some(key.clone());
+                // No site, login or browser: the session tells whether the
+                // user is asked again within one.
+                log::info!(
+                    "browser: asking before a fill ({}, session {session})",
+                    if prompt.whole_browser {
+                        "every login of the browser"
+                    } else {
+                        "this login and page"
+                    }
+                );
+                state.asking = Some(question.clone());
                 drop(state);
                 let fills = Arc::clone(&self.fills);
-                let asked = key.clone();
+                let (asked, shown) = (question.clone(), key.clone());
                 env.confirm_fill(
                     prompt,
-                    Box::new(move |allowed| fills.answer(&asked, session, allowed)),
+                    Box::new(move |allowed| fills.answer(&asked, &shown, session, allowed)),
                 );
                 state = lock(&self.fills.state);
             }
         }
         let deadline = Instant::now() + self.fill_wait;
-        while state.asking.as_ref() == Some(&key) {
+        while state.asking.as_ref() == Some(&question) {
             let now = Instant::now();
             if now >= deadline {
                 return Err(ReplyError::Expired);
@@ -852,10 +883,19 @@ impl Broker {
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         }
-        if state.allows(&key, session, Instant::now()) {
+        if state.allows(&key, ask, session, Instant::now()) {
             Ok(())
         } else {
             Err(ReplyError::Denied)
+        }
+    }
+
+    /// The user changed how often they are asked before a fill. Asked for
+    /// each login again, the browsers they allowed every login of in this
+    /// session ask again too.
+    pub fn ask_before_fill_changed(&self, ask: AskBeforeFill) {
+        if ask == AskBeforeFill::EachLogin {
+            lock(&self.fills.state).browsers.clear();
         }
     }
 }
@@ -884,6 +924,7 @@ fn fill_prompt(
         site: address
             .strip_prefix("https://")
             .map_or_else(|| address.clone(), str::to_owned),
+        whole_browser: false,
     })
 }
 
@@ -914,6 +955,15 @@ struct FillKey {
     page: String,
 }
 
+/// What the user is asked about: one login on one page, or every login of
+/// a browser ([`AskBeforeFill::OnceAfterUnlock`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Asked {
+    Login(FillKey),
+    /// The browser's client id.
+    Browser(String),
+}
+
 /// The fills the user allowed, and the one they are asked about.
 #[derive(Default)]
 struct Fills {
@@ -925,31 +975,45 @@ struct Fills {
 struct FillState {
     /// In which session, and when, each fill was allowed.
     allowed: HashMap<FillKey, (u64, Instant)>,
-    /// The fill the user is asked about now.
-    asking: Option<FillKey>,
+    /// In which session, and when, each browser was allowed to fill every
+    /// login, by client id.
+    browsers: HashMap<String, (u64, Instant)>,
+    /// What the user is asked about now.
+    asking: Option<Asked>,
     /// When each browser asked the user lately.
     prompts: Limiter,
 }
 
 impl FillState {
     /// Whether the user allowed `key` in `session`, less than
-    /// [`ALLOWED_FOR`] ago. Forgets what no longer counts.
-    fn allows(&mut self, key: &FillKey, session: u64, now: Instant) -> bool {
-        self.allowed.retain(|_, (at_session, at)| {
+    /// [`ALLOWED_FOR`] ago: that fill, or, asked once after each unlock
+    /// (`ask`), every fill of its browser. Forgets what no longer counts.
+    fn allows(&mut self, key: &FillKey, ask: AskBeforeFill, session: u64, now: Instant) -> bool {
+        let counts = |(at_session, at): &mut (u64, Instant)| {
             *at_session == session && now.duration_since(*at) < ALLOWED_FOR
-        });
+        };
+        self.allowed.retain(|_, when| counts(when));
+        self.browsers.retain(|_, when| counts(when));
         self.allowed.contains_key(key)
+            || (ask == AskBeforeFill::OnceAfterUnlock && self.browsers.contains_key(&key.client))
     }
 }
 
 impl Fills {
-    /// Records the user's answer about `key`, asked in `session`.
-    fn answer(&self, key: &FillKey, session: u64, allowed: bool) {
+    /// Records the user's answer about `asked`, shown with the fill `shown`,
+    /// asked in `session`. A yes to every login of a browser covers the one
+    /// shown on its own too, so it still fills if the user goes back to
+    /// being asked for each login.
+    fn answer(&self, asked: &Asked, shown: &FillKey, session: u64, allowed: bool) {
         let mut state = lock(&self.state);
         if allowed {
-            state.allowed.insert(key.clone(), (session, Instant::now()));
+            let now = Instant::now();
+            state.allowed.insert(shown.clone(), (session, now));
+            if let Asked::Browser(client) = asked {
+                state.browsers.insert(client.clone(), (session, now));
+            }
         }
-        if state.asking.as_ref() == Some(key) {
+        if state.asking.as_ref() == Some(asked) {
             state.asking = None;
         }
         self.answered.notify_all();
@@ -957,9 +1021,9 @@ impl Fills {
 
     /// Forgets what a browser was allowed: its pairing is gone.
     fn forget(&self, client_id: &str) {
-        lock(&self.state)
-            .allowed
-            .retain(|key, _| key.client != client_id);
+        let mut state = lock(&self.state);
+        state.allowed.retain(|key, _| key.client != client_id);
+        state.browsers.remove(client_id);
     }
 }
 

@@ -77,6 +77,11 @@ impl Fake {
         self.session.fetch_add(1, Ordering::SeqCst);
     }
 
+    /// Sets how often the user is asked before a fill, in the vault.
+    fn set_ask(&self, ask: AskBeforeFill) {
+        lock(&self.vault).as_mut().unwrap().set_ask_before_fill(ask);
+    }
+
     fn add(&self, title: &str, username: &str, url: &str, password: &str) -> String {
         lock(&self.vault)
             .as_mut()
@@ -193,13 +198,24 @@ fn send(broker: &Broker, env: &Fake, message: &Value) -> Value {
 
 /// The extension: pairs, then seals requests and opens replies.
 struct Extension {
+    /// Its client id.
+    id: &'static str,
+    /// The browser's name, as it reports it.
+    name: &'static str,
     client: ClientPairing,
     keys: Option<ChannelKeys>,
 }
 
 impl Extension {
     fn new() -> Self {
+        Self::named(CLIENT, "Chrome")
+    }
+
+    /// Another browser than [`Self::new`]'s.
+    fn named(id: &'static str, name: &'static str) -> Self {
         Self {
+            id,
+            name,
             client: ClientPairing::new(),
             keys: None,
         }
@@ -209,9 +225,9 @@ impl Extension {
     fn start_message(&self) -> Value {
         json!({
             "type": "pairStart",
-            "clientId": CLIENT,
-            "commitment": encode(&self.client.commitment(CLIENT)),
-            "browser": "Chrome\n",
+            "clientId": self.id,
+            "commitment": encode(&self.client.commitment(self.id)),
+            "browser": format!("{}\n", self.name),
         })
     }
 
@@ -219,7 +235,7 @@ impl Extension {
     fn finish_message(&self) -> Value {
         json!({
             "type": "pairFinish",
-            "clientId": CLIENT,
+            "clientId": self.id,
             "publicKey": encode(self.client.public_key()),
             "nonce": encode(&[7; 12]),
         })
@@ -245,10 +261,10 @@ impl Extension {
         let request = wait_for_pending(broker);
         assert_eq!(
             request.code,
-            pairing_code(CLIENT, self.client.public_key(), &app_public),
+            pairing_code(self.id, self.client.public_key(), &app_public),
             "the app shows the code the extension computes, from both keys"
         );
-        assert_eq!(request.browser, "Chrome");
+        assert_eq!(request.browser, self.name);
         assert!(broker.decide(&request.id, approve));
         let reply = waiting.join().unwrap();
         if reply["type"] == "paired" {
@@ -256,10 +272,10 @@ impl Extension {
                 decode(reply["publicKey"].as_str().unwrap(), 65).unwrap(),
                 app_public
             );
-            let keys = self.client.complete(CLIENT, &app_public).unwrap();
+            let keys = self.client.complete(self.id, &app_public).unwrap();
             let info = keys
                 .open_response(
-                    CLIENT,
+                    self.id,
                     &[7; 12],
                     &decode_nonce(reply["nonce"].as_str().unwrap()).unwrap(),
                     &decode(reply["payload"].as_str().unwrap(), 4096).unwrap(),
@@ -274,10 +290,10 @@ impl Extension {
     fn sealed(&self, action: &Value, sent_at: u64) -> (MessageNonce, Value) {
         let keys = self.keys.as_ref().unwrap();
         let plain = json!({ "sentAt": sent_at, "action": action }).to_string();
-        let (nonce, sealed) = keys.seal_request(CLIENT, plain.as_bytes()).unwrap();
+        let (nonce, sealed) = keys.seal_request(self.id, plain.as_bytes()).unwrap();
         let message = json!({
             "type": "request",
-            "clientId": CLIENT,
+            "clientId": self.id,
             "nonce": encode(&nonce),
             "payload": encode(&sealed),
         });
@@ -299,14 +315,14 @@ impl Extension {
             &json!({ "rekey": { "publicKey": encode(next.public_key()) } }),
         );
         let app_public = decode(reply["publicKey"].as_str().unwrap(), 65).unwrap();
-        next.complete(CLIENT, &app_public).unwrap()
+        next.complete(self.id, &app_public).unwrap()
     }
 
     /// The same browser with other keys: after a rekey, or a copy.
     fn with_keys(keys: ChannelKeys) -> Self {
         Self {
-            client: ClientPairing::new(),
             keys: Some(keys),
+            ..Self::new()
         }
     }
 
@@ -319,7 +335,7 @@ impl Extension {
             .as_ref()
             .unwrap()
             .open_response(
-                CLIENT,
+                self.id,
                 nonce,
                 &decode_nonce(reply["nonce"].as_str().unwrap()).unwrap(),
                 &decode(reply["payload"].as_str().unwrap(), MAX_MESSAGE).unwrap(),
@@ -703,14 +719,11 @@ fn a_locked_vault_answers_nothing_but_hello() {
 fn unknown_tampered_replayed_and_stale_requests_are_refused() {
     let (broker, env, extension) = paired();
 
-    let stranger = Extension {
-        client: ClientPairing::new(),
-        keys: Some(
-            ClientPairing::new()
-                .complete(CLIENT, ClientPairing::new().public_key())
-                .unwrap(),
-        ),
-    };
+    let stranger = Extension::with_keys(
+        ClientPairing::new()
+            .complete(CLIENT, ClientPairing::new().public_key())
+            .unwrap(),
+    );
     assert_eq!(
         stranger.ask(&broker, &env, &json!("status")),
         error("invalid")
@@ -991,6 +1004,7 @@ fn a_fill_is_asked_about_once_per_page_and_session() {
             title: "GitHub".into(),
             username: "octo".into(),
             site: "github.com".into(),
+            whole_browser: false,
         }
     );
     // Allowed: the same login fills the same page without asking again.
@@ -1024,6 +1038,248 @@ fn a_fill_is_asked_about_once_per_page_and_session() {
         error("notFound")
     );
     assert_eq!(env.prompts(), 3);
+}
+
+/// A second browser paired with `broker`'s vault.
+fn pair_another(broker: &Arc<Broker>, env: &Arc<Fake>) -> Extension {
+    let mut firefox = Extension::named("dGVzdC1jbGllbnQtaWQtMDI", "Firefox");
+    let reply = firefox.pair(broker, env, true);
+    assert_eq!(reply["type"], "paired", "{reply}");
+    firefox
+}
+
+#[test]
+fn asked_once_after_unlock_a_yes_covers_the_browser_for_the_session() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let gist = env.add("Gist", "octo", "https://gist.github.com", "pw2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github)["password"],
+        "hunter2"
+    );
+    // The question names the browser and the login it was picked for, and
+    // says that a yes covers the browser.
+    assert_eq!(
+        lock(&env.prompts)[0],
+        FillPrompt {
+            browser: "Chrome".into(),
+            title: "GitHub".into(),
+            username: "octo".into(),
+            site: "github.com".into(),
+            whole_browser: true,
+        }
+    );
+    // Other logins and pages of the browser fill without asking.
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://gist.github.com", &github)["password"],
+        "hunter2"
+    );
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://gist.github.com", &gist)["password"],
+        "pw2"
+    );
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop)["password"],
+        "pw3"
+    );
+    assert_eq!(env.prompts(), 1);
+    // Still only logins of the page.
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://evil.example", &github),
+        error("notFound")
+    );
+
+    // Another paired browser asks for itself.
+    let firefox = pair_another(&broker, &env);
+    assert_eq!(
+        fill(&firefox, &broker, &env, "https://github.com", &github)["password"],
+        "hunter2"
+    );
+    assert_eq!(env.prompts(), 2);
+    assert_eq!(lock(&env.prompts)[1].browser, "Firefox");
+    assert!(lock(&env.prompts)[1].whole_browser);
+
+    // Once the session ends, each asks again.
+    env.end_session();
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop)["password"],
+        "pw3"
+    );
+    assert_eq!(env.prompts(), 3);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github)["password"],
+        "hunter2"
+    );
+    assert_eq!(env.prompts(), 3);
+}
+
+#[test]
+fn asked_once_after_unlock_a_no_gives_nothing_and_is_asked_again() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        error("denied")
+    );
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("denied")
+    );
+    assert_eq!(env.prompts(), 2);
+    for _ in 2..MAX_PROMPTS {
+        fill(&chrome, &broker, &env, "https://github.com", &github);
+    }
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        error("tooMany"),
+        "the prompt limit still holds"
+    );
+}
+
+#[test]
+fn asked_once_after_unlock_other_fills_of_the_browser_wait_for_the_answer() {
+    let broker = Arc::new(Broker::default().with_fill_wait(Duration::from_millis(50)));
+    let env = Arc::new(Fake::new());
+    let mut chrome = Extension::new();
+    chrome.pair(&broker, &env, true);
+    let firefox = pair_another(&broker, &env);
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    *lock(&env.answers) = None;
+
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        error("expired")
+    );
+    // The same question covers another login of the browser: no second one.
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("expired")
+    );
+    // Another browser waits its turn.
+    assert_eq!(
+        fill(&firefox, &broker, &env, "https://github.com", &github),
+        error("busy")
+    );
+    assert_eq!(env.prompts(), 1);
+    env.answer(true);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop)["password"],
+        "pw3"
+    );
+    assert_eq!(env.prompts(), 1);
+}
+
+#[test]
+fn asked_for_each_login_again_a_whole_browser_yes_no_longer_counts() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://github.com", &github);
+    assert_eq!(env.prompts(), 1);
+
+    env.set_ask(AskBeforeFill::EachLogin);
+    broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
+    // The login the user saw in the question stays allowed on its page.
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github)["password"],
+        "hunter2"
+    );
+    assert_eq!(env.prompts(), 1);
+    // Any other is asked about on its own.
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop)["password"],
+        "pw3"
+    );
+    assert_eq!(env.prompts(), 2);
+    assert!(!lock(&env.prompts)[1].whole_browser);
+    // Going back to once after unlock doesn't bring the old yes back.
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
+    let mail = env.add("Mail", "me", "https://mail.example", "pw4");
+    fill(&chrome, &broker, &env, "https://mail.example", &mail);
+    assert_eq!(env.prompts(), 3);
+}
+
+#[test]
+fn never_asked_a_fill_still_needs_everything_else() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    env.set_ask(AskBeforeFill::Never);
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        json!({ "username": "octo", "password": "hunter2" })
+    );
+    assert_eq!(env.prompts(), 0);
+    // Only logins of the page, look-alikes included.
+    assert_eq!(
+        fill(
+            &chrome,
+            &broker,
+            &env,
+            "https://github.com.evil.io",
+            &github
+        ),
+        error("notFound")
+    );
+    // Only while the vault is unlocked.
+    let saved = lock(&env.vault).take();
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        error("locked")
+    );
+    *lock(&env.vault) = saved;
+    // A copy of the browser's old keys is still caught.
+    let renewed = Extension::with_keys(chrome.rekey(&broker, &env));
+    assert_eq!(
+        fill(&renewed, &broker, &env, "https://github.com", &github)["password"],
+        "hunter2"
+    );
+    // Sent after the browser switched keys, not just before.
+    thread::sleep(Duration::from_millis(5));
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://github.com", &github),
+        error("revoked")
+    );
+    assert_eq!(lock(&env.copies).len(), 1);
+    assert_eq!(env.prompts(), 0);
+}
+
+#[test]
+fn a_yes_lasts_for_the_session_and_at_most_allowed_for() {
+    let key = |entry: &str| FillKey {
+        client: CLIENT.into(),
+        entry: entry.into(),
+        page: "https://github.com".into(),
+    };
+    let start = Instant::now();
+    for ask in [AskBeforeFill::EachLogin, AskBeforeFill::OnceAfterUnlock] {
+        let mut state = FillState::default();
+        state.allowed.insert(key("a"), (1, start));
+        state.browsers.insert(CLIENT.into(), (1, start));
+        let whole = ask == AskBeforeFill::OnceAfterUnlock;
+        assert!(state.allows(&key("a"), ask, 1, start));
+        assert_eq!(state.allows(&key("b"), ask, 1, start), whole);
+        let late = start + ALLOWED_FOR.saturating_sub(Duration::from_secs(1));
+        assert!(state.allows(&key("a"), ask, 1, late));
+        assert_eq!(state.allows(&key("b"), ask, 1, late), whole);
+        // Another session, or the time is up: forgotten.
+        assert!(!state.allows(&key("a"), ask, 2, start));
+        assert!(state.allowed.is_empty() && state.browsers.is_empty());
+        state.allowed.insert(key("a"), (1, start));
+        state.browsers.insert(CLIENT.into(), (1, start));
+        assert!(!state.allows(&key("b"), ask, 1, start + ALLOWED_FOR));
+        assert!(!state.allows(&key("a"), ask, 1, start + ALLOWED_FOR));
+    }
 }
 
 #[test]

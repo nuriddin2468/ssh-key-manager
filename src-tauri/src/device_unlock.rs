@@ -43,7 +43,7 @@ use zeroize::Zeroizing;
 use crate::confirm::Localized;
 use crate::error::{AppError, AppResult};
 use crate::types::{BiometricKind, DeviceBlocker, DeviceUnlockStatus};
-use crate::vault::{LockReason, VaultRuntime};
+use crate::vault::{LockReason, SessionEnd, VaultRuntime};
 
 /// The credential store item's service name, as Keychain Access shows it.
 const SERVICE: &str = "SSH Key Manager vault";
@@ -604,7 +604,7 @@ pub fn watch_screen_lock(runtime: Arc<VaultRuntime>, app: AppHandle) {
                     let (runtime, app) = (Arc::clone(&runtime), app.clone());
                     thread::spawn(move || runtime.lock(&app, LockReason::ScreenLock));
                 } else {
-                    runtime.end_session();
+                    runtime.end_session(SessionEnd::ScreenLock);
                 }
             };
             match sshkm_os::screen_lock::watch(on_lock) {

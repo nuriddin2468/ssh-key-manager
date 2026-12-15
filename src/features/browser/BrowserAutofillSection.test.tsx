@@ -1,12 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { RouterProvider } from '@/app/router';
 import type { BrowserStatus } from '@/bindings/BrowserStatus';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { stubPointer } from '@/features/envs/testing';
 import { BrowserAutofillSection } from './BrowserAutofillSection';
 
-const api = vi.hoisted(() => ({ browserStatus: vi.fn() }));
+const api = vi.hoisted(() => ({
+  browserStatus: vi.fn(),
+  browserSetAskBeforeFill: vi.fn(),
+}));
 vi.mock('@/api/commands', () => ({ api }));
 vi.mock('@/app/dialogs', () => ({ useDialogs: () => ({ unlockVault: vi.fn() }) }));
 
@@ -17,6 +21,7 @@ function status(extra: Partial<BrowserStatus> = {}): BrowserStatus {
     problem: null,
     browsers: [{ name: 'Firefox', registered: false }],
     paired: [],
+    askBeforeFill: 'eachLogin',
     pairing: null,
     ...extra,
   };
@@ -35,6 +40,8 @@ function show(value: BrowserStatus) {
     </QueryClientProvider>,
   );
 }
+
+beforeAll(stubPointer);
 
 describe('browser autofill settings', () => {
   it('offers to set up a browser that is not', async () => {
@@ -63,5 +70,32 @@ describe('browser autofill settings', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Set up again' })).not.toBeInTheDocument();
+  });
+
+  it('shows how often the app asks before a fill, and what that means', async () => {
+    show(status());
+    const select = await screen.findByRole('combobox', { name: 'Ask before filling' });
+    expect(select).toHaveTextContent('Each new login and site');
+    expect(select).toHaveAccessibleDescription(
+      /Asks the first time a browser fills each login on a site/,
+    );
+  });
+
+  it('asks the app to change it; the app confirms asking less itself', async () => {
+    api.browserSetAskBeforeFill.mockResolvedValue(status({ askBeforeFill: 'never' }));
+    show(status());
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Ask before filling' }), {
+      key: 'ArrowDown',
+    });
+    fireEvent.click(await screen.findByRole('option', { name: 'Never' }));
+    await waitFor(() => expect(api.browserSetAskBeforeFill).toHaveBeenCalledWith('never'));
+  });
+
+  it('hides it while the vault is locked', async () => {
+    show(status({ paired: null, askBeforeFill: null }));
+    expect(
+      await screen.findByText('Unlock the vault to see connected browsers.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Ask before filling' })).not.toBeInTheDocument();
   });
 });

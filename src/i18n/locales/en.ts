@@ -4745,6 +4745,16 @@ const en = {
     notSetUp: '{{name}} · not set up',
     noBrowsers: 'No supported browser found',
     setUpAgain: 'Set up again',
+    ask: 'Ask before filling',
+    askEachLogin: 'Each new login and site',
+    askOnceAfterUnlock: 'Once after each unlock',
+    askNever: 'Never',
+    askEachLoginHint:
+      'Asks the first time a browser fills each login on a site, and again after you lock the vault or the screen.',
+    askOnceAfterUnlockHint:
+      'Asks once for each browser after you unlock the vault. That browser then fills any login until you lock the vault or the screen.',
+    askNeverHint:
+      'Browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords.',
     connected: 'Connected browsers',
     connectedNone:
       'No browser is connected yet. Install the extension, open it and choose Connect.',

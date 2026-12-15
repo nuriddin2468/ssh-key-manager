@@ -26,6 +26,8 @@ interface SelectProps {
   disabled?: boolean;
   className?: string;
   'aria-label'?: string;
+  /** Text elsewhere that describes the field, when `hint` doesn't. */
+  'aria-describedby'?: string;
   /** Runs when the list closes; `preventDefault()` keeps focus off the field, e.g. to move it on. */
   onCloseAutoFocus?: (event: Event) => void;
 }
@@ -48,6 +50,7 @@ export function Select({
   disabled,
   className,
   'aria-label': ariaLabel,
+  'aria-describedby': describedBy,
   onCloseAutoFocus,
 }: SelectProps) {
   const id = useId();
@@ -59,7 +62,7 @@ export function Select({
       <RSelect.Trigger
         id={id}
         aria-label={ariaLabel}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-describedby={hint ? `${id}-hint` : describedBy}
         className={cn(
           'field pressable-soft group flex w-full min-w-0 items-center gap-2 text-left text-fg outline-none',
           'hover:bg-ink/[0.07] focus-visible:border-[rgb(var(--accent-rgb)/var(--edge-alpha))] focus-visible:shadow-[0_0_0_3px_rgb(var(--accent-rgb)/0.15)]',

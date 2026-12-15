@@ -33,6 +33,13 @@ use tauri::{AppHandle, Manager};
 /// be answered instead of showing over it.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
+/// When a dialog that belonged to the main window was last answered: the
+/// window gets its focus back only after that dialog is gone, so a question
+/// asked again at once (after a quick yes) or the next one in line still
+/// belongs to it for [`KEEP_PARENT_FOR`].
+static PARENT_ANSWERED: Mutex<Option<Instant>> = Mutex::new(None);
+const KEEP_PARENT_FOR: Duration = Duration::from_secs(2);
+
 /// A question, its text built in Rust.
 pub(super) struct Question {
     pub title: String,
@@ -70,12 +77,27 @@ pub(super) fn ask(app: &AppHandle, question: Question) -> (bool, Duration) {
 /// "minimized"). Called on GTK's thread once the question's turn has come,
 /// so it is what the screen shows when the dialog opens.
 fn shown_main_window(app: &AppHandle) -> Option<gtk::Window> {
-    parent_for(app.get_webview_window("main")?.gtk_window().ok()?.upcast())
+    let answered = *PARENT_ANSWERED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    parent_for(
+        app.get_webview_window("main")?.gtk_window().ok()?.upcast(),
+        answered,
+    )
 }
 
-/// `window`, if a dialog may belong to it: shown, with the keyboard focus.
-fn parent_for(window: gtk::Window) -> Option<gtk::Window> {
-    (window.is_visible() && window.is_active()).then_some(window)
+/// `window`, if a dialog may belong to it: shown, with the keyboard focus,
+/// or a dialog that belonged to it was `answered` just now.
+fn parent_for(window: gtk::Window, answered: Option<Instant>) -> Option<gtk::Window> {
+    let just_answered = answered.is_some_and(|at| at.elapsed() < KEEP_PARENT_FOR);
+    (window.is_visible() && (window.is_active() || just_answered)).then_some(window)
+}
+
+/// Notes that a dialog that belonged to the main window was answered now.
+fn parent_answered() {
+    *PARENT_ANSWERED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
 }
 
 /// Asks from GTK's own thread, which no caller does today (they all wait
@@ -95,11 +117,15 @@ fn here(
             return (false, Duration::ZERO);
         }
     };
-    let dialog = build(question, name, parent().as_ref());
+    let parent = parent();
+    let dialog = build(question, name, parent.as_ref());
     dialog.show_all();
     let opened = Instant::now();
     let response = dialog.run();
     let open = opened.elapsed();
+    if parent.is_some() {
+        parent_answered();
+    }
     // `run` keeps the dialog after its answer.
     dismiss(&dialog);
     (is_yes(response), open)
@@ -117,7 +143,9 @@ fn from_elsewhere(
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let (send_answer, answer) = mpsc::channel();
     let shown = show_on_main(Box::new(move || {
-        let dialog = build(&question, &name, parent().as_ref());
+        let parent = parent();
+        let belongs = parent.is_some();
+        let dialog = build(&question, &name, parent.as_ref());
         let opened = Rc::new(Cell::new(Instant::now()));
         let since = Rc::clone(&opened);
         let send_answer = Cell::new(Some(send_answer));
@@ -125,6 +153,9 @@ fn from_elsewhere(
         // so a dialog destroyed unanswered (with its parent) ends the wait.
         dialog.connect_response(move |dialog, response| {
             if let Some(send) = send_answer.take() {
+                if belongs {
+                    parent_answered();
+                }
                 let _ = send.send((is_yes(response), since.get(), Instant::now()));
             }
             // A delete event (Escape, the window's close button) destroys
@@ -264,19 +295,20 @@ mod tests {
     }
 
     /// Everything that needs GTK, in one test: GTK runs on the one thread
-    /// that started it. Needs a display (e.g. `xvfb-run cargo test`);
-    /// without one it says so and checks nothing, unless `SSHKM_GTK_TESTS`
-    /// is set, as on CI, where it fails.
+    /// that started it. It shows dialogs and moves the focus, so it runs only
+    /// with `SSHKM_GTK_TESTS` set, on a display of its own:
+    /// `SSHKM_GTK_TESTS=1 xvfb-run -a cargo test`, as CI does. Without a
+    /// display then, it fails.
     #[test]
     fn the_dialog_is_plain_answers_only_with_its_button_and_never_stacks() {
-        if gtk::init().is_err() {
-            assert!(
-                std::env::var_os("SSHKM_GTK_TESTS").is_none(),
-                "SSHKM_GTK_TESTS is set, and GTK finds no display"
-            );
-            eprintln!("no display: the GTK dialog is not checked");
+        if std::env::var_os("SSHKM_GTK_TESTS").is_none() {
+            eprintln!("SSHKM_GTK_TESTS is not set: the GTK dialog is not checked");
             return;
         }
+        assert!(
+            gtk::init().is_ok(),
+            "SSHKM_GTK_TESTS is set, and GTK finds no display"
+        );
         text_is_plain_shown_once_and_not_selectable();
         the_default_answer_has_the_focus_and_the_acting_one_is_right();
         keys_answer_on_gtks_thread();
@@ -537,19 +569,26 @@ mod tests {
     /// focus: hidden, or with another window focused (the user is elsewhere,
     /// or it is minimized), the dialog is a window of its own.
     fn only_a_focused_window_gets_the_dialog() {
+        let just_now = Some(Instant::now());
+        let long_ago = Instant::now().checked_sub(KEEP_PARENT_FOR * 2);
         let main = gtk::Window::new(gtk::WindowType::Toplevel);
-        assert!(parent_for(main.clone()).is_none(), "hidden");
+        assert!(parent_for(main.clone(), None).is_none(), "hidden");
+        assert!(parent_for(main.clone(), just_now).is_none(), "hidden");
         main.show();
         main.present();
         settle();
         assert!(main.is_active(), "the display gave the window the focus");
-        assert_eq!(parent_for(main.clone()).as_ref(), Some(&main));
+        assert_eq!(parent_for(main.clone(), None).as_ref(), Some(&main));
         let elsewhere = gtk::Window::new(gtk::WindowType::Toplevel);
         elsewhere.show();
         elsewhere.present();
         settle();
         assert!(!main.is_active());
-        assert!(parent_for(main.clone()).is_none(), "not focused");
+        assert!(parent_for(main.clone(), None).is_none(), "not focused");
+        assert!(parent_for(main.clone(), long_ago).is_none(), "not focused");
+        // A question asked again at once, or the next in line: the focus
+        // is still on its way back from the dialog just answered.
+        assert_eq!(parent_for(main.clone(), just_now).as_ref(), Some(&main));
         elsewhere.close();
         main.close();
         settle();

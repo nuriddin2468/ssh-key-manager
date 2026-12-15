@@ -850,8 +850,11 @@ impl Broker {
             let when = When::now(env);
             let mut state = lock(&self.fills.state);
             // A level changed outside the app (another computer writing the
-            // shared vault file) counts as a change too.
-            state.level_read(ask);
+            // shared vault file) counts as a change too, and the fills
+            // waiting on a question start over.
+            if state.level_read(ask) {
+                self.fills.answered.notify_all();
+            }
             if state.generation != generation {
                 continue;
             }
@@ -944,17 +947,17 @@ impl Broker {
         self.fills.forget(client_id);
     }
 
-    /// The user changed how often they are asked before a fill, to `ask`:
-    /// what they allowed is forgotten, and a yes to a question asked before
-    /// the change allows the fill shown only. Nothing, if a fill read `ask`
-    /// already (and so saw the change) or it is the level there was.
+    /// The user changed how often they are asked before a fill, to `ask`
+    /// (the app calls this only when the change was saved): what they
+    /// allowed is forgotten, and a yes to a question asked before the change
+    /// allows the fill shown only. Always: the level the broker last saw
+    /// may be older than the one the change replaced (another computer may
+    /// have changed it meanwhile), and asking once more is the safe side.
     pub fn ask_before_fill_changed(&self, ask: AskBeforeFill) {
         let mut state = lock(&self.fills.state);
-        if state.level != Some(ask) {
-            state.level_changed();
-            state.level = Some(ask);
-            self.fills.answered.notify_all();
-        }
+        state.level_changed();
+        state.level = Some(ask);
+        self.fills.answered.notify_all();
     }
 }
 
@@ -1089,12 +1092,14 @@ impl FillState {
 
     /// A fill read the level `ask` from the vault: if it is not the one read
     /// last, the level changed without the app (another computer, through a
-    /// vault file both use).
-    fn level_read(&mut self, ask: AskBeforeFill) {
-        if self.level.is_some_and(|level| level != ask) {
+    /// vault file both use). Whether it did.
+    fn level_read(&mut self, ask: AskBeforeFill) -> bool {
+        let changed = self.level.is_some_and(|level| level != ask);
+        if changed {
             self.level_changed();
         }
         self.level = Some(ask);
+        changed
     }
 
     /// Whether the user allowed `key` by `now`, less than [`ALLOWED_FOR`]

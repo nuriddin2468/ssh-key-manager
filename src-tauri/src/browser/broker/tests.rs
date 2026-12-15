@@ -1421,10 +1421,59 @@ fn a_level_changed_elsewhere_forgets_what_was_allowed() {
     env.set_ask(AskBeforeFill::OnceAfterUnlock);
     fill(&chrome, &broker, &env, "https://mail.example", &mail);
     assert_eq!(env.prompts(), 3, "the old yes to the browser came back");
-    // A change to the same level forgets nothing.
+}
+
+#[test]
+fn a_change_saved_here_forgets_even_a_level_seen_last() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://github.com", &github);
+    assert_eq!(env.prompts(), 1);
+    // Another computer sets each login, and no fill here reads it; then the
+    // user sets once after unlock again here, with a yes.
+    env.set_ask(AskBeforeFill::EachLogin);
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
     broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
     fill(&chrome, &broker, &env, "https://shop.example", &shop);
-    assert_eq!(env.prompts(), 3);
+    assert_eq!(
+        env.prompts(),
+        2,
+        "the yes from before the change still counted"
+    );
+}
+
+#[test]
+fn a_level_changed_elsewhere_wakes_the_fills_waiting_on_the_question() {
+    let (broker, env, chrome, github, shop) = waiting_on_the_user(Duration::from_secs(5));
+    let mail = env.add("Mail", "me", "https://mail.example", "pw4");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    let (waiting, took) = thread::scope(|scope| {
+        scope.spawn(|| fill(&chrome, &broker, &env, "https://github.com", &github));
+        while env.prompts() == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let waiting = scope.spawn(|| {
+            let start = Instant::now();
+            (
+                fill(&chrome, &broker, &env, "https://shop.example", &shop),
+                start.elapsed(),
+            )
+        });
+        thread::sleep(Duration::from_millis(300));
+        // Changed elsewhere; a fill here reads it.
+        env.set_ask(AskBeforeFill::EachLogin);
+        fill(&chrome, &broker, &env, "https://mail.example", &mail);
+        let result = waiting.join().unwrap();
+        env.answer(false);
+        result
+    });
+    // The waiting fill started over under the new level at once, and was
+    // told to wait its turn while the question is open, instead of sleeping
+    // out its five seconds.
+    assert_eq!(waiting, error("busy"));
+    assert!(took < Duration::from_secs(2), "{took:?}");
 }
 
 #[test]

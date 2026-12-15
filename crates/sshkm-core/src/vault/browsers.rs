@@ -31,6 +31,13 @@ const BROWSER_PREFIX: &str = "sshkm.browser.";
 /// ([`AskBeforeFill`]): outside [`BROWSER_PREFIX`], so it is never read as a
 /// pairing. Absent means the default.
 const ASK_KEY: &str = "sshkm.autofill.ask";
+
+/// Forgets how often to ask before a fill, for a vault that moves to another
+/// device: the level is the computer's own, so the vault starts at the
+/// default there. Whether there was one.
+pub(super) fn forget_ask_before_fill(db: &mut keepass::Database) -> bool {
+    db.meta.custom_data.remove(ASK_KEY).is_some()
+}
 /// Most logins offered on one page.
 const MAX_OFFERS: usize = 50;
 /// Longest username a browser may set on a login.
@@ -55,10 +62,13 @@ pub struct PairedBrowser {
 }
 
 /// How often the user is asked before a paired browser fills a login, from
-/// the strictest to the loosest. It is kept in the vault, in database custom
-/// data, which never syncs ([`Vault::sync_copy`]): only someone who can open
-/// the vault can change it, and a value this version doesn't know reads as
-/// the strictest.
+/// the strictest to the loosest. It is this computer's own choice, kept in
+/// the vault, in database custom data: it never syncs ([`Vault::sync_copy`])
+/// and doesn't move with the vault to another device ([`Vault::moved_copy`],
+/// and [`Vault::join`] forgets it whatever the sender put in). Changing it
+/// takes the unlocked vault, and the app asks for a yes in a system dialog
+/// before it asks less; a value this version doesn't know reads as the
+/// strictest.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
@@ -791,6 +801,40 @@ mod tests {
         assert_eq!(
             used(&keys, &current, CLIENT),
             Some(KeysUsed::Retired { retired_at: 5_000 })
+        );
+    }
+
+    #[test]
+    fn how_often_to_ask_stays_on_its_computer_when_the_vault_moves() {
+        let (dir, mut vault) = vault();
+        vault.set_ask_before_fill(AskBeforeFill::Never);
+        vault.save(&dir.path().join("backups")).unwrap();
+        let secret = vault.share_secret();
+        // As this version sends it, and as an older one did: the saved
+        // file, with the level in it.
+        let sent = [
+            ("moved copy", vault.moved_copy().unwrap()),
+            ("saved file", vault.saved_bytes().unwrap()),
+        ];
+        for (how, bytes) in sent {
+            let there = VaultPaths::new(dir.path().join(how).join("vault.kdbx"));
+            std::fs::create_dir_all(there.database.parent().unwrap()).unwrap();
+            let joined = Vault::join(&there, &bytes, &secret, &s("another master")).unwrap();
+            assert_eq!(joined.ask_before_fill(), AskBeforeFill::EachLogin, "{how}");
+            let reopened = Vault::unlock(&there, &s("another master")).unwrap();
+            assert_eq!(
+                reopened.ask_before_fill(),
+                AskBeforeFill::EachLogin,
+                "{how}"
+            );
+        }
+        // The sender keeps its own.
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        assert_eq!(
+            Vault::unlock(&paths, &s("master"))
+                .unwrap()
+                .ask_before_fill(),
+            AskBeforeFill::Never
         );
     }
 

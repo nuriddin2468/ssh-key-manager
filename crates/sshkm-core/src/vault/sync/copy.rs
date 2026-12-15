@@ -97,8 +97,9 @@ impl Vault {
     }
 
     /// The database as it goes to a new device of the user's, which makes
-    /// it its vault: whole, but not compressed, so that the receiver reads
-    /// it within bounds ([`check_moved`]). Fails with [`Error::Conflict`]
+    /// it its vault: whole but for this computer's own level of asking
+    /// before a fill, and not compressed, so that the receiver reads it
+    /// within bounds ([`check_moved`]). Fails with [`Error::Conflict`]
     /// if the file changed on disk since it was read here.
     pub fn moved_copy(&self) -> Result<Zeroizing<Vec<u8>>> {
         let on_disk = read_database(&self.paths.database)?;
@@ -107,6 +108,7 @@ impl Vault {
         }
         let mut db = self.db.clone();
         db.config.compression_config = CompressionConfig::None;
+        super::super::browsers::forget_ask_before_fill(&mut db);
         Ok(Zeroizing::new(serialize(&db, &self.secret)?))
     }
 }

@@ -2,9 +2,12 @@
 
 /**
  * How often the user is asked before a paired browser fills a login, from
- * the strictest to the loosest. It is kept in the vault, in database custom
- * data, which never syncs ([`Vault::sync_copy`]): only someone who can open
- * the vault can change it, and a value this version doesn't know reads as
- * the strictest.
+ * the strictest to the loosest. It is this computer's own choice, kept in
+ * the vault, in database custom data: it never syncs ([`Vault::sync_copy`])
+ * and doesn't move with the vault to another device ([`Vault::moved_copy`],
+ * and [`Vault::join`] forgets it whatever the sender put in). Changing it
+ * takes the unlocked vault, and the app asks for a yes in a system dialog
+ * before it asks less; a value this version doesn't know reads as the
+ * strictest.
  */
 export type AskBeforeFill = "eachLogin" | "onceAfterUnlock" | "never";

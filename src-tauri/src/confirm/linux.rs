@@ -16,9 +16,10 @@
 //! right, as GNOME orders them, and one of the two is the default (Return,
 //! the focus, and the theme's highlight). Only the acting answer is a yes:
 //! Escape, closing the window, and a dialog that goes away unanswered are
-//! no. While the main window is shown, the dialog is modal and belongs to
-//! it, so the page gets no input; while it is hidden, the dialog is a window
-//! of its own. One question is open at a time.
+//! no. While the main window has the keyboard focus, the dialog is modal
+//! and belongs to it, so the page gets no input; otherwise it is a window
+//! of its own. Only keys typed in the dialog count. One question is open at
+//! a time.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -60,17 +61,21 @@ pub(super) fn ask(app: &AppHandle, question: Question) -> (bool, Duration) {
     )
 }
 
-/// The main window, if it is shown and not minimized: the dialog belongs to
-/// it then. Window managers don't show a dialog whose parent is minimized,
-/// and nothing would answer it, so a minimized window counts as hidden.
-/// Called on GTK's thread once the question's turn has come, so it is what
-/// the screen shows when the dialog opens.
+/// The main window, if it has the keyboard focus: the dialog belongs to it
+/// then, as when the page asked. Otherwise (hidden in the tray, minimized,
+/// on another workspace, or the user is in another app) the dialog is a
+/// window of its own: window managers don't show a dialog whose parent is
+/// hidden, the app can't bring the parent back on Wayland, and nothing would
+/// answer it. Focus is the state both X11 and Wayland report (Wayland has no
+/// "minimized"). Called on GTK's thread once the question's turn has come,
+/// so it is what the screen shows when the dialog opens.
 fn shown_main_window(app: &AppHandle) -> Option<gtk::Window> {
-    let window = app.get_webview_window("main")?.gtk_window().ok()?;
-    let minimized = window
-        .window()
-        .is_none_or(|window| window.state().contains(gtk::gdk::WindowState::ICONIFIED));
-    (window.is_visible() && !minimized).then(|| window.upcast())
+    parent_for(app.get_webview_window("main")?.gtk_window().ok()?.upcast())
+}
+
+/// `window`, if a dialog may belong to it: shown, with the keyboard focus.
+fn parent_for(window: gtk::Window) -> Option<gtk::Window> {
+    (window.is_visible() && window.is_active()).then_some(window)
 }
 
 /// Asks from GTK's own thread, which no caller does today (they all wait
@@ -279,6 +284,7 @@ mod tests {
         two_questions_at_once_take_turns();
         keys_typed_in_other_windows_answer_nothing();
         the_first_second_starts_when_the_dialog_shows();
+        only_a_focused_window_gets_the_dialog();
         a_second_question_on_gtks_thread_is_no();
         pictures_for_review();
     }
@@ -524,6 +530,28 @@ mod tests {
         assert!(finish(asking).0, "Return typed in the dialog");
         other.close();
         parent.close();
+        settle();
+    }
+
+    /// The main window gets the dialog only while it has the keyboard
+    /// focus: hidden, or with another window focused (the user is elsewhere,
+    /// or it is minimized), the dialog is a window of its own.
+    fn only_a_focused_window_gets_the_dialog() {
+        let main = gtk::Window::new(gtk::WindowType::Toplevel);
+        assert!(parent_for(main.clone()).is_none(), "hidden");
+        main.show();
+        main.present();
+        settle();
+        assert!(main.is_active(), "the display gave the window the focus");
+        assert_eq!(parent_for(main.clone()).as_ref(), Some(&main));
+        let elsewhere = gtk::Window::new(gtk::WindowType::Toplevel);
+        elsewhere.show();
+        elsewhere.present();
+        settle();
+        assert!(!main.is_active());
+        assert!(parent_for(main.clone()).is_none(), "not focused");
+        elsewhere.close();
+        main.close();
         settle();
     }
 

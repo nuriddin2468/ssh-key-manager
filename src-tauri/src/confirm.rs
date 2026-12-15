@@ -170,20 +170,25 @@ fn language_code(language: &str) -> Option<u8> {
 }
 
 /// The language in `file`, read at start: only a plain file, and only its
-/// first bytes, so that nothing else put there (a pipe, a huge file) can hold
-/// the start up.
+/// first bytes, so that nothing else put there (a pipe, a link, a huge file)
+/// can hold the start up. On Unix it is opened without waiting for a writer
+/// and without following a link, and what was opened is checked.
 fn read_language(file: &Path) -> Option<u8> {
     use std::io::Read as _;
 
-    if !std::fs::symlink_metadata(file).ok()?.is_file() {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW);
+    }
+    let opened = options.open(file).ok()?;
+    if !opened.metadata().ok()?.is_file() {
         return None;
     }
     let mut text = String::new();
-    std::fs::File::open(file)
-        .ok()?
-        .take(16)
-        .read_to_string(&mut text)
-        .ok()?;
+    opened.take(16).read_to_string(&mut text).ok()?;
     language_code(text.trim())
 }
 
@@ -475,6 +480,26 @@ mod tests {
         // Only a plain file.
         std::fs::remove_file(&file).unwrap();
         std::fs::create_dir(&file).unwrap();
+        assert_eq!(read_language(&file), None);
+    }
+
+    /// A pipe or a link put where the language is kept doesn't hold the
+    /// start up, and isn't read.
+    #[cfg(unix)]
+    #[test]
+    fn the_language_copy_is_never_a_pipe_or_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(LANGUAGE_FILE);
+        let pipe = std::process::Command::new("mkfifo")
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(pipe.success());
+        assert_eq!(read_language(&file), None);
+        std::fs::remove_file(&file).unwrap();
+        let real = dir.path().join("elsewhere");
+        save_language(&real, 1);
+        std::os::unix::fs::symlink(&real, &file).unwrap();
         assert_eq!(read_language(&file), None);
     }
 

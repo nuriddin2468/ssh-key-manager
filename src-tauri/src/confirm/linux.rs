@@ -48,30 +48,40 @@ pub(super) struct Question {
 /// `act`, and how long the dialog had been open by then.
 pub(super) fn ask(app: &AppHandle, question: Question) -> (bool, Duration) {
     let name = app.package_info().name.clone();
-    let window = app
-        .get_webview_window("main")
-        .filter(|window| window.is_visible().unwrap_or(false));
-    let parent = move || {
-        window
-            .and_then(|window| window.gtk_window().ok())
-            .map(Cast::upcast::<gtk::Window>)
-    };
     if gtk::is_initialized_main_thread() {
-        return here(&question, &name, parent().as_ref());
+        return here(&question, &name, || shown_main_window(app));
     }
+    let main = app.clone();
     from_elsewhere(
         |show| app.run_on_main_thread(show).is_ok(),
         question,
         name,
-        parent,
+        move || shown_main_window(&main),
     )
+}
+
+/// The main window, if it is shown and not minimized: the dialog belongs to
+/// it then. Window managers don't show a dialog whose parent is minimized,
+/// and nothing would answer it, so a minimized window counts as hidden.
+/// Called on GTK's thread once the question's turn has come, so it is what
+/// the screen shows when the dialog opens.
+fn shown_main_window(app: &AppHandle) -> Option<gtk::Window> {
+    let window = app.get_webview_window("main")?.gtk_window().ok()?;
+    let minimized = window
+        .window()
+        .is_none_or(|window| window.state().contains(gtk::gdk::WindowState::ICONIFIED));
+    (window.is_visible() && !minimized).then(|| window.upcast())
 }
 
 /// Asks from GTK's own thread, which no caller does today (they all wait
 /// for the answer elsewhere): the main loop can't run while this waits, so
 /// the dialog runs a loop of its own. If another question is open, this one
 /// is a no, as waiting for that one here would stop the loop it needs.
-fn here(question: &Question, name: &str, parent: Option<&gtk::Window>) -> (bool, Duration) {
+fn here(
+    question: &Question,
+    name: &str,
+    parent: impl FnOnce() -> Option<gtk::Window>,
+) -> (bool, Duration) {
     let _turn = match ONE_AT_A_TIME.try_lock() {
         Ok(turn) => turn,
         Err(TryLockError::Poisoned(turn)) => turn.into_inner(),
@@ -80,7 +90,7 @@ fn here(question: &Question, name: &str, parent: Option<&gtk::Window>) -> (bool,
             return (false, Duration::ZERO);
         }
     };
-    let dialog = build(question, name, parent);
+    let dialog = build(question, name, parent().as_ref());
     dialog.show_all();
     let opened = Instant::now();
     let response = dialog.run();
@@ -164,12 +174,30 @@ fn build(question: &Question, name: &str, parent: Option<&gtk::Window>) -> gtk::
     if let Some(button) = dialog.widget_for_response(default) {
         button.style_context().add_class("suggested-action");
     }
+    // While the dialog is modal, GTK hands it the keys typed in any other
+    // window of the app (the page, the quick search window, which stays on
+    // top), and Return there would choose the default answer. Only keys
+    // typed in the dialog itself count.
+    dialog.connect_key_press_event(only_its_own_keys);
+    dialog.connect_key_release_event(only_its_own_keys);
     if parent.is_none() {
+        // On X11; Wayland leaves where the window goes to the compositor.
         dialog.set_position(gtk::WindowPosition::Center);
         dialog.set_keep_above(true);
         dialog.set_urgency_hint(true);
     }
     dialog
+}
+
+/// Lets a key through only if it was typed in `dialog`'s own window.
+fn only_its_own_keys(
+    dialog: &gtk::MessageDialog,
+    key: &gtk::gdk::EventKey,
+) -> gtk::glib::Propagation {
+    match (key.window(), dialog.window()) {
+        (Some(typed_in), Some(own)) if typed_in == own => gtk::glib::Propagation::Proceed,
+        _ => gtk::glib::Propagation::Stop,
+    }
 }
 
 /// Takes an answered dialog away at once, and destroys it. `close`
@@ -232,10 +260,15 @@ mod tests {
 
     /// Everything that needs GTK, in one test: GTK runs on the one thread
     /// that started it. Needs a display (e.g. `xvfb-run cargo test`);
-    /// without one it says so and checks nothing.
+    /// without one it says so and checks nothing, unless `SSHKM_GTK_TESTS`
+    /// is set, as on CI, where it fails.
     #[test]
     fn the_dialog_is_plain_answers_only_with_its_button_and_never_stacks() {
         if gtk::init().is_err() {
+            assert!(
+                std::env::var_os("SSHKM_GTK_TESTS").is_none(),
+                "SSHKM_GTK_TESTS is set, and GTK finds no display"
+            );
             eprintln!("no display: the GTK dialog is not checked");
             return;
         }
@@ -244,6 +277,8 @@ mod tests {
         keys_answer_on_gtks_thread();
         answers_reach_another_thread();
         two_questions_at_once_take_turns();
+        keys_typed_in_other_windows_answer_nothing();
+        the_first_second_starts_when_the_dialog_shows();
         a_second_question_on_gtks_thread_is_no();
         pictures_for_review();
     }
@@ -363,45 +398,56 @@ mod tests {
         let ignored = Rc::new(Cell::new(false));
         press_soon(key::Return, &ignored);
         assert!(
-            here(&question(true), NAME, None).0,
+            here(&question(true), NAME, || None).0,
             "Return on the acting default"
         );
         press_soon(key::Return, &ignored);
         assert!(
-            !here(&question(false), NAME, None).0,
+            !here(&question(false), NAME, || None).0,
             "Return on the other default"
         );
         press_soon(key::Escape, &ignored);
-        assert!(!here(&question(true), NAME, None).0, "Escape");
+        assert!(!here(&question(true), NAME, || None).0, "Escape");
         settle();
         assert!(!ignored.get(), "a key left the dialog open");
         assert!(!any_dialog_left());
     }
 
-    /// Asks from another thread, and answers on this one (GTK's) with
-    /// `answer` once the dialog is open.
-    fn ask_from_another_thread(answer: impl Fn(&gtk::MessageDialog)) -> (bool, Duration) {
-        let asking = thread::spawn(|| {
+    /// Asks `question` from another thread, as the app's callers do, with
+    /// `parent` made on GTK's thread when the dialog's turn comes.
+    fn start_asking(
+        question: Question,
+        parent: impl FnOnce() -> Option<gtk::Window> + Send + 'static,
+    ) -> thread::JoinHandle<(bool, Duration)> {
+        thread::spawn(move || {
             from_elsewhere(
                 |show| {
                     gtk::glib::MainContext::default().invoke(show);
                     true
                 },
-                question(true),
+                question,
                 NAME.into(),
-                || None,
+                parent,
             )
-        });
+        })
+    }
+
+    /// Runs GTK's loop on this thread until a question dialog is open.
+    fn wait_open() -> gtk::MessageDialog {
         let until = Instant::now() + Duration::from_secs(10);
-        let dialog = loop {
+        loop {
             settle();
             if let Some(dialog) = open_dialog() {
-                break dialog;
+                return dialog;
             }
             assert!(Instant::now() < until, "the dialog never opened");
-        };
-        thread::sleep(Duration::from_millis(50));
-        answer(&dialog);
+        }
+    }
+
+    /// Runs GTK's loop until `asking` has its answer, and checks that no
+    /// dialog is left.
+    fn finish(asking: thread::JoinHandle<(bool, Duration)>) -> (bool, Duration) {
+        let until = Instant::now() + Duration::from_secs(10);
         while !asking.is_finished() {
             assert!(Instant::now() < until, "the answer never came");
             settle();
@@ -409,6 +455,89 @@ mod tests {
         settle();
         assert!(!any_dialog_left(), "the dialog stays after its answer");
         asking.join().unwrap()
+    }
+
+    /// Asks from another thread, and answers on this one (GTK's) with
+    /// `answer` once the dialog is open.
+    fn ask_from_another_thread(answer: impl Fn(&gtk::MessageDialog)) -> (bool, Duration) {
+        let asking = start_asking(question(true), || None);
+        let dialog = wait_open();
+        thread::sleep(Duration::from_millis(50));
+        answer(&dialog);
+        finish(asking)
+    }
+
+    /// Types `key` in `window` as a user would: the event goes through
+    /// GTK's own delivery, which hands keys to a modal dialog's grab, and
+    /// its key bindings, which match the key's hardware code.
+    fn type_key(window: &impl IsA<gtk::Widget>, key: gdk::keys::Key) {
+        use gtk::glib::translate::ToGlibPtr;
+
+        let typed_in = window.as_ref().window().expect("a shown window");
+        let display = typed_in.display();
+        let code = gdk::Keymap::for_display(&display)
+            .expect("a keymap")
+            .entries_for_keyval(*key)
+            .first()
+            .expect("a key for it")
+            .keycode();
+        let keyboard = display.default_seat().and_then(|seat| seat.keyboard());
+        for kind in [gdk::EventType::KeyPress, gdk::EventType::KeyRelease] {
+            let mut event = gdk::Event::new(kind);
+            event.set_device(keyboard.as_ref());
+            let raw: &mut gdk::ffi::GdkEventKey =
+                event.downcast_mut::<gdk::EventKey>().unwrap().as_mut();
+            raw.window = typed_in.to_glib_full();
+            raw.keyval = *key;
+            raw.hardware_keycode = u16::try_from(code).unwrap();
+            raw.time = gtk::current_event_time();
+            gtk::main_do_event(&mut event);
+        }
+    }
+
+    /// While a question is open, keys typed in another window of the app
+    /// (one shown on top, as the quick search window is) or in the window
+    /// the dialog belongs to answer nothing, even after the first second:
+    /// GTK hands them to the modal dialog, which drops them. Return typed
+    /// in the dialog itself still answers.
+    fn keys_typed_in_other_windows_answer_nothing() {
+        let other = gtk::Window::new(gtk::WindowType::Toplevel);
+        other.set_keep_above(true);
+        other.show();
+        let asking = start_asking(question(true), || {
+            let parent = gtk::Window::new(gtk::WindowType::Toplevel);
+            parent.show();
+            Some(parent)
+        });
+        let dialog = wait_open();
+        let parent = dialog.transient_for().expect("the dialog's parent");
+        // Past the first second, where a yes would count.
+        thread::sleep(super::super::MIN_ANSWER_TIME);
+        for window in [&other, &parent] {
+            for key in [key::Return, key::KP_Enter, key::space, key::Escape] {
+                type_key(window, key);
+                settle();
+                assert!(!asking.is_finished(), "{key:?} typed elsewhere answered");
+            }
+        }
+        type_key(&dialog, key::Return);
+        assert!(finish(asking).0, "Return typed in the dialog");
+        other.close();
+        parent.close();
+        settle();
+    }
+
+    /// The first second, in which a yes doesn't count, starts when the
+    /// dialog shows, not when it was asked for: a main thread kept busy
+    /// can't make a dialog seem older than it is.
+    fn the_first_second_starts_when_the_dialog_shows() {
+        let asking = start_asking(question(true), || None);
+        // GTK's thread is busy: the dialog waits to be made.
+        thread::sleep(Duration::from_millis(1500));
+        let dialog = wait_open();
+        button(&dialog, ResponseType::Accept).clicked();
+        let (yes, open) = finish(asking);
+        assert!(yes && open < super::super::MIN_ANSWER_TIME, "{open:?}");
     }
 
     fn answers_reach_another_thread() {
@@ -441,21 +570,14 @@ mod tests {
     /// the second right after the first is answered, and each answer goes
     /// to the thread that asked it.
     fn two_questions_at_once_take_turns() {
-        let ask = |title: &'static str| {
-            thread::spawn(move || {
-                from_elsewhere(
-                    |show| {
-                        gtk::glib::MainContext::default().invoke(show);
-                        true
-                    },
-                    Question {
-                        title: title.into(),
-                        ..question(true)
-                    },
-                    NAME.into(),
-                    || None,
-                )
-            })
+        let ask = |title: &str| {
+            start_asking(
+                Question {
+                    title: title.into(),
+                    ..question(true)
+                },
+                || None,
+            )
         };
         let (yes, no) = (ask("Say yes?"), ask("Say no?"));
         let until = Instant::now() + Duration::from_secs(20);
@@ -530,7 +652,10 @@ mod tests {
 
     fn a_second_question_on_gtks_thread_is_no() {
         let _open = ONE_AT_A_TIME.lock().unwrap();
-        assert_eq!(here(&question(true), NAME, None), (false, Duration::ZERO));
+        assert_eq!(
+            here(&question(true), NAME, || None),
+            (false, Duration::ZERO)
+        );
         assert!(open_dialog().is_none());
     }
 }

@@ -108,6 +108,42 @@ impl LockReason {
     }
 }
 
+/// Why the user's [session](VaultRuntime::session) ended, as the log says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEnd {
+    /// The vault locked for a reason that ends it.
+    Lock(LockReason),
+    /// Something that ends it happened while the vault was locked already.
+    LockedAlready(LockReason),
+    /// The screen locked, and the settings keep the vault unlocked then.
+    ScreenLock,
+    /// The timer didn't tick for this long: the computer was asleep.
+    Slept(Duration),
+    /// The settings point at another database file.
+    DatabaseSwitch,
+    /// The vault changed elsewhere in a way this copy can't follow.
+    ChangedElsewhere,
+}
+
+impl std::fmt::Display for SessionEnd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Lock(reason) => write!(f, "the vault locked ({reason:?})"),
+            Self::LockedAlready(reason) => {
+                write!(f, "{reason:?}, with the vault locked already")
+            }
+            Self::ScreenLock => f.write_str("the screen locked"),
+            Self::Slept(gap) => write!(
+                f,
+                "no timer tick for {} s, so the computer slept",
+                gap.as_secs()
+            ),
+            Self::DatabaseSwitch => f.write_str("another database file"),
+            Self::ChangedElsewhere => f.write_str("the vault changed elsewhere"),
+        }
+    }
+}
+
 /// The vault's runtime state, shared by all commands.
 pub struct VaultRuntime {
     data_dir: PathBuf,
@@ -117,6 +153,8 @@ pub struct VaultRuntime {
     clipboard: Mutex<ClipboardState>,
     /// Bumped whenever a session ends.
     session: AtomicU64,
+    /// Bumped whenever the vault locks, for any reason.
+    locks: AtomicU64,
     /// For [`UNLOCKED_EVENT`]; set when the timer starts.
     app: OnceLock<AppHandle>,
     /// Told after every change saved and every unlock: the managed `.env`
@@ -231,6 +269,7 @@ impl VaultRuntime {
             last_activity: Mutex::new(Moment::now()),
             clipboard: Mutex::new(ClipboardState::default()),
             session: AtomicU64::new(0),
+            locks: AtomicU64::new(0),
             app: OnceLock::new(),
             after_change: OnceLock::new(),
             after_save: OnceLock::new(),
@@ -304,9 +343,19 @@ impl VaultRuntime {
         self.session.load(Ordering::SeqCst)
     }
 
-    /// Ends the user's [session](Self::session).
-    pub fn end_session(&self) {
-        self.session.fetch_add(1, Ordering::SeqCst);
+    /// A number that changes whenever the vault locks, whatever the reason,
+    /// inactivity and minimising included: a browser allowed to fill every
+    /// login after an unlock is allowed until then.
+    pub fn locks(&self) -> u64 {
+        self.locks.load(Ordering::SeqCst)
+    }
+
+    /// Ends the user's [session](Self::session), and says why in the log:
+    /// a browser asked again within what looked like one session shows what
+    /// ended it. Nothing about the vault's contents goes there.
+    pub fn end_session(&self, why: SessionEnd) {
+        let ended = self.session.fetch_add(1, Ordering::SeqCst);
+        log::info!("session {ended} ended: {why}");
     }
 
     pub fn settings(&self) -> VaultSettings {
@@ -347,7 +396,7 @@ impl VaultRuntime {
     /// Points the settings at another database file and saves them. The
     /// default place is stored as `None`, so it follows the data folder.
     pub fn set_database(&self, database: &Path) -> AppResult<VaultSettings> {
-        self.end_session();
+        self.end_session(SessionEnd::DatabaseSwitch);
         let mut settings = self.settings();
         settings.database =
             (database != self.default_paths().database).then(|| database.to_path_buf());
@@ -409,16 +458,27 @@ impl VaultRuntime {
     /// The `.env` files written only while it is unlocked go first
     /// ([`VaultHooks::before_lock`]).
     pub fn lock(&self, app: &AppHandle, reason: LockReason) {
-        if reason.ends_session() {
-            self.end_session();
+        self.lock_ending_session(app, reason, reason.ends_session());
+    }
+
+    /// [`Self::lock`], ending the session if `end_session`: not when the
+    /// caller ended it already. One line in the log either way.
+    fn lock_ending_session(&self, app: &AppHandle, reason: LockReason, end_session: bool) {
+        let unlocked = self.is_unlocked();
+        if end_session {
+            self.end_session(if unlocked {
+                SessionEnd::Lock(reason)
+            } else {
+                SessionEnd::LockedAlready(reason)
+            });
         }
-        if self.is_unlocked()
-            && let Some(hooks) = self.hooks.get()
-        {
+        if unlocked && let Some(hooks) = self.hooks.get() {
             (hooks.before_lock)();
         }
         if self.lock_now() {
-            log::info!("vault locked ({reason:?})");
+            if !end_session {
+                log::info!("vault locked ({reason:?})");
+            }
             let _ = app.emit(LOCKED_EVENT, reason);
         }
     }
@@ -429,6 +489,7 @@ impl VaultRuntime {
         let Some(vault) = lock(&self.unlocked).take() else {
             return false;
         };
+        self.locks.fetch_add(1, Ordering::SeqCst);
         // What another computer changed meanwhile shows while it is locked.
         self.remember_projects(&vault);
         drop(vault);
@@ -592,7 +653,7 @@ impl VaultRuntime {
             if error.code() == ErrorCode::WrongPassphrase {
                 guard.take();
                 drop(guard);
-                self.end_session();
+                self.end_session(SessionEnd::ChangedElsewhere);
                 self.clear_copied_secret();
                 self.lost();
                 on_changed();
@@ -795,15 +856,16 @@ impl VaultRuntime {
             loop {
                 thread::sleep(TICK);
                 let now = SystemTime::now();
-                let slept = now
-                    .duration_since(last_tick)
-                    .is_ok_and(|gap| gap > SLEEP_GAP);
+                // A clock set back is no sleep.
+                let gap = now.duration_since(last_tick).unwrap_or_default();
+                let slept = gap > SLEEP_GAP;
                 last_tick = now;
                 if slept {
-                    runtime.end_session();
+                    runtime.end_session(SessionEnd::Slept(gap));
                 }
                 if let Some(reason) = runtime.lock_due(slept) {
-                    runtime.lock(&app, reason);
+                    // A sleep ended the session just now.
+                    runtime.lock_ending_session(&app, reason, reason.ends_session() && !slept);
                 }
             }
         });
@@ -973,6 +1035,45 @@ mod tests {
             .set_database(&dir.path().join("other.kdbx"))
             .unwrap();
         assert_ne!(runtime.session(), before, "another vault, another session");
+    }
+
+    #[test]
+    fn a_session_end_says_why_and_nothing_else() {
+        assert_eq!(
+            SessionEnd::Lock(LockReason::ScreenLock).to_string(),
+            "the vault locked (ScreenLock)"
+        );
+        assert_eq!(
+            SessionEnd::LockedAlready(LockReason::Manual).to_string(),
+            "Manual, with the vault locked already"
+        );
+        assert_eq!(SessionEnd::ScreenLock.to_string(), "the screen locked");
+        assert_eq!(
+            SessionEnd::Slept(Duration::from_secs(75)).to_string(),
+            "no timer tick for 75 s, so the computer slept"
+        );
+        assert_eq!(
+            SessionEnd::DatabaseSwitch.to_string(),
+            "another database file"
+        );
+        assert_eq!(
+            SessionEnd::ChangedElsewhere.to_string(),
+            "the vault changed elsewhere"
+        );
+    }
+
+    #[test]
+    fn every_lock_counts_and_nothing_else_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = runtime(&dir.path().join("data"), &dir.path().join("vault.kdbx"));
+        let (vault, _) = Vault::create(&runtime.paths(), &s("master")).unwrap();
+        let before = runtime.locks();
+        assert!(!runtime.lock_now());
+        runtime.end_session(SessionEnd::DatabaseSwitch);
+        assert_eq!(runtime.locks(), before);
+        runtime.set_unlocked(vault);
+        assert!(runtime.lock_now());
+        assert_eq!(runtime.locks(), before + 1);
     }
 
     #[test]

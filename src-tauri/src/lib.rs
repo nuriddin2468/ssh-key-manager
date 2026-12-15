@@ -361,6 +361,7 @@ pub fn run() {
             commands::browser::browser_set_enabled,
             commands::browser::browser_answer_pairing,
             commands::browser::browser_revoke,
+            commands::browser::browser_set_ask_before_fill,
             commands::background::background_status,
             commands::background::background_set_enabled,
             commands::autostart::autostart_status,
@@ -471,6 +472,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let paths = SshPaths::detect()?;
     let hosts_file = hosts_file::system_path();
     let data_dir = app.path().app_data_dir()?;
+    // The dialogs and the tray speak the page's language before it loads.
+    confirm::install_language(&data_dir);
     let backup_dir = data_dir.join("backups");
     // What a crash cut short may have left a secret in a temporary file.
     for dir in [&paths.dir, &data_dir, &backup_dir] {

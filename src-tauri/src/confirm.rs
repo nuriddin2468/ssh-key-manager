@@ -5,27 +5,48 @@
 //! page can neither click it nor change its text. Every text shown here is
 //! built in Rust; the page only chooses the language.
 //!
+//! On macOS and Windows the dialog plugin draws them; on Linux the app draws
+//! them with GTK itself ([`linux`] says why).
+//!
 //! The page can choose when a dialog opens, though, and the approving button
 //! is the default one (Return): rfd adds it first, and neither rfd nor the
 //! dialog plugin can pick another default. Putting Cancel first instead would
-//! turn Escape and closing the dialog into a yes on Windows and Linux, where
-//! the plugin reports those as the second button. So a yes that comes within
-//! a second of the dialog appearing doesn't count, and the dialog is shown
-//! again: it may have been a key press or click meant for the page.
+//! turn Escape and closing the dialog into a yes on Windows, where the plugin
+//! reports those as the second button. So a yes that comes within a second
+//! of the dialog appearing doesn't count, and the dialog is shown again: it
+//! may have been a key press or click meant for the page. The Linux dialogs
+//! keep the same default and the same rule.
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
+#[cfg(not(target_os = "linux"))]
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_os = "linux"))]
+use std::time::Instant;
 
-use sshkm_core::ErrorCode;
+use sshkm_core::{ErrorCode, fsutil};
 use tauri::{AppHandle, Manager};
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::error::{AppError, AppResult};
 
-/// The interface language: 0 English, 1 Russian, 2 Uzbek.
-static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+#[cfg(target_os = "linux")]
+mod linux;
+
+/// The interface language: 0 English, 1 Russian, 2 Uzbek; [`UNKNOWN`]
+/// (English) until the page or the copy in the data folder tells it.
+static LANGUAGE: AtomicU8 = AtomicU8::new(UNKNOWN);
+/// The language the copy in the data folder names, so that it is written
+/// only when the page's language changes.
+static SAVED: AtomicU8 = AtomicU8::new(UNKNOWN);
+const UNKNOWN: u8 = u8::MAX;
+/// The copy of the page's language in the data folder: the dialogs and the
+/// tray menu use it before any page told the language, e.g. when the app
+/// starts in the tray or a browser starts it.
+const LANGUAGE_FILE: &str = "language";
 
 /// A yes given sooner than this after the dialog appeared is not taken.
 const MIN_ANSWER_TIME: Duration = Duration::from_secs(1);
@@ -112,20 +133,77 @@ pub fn invisible(c: char) -> bool {
 }
 
 /// Follows the interface's language (`en`, `ru` or `uz`; anything else is
-/// English).
+/// English), and keeps a copy in the data folder for the next start.
 #[tauri::command]
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Tauri passes command arguments by value"
 )]
 pub fn set_ui_language(app: AppHandle, language: &str) {
-    let code = match language {
-        "ru" => 1,
-        "uz" => 2,
-        _ => 0,
-    };
+    let code = language_code(language).unwrap_or(0);
     LANGUAGE.store(code, Ordering::Relaxed);
+    if SAVED.swap(code, Ordering::Relaxed) != code
+        && let Ok(dir) = app.path().app_data_dir()
+    {
+        save_language(&dir.join(LANGUAGE_FILE), code);
+    }
     crate::tray::refresh(&app);
+}
+
+/// Takes the language the page last told from the data folder, unless a
+/// page told it already. Call it at start, before the tray and any dialog.
+pub fn install_language(data_dir: &Path) {
+    let Some(code) = read_language(&data_dir.join(LANGUAGE_FILE)) else {
+        return;
+    };
+    SAVED.store(code, Ordering::Relaxed);
+    let _ = LANGUAGE.compare_exchange(UNKNOWN, code, Ordering::Relaxed, Ordering::Relaxed);
+}
+
+fn language_code(language: &str) -> Option<u8> {
+    match language {
+        "en" => Some(0),
+        "ru" => Some(1),
+        "uz" => Some(2),
+        _ => None,
+    }
+}
+
+/// The language in `file`, read at start: only a plain file, and only its
+/// first bytes, so that nothing else put there (a pipe, a link, a huge file)
+/// can hold the start up. On Unix it is opened without waiting for a writer
+/// and without following a link, and what was opened is checked.
+fn read_language(file: &Path) -> Option<u8> {
+    use std::io::Read as _;
+
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(nix::libc::O_NONBLOCK | nix::libc::O_NOFOLLOW);
+    }
+    let opened = options.open(file).ok()?;
+    if !opened.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    opened.take(16).read_to_string(&mut text).ok()?;
+    language_code(text.trim())
+}
+
+fn save_language(file: &Path, code: u8) {
+    let name = match code {
+        1 => "ru",
+        2 => "uz",
+        _ => "en",
+    };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(error) = fsutil::atomic_write(file, format!("{name}\n").as_bytes(), 0o600) {
+        log::warn!("language: not saved ({error})");
+    }
 }
 
 /// Shows `body` in a native dialog and returns `Ok` only if the user chose
@@ -182,6 +260,23 @@ fn ask(mut show: impl FnMut(bool) -> (bool, Duration)) -> bool {
 
 /// Shows one dialog and waits for it to close: whether the user chose
 /// `approve`, and how long the dialog had been open by then.
+#[cfg(target_os = "linux")]
+fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -> (bool, Duration) {
+    linux::ask(
+        app,
+        linux::Question {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            act: approve.to_owned(),
+            other: cancel.to_owned(),
+            act_is_default: true,
+        },
+    )
+}
+
+/// Shows one dialog and waits for it to close: whether the user chose
+/// `approve`, and how long the dialog had been open by then.
+#[cfg(not(target_os = "linux"))]
 fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -> (bool, Duration) {
     let mut dialog = app
         .dialog()
@@ -221,11 +316,11 @@ fn show(app: &AppHandle, title: &str, body: &str, approve: &str, cancel: &str) -
 /// again). Escape and closing the dialog are `keep`. For a question whose
 /// safe answer is no. Blocks like [`require`].
 ///
-/// The dialog plugin reports Escape as the second button, so this one is
-/// drawn with `rfd` itself: `keep` first, so it is the default, and anything
-/// but a click on `act` is no. Where `rfd` names the buttons it reports
-/// (macOS, Windows, and on Linux only its blocking dialog: the other one
-/// reports a click on `act` and Escape alike), Escape is told apart.
+/// The dialog plugin reports Escape as the second button, so on macOS and
+/// Windows this one is drawn with `rfd` itself: `keep` first, so it is the
+/// default, and anything but a click on `act` is no; `rfd` names the button
+/// chosen there, so Escape is told apart. On Linux it is the app's own GTK
+/// dialog ([`linux`]), with `keep` as its default.
 pub fn ask_default_no(
     app: &AppHandle,
     title: &Localized,
@@ -252,12 +347,14 @@ pub fn ask_default_no(
 }
 
 /// The buttons of [`ask_default_no`]'s dialog: `keep` first, the default.
+#[cfg(not(target_os = "linux"))]
 fn default_no_buttons(act: &str, keep: &str) -> rfd::MessageButtons {
     rfd::MessageButtons::OkCancelCustom(keep.to_owned(), act.to_owned())
 }
 
 /// Whether `result` is a click on `act`: Escape, closing the dialog and
 /// the other button are not.
+#[cfg(not(target_os = "linux"))]
 fn chose(result: &rfd::MessageDialogResult, act: &str) -> bool {
     matches!(result, rfd::MessageDialogResult::Custom(label) if label == act)
 }
@@ -265,25 +362,25 @@ fn chose(result: &rfd::MessageDialogResult, act: &str) -> bool {
 /// Shows one [`ask_default_no`] dialog and waits for it to close: whether
 /// the user chose `act`, and how long the dialog had been open by then.
 ///
-/// Linux: `rfd`'s blocking dialog, on its own GTK thread, as the plugin's
-/// dialogs are. Its asynchronous one reports both a click on the second
-/// button and Escape as `Cancel`, so "Fill in" could never be told apart.
+/// Linux: the app's own GTK dialog, `keep` the default and on the left.
 #[cfg(target_os = "linux")]
 fn show_default_no(
-    _app: &AppHandle,
+    app: &AppHandle,
     title: &str,
     body: &str,
     act: &str,
     keep: &str,
 ) -> (bool, Duration) {
-    let opened = Instant::now();
-    let result = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title(title)
-        .set_description(body)
-        .set_buttons(default_no_buttons(act, keep))
-        .show();
-    (chose(&result, act), opened.elapsed())
+    linux::ask(
+        app,
+        linux::Question {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            act: act.to_owned(),
+            other: keep.to_owned(),
+            act_is_default: false,
+        },
+    )
 }
 
 /// Shows one [`ask_default_no`] dialog and waits for it to close: whether
@@ -338,6 +435,7 @@ fn show_default_no(
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "linux"))]
     #[test]
     fn only_a_click_on_the_action_is_a_yes() {
         // The safe answer comes first, so it is the default (Return).
@@ -360,6 +458,49 @@ mod tests {
         ] {
             assert!(!chose(&other, "Fill in"), "{other:?}");
         }
+    }
+
+    #[test]
+    fn the_language_copy_reads_what_it_saves() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("nested").join(LANGUAGE_FILE);
+        assert_eq!(read_language(&file), None);
+        for code in [1, 2, 0] {
+            save_language(&file, code);
+            assert_eq!(read_language(&file), Some(code));
+        }
+        std::fs::write(&file, "de\n").unwrap();
+        assert_eq!(read_language(&file), None, "not a language of the app");
+        // Only the first bytes are read.
+        let mut long = b"ru".to_vec();
+        long.resize(1 << 20, b' ');
+        long.extend_from_slice(b"x");
+        std::fs::write(&file, &long).unwrap();
+        assert_eq!(read_language(&file), Some(1));
+        // Only a plain file.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert_eq!(read_language(&file), None);
+    }
+
+    /// A pipe or a link put where the language is kept doesn't hold the
+    /// start up, and isn't read.
+    #[cfg(unix)]
+    #[test]
+    fn the_language_copy_is_never_a_pipe_or_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(LANGUAGE_FILE);
+        let pipe = std::process::Command::new("mkfifo")
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(pipe.success());
+        assert_eq!(read_language(&file), None);
+        std::fs::remove_file(&file).unwrap();
+        let real = dir.path().join("elsewhere");
+        save_language(&real, 1);
+        std::os::unix::fs::symlink(&real, &file).unwrap();
+        assert_eq!(read_language(&file), None);
     }
 
     #[test]

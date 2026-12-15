@@ -1,7 +1,9 @@
 // Browser autofill for `pnpm dev` (see backend.ts): the settings section's
-// status, turning it on and off, and revoking paired browsers. The pairing
-// dialog has its own preview: `?open=pairing`.
+// status, turning it on and off, how often to ask before a fill, and
+// revoking paired browsers. The pairing dialog has its own preview:
+// `?open=pairing`.
 
+import type { AskBeforeFill } from '@/bindings/AskBeforeFill';
 import type { BrowserStatus } from '@/bindings/BrowserStatus';
 import type { PairedBrowser } from '@/bindings/PairedBrowser';
 import type { VaultStatus } from '@/bindings/VaultStatus';
@@ -10,6 +12,7 @@ import { vaultHandlers } from './vault';
 type Handler = (args: Record<string, unknown>) => unknown;
 
 let enabled = true;
+let askBeforeFill: AskBeforeFill = 'eachLogin';
 let paired: PairedBrowser[] = [
   {
     id: 'mock-chrome-0123456789',
@@ -41,6 +44,7 @@ async function status(): Promise<BrowserStatus> {
       { name: 'Microsoft Edge', registered: false },
     ],
     paired: (await unlocked()) ? paired : null,
+    askBeforeFill: (await unlocked()) ? askBeforeFill : null,
     pairing: null,
   };
 }
@@ -54,5 +58,10 @@ export const browserHandlers: Record<string, Handler> = {
   browser_answer_pairing: () => undefined,
   browser_revoke: (args) => {
     paired = paired.filter((browser) => browser.id !== args.id);
+  },
+  // The app asks in a native dialog before asking less; the mock takes the yes.
+  browser_set_ask_before_fill: (args) => {
+    askBeforeFill = args.ask as AskBeforeFill;
+    return status();
   },
 };

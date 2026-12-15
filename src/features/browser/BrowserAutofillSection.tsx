@@ -1,18 +1,30 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { ExternalLink, Globe, RotateCcw, TriangleAlert } from 'lucide-react';
+import {
+  ExternalLink,
+  Globe,
+  RotateCcw,
+  Shield,
+  ShieldCheck,
+  ShieldOff,
+  TriangleAlert,
+} from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { toastError, useAppMutation } from '@/api/useAppMutation';
 import { useDialogs } from '@/app/dialogs';
+import type { AskBeforeFill } from '@/bindings/AskBeforeFill';
 import type { PairedBrowser } from '@/bindings/PairedBrowser';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
+import { useVaultMutation } from '@/features/passwords/vault';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { useBrowserStatus } from './queries';
 
@@ -21,6 +33,32 @@ export const CHROME_WEB_STORE =
   'https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb';
 /** The extension's page on addons.mozilla.org, which picks the user's language itself. */
 export const FIREFOX_ADD_ONS = 'https://addons.mozilla.org/firefox/addon/ssh-key-manager/';
+
+/** How often the app asks before a browser fills a login, from the most to the least. */
+const ASK_LEVELS = [
+  'eachLogin',
+  'onceAfterUnlock',
+  'never',
+] as const satisfies readonly AskBeforeFill[];
+
+const ASK_LABEL = {
+  eachLogin: 'browser.askEachLogin',
+  onceAfterUnlock: 'browser.askOnceAfterUnlock',
+  never: 'browser.askNever',
+} as const satisfies Record<AskBeforeFill, string>;
+
+/** Less of a shield the less the app asks. */
+const ASK_ICON = {
+  eachLogin: ShieldCheck,
+  onceAfterUnlock: Shield,
+  never: ShieldOff,
+} as const satisfies Record<AskBeforeFill, unknown>;
+
+const ASK_HINT = {
+  eachLogin: 'browser.askEachLoginHint',
+  onceAfterUnlock: 'browser.askOnceAfterUnlockHint',
+  never: 'browser.askNeverHint',
+} as const satisfies Record<AskBeforeFill, string>;
 
 /**
  * Browser autofill on the Settings page: the switch, which browsers can
@@ -36,6 +74,9 @@ export function BrowserAutofillSection() {
   const [confirm, setConfirm] = useState<PairedBrowser | null>(null);
 
   const toggle = useAppMutation((enabled: boolean) => api.browserSetEnabled(enabled));
+  // Asking less is confirmed in a native dialog; a no leaves the setting as it
+  // was and, as every declined confirmation, says nothing.
+  const setAsk = useVaultMutation((ask: AskBeforeFill) => api.browserSetAskBeforeFill(ask));
   const revoke = useAppMutation((browser: PairedBrowser) => api.browserRevoke(browser.id), {
     success: (_, browser) => t('browser.disconnected', { browser: browser.browser }),
     onSuccess: () => setConfirm(null),
@@ -52,6 +93,8 @@ export function BrowserAutofillSection() {
   };
   const name = (browser: PairedBrowser) =>
     t('browser.connectedOn', { browser: browser.browser, computer: browser.computer });
+  // While the app asks, the choice shows; a no puts the saved one back.
+  const ask = setAsk.isPending ? setAsk.variables : status.askBeforeFill;
   // Setting up again can't help a copy in a temporary folder or on a mounted volume.
   const unregistered =
     !status.temporaryLocation &&
@@ -167,6 +210,50 @@ export function BrowserAutofillSection() {
                 </Button>
               ) : null}
             </Row>
+
+            {ask ? (
+              <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium">{t('browser.ask')}</span>
+                  {/* Never gives the most away: its hint reads as a warning, as the page's others do. */}
+                  <span
+                    id={`${switchId}-ask`}
+                    className={cn('text-[12px]', ask === 'never' ? 'text-warning' : 'text-subtle')}
+                  >
+                    {t(ASK_HINT[ask])}
+                  </span>
+                </span>
+                <span className="ml-auto flex shrink-0 items-center">
+                  <Select
+                    aria-label={t('browser.ask')}
+                    aria-describedby={`${switchId}-ask`}
+                    aria-busy={setAsk.isPending}
+                    size="sm"
+                    // Room for the longest level, "Один раз после разблокировки", in any system font.
+                    className="w-[280px]"
+                    value={ask}
+                    // Not disabled while the app asks: that would drop the keyboard focus.
+                    onValueChange={(next) => {
+                      if (!setAsk.isPending) setAsk.mutate(next as AskBeforeFill);
+                    }}
+                    options={ASK_LEVELS.map((level) => {
+                      const Icon = ASK_ICON[level];
+                      return {
+                        value: level,
+                        label: t(ASK_LABEL[level]),
+                        icon: (
+                          <Icon
+                            aria-hidden="true"
+                            className="size-3.5 text-subtle"
+                            strokeWidth={2}
+                          />
+                        ),
+                      };
+                    })}
+                  />
+                </span>
+              </div>
+            ) : null}
 
             <div className="flex flex-col gap-2 px-4 py-3">
               <span className="font-medium">{t('browser.connected')}</span>

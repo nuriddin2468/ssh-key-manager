@@ -196,6 +196,11 @@ translates.
   the hosts that use each key.
 - **Process helpers.** Run `ssh -V`, `ssh-keyscan` and `ssh` without a console window and
   with timeouts.
+- **Confirmation dialogs.** `src-tauri/src/confirm.rs`: native questions the page can't
+  answer, worded in Rust in the language the page last told (copied to the data folder for
+  the next start). The dialog plugin draws them on macOS and Windows; on Linux
+  `confirm/linux.rs` draws a GTK message dialog on the main thread, as `rfd`'s can't be
+  made to keep its text unselected, its title once and a default answer.
 - **Askpass.** The app executable doubles as `ssh`'s `SSH_ASKPASS` program, so `ssh` can
   ask for a password, one-time code or key passphrase without a terminal.
   - `main` runs the helper before Tauri starts when `SSHKM_ASKPASS_*` is set: it sends the
@@ -279,9 +284,16 @@ translates.
     `unlock.html`) whose capability allows only the unlock commands; the main
     window stays hidden.
   - A login fills a page only after the user allowed it, in Touch ID, Windows Hello
-    or a native dialog (`browser/prompt.rs`); the yes lasts for the vault runtime's
-    session, which ends when the vault is locked by hand, the screen locks or the
-    computer sleeps. Each browser's keys change daily; the retired ones stay in the
+    or a native dialog (`browser/prompt.rs`); a yes to one login lasts for the vault
+    runtime's session, which ends when the vault is locked by hand, the screen locks
+    or the computer sleeps (`VaultRuntime::end_session` logs why), and a yes to a
+    whole browser until the vault locks for any reason (`VaultRuntime::locks`). How
+    often it asks (each login and page, once per browser after each unlock, or never)
+    is `AskBeforeFill`, kept in the vault's database custom data, which never syncs
+    and which `Vault::moved_copy` and `Vault::join` leave out of a vault moved to a new
+    device; the broker reads it from the vault on each fill and forgets what was
+    allowed when it changes, and asking less is confirmed in a native dialog
+    (`commands/browser.rs`), saved only if the level is still the one confirmed. Each browser's keys change daily; the retired ones stay in the
     vault, so a request sealed with a copy of them revokes the pairing (as does one
     sealed with new keys that a second key change replaced before their first use).
 - **Nearby.** `src-tauri/src/nearby/`.

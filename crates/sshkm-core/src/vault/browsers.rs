@@ -27,6 +27,17 @@ use crate::browser::protocol::{CheckReply, LoginOffer};
 use crate::{Error, Result};
 
 const BROWSER_PREFIX: &str = "sshkm.browser.";
+/// How often the app asks before a browser fills a login
+/// ([`AskBeforeFill`]): outside [`BROWSER_PREFIX`], so it is never read as a
+/// pairing. Absent means the default.
+const ASK_KEY: &str = "sshkm.autofill.ask";
+
+/// Forgets how often to ask before a fill, for a vault that moves to another
+/// device: the level is the computer's own, so the vault starts at the
+/// default there. Whether there was one.
+pub(super) fn forget_ask_before_fill(db: &mut keepass::Database) -> bool {
+    db.meta.custom_data.remove(ASK_KEY).is_some()
+}
 /// Most logins offered on one page.
 const MAX_OFFERS: usize = 50;
 /// Longest username a browser may set on a login.
@@ -48,6 +59,51 @@ pub struct PairedBrowser {
     pub computer: String,
     /// RFC 3339, UTC.
     pub paired: String,
+}
+
+/// How often the user is asked before a paired browser fills a login, from
+/// the strictest to the loosest. It is this computer's own choice, kept in
+/// the vault, in database custom data: it never syncs ([`Vault::sync_copy`])
+/// and doesn't move with the vault to another device ([`Vault::moved_copy`],
+/// and [`Vault::join`] forgets it whatever the sender put in). Changing it
+/// takes the unlocked vault, and the app asks for a yes in a system dialog
+/// before it asks less; a value this version doesn't know reads as the
+/// strictest.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
+pub enum AskBeforeFill {
+    /// The first time a browser fills a login on a page in the user's
+    /// session.
+    #[default]
+    EachLogin,
+    /// The first time a browser fills any login in the user's session.
+    OnceAfterUnlock,
+    /// Never: a paired browser fills whenever the vault is unlocked.
+    Never,
+}
+
+impl AskBeforeFill {
+    /// Whether going from `self` to `to` asks the user less.
+    pub fn loosened_by(self, to: Self) -> bool {
+        to > self
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::EachLogin => "eachLogin",
+            Self::OnceAfterUnlock => "onceAfterUnlock",
+            Self::Never => "never",
+        }
+    }
+
+    fn from_name(name: &str) -> Self {
+        match name {
+            "onceAfterUnlock" => Self::OnceAfterUnlock,
+            "never" => Self::Never,
+            _ => Self::EachLogin,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -326,6 +382,37 @@ impl Vault {
             .custom_data
             .remove(&format!("{BROWSER_PREFIX}{client_id}"))
             .is_some()
+    }
+
+    /// How often the user is asked before a browser fills a login.
+    pub fn ask_before_fill(&self) -> AskBeforeFill {
+        match self
+            .db
+            .meta
+            .custom_data
+            .get(ASK_KEY)
+            .and_then(|item| item.value.as_ref())
+        {
+            Some(CustomDataValue::String(name)) => AskBeforeFill::from_name(name),
+            _ => AskBeforeFill::default(),
+        }
+    }
+
+    /// Sets how often the user is asked before a browser fills a login. The
+    /// default is stored as nothing, so a vault that never changed it stays
+    /// as it was.
+    pub fn set_ask_before_fill(&mut self, ask: AskBeforeFill) {
+        if ask == AskBeforeFill::default() {
+            self.db.meta.custom_data.remove(ASK_KEY);
+        } else {
+            self.db.meta.custom_data.insert(
+                ASK_KEY.to_owned(),
+                CustomDataItem {
+                    value: Some(CustomDataValue::String(ask.name().to_owned())),
+                    last_modification_time: Some(Times::now()),
+                },
+            );
+        }
     }
 
     /// The logins to offer on a page, those for its very host first.
@@ -715,6 +802,99 @@ mod tests {
             used(&keys, &current, CLIENT),
             Some(KeysUsed::Retired { retired_at: 5_000 })
         );
+    }
+
+    #[test]
+    fn how_often_to_ask_stays_on_its_computer_when_the_vault_moves() {
+        let (dir, mut vault) = vault();
+        vault.set_ask_before_fill(AskBeforeFill::Never);
+        vault.save(&dir.path().join("backups")).unwrap();
+        let secret = vault.share_secret();
+        // As this version sends it, and as an older one did: the saved
+        // file, with the level in it.
+        let sent = [
+            ("moved copy", vault.moved_copy().unwrap()),
+            ("saved file", vault.saved_bytes().unwrap()),
+        ];
+        for (how, bytes) in sent {
+            let there = VaultPaths::new(dir.path().join(how).join("vault.kdbx"));
+            std::fs::create_dir_all(there.database.parent().unwrap()).unwrap();
+            let joined = Vault::join(&there, &bytes, &secret, &s("another master")).unwrap();
+            assert_eq!(joined.ask_before_fill(), AskBeforeFill::EachLogin, "{how}");
+            let reopened = Vault::unlock(&there, &s("another master")).unwrap();
+            assert_eq!(
+                reopened.ask_before_fill(),
+                AskBeforeFill::EachLogin,
+                "{how}"
+            );
+        }
+        // The sender keeps its own.
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        assert_eq!(
+            Vault::unlock(&paths, &s("master"))
+                .unwrap()
+                .ask_before_fill(),
+            AskBeforeFill::Never
+        );
+    }
+
+    #[test]
+    fn how_often_to_ask_is_kept_in_the_vault_and_is_no_pairing() {
+        let (dir, mut vault) = vault();
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::EachLogin);
+        vault.set_ask_before_fill(AskBeforeFill::Never);
+        vault.save(&dir.path().join("backups")).unwrap();
+        let mut vault = Vault::unlock(
+            &VaultPaths::new(dir.path().join("vault.kdbx")),
+            &s("master"),
+        )
+        .unwrap();
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::Never);
+        assert_eq!(vault.paired_browsers(), Vec::new());
+        vault.set_ask_before_fill(AskBeforeFill::OnceAfterUnlock);
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::OnceAfterUnlock);
+        // The default is stored as nothing.
+        vault.set_ask_before_fill(AskBeforeFill::EachLogin);
+        assert!(!vault.db.meta.custom_data.contains_key(ASK_KEY));
+        // A value this version doesn't know asks the most.
+        for value in [
+            CustomDataValue::String("sometimes".into()),
+            CustomDataValue::String("Never".into()),
+            CustomDataValue::Binary(b"never".to_vec()),
+        ] {
+            vault.db.meta.custom_data.insert(
+                ASK_KEY.into(),
+                CustomDataItem {
+                    value: Some(value),
+                    last_modification_time: None,
+                },
+            );
+            assert_eq!(vault.ask_before_fill(), AskBeforeFill::EachLogin);
+        }
+    }
+
+    #[test]
+    fn asking_less_is_a_loosening() {
+        use AskBeforeFill::{EachLogin, Never, OnceAfterUnlock};
+        assert!(EachLogin.loosened_by(OnceAfterUnlock));
+        assert!(EachLogin.loosened_by(Never));
+        assert!(OnceAfterUnlock.loosened_by(Never));
+        for (from, to) in [
+            (Never, OnceAfterUnlock),
+            (Never, EachLogin),
+            (OnceAfterUnlock, EachLogin),
+            (EachLogin, EachLogin),
+            (Never, Never),
+        ] {
+            assert!(!from.loosened_by(to), "{from:?} → {to:?}");
+        }
+        assert_eq!(
+            serde_json::to_string(&OnceAfterUnlock).unwrap(),
+            r#""onceAfterUnlock""#
+        );
+        for ask in [EachLogin, OnceAfterUnlock, Never] {
+            assert_eq!(AskBeforeFill::from_name(ask.name()), ask);
+        }
     }
 
     #[test]

@@ -679,7 +679,12 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
   - A script in the page can't answer that dialog, and a yes given less than a second
     after a dialog appeared doesn't count: the dialog is asked again (three times at
     most, then the answer is no), so a script can't open one under a key press meant
-    for the page. This holds for every confirmation dialog in the app.
+    for the page. This holds for every confirmation dialog in the app. On Linux the
+    app draws these dialogs itself with GTK, still outside the webview: their text is
+    plain (never markup, so a name can't format or hide anything) and can't be
+    selected, the question shows once, the default answer has the focus, Escape and
+    closing the window are no, the dialog belongs to the main window while it is
+    shown, and only one is open at a time.
   - Whatever the page asks, the app runs `ssh` (connection tests, key installs, the
     in-app and system terminal) only with a host alias of letters, digits and
     `. _ - @ : [ ]`, no part of which (around an `@` or `:`) starts with `-`. OpenSSH
@@ -849,7 +854,39 @@ Settings then asks to move the app to Applications.
   - The answer covers that login on that page from that browser for the rest of the
     user's session: until the vault is locked by hand, the screen locks, the computer
     sleeps or the vault changes, and for at most 12 hours. Locking after inactivity or
-    on minimise doesn't end it.
+    on minimise doesn't end it. Each end of a session is logged with its reason (no
+    site, login or browser), and each question with the session it was asked in.
+  - How often the app asks is a setting, **Ask before filling** in Settings → Browser
+    autofill. It is kept in the vault, as database custom data, so a program running
+    as the user can't loosen it without the unlocked vault and the user's yes in the
+    app's dialog. It is each computer's own: database custom data never syncs to the
+    user's other devices, and a vault moved to a new one (adding a computer, getting
+    the vault from the phone) starts there at the default, whatever the sender's
+    version put in. A vault file shared through a cloud folder carries it along, as it
+    does the pairings.
+    - **Each new login and site**, the default: as above.
+    - **Once after each unlock**: the first fill of each browser after the vault
+      unlocks asks once, naming the browser, the login and the site (in the dialog and
+      in the Touch ID or Windows Hello reason) and saying that a yes covers every
+      login of that browser until the vault or the screen locks. A yes covers every
+      login and page for that browser until the vault locks for any reason, after
+      inactivity and on minimise included, or the session ends, and for at most 12
+      hours: being broader, it lasts less than a yes to one login. Each paired browser
+      asks for itself. This gives up the question for every other login: a program
+      holding that browser's keys gets any password, each on its own site, once the
+      user allowed the browser after unlocking.
+    - **Never**: no question. A program holding a paired browser's keys gets any
+      password while the vault is unlocked. Everything else here still holds: the
+      vault must be unlocked, the origin and look-alike checks, the limits on checks,
+      questions and changes, and a copy of the keys is still caught when the browser
+      changes them.
+    - Asking less is confirmed in a native dialog that says what it gives up, as other
+      weakened settings are; the page can only ask for the change. Asking more isn't
+      confirmed. A change is saved only if the level is still the one it started from,
+      so two changes at once can't turn a tightening into a loosening nobody confirmed.
+      Changing the level forgets what browsers were allowed, and a yes to a question
+      asked before the change allows only the fill it showed.
+    - A value the app doesn't know reads as the default.
   - One question is open at a time. A browser waits at most a minute for the answer;
     a yes given later lets the next pick fill at once.
   - A browser may ask at most five times a minute, so a program holding its keys can't
@@ -1058,7 +1095,12 @@ user's organization or another extension controls is left alone.
   extension's pairing keys. With them, while the vault is open, it learns the titles
   and usernames of the logins of any site it names, and gets the passwords the user
   allowed that browser to fill in this session; any other password needs the user's
-  yes. Once the extension changed its keys, using the copy revokes the pairing, as
+  yes. With **Ask before filling** set to **Once after each unlock**, that is every
+  password once the user allowed the browser since the vault last unlocked; set to
+  **Never**, every password while the vault is unlocked. The setting is in the vault,
+  so the malware can't loosen it without the unlocked vault and the user's yes in the
+  app's dialog.
+  Once the extension changed its keys, using the copy revokes the pairing, as
   does the extension's next request when the copy changed the keys over it. Where
   it can read the app's memory (on Windows a program of the same user can; macOS
   protects the signed app, and many Linux distributions allow it only to the app's

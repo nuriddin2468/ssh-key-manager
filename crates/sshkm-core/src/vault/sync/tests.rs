@@ -899,6 +899,34 @@ fn what_never_syncs_is_not_in_the_copy_and_not_taken() {
 }
 
 #[test]
+fn how_often_to_ask_before_a_fill_stays_on_its_computer() {
+    use crate::vault::AskBeforeFill;
+    let (_dir, mut a, mut b) = two();
+    a.vault.set_ask_before_fill(AskBeforeFill::Never);
+    a.save();
+    b.vault.set_ask_before_fill(AskBeforeFill::OnceAfterUnlock);
+    b.save();
+    // Both ways, and again once each side saved and reopened what it took.
+    for _ in 0..2 {
+        sync(&mut a, &mut b);
+        a.save();
+        b.save();
+        a.reopen();
+        b.reopen();
+        assert_eq!(a.vault.ask_before_fill(), AskBeforeFill::Never);
+        assert_eq!(b.vault.ask_before_fill(), AskBeforeFill::OnceAfterUnlock);
+    }
+    // A side that never changed it keeps asking the most.
+    b.vault.set_ask_before_fill(AskBeforeFill::EachLogin);
+    b.save();
+    sync(&mut a, &mut b);
+    assert_eq!(b.vault.ask_before_fill(), AskBeforeFill::EachLogin);
+    let copy = a.vault.sync_copy().unwrap();
+    let parsed = crate::vault::parse_database(&copy, &a.vault.secret).unwrap();
+    assert!(parsed.meta.custom_data.is_empty());
+}
+
+#[test]
 fn local_items_stay_on_their_computer() {
     let (_dir, mut a, mut b) = two();
     let (chat, message) = {

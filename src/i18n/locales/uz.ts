@@ -4824,6 +4824,16 @@ const uz = {
     notSetUp: '{{name}} · sozlanmagan',
     noBrowsers: 'Mos brauzer topilmadi',
     setUpAgain: 'Qayta sozlash',
+    ask: 'Toʻldirishdan oldin soʻrash',
+    askEachLogin: 'Har yangi login va sayt',
+    askOnceAfterUnlock: 'Ochilgandan keyin bir marta',
+    askNever: 'Hech qachon',
+    askEachLoginHint:
+      'Brauzer har bir loginni saytda birinchi marta toʻldirganda, ombor yoki ekranni qulflaganingizdan keyin esa yana soʻraydi.',
+    askOnceAfterUnlockHint:
+      'Omborni ochganingizdan keyin har bir brauzer uchun bir marta soʻraydi. Keyin u brauzer ombor yoki ekran qulflanguncha istalgan loginni toʻldiradi.',
+    askNeverHint:
+      'Ombor ochiqligida ulangan brauzerlar loginlarni soʻramasdan toʻldiradi. Brauzer kalitlarini nusxalagan dastur parollaringizni olishi mumkin.',
     connected: 'Ulangan brauzerlar',
     connectedNone:
       'Hali hech qanday brauzer ulanmagan. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',
@@ -4834,7 +4844,8 @@ const uz = {
     disconnectText:
       'U bu ombordagi parollarni boshqa toʻldirmaydi. Uni kengaytmadan qayta ulash mumkin.',
     disconnected: '{{browser}} uzildi',
-    locked: 'Ulangan brauzerlarni koʻrish uchun omborni oching.',
+    locked:
+      'Ulangan brauzerlarni koʻrish va toʻldirishdan oldin qanchalik tez-tez soʻrashni tanlash uchun omborni oching.',
     problem: 'Brauzerlar ilovaga ulana olmayapti: {{error}}',
     temporary:
       'Brauzerlar sozlanmadi: SSH Key Manager vaqtinchalik jilddan ({{path}}) ishga tushirilgan, u ilova yopilganda yoʻqoladi. Ilovani (AppImage uchun .AppImage faylining oʻzini) doimiy jildga koʻchiring va uni oʻsha yerdan oching.',

@@ -153,6 +153,11 @@ impl Env for Harness {
         self.session.load(Ordering::SeqCst)
     }
 
+    /// The vault here never locks.
+    fn locks(&self) -> u64 {
+        0
+    }
+
     fn confirm_fill(&self, prompt: FillPrompt, answer: FillAnswer) {
         say(&json!({
             "event": "fill",

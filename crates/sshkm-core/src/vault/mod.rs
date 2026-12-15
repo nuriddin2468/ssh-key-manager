@@ -56,7 +56,7 @@ pub use self::audit::{VaultAuditInput, VaultFinding, VaultFindingKind};
 pub use self::breach::{
     BreachCache, BreachQuery, MAX_RANGE_BYTES, PADDING_HEADER, RANGE_URL, RangePrefix,
 };
-pub use self::browsers::{BrowserKeys, KeysUsed, PairedBrowser};
+pub use self::browsers::{AskBeforeFill, BrowserKeys, KeysUsed, PairedBrowser};
 pub use self::contacts::{Contact, ContactRecord, MAX_CONTACTS};
 pub use self::generator::{
     GenerateOptions, Generated, SecretPreset, Strength, TokenEncoding, UuidVersion, generate,
@@ -516,7 +516,17 @@ impl Vault {
         if paths.database.exists() {
             return Err(Error::AlreadyExists(paths.database.display().to_string()));
         }
-        let db = parse_database(database, secret)?;
+        let mut db = parse_database(database, secret)?;
+        // How often to ask before a browser fills a login is the sending
+        // computer's own choice: whatever it (or an older version) put in,
+        // the vault starts at the default here.
+        let fresh;
+        let database = if browsers::forget_ask_before_fill(&mut db) {
+            fresh = Zeroizing::new(serialize(&db, secret)?);
+            fresh.as_slice()
+        } else {
+            database
+        };
         let mut slots = KeySlots::new();
         slots.set_password(secret, master)?;
         // The keys first, as in `create`; a stray keys file without its

@@ -169,8 +169,22 @@ fn language_code(language: &str) -> Option<u8> {
     }
 }
 
+/// The language in `file`, read at start: only a plain file, and only its
+/// first bytes, so that nothing else put there (a pipe, a huge file) can hold
+/// the start up.
 fn read_language(file: &Path) -> Option<u8> {
-    language_code(std::fs::read_to_string(file).ok()?.trim())
+    use std::io::Read as _;
+
+    if !std::fs::symlink_metadata(file).ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    std::fs::File::open(file)
+        .ok()?
+        .take(16)
+        .read_to_string(&mut text)
+        .ok()?;
+    language_code(text.trim())
 }
 
 fn save_language(file: &Path, code: u8) {
@@ -452,6 +466,16 @@ mod tests {
         }
         std::fs::write(&file, "de\n").unwrap();
         assert_eq!(read_language(&file), None, "not a language of the app");
+        // Only the first bytes are read.
+        let mut long = b"ru".to_vec();
+        long.resize(1 << 20, b' ');
+        long.extend_from_slice(b"x");
+        std::fs::write(&file, &long).unwrap();
+        assert_eq!(read_language(&file), Some(1));
+        // Only a plain file.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        assert_eq!(read_language(&file), None);
     }
 
     #[test]

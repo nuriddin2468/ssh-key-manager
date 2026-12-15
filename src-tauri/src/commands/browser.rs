@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Serialize;
-use sshkm_core::vault::{AskBeforeFill, PairedBrowser};
+use sshkm_core::ErrorCode;
+use sshkm_core::vault::{AskBeforeFill, PairedBrowser, Vault};
 use tauri::{AppHandle, Emitter, State};
 
 use super::{Shared, blocking};
@@ -122,13 +123,21 @@ pub async fn browser_answer_pairing(
     }
 }
 
-/// Forgets a paired browser; its requests are refused from now on.
+/// Forgets a paired browser; its requests are refused from now on, and what
+/// it was allowed to fill is forgotten.
 #[tauri::command]
-pub async fn browser_revoke(app: AppHandle, state: State<'_, Shared>, id: String) -> AppResult<()> {
+pub async fn browser_revoke(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    bridge: State<'_, SharedBridge>,
+    id: String,
+) -> AppResult<()> {
+    let bridge = Arc::clone(&bridge);
     blocking(&state, move |state| {
         let removed = state.vault.change(&app, &state.backup_dir, |vault| {
             Ok(vault.remove_browser(&id))
         })?;
+        bridge.broker().forget_browser(&id);
         let _ = app.emit(CHANGED_EVENT, ());
         if removed {
             Ok(())
@@ -167,27 +176,26 @@ pub async fn browser_set_ask_before_fill(
                     &Localized::new("Change", "Изменить", "Oʻzgartirish"),
                 )
             },
-            |ask| {
+            |from, to| {
                 state.vault.change(&app, &state.backup_dir, |vault| {
-                    vault.set_ask_before_fill(ask);
-                    Ok(())
+                    save_if_still(vault, from, to)
                 })
             },
         )?;
-        bridge.broker().ask_before_fill_changed(ask);
+        bridge.broker().ask_before_fill_changed();
         Ok(status(&app, state, &bridge))
     })
     .await
 }
 
 /// Changes how often the user is asked before a fill from what `current`
-/// reads to `to`, saving it with `save`; a change that asks less first needs
-/// `confirm`, and isn't saved if that fails.
+/// reads to `to`, saving it with `save` (told both); a change that asks less
+/// first needs `confirm`, and isn't saved if that fails.
 fn change_ask_before_fill(
     to: AskBeforeFill,
     current: impl FnOnce() -> AppResult<AskBeforeFill>,
     confirm: impl FnOnce(AskBeforeFill) -> AppResult<()>,
-    save: impl FnOnce(AskBeforeFill) -> AppResult<()>,
+    save: impl FnOnce(AskBeforeFill, AskBeforeFill) -> AppResult<()>,
 ) -> AppResult<()> {
     let from = current()?;
     if from == to {
@@ -196,7 +204,24 @@ fn change_ask_before_fill(
     if from.loosened_by(to) {
         confirm(to)?;
     }
-    save(to)
+    save(from, to)
+}
+
+/// Sets `vault`'s level to `to` if it is still `from`, the level the change
+/// (and the user's yes to it) was about. If another change came in between,
+/// as one can while the question is open, this one is called off: a yes to
+/// asking less than `from` is no yes to asking less than what is saved now,
+/// and from `Never`, going to `OnceAfterUnlock` asks nothing, but from what
+/// another change saved meanwhile it may ask less.
+fn save_if_still(vault: &mut Vault, from: AskBeforeFill, to: AskBeforeFill) -> AppResult<()> {
+    if vault.ask_before_fill() != from {
+        return Err(AppError::new(
+            ErrorCode::Cancelled,
+            "the setting changed while this change waited",
+        ));
+    }
+    vault.set_ask_before_fill(to);
+    Ok(())
 }
 
 /// The title and text of the question before asking less: what the user
@@ -231,7 +256,7 @@ fn loosening_words(to: AskBeforeFill) -> (Localized, Localized) {
     (
         Localized::new(
             "Ask only once after each unlock?",
-            "Спрашивать только раз после разблокировки?",
+            "Спрашивать только один раз после разблокировки?",
             "Faqat ombor ochilgandan keyin bir marta soʻralsinmi?",
         ),
         Localized::new(
@@ -241,8 +266,8 @@ fn loosening_words(to: AskBeforeFill) -> (Localized, Localized) {
              A program that copied the browser’s keys could then get your passwords too, \
              without a question.\n\n\
              Continue only if you made this change yourself.",
-            "SSH Key Manager спросит один раз для каждого подключённого браузера, когда он \
-             впервые заполняет логин после разблокировки хранилища. Если вы разрешите, этот \
+            "SSH Key Manager спросит один раз для каждого подключённого браузера, когда тот \
+             впервые будет заполнять логин после разблокировки хранилища. Если вы разрешите, этот \
              браузер будет заполнять любой логин без вопроса, пока вы не заблокируете \
              хранилище или экран.\n\n\
              Программа, скопировавшая ключи браузера, тогда тоже сможет получить ваши \
@@ -262,11 +287,76 @@ fn loosening_words(to: AskBeforeFill) -> (Localized, Localized) {
 mod tests {
     use std::cell::{Cell, RefCell};
 
-    use sshkm_core::ErrorCode;
     use sshkm_core::SecretString;
-    use sshkm_core::vault::{Vault, VaultPaths};
+    use sshkm_core::vault::VaultPaths;
 
     use super::*;
+
+    /// Two changes at once, as two calls can be (commands run side by side):
+    /// one reads the level and waits before it saves, after reading it or
+    /// in the user's question; the other comes in meanwhile and asks more.
+    /// The waiting one is called off, so the level ends where the other put
+    /// it, and nothing asks less without a yes about the level it leaves.
+    #[test]
+    fn a_change_that_comes_in_meanwhile_is_not_undone() {
+        use std::sync::{Barrier, Mutex};
+
+        use AskBeforeFill::{EachLogin, Never, OnceAfterUnlock};
+        let dir = tempfile::tempdir().unwrap();
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (vault, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+        let vault = Mutex::new(vault);
+        let level = || vault.lock().unwrap().ask_before_fill();
+        let save = |from, to| save_if_still(&mut vault.lock().unwrap(), from, to);
+        // Saved, what the waiting change asks for (more from `Never`, less
+        // from `OnceAfterUnlock`), and what the other one asks for.
+        for (saved, waiting_to, meanwhile_to) in [
+            (Never, OnceAfterUnlock, EachLogin),
+            (OnceAfterUnlock, Never, EachLogin),
+        ] {
+            vault.lock().unwrap().set_ask_before_fill(saved);
+            let in_question = saved.loosened_by(waiting_to);
+            let (read, other_done) = (Barrier::new(2), Barrier::new(2));
+            let wait = || {
+                read.wait();
+                other_done.wait();
+            };
+            let (waiting, meanwhile) = std::thread::scope(|scope| {
+                let waiting = scope.spawn(|| {
+                    change_ask_before_fill(
+                        waiting_to,
+                        || {
+                            let from = level();
+                            if !in_question {
+                                wait();
+                            }
+                            Ok(from)
+                        },
+                        |_| {
+                            wait();
+                            Ok(())
+                        },
+                        save,
+                    )
+                });
+                let meanwhile = scope.spawn(|| {
+                    read.wait();
+                    let result = change_ask_before_fill(
+                        meanwhile_to,
+                        || Ok(level()),
+                        |_| panic!("asking more asks nothing"),
+                        save,
+                    );
+                    other_done.wait();
+                    result
+                });
+                (waiting.join().unwrap(), meanwhile.join().unwrap())
+            });
+            assert!(meanwhile.is_ok());
+            assert_eq!(waiting.map_err(|e| e.code()), Err(ErrorCode::Cancelled));
+            assert_eq!(level(), EachLogin, "from {saved:?}");
+        }
+    }
 
     #[test]
     fn asking_less_needs_a_yes_and_a_no_changes_nothing() {
@@ -291,9 +381,9 @@ mod tests {
                         Err(AppError::new(ErrorCode::Cancelled, "not approved"))
                     }
                 },
-                |ask| {
+                |from, to| {
                     let mut vault = vault.borrow_mut();
-                    vault.set_ask_before_fill(ask);
+                    save_if_still(&mut vault, from, to)?;
                     vault.save(&backups)?;
                     Ok(())
                 },

@@ -105,12 +105,17 @@ fn fill_reason(prompt: &FillPrompt) -> Localized {
     let site = &prompt.site;
     if prompt.whole_browser {
         return Localized::new(
-            format!("let {browser} fill logins until you lock the vault or the screen"),
             format!(
-                "разрешить {browser} заполнять логины, пока вы не заблокируете хранилище или экран"
+                "let {browser} fill {} on {site} and your other logins until you lock the vault or the screen",
+                login.en
             ),
             format!(
-                "{browser} brauzeriga ombor yoki ekran qulflanguncha loginlarni toʻldirishga ruxsat berish"
+                "разрешить {browser} заполнить {} на {site} и другие ваши логины, пока вы не заблокируете хранилище или экран",
+                login.ru
+            ),
+            format!(
+                "{browser} brauzeriga {site} saytida {} loginini va boshqa loginlaringizni ombor yoki ekran qulflanguncha toʻldirishga ruxsat berish",
+                login.uz
             ),
         );
     }
@@ -213,7 +218,19 @@ mod tests {
         );
         assert_eq!(approve.en, "Allow");
         assert_eq!(fill_question(&one).2.en, "Fill");
-        assert!(fill_reason(&whole).en.starts_with("let Chrome fill logins"));
+        // The Touch ID or Windows Hello reason names them too.
+        let reason = fill_reason(&whole);
+        assert_eq!(
+            reason.en,
+            "let Chrome fill “GitHub” (octo) on github.com and your other logins until you lock \
+             the vault or the screen"
+        );
+        for text in [&reason.ru, &reason.uz] {
+            assert!(
+                text.contains("«GitHub» (octo)") && text.contains("github.com"),
+                "{text}"
+            );
+        }
     }
 
     #[test]

@@ -26,11 +26,14 @@
 //!   shows and no other program can answer ([`Env::confirm_fill`]), as often
 //!   as the vault's [`AskBeforeFill`] says: for that browser, login and page
 //!   (the default), or for every login of that browser (once after each
-//!   unlock). The answer lasts for the user's session ([`Env::session`]), at
-//!   most [`ALLOWED_FOR`]. So a program that copied the browser's keys gets no
-//!   password the user didn't just allow, or, asked once after each unlock,
-//!   none before the user allowed that browser in this session. Set to never,
-//!   the user is not asked; everything else below still holds.
+//!   unlock). A yes to one login lasts for the user's session
+//!   ([`Env::session`]); a yes to a whole browser, broader, lasts until the
+//!   vault locks for any reason ([`Env::locks`]) or the session ends; both
+//!   at most [`ALLOWED_FOR`], and changing the level forgets them. So a
+//!   program that copied the browser's keys gets no password the user didn't
+//!   just allow, or, asked once after each unlock, none before the user
+//!   allowed that browser since the vault last unlocked. Set to never, the
+//!   user is not asked; everything else below still holds.
 //! - A browser may check [`MAX_CHECKS`] typed logins a minute and ask the
 //!   user [`MAX_PROMPTS`] times, so whoever holds its keys can neither guess
 //!   saved passwords by checking nor wear the user down with prompts.
@@ -51,7 +54,7 @@
 //!   unlock the vault [`MAX_UNLOCKS`] times a minute, all together.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rand_core::{OsRng, RngCore};
@@ -188,6 +191,9 @@ pub trait Env {
     /// ends: the vault locked by hand, the screen locked, the computer
     /// asleep, the vault changed elsewhere or switched.
     fn session(&self) -> u64;
+    /// A number that changes whenever the vault locks, for any reason, idle
+    /// and minimise included.
+    fn locks(&self) -> u64;
     /// Asks the user whether to fill a login, in a prompt no other program
     /// can answer, and calls `answer` with their choice once they make it.
     /// Returns at once.
@@ -240,6 +246,9 @@ impl<E: Env> Env for Arc<E> {
     }
     fn session(&self) -> u64 {
         (**self).session()
+    }
+    fn locks(&self) -> u64 {
+        (**self).locks()
     }
     fn confirm_fill(&self, prompt: FillPrompt, answer: FillAnswer) {
         (**self).confirm_fill(prompt, answer);
@@ -804,10 +813,12 @@ impl Broker {
     }
 
     /// Returns once the user allowed `client_id` to fill `entry_id` on
-    /// `page` in this session, asking them if they haven't, as often as the
-    /// vault's [`AskBeforeFill`] says: `Denied` if they say no, `Expired` if
-    /// they don't answer in time, `Busy` while they are asked about another
-    /// fill, `TooMany` if the browser asked too often.
+    /// `page`, asking them if they haven't, as often as the vault's
+    /// [`AskBeforeFill`] says: `Denied` if they say no, `Expired` if they
+    /// don't answer in time, `Busy` while they are asked about another fill,
+    /// `TooMany` if the browser asked too often. A fill that waited on the
+    /// question and finds the level changed meanwhile starts over with the
+    /// new level.
     fn confirm_fill(
         &self,
         env: &impl Env,
@@ -815,88 +826,129 @@ impl Broker {
         page: &Origin,
         entry_id: &str,
     ) -> Result<(), ReplyError> {
-        let ask = env
-            .read(false, |vault| Ok(vault.ask_before_fill()))
-            .map_err(|e| reply_error(&e))?;
-        if ask == AskBeforeFill::Never {
-            // `fill_for` still checks that the login belongs to the page.
-            return Ok(());
-        }
         let key = FillKey {
             client: client_id.to_owned(),
             entry: entry_id.to_owned(),
             page: page.to_string(),
         };
-        let question = if ask == AskBeforeFill::OnceAfterUnlock {
-            Asked::Browser(client_id.to_owned())
-        } else {
-            Asked::Login(key.clone())
-        };
-        let session = env.session();
-        let mut state = lock(&self.fills.state);
-        if state.allows(&key, ask, session, Instant::now()) {
-            return Ok(());
-        }
-        match &state.asking {
-            Some(asking) if *asking != question => return Err(ReplyError::Busy),
-            // Picked again while the user is asked: the same answer will do.
-            Some(_) => {}
-            None => {
-                // Also checks that the login belongs to the page.
-                let mut prompt = fill_prompt(env, client_id, page, entry_id)?;
-                prompt.whole_browser = matches!(question, Asked::Browser(_));
-                if !state.prompts.take(client_id, MAX_PROMPTS, Instant::now()) {
-                    log::warn!("browser: too many fills asked about; refusing");
-                    return Err(ReplyError::TooMany);
-                }
-                // No site, login or browser: the session tells whether the
-                // user is asked again within one.
-                log::info!(
-                    "browser: asking before a fill ({}, session {session})",
-                    if prompt.whole_browser {
-                        "every login of the browser"
-                    } else {
-                        "this login and page"
+        loop {
+            // Before the level, so that a change saved after it was read
+            // shows here.
+            let generation = lock(&self.fills.state).generation;
+            let ask = env
+                .read(false, |vault| Ok(vault.ask_before_fill()))
+                .map_err(|e| reply_error(&e))?;
+            if ask == AskBeforeFill::Never {
+                // `fill_for` still checks that the login belongs to the page.
+                return Ok(());
+            }
+            let question = if ask == AskBeforeFill::OnceAfterUnlock {
+                Asked::Browser(client_id.to_owned())
+            } else {
+                Asked::Login(key.clone())
+            };
+            let when = When {
+                session: env.session(),
+                locks: env.locks(),
+                at: Instant::now(),
+            };
+            let mut state = lock(&self.fills.state);
+            if state.generation != generation {
+                continue;
+            }
+            if state.allows(&key, ask, when) {
+                return Ok(());
+            }
+            // The user's answer, if this fill is the one they are shown.
+            let mut own_answer = None;
+            match &state.asking {
+                Some(asking) if *asking != question => return Err(ReplyError::Busy),
+                // Picked again while the user is asked: the same answer will do.
+                Some(_) => {}
+                None => {
+                    // Also checks that the login belongs to the page.
+                    let mut prompt = fill_prompt(env, client_id, page, entry_id)?;
+                    prompt.whole_browser = matches!(question, Asked::Browser(_));
+                    if !state.prompts.take(client_id, MAX_PROMPTS, Instant::now()) {
+                        log::warn!("browser: too many fills asked about; refusing");
+                        return Err(ReplyError::TooMany);
                     }
-                );
-                state.asking = Some(question.clone());
-                drop(state);
-                let fills = Arc::clone(&self.fills);
-                let (asked, shown) = (question.clone(), key.clone());
-                env.confirm_fill(
-                    prompt,
-                    Box::new(move |allowed| fills.answer(&asked, &shown, session, allowed)),
-                );
-                state = lock(&self.fills.state);
+                    // No site, login or browser: the session tells whether
+                    // the user is asked again within one.
+                    log::info!(
+                        "browser: asking before a fill ({}, session {})",
+                        if prompt.whole_browser {
+                            "every login of the browser"
+                        } else {
+                            "this login and page"
+                        },
+                        when.session
+                    );
+                    state.asking = Some(question.clone());
+                    drop(state);
+                    let answer = Arc::new(OnceLock::new());
+                    own_answer = Some(Arc::clone(&answer));
+                    let fills = Arc::clone(&self.fills);
+                    let asked = question.clone();
+                    env.confirm_fill(
+                        prompt,
+                        Box::new(move |allowed| {
+                            let _ = answer.set(allowed);
+                            fills.answer(&asked, when, generation, allowed);
+                        }),
+                    );
+                    state = lock(&self.fills.state);
+                }
             }
-        }
-        let deadline = Instant::now() + self.fill_wait;
-        while state.asking.as_ref() == Some(&question) {
-            let now = Instant::now();
-            if now >= deadline {
-                return Err(ReplyError::Expired);
+            let deadline = Instant::now() + self.fill_wait;
+            // The fill shown waits for its answer; the others stop waiting
+            // when the level changes, as the answer is about the old one.
+            while state.asking.as_ref() == Some(&question)
+                && (own_answer.is_some() || state.generation == generation)
+            {
+                let now = Instant::now();
+                if now >= deadline {
+                    return Err(ReplyError::Expired);
+                }
+                state = self
+                    .fills
+                    .answered
+                    .wait_timeout(state, deadline - now)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
             }
-            state = self
-                .fills
-                .answered
-                .wait_timeout(state, deadline - now)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
-        if state.allows(&key, ask, session, Instant::now()) {
-            Ok(())
-        } else {
-            Err(ReplyError::Denied)
+            let allowed = match own_answer {
+                // The fill the user was shown has their answer, whatever
+                // the level is now.
+                Some(answer) => answer.get() == Some(&true),
+                // The answer was about the level read then: under a new
+                // one, this fill starts over.
+                None if state.generation != generation => continue,
+                None => state.allows(&key, ask, when),
+            };
+            return if allowed {
+                Ok(())
+            } else {
+                Err(ReplyError::Denied)
+            };
         }
     }
 
-    /// The user changed how often they are asked before a fill. Asked for
-    /// each login again, the browsers they allowed every login of in this
-    /// session ask again too.
-    pub fn ask_before_fill_changed(&self, ask: AskBeforeFill) {
-        if ask == AskBeforeFill::EachLogin {
-            lock(&self.fills.state).browsers.clear();
-        }
+    /// The user disconnected a browser in the app: forgets what it was
+    /// allowed to fill, one login or all of them.
+    pub fn forget_browser(&self, client_id: &str) {
+        self.fills.forget(client_id);
+    }
+
+    /// The user changed how often they are asked before a fill: what they
+    /// allowed is forgotten, and a yes to a question asked before the
+    /// change allows the fill shown only.
+    pub fn ask_before_fill_changed(&self) {
+        let mut state = lock(&self.fills.state);
+        state.generation += 1;
+        state.allowed.clear();
+        state.browsers.clear();
+        self.fills.answered.notify_all();
     }
 }
 
@@ -971,47 +1023,65 @@ struct Fills {
     answered: Condvar,
 }
 
+/// When a fill was asked about or allowed: the user's session, how many
+/// times the vault had locked, and the time.
+#[derive(Debug, Clone, Copy)]
+struct When {
+    session: u64,
+    locks: u64,
+    at: Instant,
+}
+
 #[derive(Default)]
 struct FillState {
-    /// In which session, and when, each fill was allowed.
-    allowed: HashMap<FillKey, (u64, Instant)>,
-    /// In which session, and when, each browser was allowed to fill every
-    /// login, by client id.
-    browsers: HashMap<String, (u64, Instant)>,
+    /// When each fill was allowed: it counts for the rest of the session.
+    allowed: HashMap<FillKey, When>,
+    /// When each browser was allowed to fill every login, by client id: it
+    /// counts until the vault locks, for any reason, or the session ends.
+    browsers: HashMap<String, When>,
     /// What the user is asked about now.
     asking: Option<Asked>,
     /// When each browser asked the user lately.
     prompts: Limiter,
+    /// Bumped whenever the user changes how often they are asked.
+    generation: u64,
 }
 
 impl FillState {
-    /// Whether the user allowed `key` in `session`, less than
-    /// [`ALLOWED_FOR`] ago: that fill, or, asked once after each unlock
-    /// (`ask`), every fill of its browser. Forgets what no longer counts.
-    fn allows(&mut self, key: &FillKey, ask: AskBeforeFill, session: u64, now: Instant) -> bool {
-        let counts = |(at_session, at): &mut (u64, Instant)| {
-            *at_session == session && now.duration_since(*at) < ALLOWED_FOR
+    /// Whether the user allowed `key` by `now`, less than [`ALLOWED_FOR`]
+    /// ago, as `ask` counts it: that fill, in the same session; or, asked
+    /// once after each unlock, every fill of its browser, since the vault
+    /// last unlocked. Forgets what no longer counts.
+    fn allows(&mut self, key: &FillKey, ask: AskBeforeFill, now: When) -> bool {
+        let recent = |then: &When| {
+            then.session == now.session && now.at.duration_since(then.at) < ALLOWED_FOR
         };
-        self.allowed.retain(|_, when| counts(when));
-        self.browsers.retain(|_, when| counts(when));
-        self.allowed.contains_key(key)
-            || (ask == AskBeforeFill::OnceAfterUnlock && self.browsers.contains_key(&key.client))
+        self.allowed.retain(|_, then| recent(then));
+        self.browsers
+            .retain(|_, then| recent(then) && then.locks == now.locks);
+        match ask {
+            AskBeforeFill::EachLogin => self.allowed.contains_key(key),
+            AskBeforeFill::OnceAfterUnlock => self.browsers.contains_key(&key.client),
+            AskBeforeFill::Never => true,
+        }
     }
 }
 
 impl Fills {
-    /// Records the user's answer about `asked`, shown with the fill `shown`,
-    /// asked in `session`. A yes to every login of a browser covers the one
-    /// shown on its own too, so it still fills if the user goes back to
-    /// being asked for each login.
-    fn answer(&self, asked: &Asked, shown: &FillKey, session: u64, allowed: bool) {
+    /// Records the user's answer about `asked`, asked `when` under the level
+    /// of `generation`: a yes allows what it was about, unless the user
+    /// changed the level since.
+    fn answer(&self, asked: &Asked, when: When, generation: u64, allowed: bool) {
         let mut state = lock(&self.state);
-        if allowed {
-            let now = Instant::now();
-            state.allowed.insert(shown.clone(), (session, now));
-            if let Asked::Browser(client) = asked {
-                state.browsers.insert(client.clone(), (session, now));
-            }
+        if allowed && state.generation == generation {
+            let at = When {
+                at: Instant::now(),
+                ..when
+            };
+            match asked {
+                Asked::Login(key) => state.allowed.insert(key.clone(), at),
+                Asked::Browser(client) => state.browsers.insert(client.clone(), at),
+            };
         }
         if state.asking.as_ref() == Some(asked) {
             state.asking = None;

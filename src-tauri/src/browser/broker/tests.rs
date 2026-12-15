@@ -26,6 +26,7 @@ struct Fake {
     missing: AtomicBool,
     changes: Mutex<Vec<Changed>>,
     session: AtomicU64,
+    locks: AtomicU64,
     /// How the user answers fill prompts at once; `None` leaves them open.
     answers: Mutex<Option<bool>>,
     prompts: Mutex<Vec<FillPrompt>>,
@@ -51,6 +52,7 @@ impl Fake {
             missing: AtomicBool::new(false),
             changes: Mutex::new(Vec::new()),
             session: AtomicU64::new(0),
+            locks: AtomicU64::new(0),
             answers: Mutex::new(Some(true)),
             prompts: Mutex::new(Vec::new()),
             open_prompt: Mutex::new(None),
@@ -75,6 +77,12 @@ impl Fake {
 
     fn end_session(&self) {
         self.session.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The vault locked, after inactivity say, and was unlocked again: the
+    /// session goes on.
+    fn relock(&self) {
+        self.locks.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Sets how often the user is asked before a fill, in the vault.
@@ -175,6 +183,10 @@ impl Env for Fake {
 
     fn session(&self) -> u64 {
         self.session.load(Ordering::SeqCst)
+    }
+
+    fn locks(&self) -> u64 {
+        self.locks.load(Ordering::SeqCst)
     }
 
     fn confirm_fill(&self, prompt: FillPrompt, answer: FillAnswer) {
@@ -1178,7 +1190,7 @@ fn asked_once_after_unlock_other_fills_of_the_browser_wait_for_the_answer() {
 }
 
 #[test]
-fn asked_for_each_login_again_a_whole_browser_yes_no_longer_counts() {
+fn changing_the_level_forgets_what_was_allowed() {
     let (broker, env, chrome) = paired();
     let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
     let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
@@ -1187,26 +1199,123 @@ fn asked_for_each_login_again_a_whole_browser_yes_no_longer_counts() {
     assert_eq!(env.prompts(), 1);
 
     env.set_ask(AskBeforeFill::EachLogin);
-    broker.ask_before_fill_changed(AskBeforeFill::EachLogin);
-    // The login the user saw in the question stays allowed on its page.
+    broker.ask_before_fill_changed();
+    // Each login is asked about on its own, the one shown in the question
+    // too.
+    for (page, id) in [
+        ("https://github.com", &github),
+        ("https://shop.example", &shop),
+    ] {
+        fill(&chrome, &broker, &env, page, id);
+    }
+    assert_eq!(env.prompts(), 3);
+    assert!(!lock(&env.prompts)[2].whole_browser);
+    // Going back to once after unlock doesn't bring the old yes back.
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    broker.ask_before_fill_changed();
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 4);
+    assert!(lock(&env.prompts)[3].whole_browser);
+    // Nor a yes to one login, when it is each login again.
+    env.set_ask(AskBeforeFill::EachLogin);
+    broker.ask_before_fill_changed();
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 5);
+}
+
+#[test]
+fn a_browser_disconnected_in_the_app_loses_what_it_was_allowed() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    for ask in [AskBeforeFill::EachLogin, AskBeforeFill::OnceAfterUnlock] {
+        env.set_ask(ask);
+        broker.ask_before_fill_changed();
+        let before = env.prompts();
+        fill(&chrome, &broker, &env, "https://github.com", &github);
+        fill(&chrome, &broker, &env, "https://github.com", &github);
+        assert_eq!(env.prompts(), before + 1);
+        broker.forget_browser(CLIENT);
+        fill(&chrome, &broker, &env, "https://github.com", &github);
+        assert_eq!(env.prompts(), before + 2, "{ask:?}");
+    }
+}
+
+#[test]
+fn asked_once_after_unlock_any_lock_asks_again() {
+    let (broker, env, chrome) = paired();
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    fill(&chrome, &broker, &env, "https://github.com", &github);
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 1);
+    // Locked after inactivity, or on minimise, and unlocked: the session
+    // goes on, but the browser is asked about again, the login shown in
+    // the first question too.
+    env.relock();
     assert_eq!(
         fill(&chrome, &broker, &env, "https://github.com", &github)["password"],
         "hunter2"
     );
-    assert_eq!(env.prompts(), 1);
-    // Any other is asked about on its own.
-    assert_eq!(
-        fill(&chrome, &broker, &env, "https://shop.example", &shop)["password"],
-        "pw3"
-    );
     assert_eq!(env.prompts(), 2);
-    assert!(!lock(&env.prompts)[1].whole_browser);
-    // Going back to once after unlock doesn't bring the old yes back.
-    env.set_ask(AskBeforeFill::OnceAfterUnlock);
-    broker.ask_before_fill_changed(AskBeforeFill::OnceAfterUnlock);
-    let mail = env.add("Mail", "me", "https://mail.example", "pw4");
-    fill(&chrome, &broker, &env, "https://mail.example", &mail);
+    assert!(lock(&env.prompts)[1].whole_browser);
+    fill(&chrome, &broker, &env, "https://shop.example", &shop);
+    assert_eq!(env.prompts(), 2);
+
+    // A yes to one login keeps its session rule: such a lock doesn't end it.
+    env.set_ask(AskBeforeFill::EachLogin);
+    broker.ask_before_fill_changed();
+    fill(&chrome, &broker, &env, "https://github.com", &github);
     assert_eq!(env.prompts(), 3);
+    env.relock();
+    fill(&chrome, &broker, &env, "https://github.com", &github);
+    assert_eq!(env.prompts(), 3);
+}
+
+#[test]
+fn a_whole_browser_yes_after_the_level_changed_allows_only_the_fill_shown() {
+    let broker = Arc::new(Broker::default().with_fill_wait(Duration::from_secs(5)));
+    let env = Arc::new(Fake::new());
+    let mut chrome = Extension::new();
+    chrome.pair(&broker, &env, true);
+    let github = env.add("GitHub", "octo", "https://github.com", "hunter2");
+    let shop = env.add("Shop", "bob", "https://shop.example", "pw3");
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    *lock(&env.answers) = None;
+
+    let (shown, waiting) = thread::scope(|scope| {
+        let shown = scope.spawn(|| fill(&chrome, &broker, &env, "https://github.com", &github));
+        while env.prompts() == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Another login of the browser waits on the same question.
+        let waiting = scope.spawn(|| fill(&chrome, &broker, &env, "https://shop.example", &shop));
+        thread::sleep(Duration::from_millis(300));
+        // The user goes back to being asked for each login, then says yes.
+        env.set_ask(AskBeforeFill::EachLogin);
+        broker.ask_before_fill_changed();
+        thread::sleep(Duration::from_millis(50));
+        env.answer(true);
+        (shown.join().unwrap(), waiting.join().unwrap())
+    });
+    // The fill shown in the question has its yes; the one waiting starts
+    // over under the new level, and waits its turn while the question is
+    // open.
+    assert_eq!(shown["password"], "hunter2");
+    assert_eq!(waiting, error("busy"));
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("denied")
+    );
+    // Once after unlock again: the yes didn't allow the browser.
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    broker.ask_before_fill_changed();
+    assert_eq!(
+        fill(&chrome, &broker, &env, "https://shop.example", &shop),
+        error("denied")
+    );
+    assert!(lock(&env.prompts).last().unwrap().whole_browser);
 }
 
 #[test]
@@ -1255,30 +1364,41 @@ fn never_asked_a_fill_still_needs_everything_else() {
 }
 
 #[test]
-fn a_yes_lasts_for_the_session_and_at_most_allowed_for() {
+fn a_yes_lasts_as_long_as_its_kind_and_at_most_allowed_for() {
+    use AskBeforeFill::{EachLogin, Never, OnceAfterUnlock};
     let key = |entry: &str| FillKey {
         client: CLIENT.into(),
         entry: entry.into(),
         page: "https://github.com".into(),
     };
     let start = Instant::now();
-    for ask in [AskBeforeFill::EachLogin, AskBeforeFill::OnceAfterUnlock] {
+    let when = |session, locks, at| When { session, locks, at };
+    let allowed = || {
         let mut state = FillState::default();
-        state.allowed.insert(key("a"), (1, start));
-        state.browsers.insert(CLIENT.into(), (1, start));
-        let whole = ask == AskBeforeFill::OnceAfterUnlock;
-        assert!(state.allows(&key("a"), ask, 1, start));
-        assert_eq!(state.allows(&key("b"), ask, 1, start), whole);
-        let late = start + ALLOWED_FOR.saturating_sub(Duration::from_secs(1));
-        assert!(state.allows(&key("a"), ask, 1, late));
-        assert_eq!(state.allows(&key("b"), ask, 1, late), whole);
-        // Another session, or the time is up: forgotten.
-        assert!(!state.allows(&key("a"), ask, 2, start));
+        state.allowed.insert(key("a"), when(1, 1, start));
+        state.browsers.insert(CLIENT.into(), when(1, 1, start));
+        state
+    };
+    let mut state = allowed();
+    // Each login: that login only; once after unlock: any of the browser.
+    assert!(state.allows(&key("a"), EachLogin, when(1, 1, start)));
+    assert!(!state.allows(&key("b"), EachLogin, when(1, 1, start)));
+    assert!(state.allows(&key("b"), OnceAfterUnlock, when(1, 1, start)));
+    assert!(allowed().allows(&key("b"), Never, when(9, 9, start)));
+    let late = start + ALLOWED_FOR.saturating_sub(Duration::from_secs(1));
+    assert!(state.allows(&key("b"), OnceAfterUnlock, when(1, 1, late)));
+    // A lock that doesn't end the session ends the browser's yes, not the
+    // login's.
+    assert!(!state.allows(&key("b"), OnceAfterUnlock, when(1, 2, late)));
+    assert!(state.browsers.is_empty());
+    assert!(state.allows(&key("a"), EachLogin, when(1, 2, late)));
+    // Another session, or the time is up: forgotten.
+    assert!(!state.allows(&key("a"), EachLogin, when(2, 2, start)));
+    assert!(state.allowed.is_empty());
+    for ask in [EachLogin, OnceAfterUnlock] {
+        let mut state = allowed();
+        assert!(!state.allows(&key("a"), ask, when(1, 1, start + ALLOWED_FOR)));
         assert!(state.allowed.is_empty() && state.browsers.is_empty());
-        state.allowed.insert(key("a"), (1, start));
-        state.browsers.insert(CLIENT.into(), (1, start));
-        assert!(!state.allows(&key("b"), ask, 1, start + ALLOWED_FOR));
-        assert!(!state.allows(&key("a"), ask, 1, start + ALLOWED_FOR));
     }
 }
 

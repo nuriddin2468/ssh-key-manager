@@ -572,6 +572,10 @@ impl Env for TauriEnv {
         self.state().map_or(0, |state| state.vault.session())
     }
 
+    fn locks(&self) -> u64 {
+        self.state().map_or(0, |state| state.vault.locks())
+    }
+
     fn confirm_fill(&self, prompt: FillPrompt, answer: FillAnswer) {
         let app = self.app.clone();
         std::thread::spawn(move || answer(prompt::confirm_fill(&app, &prompt)));

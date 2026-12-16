@@ -566,6 +566,8 @@ describe('the banner', () => {
     const status = inside(banner).root.querySelector('.status');
     expect(drawnText(status)).toBe('Saved in the Banking project');
     expect(inside(banner).root.textContent).not.toContain('Banking');
+    // Drawn, it has no text of its own: still shown.
+    expect(status?.matches('.status:empty:not([data-text])')).toBe(false);
   });
 
   describe('while the vault is locked', () => {

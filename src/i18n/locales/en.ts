@@ -178,6 +178,7 @@ const en = {
     unlockToChange: 'Projects are kept in the vault. Unlock it to change them.',
     unlockToJoin: '{{name}} is saved. Unlock the vault to add it to {{project}}.',
     attach: {
+      and: 'and',
       label: 'Project',
       notJoined: '{{name}} is saved, but wasn’t added to {{project}}',
       keyToo: 'Key {{key}} is added to {{project}} too: you sign in to this server with it.',
@@ -210,12 +211,13 @@ const en = {
       replaced_one: 'Key {{new}} took {{old}}’s place in {{projects}}.',
       replaced_other: 'Key {{new}} took {{old}}’s place in {{projects}}.',
       hostsFileHint: 'Its names are added to the project when you save the hosts file.',
-      projectGone: '{{name}} was deleted. This goes to Personal.',
+      projectGone: '{{name}} was deleted: this goes to Personal unless you choose another project.',
       moveFor: 'Move {{name}} to a project',
       importInto: 'Into {{project}}.',
       importIntoPersonal: 'Into Personal.',
       importGone: 'The project {{project}} no longer exists. Choose another.',
-      importFull: '{{project}} has no room for these logins: a project holds up to 1,000.',
+      importFull:
+        '{{project}} has no room for these logins: a project holds up to 1,000. Choose another project or Personal.',
     },
     lockedTitle: 'Vault locked',
     lockedText: 'Unlock the vault to see this project’s logins and environments.',

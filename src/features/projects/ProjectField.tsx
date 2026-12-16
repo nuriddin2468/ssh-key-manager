@@ -174,11 +174,22 @@ export function needList(
   );
 }
 
-/** Joins words with the language's "and": "Shop, Lab and Home". */
+/**
+ * Joins words with the language's "and": "Shop, Lab and Home". A webview
+ * without the language's list data (Uzbek, in some) would join them in
+ * English: then the app's own word joins them.
+ */
 export function useListFormat(): (items: string[]) => string {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const format = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
-  return (items) => format.format(items);
+  const own = format.resolvedOptions().locale.split('-')[0] === i18n.language.split('-')[0];
+  return (items) => (own ? format.format(items) : joinWith(items, t('projects.attach.and')));
+}
+
+/** "a, b and c", with `and` the language's word. */
+export function joinWith(items: readonly string[], and: string): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
 }
 
 /**
@@ -216,10 +227,10 @@ export function ProjectFollows({
     // A group named "Project": read with its label, as the field it stands in for.
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={cn(FIELD_LABEL, 'mb-1.5 p-0')}>{t('projects.attach.label')}</legend>
-      {/* Read-only: a field's edge, flat, without a field's fill or chevron. */}
+      {/* Read-only: plain text under the label, no field's edge to suggest it can be changed. */}
       <p
         id={id}
-        className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-line-field px-[11px] py-1.5 text-[12.5px] text-fg-2"
+        className="m-0 flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-fg-2"
       >
         {owner ? (
           inside.length === 0 ? (

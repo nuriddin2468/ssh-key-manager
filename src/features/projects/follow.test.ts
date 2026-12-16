@@ -12,6 +12,7 @@ import {
   undoOf,
 } from './follow';
 import { entryOwner } from './model';
+import { joinWith } from './ProjectField';
 
 const host = (alias: string, more: Partial<HostEntry> = {}): HostEntry => ({
   id: alias.length,
@@ -191,5 +192,13 @@ describe('a server saved in its editor', () => {
   it('brings nothing when its links stay as they were', () => {
     expect(followAfterSave(prod, edit(['web'], '~/.ssh/id_old'), [prod], find)).toBeNull();
     expect(followAfterSave(prod, edit(['*.corp'], '~/.ssh/id_new'), [prod], find)).toBeNull();
+  });
+});
+
+describe('a list in a sentence', () => {
+  it('joins with the language’s own word when the webview has no list data', () => {
+    expect(joinWith(['a'], 'va')).toBe('a');
+    expect(joinWith(['a', 'b'], 'va')).toBe('a va b');
+    expect(joinWith(['a', 'b', 'c'], 'va')).toBe('a, b va c');
   });
 });

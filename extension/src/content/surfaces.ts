@@ -144,7 +144,7 @@ const STYLE = `
 .status.info { color: var(--fg-2); }
 .banner:focus { outline: none; }
 .banner:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
-.status:empty { display: none; }
+.status:empty:not([data-text]) { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .btn {
   all: unset; box-sizing: border-box;

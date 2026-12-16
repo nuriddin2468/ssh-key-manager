@@ -181,6 +181,7 @@ const uz = {
     unlockToChange: 'Loyihalar omborda saqlanadi. Ularni oʻzgartirish uchun omborni oching.',
     unlockToJoin: '{{name}} saqlandi. Uni {{project}} loyihasiga qoʻshish uchun omborni oching.',
     attach: {
+      and: 'va',
       label: 'Loyiha',
       notJoined: '{{name}} saqlandi, lekin {{project}} loyihasiga qoʻshilmadi',
       keyToo: '{{key}} kaliti ham {{project}} loyihasiga qoʻshiladi: bu serverga u bilan kirasiz.',
@@ -217,13 +218,14 @@ const uz = {
       replaced_other:
         '{{projects}} loyihalarida {{new}} kaliti {{old}} kalitining oʻrnini egalladi.',
       hostsFileHint: 'Nomlar hosts fayli saqlanganda loyihaga qoʻshiladi.',
-      projectGone: '{{name}} loyihasi oʻchirildi. Bu «Shaxsiy»ga tushadi.',
+      projectGone:
+        '{{name}} loyihasi oʻchirildi: boshqa loyiha tanlanmasa, bu «Shaxsiy»ga tushadi.',
       moveFor: '{{name}}ni loyihaga koʻchirish',
       importInto: '{{project}} loyihasiga.',
       importIntoPersonal: '«Shaxsiy»ga.',
       importGone: '{{project}} loyihasi endi yoʻq. Boshqasini tanlang.',
       importFull:
-        '{{project}} loyihasida bu loginlarga joy yoʻq: loyihada 1000 tagacha login boʻlishi mumkin.',
+        '{{project}} loyihasida bu loginlarga joy yoʻq: loyihada 1000 tagacha login boʻladi. Boshqa loyihani yoki «Shaxsiy»ni tanlang.',
     },
     lockedTitle: 'Ombor qulflangan',
     lockedText: 'Loyihaning loginlari va muhitlarini koʻrish uchun omborni oching.',

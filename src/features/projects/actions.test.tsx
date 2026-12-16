@@ -89,9 +89,9 @@ async function ready<T>(hook: () => T) {
   const rendered = renderHook(hook, { wrapper });
   await vi.waitFor(() => {
     const active = queryClient.getQueryCache().findAll({ type: 'active' });
-    expect(active.length).toBeGreaterThan(0);
     expect(active.every((q) => q.state.status === 'success')).toBe(true);
   });
+  await new Promise((done) => setTimeout(done, 10));
   rendered.rerender();
   return rendered;
 }
@@ -104,13 +104,13 @@ afterEach(() => {
 describe('what a dialog made, joining the project chosen for it', () => {
   it('joins with what it needs, as one change', async () => {
     api.projectsSetMembers.mockResolvedValue([]);
-    const { result } = renderHook(() => useJoinMade(), { wrapper });
+    const { result } = await ready(() => useJoinMade());
     act(() =>
       result.current.mutate(
         joiningInto(
           shop,
           [
-            { type: 'key', fingerprint: 'SHA256:a' },
+            { type: 'key', fingerprint: 'SHA256:shop' },
             { type: 'host', alias: 'prod-api' },
           ],
           'id_shop',
@@ -120,7 +120,7 @@ describe('what a dialog made, joining the project chosen for it', () => {
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(1));
     // Shop holds prod-api already: only the key changes.
     expect(api.projectsSetMembers).toHaveBeenCalledWith([
-      { project: 'p1', member: { type: 'key', fingerprint: 'SHA256:a' }, included: true },
+      { project: 'p1', member: { type: 'key', fingerprint: 'SHA256:shop' }, included: true },
     ]);
   });
 
@@ -131,12 +131,12 @@ describe('what a dialog made, joining the project chosen for it', () => {
     dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
     const { result } = await ready(() => useJoinMade());
     act(() =>
-      result.current.mutate(joiningInto(shop, [{ type: 'host', alias: 'shop-web' }], 'shop-web')),
+      result.current.mutate(joiningInto(shop, [{ type: 'host', alias: 'bastion' }], 'bastion')),
     );
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(2));
     expect(dialogs.unlockVault).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: 'shop-web is saved. Unlock the vault to add it to Shop.',
+        description: 'bastion is saved. Unlock the vault to add it to Shop.',
       }),
     );
   });
@@ -202,7 +202,7 @@ describe('a server’s links changed', () => {
     ];
     api.projectsSetMembers.mockResolvedValue(made);
     const { result } = await ready(() => useFollowLinks());
-    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs }));
+    act(() => result.current.mutate({ servers: ['prod-api'], aliases: ['prod-api'], needs }));
     await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
     expect(api.projectsSetMembers).toHaveBeenCalledWith(made);
     const [title, options] = vi.mocked(toast.success).mock.calls[0] ?? [];
@@ -212,7 +212,7 @@ describe('a server’s links changed', () => {
 
   it('changes nothing for a server in no project', async () => {
     const { result } = await ready(() => useFollowLinks());
-    act(() => result.current.mutate({ server: 'other', aliases: ['other'], needs }));
+    act(() => result.current.mutate({ servers: ['other'], aliases: ['other'], needs }));
     await new Promise((done) => setTimeout(done, 20));
     expect(api.projectsSetMembers).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
@@ -228,7 +228,9 @@ describe('a server’s links changed', () => {
       .mockResolvedValue([]);
     dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
     const { result } = await ready(() => useFollowLinks());
-    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs: shopKey }));
+    act(() =>
+      result.current.mutate({ servers: ['prod-api'], aliases: ['prod-api'], needs: shopKey }),
+    );
     await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
     const [title, options] = vi.mocked(toast.info).mock.calls[0] ?? [];
     expect(title).toBe('Key id_shop isn’t in Lab and Shop yet');
@@ -247,12 +249,141 @@ describe('a server’s links changed', () => {
     dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
     const { result } = await ready(() => useFollowLinks());
     // id_new was its key a moment ago; the config says id_shop now.
-    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs }));
+    act(() => result.current.mutate({ servers: ['prod-api'], aliases: ['prod-api'], needs }));
     await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
     const [, options] = vi.mocked(toast.info).mock.calls[0] ?? [];
     (options as unknown as { action: { onClick: () => void } }).action.onClick();
     await new Promise((done) => setTimeout(done, 50));
     expect(api.projectsSetMembers).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a locked vault’s follow, Unlock chosen after its dialog closed', () => {
+  it('adds what the server needs by then, found by any of its names', async () => {
+    const k3 = { member: { type: 'key' as const, fingerprint: 'SHA256:k3' }, name: 'id_k3' };
+    api.projectsSetMembers
+      .mockRejectedValueOnce({ code: 'vault_locked', message: 'locked' })
+      .mockResolvedValue([]);
+    dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
+    const { result, unmount } = await ready(() => useFollowLinks());
+    act(() =>
+      result.current.mutate({
+        servers: ['prod-api'],
+        aliases: ['prod-api', 'prod'],
+        needs: [k3],
+      }),
+    );
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
+    // The dialog that asked is gone; meanwhile prod-api is renamed prod and
+    // signs in with id_k3.
+    unmount();
+    api.listKeys.mockResolvedValue({ keys: [key('id_k3', 'SHA256:k3')] });
+    api.config.mockResolvedValue({
+      view: {
+        hosts: [host(1, 'prod', { identityFiles: ['~/.ssh/id_k3'] })],
+        includes: [],
+        revision: 'r2',
+      },
+      usage: [],
+    });
+    api.projectsList.mockResolvedValue([
+      { ...lab, hosts: ['prod'] },
+      { ...shop, hosts: ['prod'] },
+    ]);
+    queryClient.invalidateQueries();
+    const [, options] = vi.mocked(toast.info).mock.calls[0] ?? [];
+    (options as unknown as { action: { onClick: () => void } }).action.onClick();
+    await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(2));
+    expect(api.projectsSetMembers).toHaveBeenLastCalledWith([
+      { project: 'p2', member: k3.member, included: true },
+      { project: 'p1', member: k3.member, included: true },
+    ]);
+  });
+});
+
+describe('a join that fails', () => {
+  it('says the project was deleted, without Try again', async () => {
+    api.projectsSetMembers.mockRejectedValue({ code: 'not_found', message: 'project p1' });
+    const { result } = await ready(() => useJoinMade());
+    act(() =>
+      result.current.mutate(joiningInto(shop, [{ type: 'host', alias: 'bastion' }], 'bastion')),
+    );
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const [title, options] = vi.mocked(toast.error).mock.calls[0] ?? [];
+    expect(title).toBe('bastion is saved, but wasn’t added to Shop');
+    expect(options?.description).toBe('The project was deleted in the meantime.');
+    expect(options?.action).toBeUndefined();
+  });
+
+  it('leaves out a project deleted meanwhile, and a server no longer there', async () => {
+    api.projectsSetMembers.mockResolvedValue([]);
+    const { result } = await ready(() => useJoinMade());
+    api.projectsList.mockResolvedValue([lab]);
+    act(() =>
+      result.current.mutate({
+        changes: [
+          { project: 'p1', member: { type: 'host', alias: 'bastion' }, included: true },
+          { project: 'p2', member: { type: 'host', alias: 'bastion' }, included: true },
+          { project: 'p2', member: { type: 'host', alias: 'gone' }, included: true },
+        ],
+        name: 'bastion',
+        projects: ['Shop', 'Lab'],
+      }),
+    );
+    await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalled());
+    expect(api.projectsSetMembers).toHaveBeenCalledWith([
+      { project: 'p2', member: { type: 'host', alias: 'bastion' }, included: true },
+    ]);
+  });
+
+  it('offers Try again for another failure, which tries again', async () => {
+    api.projectsSetMembers
+      .mockRejectedValueOnce({ code: 'io', message: 'disk' })
+      .mockResolvedValue([]);
+    const { result } = await ready(() => useJoinMade());
+    act(() =>
+      result.current.mutate(joiningInto(shop, [{ type: 'host', alias: 'bastion' }], 'bastion')),
+    );
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const [, options] = vi.mocked(toast.error).mock.calls[0] ?? [];
+    (options as unknown as { action: { onClick: () => void } }).action.onClick();
+    await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Undo', () => {
+  const made = [{ project: 'p3', member: { type: 'host', alias: 'web' }, included: true }];
+  const undoOf = async () => {
+    api.projectsSetMembers.mockResolvedValueOnce(made);
+    const { result } = await ready(() => useSetMember());
+    act(() =>
+      result.current.mutate({
+        project: { ...shop, id: 'p3', hosts: [] },
+        member: { type: 'host', alias: 'web' },
+        included: true,
+      }),
+    );
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalled());
+    const [, options] = vi.mocked(toast.success).mock.calls[0] ?? [];
+    return (options as unknown as { action: { onClick: () => void } }).action.onClick;
+  };
+
+  it('with the vault locked since, asks to unlock and then undoes', async () => {
+    const click = await undoOf();
+    api.projectsSetMembers
+      .mockRejectedValueOnce({ code: 'vault_locked', message: 'locked' })
+      .mockResolvedValue([]);
+    dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
+    click();
+    await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(3));
+    expect(api.projectsSetMembers).toHaveBeenLastCalledWith([{ ...made[0], included: false }]);
+  });
+
+  it('says a failure', async () => {
+    const click = await undoOf();
+    api.projectsSetMembers.mockRejectedValueOnce({ code: 'io', message: 'disk' });
+    click();
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
 });
 

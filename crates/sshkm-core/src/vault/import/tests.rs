@@ -373,7 +373,8 @@ fn import_adds_the_chosen_rows_into_folders() {
         fx.vault.import_csv(&path, &[0, 1, 3, 1]).unwrap(),
         ImportOutcome {
             added: 3,
-            updated: 0
+            updated: 0,
+            joined: 0,
         }
     );
 
@@ -493,7 +494,8 @@ github.com,https://github.com,octocat,old-pass
         fx.vault.import_csv(&again, &[0, 1]).unwrap(),
         ImportOutcome {
             added: 1,
-            updated: 1
+            updated: 1,
+            joined: 0,
         }
     );
     assert_eq!(fx.vault.entries().len(), 2);
@@ -517,7 +519,8 @@ github.com,https://github.com,octocat,pw
         fx.vault.import_csv(&path, &[0]).unwrap(),
         ImportOutcome {
             added: 1,
-            updated: 0
+            updated: 0,
+            joined: 0,
         }
     );
     assert_eq!(fx.vault.entries().len(), 2);
@@ -1018,9 +1021,29 @@ fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
         .unwrap();
     let again = fx.csv("again.csv", csv);
     let outcome = fx.vault.import_csv_into(&again, &[0], Some(&shop)).unwrap();
-    assert_eq!((outcome.added, outcome.updated), (0, 0));
+    assert_eq!((outcome.added, outcome.updated, outcome.joined), (0, 0, 1));
     assert_eq!(fx.vault.entries().len(), 1);
     assert_eq!(fx.vault.project(&shop).unwrap().logins, vec![admin.clone()]);
+
+    // It carries the project's tag, written once for the import.
+    let tags = fx.vault.find(&admin).unwrap().tags.clone();
+    assert!(tags.contains(&"project/Shop".to_owned()), "{tags:?}");
+
+    // A row without a password isn't the login with its title and username.
+    let empty = fx.csv(
+        "empty.csv",
+        "name,url,username,password\r\nAdmin,,root,\r\n",
+    );
+    let outcome = fx.vault.import_csv_into(&empty, &[0], Some(&shop)).unwrap();
+    assert_eq!((outcome.added, outcome.joined), (1, 0));
+
+    // A project that's gone says so before the file is read: told apart from
+    // a file that is gone.
+    let gone = fx
+        .vault
+        .import_csv_into(&empty, &[0], Some("0b6e1c52-6a3f-4c1e-9d55-1f2a3b4c5d99"))
+        .unwrap_err();
+    assert!(gone.to_string().contains(CHOSEN_PROJECT_GONE), "{gone}");
 
     // A full project imports nothing, and says why apart from a changed file.
     fx.vault.fill_logins_for_test(&shop, MAX_MEMBERS);
@@ -1033,5 +1056,10 @@ fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
         .import_csv_into(&more, &[0], Some(&shop))
         .unwrap_err();
     assert_eq!(error.code(), crate::ErrorCode::Unsupported);
-    assert_eq!(fx.vault.entries().len(), 1);
+    assert!(
+        error
+            .to_string()
+            .contains(crate::vault::projects::PROJECT_FULL)
+    );
+    assert_eq!(fx.vault.entries().len(), 2);
 }

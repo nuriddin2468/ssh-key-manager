@@ -62,3 +62,17 @@ describe('the key an IdentityFile value names', () => {
     expect(expandIdentity('~/.ssh/%r', { alias: 'web' }, HOME)).toBeNull();
   });
 });
+
+describe('the key a value names, on Windows and with a mismatched .pub', () => {
+  it('compares paths with either slash, and names no key for a .pub that isn’t its pair', () => {
+    const win = 'C:\\Users\\me';
+    const keys = [
+      { ...key('work', `${win}\\.ssh\\work`), pairMismatch: false },
+      { ...key('odd', `${win}\\.ssh\\odd`, `${win}\\.ssh\\odd.pub`), pairMismatch: true },
+    ] as KeyView[];
+    expect(keyForFile('~/.ssh/work', keys, [], win)?.name).toBe('work');
+    expect(keyForFile('%d/.ssh/work', keys, [], win, {})?.name).toBe('work');
+    expect(keyForFile('~/.ssh/odd', keys, [], win)?.name).toBe('odd');
+    expect(keyForFile('~/.ssh/odd.pub', keys, [], win)).toBeUndefined();
+  });
+});

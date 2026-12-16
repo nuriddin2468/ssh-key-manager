@@ -71,6 +71,9 @@ pub const MAX_PROJECTS: usize = 256;
 pub const MAX_RECORDS: usize = 1024;
 /// Most members of one kind a project has, and folders.
 pub const MAX_MEMBERS: usize = 1000;
+/// What a project without room for more logins says ([`Error::Unsupported`]):
+/// told apart from an import file the app can't read.
+pub const PROJECT_FULL: &str = "the chosen project is full";
 /// Most member changes made at once ([`Vault::set_project_members`]): an
 /// item with what it needs, in each project that has it.
 pub const MAX_CHANGES: usize = 1000;
@@ -1058,7 +1061,9 @@ impl Vault {
                 continue;
             };
             let t = stored.tick();
-            if hidden {
+            // Not past the most a record keeps: a record over it can't be
+            // read, here or on the other devices.
+            if hidden && stored.members.len() < MAX_STORED_MEMBERS {
                 stored
                     .members
                     .insert(new_key.clone(), Presence { a: t, r: None });
@@ -1268,7 +1273,7 @@ impl Vault {
             || stored.members.len() + more > MAX_STORED_MEMBERS
         {
             return Err(Error::Unsupported(format!(
-                "a project holds at most {MAX_MEMBERS} logins"
+                "{PROJECT_FULL}: a project holds at most {MAX_MEMBERS} logins"
             )));
         }
         Ok(())

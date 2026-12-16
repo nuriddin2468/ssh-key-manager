@@ -567,7 +567,8 @@ describe('the banner', () => {
     expect(drawnText(status)).toBe('Saved in the Banking project');
     expect(inside(banner).root.textContent).not.toContain('Banking');
     // Drawn, it has no text of its own: still shown.
-    expect(status?.matches('.status:empty:not([data-text])')).toBe(false);
+    if (!status) throw new Error('no status');
+    expect(getComputedStyle(status).display).not.toBe('none');
   });
 
   describe('while the vault is locked', () => {

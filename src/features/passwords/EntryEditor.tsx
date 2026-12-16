@@ -227,7 +227,7 @@ export function EntryEditor({ entry, onDone, project: given }: EntryEditorProps)
                 label={t('passwords.hostField')}
                 value={form.host}
                 onValueChange={pickHost}
-                aria-describedby={entry ? undefined : followsId}
+                aria-describedby={entry ? undefined : `${followsId}-label ${followsId}`}
                 placeholder={t('passwords.hostPlaceholder')}
                 options={hostOptions}
                 hint={
@@ -251,7 +251,7 @@ export function EntryEditor({ entry, onDone, project: given }: EntryEditorProps)
                 label={t('passwords.keyField')}
                 value={form.keyFingerprint}
                 onValueChange={pickKey}
-                aria-describedby={entry ? undefined : followsId}
+                aria-describedby={entry ? undefined : `${followsId}-label ${followsId}`}
                 placeholder={t('passwords.keyPlaceholder')}
                 options={keyOptions}
                 hint={

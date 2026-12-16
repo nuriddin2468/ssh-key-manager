@@ -177,7 +177,7 @@ export function SwitchToKeyDialog({
         onConfigSaved?.();
         if (key?.fingerprint) {
           followLinks.mutate({
-            server: alias,
+            servers: [alias],
             // Projects hold the block by any of its names.
             aliases: [...new Set([alias, ...hostAliases(host)])],
             needs: [{ member: { type: 'key', fingerprint: key.fingerprint }, name: key.name }],

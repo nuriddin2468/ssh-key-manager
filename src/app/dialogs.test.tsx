@@ -47,6 +47,21 @@ function ImportButton() {
 
 afterEach(() => vi.clearAllMocks());
 
+function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider initial={{ page: 'keys', back: 'p1' }}>
+        <TooltipProvider>
+          <DialogsProvider>
+            <ImportButton />
+          </DialogsProvider>
+        </TooltipProvider>
+      </RouterProvider>
+    </QueryClientProvider>,
+  );
+}
+
 describe('Import key', () => {
   it('from a project’s section, puts the key into that project with Undo', async () => {
     api.vaultStatus.mockResolvedValue({ state: 'unlocked', files: { exists: true } });
@@ -79,5 +94,23 @@ describe('Import key', () => {
         expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
       ),
     );
+  });
+
+  it('with the vault locked, asks to unlock and says the key is imported', async () => {
+    api.vaultStatus.mockResolvedValue({
+      state: 'unlocked',
+      files: { exists: true, hasMasterPassword: true },
+      device: { enabled: false },
+    });
+    api.projectsList.mockResolvedValue([SHOP]);
+    api.importKey.mockResolvedValue({ id: 'k1', name: 'id_work', fingerprint: 'SHA256:work' });
+    api.projectsSetMembers.mockRejectedValue({ code: 'vault_locked', message: 'locked' });
+    show();
+    await vi.waitFor(() => expect(api.projectsList).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 30));
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(
+      await screen.findByText('id_work is saved. Unlock the vault to add it to Shop.'),
+    ).toBeInTheDocument();
   });
 });

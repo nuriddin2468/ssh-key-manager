@@ -189,6 +189,9 @@ impl Vault {
         indices: &[u32],
         project: Option<&str>,
     ) -> Result<ImportOutcome> {
+        if let Some(project) = project {
+            self.chosen_project(project)?;
+        }
         self.apply_parsed(&logins.parsed, indices, project)
     }
 

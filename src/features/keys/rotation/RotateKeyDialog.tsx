@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useConfig,
@@ -70,9 +70,11 @@ export function RotateKeyDialog({ keyView, onDone }: { keyView: KeyView; onDone:
     [keyView.privatePath, historyData, sshDir],
   );
   const describe = useCallback((cause: unknown) => vaultErrorMessage(t, cause), [t]);
-  // A server moved to the new key: the key joins the server's projects
-  // (the old key leaves them at the end, once it is gone).
+  // Servers moved to the new key: once the run ends, the key joins their
+  // projects in one change, with one toast and one Undo (the old key leaves
+  // them at the end, once it is gone).
   const followLinks = useFollowLinks();
+  const moved = useRef<string[][]>([]);
   const run = useRotationRun({
     oldKeyId: keyView.id,
     newKey,
@@ -80,12 +82,14 @@ export function RotateKeyDialog({ keyView, onDone }: { keyView: KeyView; onDone:
     withVault: vaultUnlocked,
     stillUsing,
     describe,
-    onMoved: (aliases) => {
-      const [server] = aliases;
-      if (!server || !newKey?.fingerprint) return;
+    onMoved: (aliases) => moved.current.push(aliases),
+    onRunEnd: () => {
+      const servers = moved.current;
+      moved.current = [];
+      if (servers.length === 0 || !newKey?.fingerprint) return;
       followLinks.mutate({
-        server,
-        aliases,
+        servers: servers.flatMap((aliases) => aliases.slice(0, 1)),
+        aliases: [...new Set(servers.flat())],
         needs: [{ member: { type: 'key', fingerprint: newKey.fingerprint }, name: newKey.name }],
       });
     },

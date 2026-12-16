@@ -2086,3 +2086,19 @@ fn a_login_whose_project_refuses_it_is_not_added_either() {
     assert!(vault.add_entry_to_project(&login, &shop).is_err());
     assert_eq!(vault.entries().len(), before);
 }
+
+#[test]
+fn a_login_joined_in_a_batch_carries_the_projects_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    let entry = login(&mut vault, "Admin");
+    vault
+        .set_project_members(&[MemberChange {
+            project: shop,
+            member: login_member(&entry),
+            included: true,
+        }])
+        .unwrap();
+    assert_eq!(tags(&vault, &entry), vec!["project/Shop".to_owned()]);
+}

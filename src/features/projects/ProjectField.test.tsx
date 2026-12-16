@@ -138,7 +138,18 @@ describe('where a new thing starts', () => {
 describe('Add server', () => {
   it('starts in the project the user came from, and says what goes in with the server', async () => {
     answer();
-    api.saveHost.mockResolvedValue({ id: 3 });
+    // Saved, the server is in the config the join reads.
+    api.saveHost.mockImplementation(async () => {
+      api.config.mockResolvedValue({
+        view: {
+          hosts: [host(1, 'prod-api'), host(2, 'bastion'), host(3, 'shop-web')],
+          includes: [],
+          revision: 'r2',
+        },
+        usage: [],
+      });
+      return { id: 3 };
+    });
     show(
       <AddHostDialog
         onDone={() => undefined}
@@ -222,11 +233,20 @@ describe('Generate key', () => {
 
   it('puts the key and its new server into the project in one change', async () => {
     answer();
-    api.generateKey.mockResolvedValue({
+    const nas = {
       id: 'k9',
       name: 'id_nas',
       fingerprint: 'SHA256:nas',
       privatePath: '/home/me/.ssh/id_nas',
+    };
+    // Made, the key and its server are in the lists the join reads.
+    api.generateKey.mockImplementation(async () => {
+      api.listKeys.mockResolvedValue({ keys: [nas] });
+      api.config.mockResolvedValue({
+        view: { hosts: [host(1, 'prod-api'), host(4, 'nas-backup')], includes: [], revision: 'r2' },
+        usage: [],
+      });
+      return nas;
     });
     const onCreated = vi.fn();
     show(<GenerateKeyDialog onDone={() => undefined} onCreated={onCreated} />, {

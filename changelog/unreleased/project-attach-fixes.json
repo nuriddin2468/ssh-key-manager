@@ -1,6 +1,6 @@
 {
   "kind": "fixed",
   "en": "After Rotate key, the new key takes the old one’s place in its projects. Generate a new key no longer adds a server under a name already in use. Add to project on an environment in Personal now moves it, and New environment and Import .env file start in the project you came from.",
-  "ru": "После «Заменить ключ» новый ключ занимает место старого в его проектах. «Новый ключ» больше не добавляет сервер с уже занятым именем. «Добавить в проект» для окружения из «Личного» теперь переносит его, а «Новое окружение» и «Импорт файла .env» начинаются с проекта, из которого вы пришли.",
-  "uz": "«Kalitni almashtirish»dan keyin yangi kalit eski kalitning loyihalaridagi oʻrnini egallaydi. «Yangi kalit yaratish» endi band nom bilan server qoʻshmaydi. «Shaxsiy»dagi muhit uchun «Loyihaga qoʻshish» endi uni koʻchiradi, «Yangi muhit» va «.env faylini import qilish» esa siz kelgan loyihadan boshlanadi."
+  "ru": "После «Заменить ключ» новый ключ занимает место старого в его проектах. «Новый ключ» больше не добавляет сервер с уже занятым именем. «Добавить в проект» для окружения из «Личного» теперь переносит его, а «Новое окружение» и «Импорт файла .env» сразу открываются в проекте, из которого вы пришли.",
+  "uz": "«Kalitni almashtirish»dan keyin yangi kalit eski kalitning loyihalaridagi oʻrnini egallaydi. «Yangi kalit yaratish» endi band nom bilan server qoʻshmaydi. «Shaxsiy»dagi muhit uchun «Loyihaga qoʻshish» endi uni koʻchiradi, «Yangi muhit» va «.env faylini import qilish» esa siz kelgan loyihada ochiladi."
 }

@@ -961,13 +961,21 @@ mod projects_and_files {
         let back_plan = plan.returns.iter().find(|r| r.id == password).unwrap();
         assert_eq!(back_plan.projects, Vec::<String>::new());
         assert!(undone.not_back.is_empty(), "{:?}", undone.not_back);
-        // Its new id is held, hidden, so older versions still show it there.
+        // Its new id is held, present (not written as taken out), hidden,
+        // so older versions still show it there; the old one is taken out.
         let back = &undone.renewed[&password];
-        assert!(
-            b.vault
-                .project_has_held(&project, &ProjectMember::Login { id: back.clone() })
-                .unwrap()
-        );
+        let record = b
+            .vault
+            .project_records()
+            .into_iter()
+            .find(|r| r.id == project)
+            .unwrap()
+            .record;
+        let json: serde_json::Value = serde_json::from_str(&record).unwrap();
+        let presence = |id: &str| json["members"][format!("login:{id}")].clone();
+        assert!(presence(back)["a"].is_number(), "{record}");
+        assert!(presence(back)["r"].is_null(), "{record}");
+        assert!(presence(&password)["r"].is_number(), "{record}");
         assert!(!b.vault.project(&project).unwrap().logins.contains(back));
     }
 

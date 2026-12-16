@@ -203,7 +203,7 @@ describe('ImportDialog', () => {
     const importButton = screen.getByRole('button', { name: 'Import 2 entries' });
     const summary = importButton.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(summary.split(' ')[0] ?? '')?.textContent).toContain(
-      'Into Shop.',
+      'Into the Shop project.',
     );
     await user.click(importButton);
     expect(api.vaultImport).toHaveBeenCalledWith([0, 3], 'p1');

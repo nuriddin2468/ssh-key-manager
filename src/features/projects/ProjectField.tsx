@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { Link2 } from 'lucide-react';
+import { AlertTriangle, Link2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Route, useRouteIfAny } from '@/app/router';
@@ -60,13 +60,17 @@ export function useProjectChoice(given?: string | null) {
   const route = useRouteIfAny();
   const projects = useProjects().data ?? [];
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  // Where it starts, before asking whether that project still exists: one
+  // deleted while the dialog is open is said, not swapped for Personal.
+  const wanted =
+    given ??
+    (route?.page === 'project' ? route.id : route && 'back' in route ? route.back : undefined);
   const start = startingProject(route, projects, given);
-  const chosen = picked?.id ?? start;
-  const project = projects.find((item) => item.id === chosen);
-  // Named when chosen, so a project deleted meanwhile can be said by name.
   const [startName, setStartName] = useState<string | null>(null);
-  const known = projects.find((item) => item.id === start)?.name;
+  const known = projects.find((item) => item.id === wanted)?.name;
   if (!picked && known && known !== startName) setStartName(known);
+  const chosen = picked?.id ?? (startName ? (wanted ?? start) : start);
+  const project = projects.find((item) => item.id === chosen);
   const lost = !project && chosen !== PERSONAL ? (picked?.name ?? startName) : null;
   return {
     /** A project's id, or [`PERSONAL`]. */
@@ -99,7 +103,7 @@ export function ProjectField({ value, onChange, note, gone, className }: Project
   const { t } = useTranslation();
   const projects = useProjects().data ?? [];
   if (projects.length === 0) return null;
-  const said = gone ? t('projects.attach.projectGone', { name: gone }) : note;
+
   return (
     <Select
       label={t('projects.attach.label')}
@@ -115,10 +119,16 @@ export function ProjectField({ value, onChange, note, gone, className }: Project
         })),
       ]}
       hint={
-        said ? (
+        gone ? (
+          // A warning, not the note: what the user chose is gone.
+          <span className="flex gap-1.5 text-warning">
+            <AlertTriangle aria-hidden="true" className="mt-px size-3.5 shrink-0" strokeWidth={2} />
+            <span>{t('projects.attach.projectGone', { name: gone })}</span>
+          </span>
+        ) : note ? (
           <span className="flex gap-1.5">
             <Link2 aria-hidden="true" className="mt-px size-3.5 shrink-0" strokeWidth={1.9} />
-            <span>{said}</span>
+            <span>{note}</span>
           </span>
         ) : undefined
       }
@@ -209,8 +219,9 @@ export function ProjectFollows({
   /** Its name: the server's alias, the key's name. */
   name: string;
   /**
-   * Its text's id: the Server or Key field names it in its
-   * `aria-describedby`, so it is heard from a field Tab reaches.
+   * Its text's id (its label's is `<id>-label`): the Server or Key field
+   * names both in its `aria-describedby`, so they are heard from a field
+   * Tab reaches.
    */
   id?: string;
 }) {
@@ -226,7 +237,9 @@ export function ProjectFollows({
   return (
     // A group named "Project": read with its label, as the field it stands in for.
     <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className={cn(FIELD_LABEL, 'mb-1.5 p-0')}>{t('projects.attach.label')}</legend>
+      <legend id={id ? `${id}-label` : undefined} className={cn(FIELD_LABEL, 'mb-1.5 p-0')}>
+        {t('projects.attach.label')}
+      </legend>
       {/* Read-only: plain text under the label, no field's edge to suggest it can be changed. */}
       <p
         id={id}

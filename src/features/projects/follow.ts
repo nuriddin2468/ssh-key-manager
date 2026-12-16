@@ -179,16 +179,30 @@ export function followAfterSave(
   edit: HostEdit,
   hosts: readonly HostEntry[],
   keyFor: KeyFinder,
-): { server: string; aliases: string[]; needs: Need[] } | null {
+): { servers: string[]; aliases: string[]; needs: Need[] } | null {
   const [server] = namesOf(edit.patterns);
   const [was] = namesOf(host.patterns);
   if (!server) return null;
   const before = serverNeeds(linksOf(host), hosts, keyFor, was);
-  const after = serverNeeds(editLinks(edit, { hostId: host.id }), hosts, keyFor, server);
+  // The backend's expansion of the saved block holds while what `%n`, `%h`
+  // and `%r` stand for stays; renamed or pointed elsewhere, it is expanded
+  // again from the edit.
+  const links = editLinks(edit);
+  const old = blockOf(host);
+  const same =
+    links.block?.alias === old.alias &&
+    links.block?.hostName === old.hostName &&
+    links.block?.user === old.user;
+  const after = serverNeeds(
+    same ? { ...links, block: { ...links.block, hostId: host.id } } : links,
+    hosts,
+    keyFor,
+    server,
+  );
   const needs = newNeeds(before, after);
   if (needs.length === 0) return null;
   return {
-    server,
+    servers: [server],
     aliases: [...new Set([...namesOf(host.patterns), ...namesOf(edit.patterns)])],
     needs,
   };

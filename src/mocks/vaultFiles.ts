@@ -212,7 +212,7 @@ async function applySample(
   indices: number[],
   project: string | null = null,
 ): Promise<ImportOutcome> {
-  const outcome: ImportOutcome = { added: 0, updated: 0 };
+  const outcome: ImportOutcome = { added: 0, updated: 0, joined: 0 };
   // With a project, what's imported goes into it too.
   const touched: string[] = [];
   for (const index of new Set(indices as number[])) {

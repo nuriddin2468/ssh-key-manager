@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
@@ -12,9 +11,18 @@ import type { VaultStatus } from '@/bindings/VaultStatus';
 import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { refreshFileReports } from '@/features/envs/files/queries';
 import { useKeyFinder } from '@/features/hosts/HostFields';
+import { keyForFile } from '@/features/hosts/keyFor';
 import { markLocked, toastVaultError, useVaultMutation } from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
-import { hostBlock, joins, linksOf, type Need, serverNeeds, undoOf } from './follow';
+import {
+  hostBlock,
+  joins,
+  type KeyFinder,
+  linksOf,
+  type Need,
+  serverNeeds,
+  undoOf,
+} from './follow';
 import { holds, memberKey } from './model';
 import { needList, useListFormat } from './ProjectField';
 import { refreshSuggestions, useProjects } from './queries';
@@ -148,7 +156,10 @@ export function useSetMember() {
         markLocked();
         dialogs.unlockVault({
           description: asked.name
-            ? t('projects.unlockToJoin', { name: asked.name, project: asked.project.name })
+            ? t('projects.unlockToJoin', {
+                name: asked.name,
+                project: t('projects.attach.projects', { count: 1, list: asked.project.name }),
+              })
             : t('projects.unlockToChange'),
           onUnlocked: () => setMember.mutate(asked),
         });
@@ -170,36 +181,73 @@ export function plural(count: number): number {
 
 /**
  * What a dialog made, joining the projects chosen for it: the changes (into
- * one project, or several: a hosts file change's new entries), and `name`,
- * what the user calls what was made.
+ * one project, or several: a hosts file change's new entries), `name`, what
+ * the user calls what was made, and the projects' names as they were then
+ * (one deleted meanwhile is still named).
  */
 export interface Joining {
   changes: MemberChange[];
   name: string;
+  projects: string[];
 }
 
 /** `members` into `into`, those it doesn't hold yet. */
 export function joiningInto(into: Project, members: ProjectMember[], name: string): Joining {
-  return { changes: joins([into], members), name };
+  return { changes: joins([into], members), name, projects: [into.name] };
+}
+
+/** The config, keys and environment as they are now, fetched again when stale. */
+async function library() {
+  const [config, keyList, environment] = await Promise.all([
+    queryClient.fetchQuery({ queryKey: keys.config, queryFn: api.config }),
+    queryClient.fetchQuery({ queryKey: keys.keys, queryFn: api.listKeys }),
+    queryClient.ensureQueryData({ queryKey: keys.environment, queryFn: api.environment }),
+  ]);
+  const keyFor: KeyFinder = (file, block) =>
+    keyForFile(file, keyList.keys, config.usage, environment.paths.home, block);
+  return { hosts: config.view.hosts, keys: keyList.keys, keyFor };
+}
+
+/**
+ * `changes` without those that can't be made now: into a project deleted
+ * meanwhile, or of a server or key no longer there (the backend doesn't
+ * know which exist).
+ */
+async function stillPossible(changes: readonly MemberChange[]): Promise<MemberChange[]> {
+  const [projects, now] = await Promise.all([api.projectsList(), library()]);
+  const live = new Set(projects.map((project) => project.id));
+  return changes.filter((change) => {
+    if (!live.has(change.project)) return false;
+    if (change.member.type === 'host')
+      return hostBlock(now.hosts, change.member.alias) !== undefined;
+    if (change.member.type === 'key') {
+      const fingerprint = change.member.fingerprint;
+      return now.keys.some((key) => key.fingerprint === fingerprint);
+    }
+    return true;
+  });
 }
 
 /**
  * Puts what a dialog just made into the projects chosen in its Project
  * field, with what it needs, as one change; the dialog's own toast says it
- * was made, its field where. The vault may have locked while the dialog was
- * open (New server and Generate key don't use it): then it asks to unlock,
- * and goes on. Another failure says what was saved and what wasn't, with
- * Try again.
+ * was made, its field where. What can't go in now (a project deleted
+ * meanwhile, a server gone) is left out. The vault may have locked while
+ * the dialog was open (New server and Generate key don't use it): then it
+ * asks to unlock, and goes on. A failure says what was saved and what
+ * wasn't; Try again where trying again can help.
  */
 export function useJoinMade() {
   const { t } = useTranslation();
   const list = useListFormat();
   const dialogs = useDialogs();
-  const projects = useProjects().data ?? [];
-  const namesOf = ({ changes }: Joining) => list(projectNames(changes, projects));
+  const into = ({ projects }: Joining) =>
+    t('projects.attach.projects', { count: plural(projects.length), list: list(projects) });
   const join = useVaultMutation(
-    ({ changes }: Joining) =>
-      changes.length > 0 ? api.projectsSetMembers(changes) : Promise.resolve([]),
+    async ({ changes }: Joining) => {
+      const possible = await stillPossible(changes);
+      return possible.length > 0 ? api.projectsSetMembers(possible) : [];
+    },
     {
       onSuccess: () => void refreshSuggestions(),
       onError: (error, joining) => {
@@ -207,20 +255,32 @@ export function useJoinMade() {
           markLocked();
           dialogs.unlockVault({
             description: joining.name
-              ? t('projects.unlockToJoin', { name: joining.name, project: namesOf(joining) })
+              ? t('projects.unlockToJoin', { name: joining.name, project: into(joining) })
               : t('projects.unlockToChange'),
             onUnlocked: () => join.mutate(joining),
           });
           return true;
         }
-        toast.error(
-          t('projects.attach.notJoined', { name: joining.name, project: namesOf(joining) }),
-          {
+        // A conflict or a cancel: said as any vault change says it.
+        if (error.code === 'conflict' || error.code === 'cancelled') return false;
+        const title = t('projects.attach.notJoined', {
+          name: joining.name,
+          projects: into(joining),
+        });
+        if (error.code === 'not_found') {
+          toast.error(title, { ...ASK_TOAST, description: t('projects.attach.joinGone') });
+        } else if (error.code === 'unsupported' || /at most/.test(error.message)) {
+          toast.error(title, {
+            ...ASK_TOAST,
+            description: t('projects.attach.joinFull', { project: list(joining.projects) }),
+          });
+        } else {
+          toast.error(title, {
             ...ASK_TOAST,
             description: errorMessage(t, error),
             action: { label: t('common.retry'), onClick: () => join.mutate(joining) },
-          },
-        );
+          });
+        }
         return true;
       },
     },
@@ -228,13 +288,22 @@ export function useJoinMade() {
   return join;
 }
 
-/** A server whose links changed: what it needs now that it didn't before. */
+/** Servers whose links changed: what they need now that they didn't before. */
 export interface Followed {
-  /** Its alias now. */
-  server: string;
-  /** Every name projects may hold it by: before a rename too. */
+  /** The servers by the names the user knows them by now, for the toast. */
+  servers: string[];
+  /** Every name projects may hold them by: before a rename too. */
   aliases: string[];
   needs: Need[];
+}
+
+/** What the servers named `aliases` need now, by the config read fresh. */
+async function currentNeeds(aliases: readonly string[]): Promise<Need[]> {
+  const now = await library();
+  return aliases.flatMap((alias) => {
+    const block = hostBlock(now.hosts, alias);
+    return block ? serverNeeds(linksOf(block), now.hosts, now.keyFor, alias) : [];
+  });
 }
 
 /**
@@ -243,19 +312,15 @@ export interface Followed {
  * server, with a toast that says so and can undo it. Nothing when the
  * server is in no project, or they hold all of it already. With the vault
  * locked, a toast offers to unlock it; Unlock then adds what the server
- * still needs by then.
+ * still needs by then, read afresh (the dialog that asked may be closed).
  */
 export function useFollowLinks() {
   const { t } = useTranslation();
   const list = useListFormat();
   const dialogs = useDialogs();
-  const projects = useProjects().data ?? [];
+  const shown = useProjects().data ?? [];
   const undo = useUndoMade();
-  // Read when Unlock is chosen, not when the toast showed.
-  const needsOf = useServerNeeds();
-  const latest = useRef(needsOf);
-  latest.current = needsOf;
-  const plan = ({ aliases, needs }: Followed) =>
+  const plan = ({ aliases, needs }: Followed, projects: readonly Project[]) =>
     joins(
       projects.filter((project) =>
         aliases.some((alias) => holds(project, { type: 'host', alias })),
@@ -263,7 +328,11 @@ export function useFollowLinks() {
       needs.map((need) => need.member),
     );
   // "Key id_shop" and "Shop and Lab", for what `changes` put in.
-  const describe = (changes: readonly MemberChange[], needs: readonly Need[]) => {
+  const describe = (
+    changes: readonly MemberChange[],
+    needs: readonly Need[],
+    projects: readonly Project[],
+  ) => {
     const changed = new Set(changes.map((change) => memberKey(change.member)));
     const joined = needs.filter((need) => changed.has(memberKey(need.member)));
     const names = projectNames(changes, projects);
@@ -275,29 +344,32 @@ export function useFollowLinks() {
   };
   const follow = useVaultMutation(
     async (followed: Followed) => {
-      const changes = plan(followed);
-      return changes.length > 0 ? api.projectsSetMembers(changes) : [];
+      // The projects as they are now: the dialog that asked may be gone.
+      const projects = await api.projectsList();
+      const changes = plan(followed, projects);
+      const made = changes.length > 0 ? await api.projectsSetMembers(changes) : [];
+      return { made, projects };
     },
     {
-      onSuccess: (made, { server, needs }) => {
+      onSuccess: ({ made, projects }, { servers, needs }) => {
         if (made.length === 0) return;
         void refreshSuggestions();
-        const said = describe(made, needs);
+        const said = describe(made, needs, projects);
         toast.success(t('projects.attach.added', said), {
           ...UNDO_TOAST,
-          description: t('projects.attach.needed', { count: said.count, server }),
+          description: t('projects.attach.needed', { count: said.count, server: list(servers) }),
           action: { label: t('projects.undo'), onClick: () => undo(made) },
         });
       },
       onError: (error, followed) => {
         if (error.code !== 'vault_locked') return false;
         markLocked();
-        const said = describe(plan(followed), followed.needs);
-        // What the server needs when the user comes back to it: a key
-        // changed again meanwhile isn't added.
-        const again = () => {
+        const said = describe(plan(followed, shown), followed.needs, shown);
+        // What the servers need when the user comes back to it: a key
+        // changed again meanwhile isn't added; a server renamed still is.
+        const again = async () => {
           const now = new Set(
-            latest.current(followed.server).map((need) => memberKey(need.member)),
+            (await currentNeeds(followed.aliases)).map((need) => memberKey(need.member)),
           );
           follow.mutate({
             ...followed,
@@ -308,14 +380,14 @@ export function useFollowLinks() {
           ...ASK_TOAST,
           description: t('projects.attach.unlockToAdd', {
             count: said.count,
-            server: followed.server,
+            server: list(followed.servers),
           }),
           action: {
             label: t('projects.unlock'),
             onClick: () => {
               const status = queryClient.getQueryData<VaultStatus>(keys.vaultStatus);
-              if (status?.state === 'unlocked') again();
-              else dialogs.unlockVault({ onUnlocked: again });
+              if (status?.state === 'unlocked') void again();
+              else dialogs.unlockVault({ onUnlocked: () => void again() });
             },
           },
         });

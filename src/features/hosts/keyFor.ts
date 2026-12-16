@@ -46,10 +46,15 @@ export function expandIdentity(file: string, block: KeyBlock, home: string | und
     return value ?? '';
   });
   if (unknown) return null;
-  if (expanded === '~' || expanded.startsWith('~/')) {
+  if (expanded === '~' || expanded.startsWith('~/') || expanded.startsWith('~\\')) {
     return home ? `${home}${expanded.slice(1)}` : null;
   }
   return expanded;
+}
+
+/** A path compared as a path: `\` and `/` alike (Windows takes both). */
+function same(a: string, b: string): boolean {
+  return a.replaceAll('\\', '/') === b.replaceAll('\\', '/');
 }
 
 /**
@@ -78,13 +83,18 @@ export function keyForFile(
     expandIdentity(file, block, home) ??
     undefined;
   if (!path) return undefined;
-  const base = path.endsWith('.pub') ? path.slice(0, -4) : path;
-  return keys.find(
+  const pub = path.endsWith('.pub');
+  const base = pub ? path.slice(0, -4) : path;
+  const key = keys.find(
     (k) =>
-      (k.privatePath !== null &&
-        (k.privatePath === base || (!tokens && displayPath(k.privatePath, home) === file))) ||
-      (k.publicPath !== null && k.publicPath === `${base}.pub`),
+      (k.privatePath != null &&
+        (same(k.privatePath, base) || (!tokens && same(displayPath(k.privatePath, home), file)))) ||
+      (k.publicPath != null && same(k.publicPath, `${base}.pub`)),
   );
+  // A `.pub` that isn't its private file's pair: ssh offers the `.pub`'s
+  // key, whose fingerprint the list doesn't give.
+  if (pub && key?.pairMismatch && key.privatePath != null) return undefined;
+  return key;
 }
 
 /** The block of a saved `Host` entry, for `keyForFile`. */

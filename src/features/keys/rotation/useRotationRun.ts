@@ -49,6 +49,8 @@ interface RunOptions {
    * it has: for the projects it is in, which the new key joins.
    */
   onMoved?: (aliases: string[]) => void;
+  /** A run (one server or all) ended: what `onMoved` gathered can go on. */
+  onRunEnd?: () => void;
 }
 
 export function useRotationRun({
@@ -59,6 +61,7 @@ export function useRotationRun({
   stillUsing,
   describe,
   onMoved,
+  onRunEnd,
 }: RunOptions) {
   const [active, setActive] = useState<{ alias: string; step: HostStep } | null>(null);
   const [failures, setFailures] = useState<Record<string, Failure>>({});
@@ -173,6 +176,7 @@ export function useRotationRun({
       busy.current = false;
       setActive(null);
       void invalidateAll();
+      onRunEnd?.();
     }
   }
 

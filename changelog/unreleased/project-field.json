@@ -2,5 +2,5 @@
   "kind": "new",
   "en": "Choose a project as you add something: Add a server, Generate a new key, New entry, Import passwords, Save to vault and the hosts file’s Add an entry have a Project field. It is set to the project you opened the window from.",
   "ru": "Проект можно выбрать сразу при добавлении: в окнах «Новый сервер», «Новый ключ», «Новая запись», «Импорт паролей», «Сохранить в хранилище» и «Новая запись» в файле hosts есть поле «Проект». В нём уже выбран проект, из которого вы открыли окно.",
-  "uz": "Biror narsa qoʻshayotganda loyihani tanlash mumkin: «Yangi server», «Yangi kalit yaratish», «Yangi yozuv», «Parollarni import qilish», «Omborga saqlash» va hosts faylidagi «Yangi yozuv» oynalarida «Loyiha» maydoni bor. Unda oynani ochgan loyihangiz tanlangan boʻladi."
+  "uz": "Biror narsa qoʻshayotganda loyihani tanlash mumkin: «Yangi server», «Yangi kalit yaratish», «Yangi yozuv», «Parollarni import qilish», «Omborga saqlash» va hosts faylidagi «Yangi yozuv» oynalarida «Loyiha» maydoni bor. Unda oyna qaysi loyihadan ochilgan boʻlsa, oʻsha loyiha tanlangan boʻladi."
 }

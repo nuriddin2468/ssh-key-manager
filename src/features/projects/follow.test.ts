@@ -183,7 +183,7 @@ describe('a server saved in its editor', () => {
   it('brings its new key along, held by its names before and after a rename', () => {
     const followed = followAfterSave(prod, edit(['web', 'prod-eu'], '~/.ssh/id_new'), [prod], find);
     expect(followed).toEqual({
-      server: 'web',
+      servers: ['web'],
       aliases: ['prod', 'prod-eu', 'web'],
       needs: [{ member: { type: 'key', fingerprint: 'SHA256:new' }, name: 'id_new' }],
     });
@@ -200,5 +200,37 @@ describe('a list in a sentence', () => {
     expect(joinWith(['a'], 'va')).toBe('a');
     expect(joinWith(['a', 'b'], 'va')).toBe('a va b');
     expect(joinWith(['a', 'b', 'c'], 'va')).toBe('a, b va c');
+  });
+});
+
+describe('a server renamed in its editor', () => {
+  it('reads a `%n` key line again for its new name', () => {
+    const named: Record<string, KeyView> = {
+      alpha: { name: 'alpha_key', fingerprint: 'SHA256:alpha' } as KeyView,
+      beta: { name: 'beta_key', fingerprint: 'SHA256:beta' } as KeyView,
+    };
+    // The saved block's expansion for its id; else the name given.
+    const perBlock = (file: string, block?: { hostId?: number | null; alias?: string }) =>
+      file === '~/.ssh/%n_key'
+        ? block?.hostId != null
+          ? named.alpha
+          : block?.alias
+            ? named[block.alias]
+            : undefined
+        : undefined;
+    const alpha = host('alpha', { identityFiles: ['~/.ssh/%n_key'] });
+    const followed = followAfterSave(
+      alpha,
+      {
+        id: alpha.id,
+        patterns: ['beta'],
+        options: [{ key: 'IdentityFile', value: '~/.ssh/%n_key' }],
+      },
+      [alpha],
+      perBlock,
+    );
+    expect(followed?.needs).toEqual([
+      { member: { type: 'key', fingerprint: 'SHA256:beta' }, name: 'beta_key' },
+    ]);
   });
 });

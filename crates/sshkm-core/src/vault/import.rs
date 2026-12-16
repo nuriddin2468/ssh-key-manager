@@ -120,7 +120,14 @@ pub struct ImportOutcome {
     pub added: u32,
     /// Existing entries that got the row's password.
     pub updated: u32,
+    /// Logins the vault had as the rows are, only put into the project
+    /// chosen for the import.
+    pub joined: u32,
 }
+
+/// What an import into a project says when the project is gone: told apart
+/// from a file that is ([`Error::NotFound`] both).
+pub const CHOSEN_PROJECT_GONE: &str = "the chosen project is gone";
 
 /// What an import does with a row.
 enum Step {
@@ -191,7 +198,18 @@ impl Vault {
         indices: &[u32],
         project: Option<&str>,
     ) -> Result<ImportOutcome> {
+        // Before the file: a project that's gone says so, not the file.
+        if let Some(project) = project {
+            self.chosen_project(project)?;
+        }
         self.apply_parsed(&read(path)?, indices, project)
+    }
+
+    /// The project an import goes into, or [`CHOSEN_PROJECT_GONE`].
+    pub(super) fn chosen_project(&self, project: &str) -> Result<()> {
+        self.project(project)
+            .map(drop)
+            .map_err(|_| Error::NotFound(CHOSEN_PROJECT_GONE.into()))
     }
 
     fn apply_parsed(
@@ -211,9 +229,9 @@ impl Vault {
                 "the file changed since it was previewed; preview it again",
             ));
         }
-        // A project that's gone imports nothing ([`Error::NotFound`]).
+        // A project that's gone imports nothing.
         if let Some(project) = project {
-            self.project(project)?;
+            self.chosen_project(project)?;
         }
         // Which entry each row updates, judged before anything is added, as
         // the preview judged it. Into a project, a row the vault has already
@@ -228,8 +246,11 @@ impl Vault {
                 let duplicate = duplicates.find(record);
                 let step = match duplicate {
                     Some(id) if self.password_differs(id, record) => Step::Update(id.to_owned()),
+                    // The same password, not merely none: a row without one
+                    // isn't that login.
                     Some(id)
                         if project.is_some()
+                            && self.password_same(id, record)
                             && self.find(id).is_ok_and(|e| super::is_site_login(&e)) =>
                     {
                         Step::Join(id.to_owned())
@@ -249,7 +270,10 @@ impl Vault {
                     touched.push(id);
                     outcome.updated += 1;
                 }
-                Step::Join(id) => touched.push(id),
+                Step::Join(id) => {
+                    touched.push(id);
+                    outcome.joined += 1;
+                }
                 Step::Add => {
                     touched.push(self.add_imported(record)?);
                     outcome.added += 1;
@@ -302,6 +326,14 @@ impl Vault {
     /// one. SSH hosts and keys are never updated by an import: a CSV row
     /// that happens to share a host's or key's title could otherwise replace
     /// its password or passphrase.
+    /// The row has a password, and the entry `id` is a login with that one.
+    fn password_same(&self, id: &str, record: &Record) -> bool {
+        !record.password.is_empty()
+            && self
+                .secret(id, SecretField::Password)
+                .is_ok_and(|saved| saved.expose_secret() == record.password.as_str())
+    }
+
     fn password_differs(&self, id: &str, record: &Record) -> bool {
         !record.password.is_empty()
             && self

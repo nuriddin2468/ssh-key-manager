@@ -57,6 +57,7 @@ import { SendDialog } from '@/features/nearby/SendDialog';
 import { useJoinMade } from '@/features/projects/actions';
 import { BackToProject } from '@/features/projects/BackToProject';
 import { ProjectDots, useProjectMenu } from '@/features/projects/ProjectMenu';
+import { useProjects } from '@/features/projects/queries';
 import { cn } from '@/lib/cn';
 import { fileManagerName } from '@/lib/platform';
 import { BackupsDialog } from './BackupsDialog';
@@ -215,8 +216,11 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
   // applied, not before: each carries its project in the draft.
   const join = useJoinMade();
   const discard = () => setDraftState(null);
+  const projects = useProjects().data ?? [];
   const joinApplied = (applied: Draft) => {
     const names = addedNames(applied);
+    if (names.length === 0) return;
+    const into = [...new Set(names.map(({ project }) => project))];
     join.mutate({
       changes: names.map(({ project, name }) => ({
         project,
@@ -224,6 +228,7 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
         included: true,
       })),
       name: [...new Set(names.map(({ name }) => name))].join(' '),
+      projects: into.flatMap((id) => projects.find((project) => project.id === id)?.name ?? []),
     });
   };
   // Unsaved changes would be lost on another page, so leaving asks first.

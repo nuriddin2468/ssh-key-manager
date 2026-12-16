@@ -15,11 +15,14 @@
 //! that someone else holds a copy of them ([`BrowserKeys::open_request`]).
 //! So are keys it asked for and then asked to replace before it used them.
 
+use std::collections::BTreeSet;
+
 use keepass::db::{CustomDataItem, CustomDataValue, Times, Value, fields};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+use super::projects::ProjectMember;
 use super::{EntryKind, Vault, check_field, parse_id, rfc3339};
 use crate::browser::channel::{ChannelKeys, MessageNonce};
 use crate::browser::origin::{Fit, Origin};
@@ -491,13 +494,15 @@ impl Vault {
     }
 
     /// Saves a new login for a page: titled after the site, with the page's
-    /// origin as its address. Returns its id.
+    /// origin as its address, in the project that holds the site's other
+    /// logins when exactly one does ([`Self::site_project`]). Returns its id
+    /// and that project's name.
     pub fn save_login(
         &mut self,
         page: &Origin,
         username: &str,
         password: &SecretString,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<String>)> {
         if password.expose_secret().is_empty() {
             return Err(Error::invalid("the password is empty"));
         }
@@ -508,7 +513,33 @@ impl Vault {
             url: page.to_string(),
             ..super::EntryInput::default()
         };
-        self.add_entry(&input)
+        let project = self.site_project(page);
+        let id = self.add_entry(&input)?;
+        if let Some((project, _)) = &project {
+            self.set_project_member(project, &ProjectMember::Login { id: id.clone() }, true)?;
+        }
+        Ok((id, project.map(|(_, name)| name)))
+    }
+
+    /// The project, by id and name, that holds the logins of the page's
+    /// site, those the page is offered: when exactly one project holds any.
+    /// None when several do (the user picks one in the app) or none.
+    pub fn site_project(&self, page: &Origin) -> Option<(String, String)> {
+        let site: BTreeSet<String> = self
+            .entries()
+            .into_iter()
+            .filter(|e| e.kind == EntryKind::Login && !e.in_trash && page.fit(&e.url).is_some())
+            .map(|e| e.id)
+            .collect();
+        if site.is_empty() {
+            return None;
+        }
+        let mut holding = self
+            .projects()
+            .into_iter()
+            .filter(|project| project.logins.iter().any(|id| site.contains(id)));
+        let first = holding.next()?;
+        holding.next().is_none().then_some((first.id, first.name))
     }
 
     /// Sets a new password on a login of a page, keeping the old one in the
@@ -1001,7 +1032,8 @@ mod tests {
         let shop = page("https://shop.example.com");
         assert_eq!(vault.check_login(&shop, "bob", &s("pw1")), CheckReply::New);
 
-        let id = vault.save_login(&shop, " bob ", &s("pw1")).unwrap();
+        let (id, project) = vault.save_login(&shop, " bob ", &s("pw1")).unwrap();
+        assert_eq!(project, None);
         let entry = vault.entry(&id).unwrap();
         assert_eq!(entry.summary.title, "example.com");
         assert_eq!(entry.summary.url, "https://shop.example.com");
@@ -1040,11 +1072,61 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_login_joins_the_one_project_holding_its_site() {
+        use crate::vault::projects::{ProjectColor, ProjectInput};
+        let (_dir, mut vault) = vault();
+        let shop = page("https://shop.example.com");
+        let project = |vault: &mut Vault, name: &str| {
+            vault
+                .add_project(&ProjectInput {
+                    name: name.into(),
+                    color: ProjectColor::Teal,
+                })
+                .unwrap()
+        };
+        let member = |id: &str| ProjectMember::Login { id: id.into() };
+
+        // No project holds the site's logins: Personal.
+        let (first, project_name) = vault.save_login(&shop, "a", &s("pw")).unwrap();
+        assert_eq!(project_name, None);
+
+        // One does: the next login goes there too.
+        let work = project(&mut vault, "Work");
+        vault
+            .set_project_member(&work, &member(&first), true)
+            .unwrap();
+        let (second, project_name) = vault.save_login(&shop, "b", &s("pw")).unwrap();
+        assert_eq!(project_name.as_deref(), Some("Work"));
+        assert!(vault.project(&work).unwrap().logins.contains(&second));
+
+        // A login of another host of the site counts; one of another site doesn't.
+        let other = vault
+            .add_entry(&login("Other", "x", "https://other.com", "pw"))
+            .unwrap();
+        let home = project(&mut vault, "Home");
+        vault
+            .set_project_member(&home, &member(&other), true)
+            .unwrap();
+        let (_, project_name) = vault
+            .save_login(&page("https://www.example.com"), "c", &s("pw"))
+            .unwrap();
+        assert_eq!(project_name.as_deref(), Some("Work"));
+
+        // Two projects hold the site's logins: Personal, the user decides.
+        vault
+            .set_project_member(&home, &member(&first), true)
+            .unwrap();
+        let (third, project_name) = vault.save_login(&shop, "d", &s("pw")).unwrap();
+        assert_eq!(project_name, None);
+        assert!(vault.projects().iter().all(|p| !p.logins.contains(&third)));
+    }
+
+    #[test]
     fn logins_are_edited_and_removed_only_on_their_own_site() {
         let (_dir, mut vault) = vault();
         let shop = page("https://shop.example.com");
         let other = page("https://other.com");
-        let id = vault.save_login(&shop, "bob", &s("pw1")).unwrap();
+        let (id, _) = vault.save_login(&shop, "bob", &s("pw1")).unwrap();
 
         // Another site can't touch it by naming its id.
         let wrong = vault

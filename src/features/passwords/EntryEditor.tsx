@@ -12,6 +12,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Select, type SelectOption } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
 import { Tile, type Tone } from '@/components/ui/Tile';
+import { ProjectField, ProjectFollows, useProjectChoice } from '@/features/projects/ProjectField';
 import { shortFingerprint } from '@/lib/format';
 import {
   EMPTY_FORM,
@@ -38,14 +39,23 @@ const KIND_HINT = { login: 'kindLoginHint', host: 'kindHostHint', key: 'kindKeyH
 interface EntryEditorProps {
   /** The entry to edit, or `null` for a new one. */
   entry: EntryDetail | null;
-  onDone: (savedId?: string) => void;
+  /** With the id of the entry saved, and for a new login the project it went into. */
+  onDone: (savedId?: string, project?: string | null) => void;
+  /** The project a new login's Project field starts at. */
+  project?: string;
 }
 
-/** Adds or edits an entry. Secrets are never prefilled: an empty password keeps the current one. */
-export function EntryEditor({ entry, onDone }: EntryEditorProps) {
+/**
+ * Adds or edits an entry. Secrets are never prefilled: an empty password
+ * keeps the current one. A new login goes into the project its Project
+ * field names (where the user is, to start with), in the same change; a
+ * server's password and a key's passphrase go where their server or key is.
+ */
+export function EntryEditor({ entry, onDone, project: given }: EntryEditorProps) {
   const { t } = useTranslation();
   const config = useConfig();
   const keys = useKeys();
+  const { choice, choose, project } = useProjectChoice(given);
   const [form, setForm] = useState<EntryForm>(() => (entry ? formFromEntry(entry) : EMPTY_FORM));
   const [showPassword, setShowPassword] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -115,15 +125,17 @@ export function EntryEditor({ entry, onDone }: EntryEditorProps) {
     return options;
   }, [keys.data, form.keyFingerprint, t]);
 
+  // Only a website login has a project of its own.
+  const into = !entry && form.kind === 'login' ? (project?.id ?? null) : null;
   const save = useVaultMutation(
     (input: ReturnType<typeof inputFromForm>) =>
-      entry ? api.vaultUpdate(entry.id, input) : api.vaultAdd(input),
+      entry ? api.vaultUpdate(entry.id, input) : api.vaultAdd(input, into),
     {
       success: (saved) =>
         entry
           ? t('passwords.saved', { name: saved.title })
           : t('passwords.added', { name: saved.title }),
-      onSuccess: (saved) => onDone(saved.id),
+      onSuccess: (saved) => onDone(saved.id, into),
       onError: (error) => {
         // The backend's last word on a 2FA secret the quick check let through.
         if (error.code !== 'invalid_input' || !/2FA/i.test(error.message)) return false;
@@ -376,6 +388,24 @@ export function EntryEditor({ entry, onDone }: EntryEditorProps) {
               className="field min-h-[76px] resize-y rounded-[10px] px-[11px] py-2 text-fg outline-none focus:border-[rgb(var(--accent-rgb)/var(--edge-alpha))] focus:shadow-[0_0_0_3px_rgb(var(--accent-rgb)/0.15)]"
             />
           </div>
+          {entry ? null : form.kind === 'login' ? (
+            <ProjectField value={choice} onChange={choose} />
+          ) : form.kind === 'host' ? (
+            <ProjectFollows
+              kind="host"
+              owner={form.host ? { type: 'host', alias: form.host } : null}
+              name={form.host}
+            />
+          ) : (
+            <ProjectFollows
+              kind="key"
+              owner={form.keyFingerprint ? { type: 'key', fingerprint: form.keyFingerprint } : null}
+              name={
+                keys.data?.keys.find((key) => key.fingerprint === form.keyFingerprint)?.name ??
+                shortFingerprint(form.keyFingerprint)
+              }
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={() => onDone()}>

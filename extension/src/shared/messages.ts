@@ -99,8 +99,12 @@ export type FillReply =
   | { ok: false; problem: Problem };
 
 export type SaveReply =
-  /** Saved, the saved login's password updated, or already saved as it was typed (`kept`). */
-  | { ok: true; mode: 'save' | 'update' | 'kept' }
+  /**
+   * Saved, the saved login's password updated, or already saved as it was
+   * typed (`kept`). `project`: the project a new login went into, the one
+   * holding the site's other logins (an older app doesn't say).
+   */
+  | { ok: true; mode: 'save' | 'update' | 'kept'; project?: string }
   /**
    * Not saved: the vault has a login with this username and another
    * password, which the banner didn't name. The banner asks about that one

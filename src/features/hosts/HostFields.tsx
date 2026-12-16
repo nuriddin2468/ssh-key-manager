@@ -104,22 +104,37 @@ export function useKeyForFile(file: string): {
   missing: boolean;
   remote: boolean;
 } {
-  const keys = useKeys();
+  const keyFor = useKeyFinder();
   const config = useConfig();
-  const home = useEnvironment().data?.paths.home;
   if (!file) return { key: undefined, missing: false, remote: false };
   const usage = (config.data?.usage ?? []).find((u) => u.raw === file);
-  const key = (keys.data?.keys ?? []).find(
-    (k) =>
-      k.privatePath &&
-      (displayPath(k.privatePath, home) === file ||
-        k.privatePath === file ||
-        k.privatePath === usage?.path),
-  );
+  const key = keyFor(file);
   return {
     key,
     missing: !key && Boolean(usage?.resolved && !usage.exists),
     remote: Boolean(usage?.remote),
+  };
+}
+
+/**
+ * The key an `IdentityFile` value names, as written (`~/.ssh/id_shop`), by
+ * the keys and the config loaded now: for what follows a server into its
+ * projects.
+ */
+export function useKeyFinder(): (file: string) => KeyView | undefined {
+  const keys = useKeys();
+  const config = useConfig();
+  const home = useEnvironment().data?.paths.home;
+  return (file) => {
+    if (!file) return undefined;
+    const usage = (config.data?.usage ?? []).find((u) => u.raw === file);
+    return (keys.data?.keys ?? []).find(
+      (k) =>
+        k.privatePath &&
+        (displayPath(k.privatePath, home) === file ||
+          k.privatePath === file ||
+          k.privatePath === usage?.path),
+    );
   };
 }
 

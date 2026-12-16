@@ -9,33 +9,44 @@ import type { HostEdit } from '@/bindings/HostEdit';
 import { Button } from '@/components/ui/Button';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
+import { useJoinMade } from '@/features/projects/actions';
+import { editLinks, serverNeeds } from '@/features/projects/follow';
 import { aliasOf } from '@/features/projects/model';
+import { ProjectField, useFollowNote, useProjectChoice } from '@/features/projects/ProjectField';
 import { configChangeError } from './fileErrors';
-import { ConfigPreview, HostFields, useHostErrors } from './HostFields';
+import { ConfigPreview, HostFields, useHostErrors, useKeyFinder } from './HostFields';
 import { EMPTY_FORM, editFromForm, type HostForm, previewLines } from './model';
 
 /**
  * Creates a `Host` block; the editor on the Hosts page takes over afterwards.
  * `initial` fills the form in (a host found in the shell history), and
- * `description` says where it came from.
+ * `description` says where it came from. The Project field starts at the
+ * project the user is in (`project`, else [`useProjectChoice`]'s): the
+ * server goes in with its key and jump server.
  */
 export function AddHostDialog({
   onDone,
   onSaved,
   initial,
   description,
+  project: given,
 }: {
   onDone: () => void;
-  /** Called with the new host's name instead of opening it in Hosts. */
-  onSaved?: (alias: string) => void;
+  /** Called with the new host's name and its project instead of opening it in Hosts. */
+  onSaved?: (alias: string, project: string | null) => void;
   initial?: HostForm;
   description?: string;
+  /** The project the Project field starts at. */
+  project?: string;
 }) {
   const { t } = useTranslation();
   const { navigate } = useRouter();
   const config = useConfig();
   const hosts = config.data?.view.hosts ?? [];
   const revision = config.data?.view.revision ?? '';
+  const keyFor = useKeyFinder();
+  const { choice, choose, project } = useProjectChoice(given);
+  const join = useJoinMade();
   const [form, setForm] = useState<HostForm>(initial ?? EMPTY_FORM);
   // A filled-in form shows its problems (a name in use) right away.
   const [touched, setTouched] = useState(initial !== undefined);
@@ -47,13 +58,25 @@ export function AddHostDialog({
   const edit = editFromForm(form, null);
   const errors = useHostErrors(form, edit, hosts);
   const invalid = Boolean(errors.alias || errors.port);
+  const alias = aliasOf(edit.patterns);
+  // What goes into the project with it: its key and jump server.
+  const needs = serverNeeds(editLinks(edit), hosts, keyFor, alias);
+  const note = useFollowNote(alias ? project : undefined, needs);
 
   const add = useAppMutation((next: HostEdit) => api.saveHost(next, revision), {
     success: () => t('hosts.added', { name: edit.patterns.join(' ') }),
     onSuccess: (saved, next) => {
       // A project holds a host by a name, not a pattern: without one, it opens.
-      const alias = aliasOf(next.patterns);
-      if (onSaved && alias) onSaved(alias);
+      const name = aliasOf(next.patterns);
+      const into = name ? project : undefined;
+      if (into && name) {
+        join.mutate({
+          into,
+          name,
+          members: [{ type: 'host', alias: name }, ...needs.map((need) => need.member)],
+        });
+      }
+      if (onSaved && name) onSaved(name, into?.id ?? null);
       else navigate({ page: 'hosts', hostId: saved.id });
       onDone();
     },
@@ -88,6 +111,7 @@ export function AddHostDialog({
             errors={touched ? errors : { port: errors.port }}
             autoFocus
           />
+          <ProjectField value={choice} onChange={choose} note={note} />
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold tracking-[0.02em] text-subtle">
               {t('hosts.preview')}

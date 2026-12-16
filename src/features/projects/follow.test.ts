@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import type { HostEntry } from '@/bindings/HostEntry';
+import type { KeyView } from '@/bindings/KeyView';
+import type { Project } from '@/bindings/Project';
+import { editLinks, joins, jumpHosts, newNeeds, serverNeeds, undoOf } from './follow';
+import { entryOwner } from './model';
+
+const host = (alias: string, more: Partial<HostEntry> = {}): HostEntry => ({
+  id: alias.length,
+  kind: 'host',
+  patterns: [alias],
+  criteria: null,
+  options: [],
+  hostName: null,
+  user: null,
+  port: null,
+  identityFiles: [],
+  proxyJump: null,
+  isWildcard: false,
+  lineStart: 0,
+  lineEnd: 0,
+  ...more,
+});
+const keys: Record<string, KeyView> = {
+  '~/.ssh/id_shop': { name: 'id_shop', fingerprint: 'SHA256:shop' } as KeyView,
+  '~/.ssh/id_jump': { name: 'id_jump', fingerprint: 'SHA256:jump' } as KeyView,
+  '~/.ssh/id_hw': { name: 'id_hw', fingerprint: null } as KeyView,
+};
+const keyFor = (file: string) => keys[file];
+
+describe('what a server needs to connect', () => {
+  it('reads the hosts of a ProxyJump, users, ports and URIs aside', () => {
+    expect(jumpHosts('bastion')).toEqual(['bastion']);
+    expect(jumpHosts('deploy@bastion:2222, ssh://ops@gw.example:22')).toEqual([
+      'bastion',
+      'gw.example',
+    ]);
+    expect(jumpHosts('[fe80::1]:22')).toEqual(['fe80::1']);
+    expect(jumpHosts('none')).toEqual([]);
+    expect(jumpHosts(null)).toEqual([]);
+  });
+
+  it('is its keys and jump servers, and theirs, each once', () => {
+    const hosts = [
+      host('prod', { identityFiles: ['~/.ssh/id_shop'], proxyJump: 'bastion' }),
+      host('bastion', { identityFiles: ['~/.ssh/id_jump'], proxyJump: 'gw' }),
+      host('gw', { identityFiles: ['~/.ssh/id_shop'], proxyJump: 'bastion' }),
+    ];
+    const needs = serverNeeds(
+      { identityFiles: ['~/.ssh/id_shop'], proxyJump: 'bastion' },
+      hosts,
+      keyFor,
+      'prod',
+    );
+    expect(needs.map((need) => need.name)).toEqual(['id_shop', 'bastion', 'id_jump', 'gw']);
+  });
+
+  it('leaves out keys it can’t name, hosts not in the config, and itself', () => {
+    const needs = serverNeeds(
+      { identityFiles: ['~/.ssh/id_hw', '~/.ssh/gone'], proxyJump: 'jump.example.com,prod' },
+      [host('prod', { proxyJump: 'prod' })],
+      keyFor,
+      'prod',
+    );
+    expect(needs).toEqual([]);
+  });
+
+  it('reads an edit’s IdentityFile and ProxyJump, whatever their case', () => {
+    expect(
+      editLinks({
+        id: null,
+        patterns: ['prod'],
+        options: [
+          { key: 'HostName', value: 'prod.example' },
+          { key: 'identityfile', value: '~/.ssh/id_shop' },
+          { key: 'ProxyJump', value: 'bastion' },
+        ],
+      }),
+    ).toEqual({ identityFiles: ['~/.ssh/id_shop'], proxyJump: 'bastion' });
+  });
+
+  it('after a change of links, is only what wasn’t needed before', () => {
+    const shop = { member: { type: 'key' as const, fingerprint: 'SHA256:shop' }, name: 'id_shop' };
+    const jump = { member: { type: 'host' as const, alias: 'bastion' }, name: 'bastion' };
+    expect(newNeeds([shop], [shop, jump])).toEqual([jump]);
+  });
+});
+
+describe('joining projects', () => {
+  const project = (id: string, keys: string[]): Project =>
+    ({
+      id,
+      name: id,
+      hosts: [],
+      keys,
+      logins: [],
+      environments: [],
+      folders: [],
+      hostsFile: [],
+    }) as unknown as Project;
+
+  it('puts members only into the projects that lack them, and undoes in reverse', () => {
+    const member = { type: 'key' as const, fingerprint: 'SHA256:a' };
+    const made = joins([project('shop', []), project('lab', ['SHA256:a'])], [member]);
+    expect(made).toEqual([{ project: 'shop', member, included: true }]);
+    expect(undoOf([...made, { project: 'lab', member, included: false }])).toEqual([
+      { project: 'lab', member, included: true },
+      { project: 'shop', member, included: false },
+    ]);
+  });
+});
+
+describe('where a vault entry shows in projects', () => {
+  const entry = { id: 'e1', inTrash: false, host: null, keyFingerprint: null };
+  it('is a login itself, a server’s password with its server, a passphrase with its key', () => {
+    expect(entryOwner({ ...entry, kind: 'login' })).toEqual({ type: 'login', id: 'e1' });
+    expect(entryOwner({ ...entry, kind: 'host', host: 'prod' })).toEqual({
+      type: 'host',
+      alias: 'prod',
+    });
+    expect(entryOwner({ ...entry, kind: 'key', keyFingerprint: 'SHA256:a' })).toEqual({
+      type: 'key',
+      fingerprint: 'SHA256:a',
+    });
+    expect(entryOwner({ ...entry, kind: 'host' })).toBeNull();
+    expect(entryOwner({ ...entry, kind: 'login', inTrash: true })).toBeNull();
+  });
+});

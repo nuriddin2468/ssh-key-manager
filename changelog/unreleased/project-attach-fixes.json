@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "A rotated key takes the old key’s place in its projects. Generate a new key no longer adds a server under a name another server has. Add to project on an environment in Personal moves it with Move to project, and Import and New environment start in the project you came from.",
+  "ru": "Новый ключ после замены занимает место старого в его проектах. «Новый ключ» больше не добавляет сервер с именем, которое уже занято. «Добавить в проект» для окружения из «Личного» переносит его через «Перенести в проект», а импорт и новое окружение начинаются с проекта, из которого вы пришли.",
+  "uz": "Almashtirilgan kalit eski kalitning loyihalaridagi oʻrnini egallaydi. «Yangi kalit yaratish» endi band nom bilan server qoʻshmaydi. «Shaxsiy»dagi muhit uchun «Loyihaga qoʻshish» uni «Loyihaga koʻchirish» orqali koʻchiradi, import va yangi muhit esa siz kelgan loyihadan boshlanadi."
+}

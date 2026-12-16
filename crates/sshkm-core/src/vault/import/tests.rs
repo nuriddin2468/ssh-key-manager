@@ -949,3 +949,50 @@ fn kdbx_export_is_a_copy_that_opens_with_the_recovery_key() {
         Error::InvalidInput(_)
     ));
 }
+
+#[test]
+fn an_import_into_a_project_puts_what_it_adds_and_updates_there() {
+    use crate::vault::projects::{ProjectColor, ProjectInput};
+    let mut fx = Fixture::new();
+    let shop = fx
+        .vault
+        .add_project(&ProjectInput {
+            name: "Shop".into(),
+            color: ProjectColor::Teal,
+        })
+        .unwrap();
+    let seed = fx.csv(
+        "seed.csv",
+        "name,url,username,password\r\nAdmin,https://shop.example,root,old\r\n",
+    );
+    fx.vault.import_csv(&seed, &[0]).unwrap();
+    let path = fx.csv(
+        "more.csv",
+        "name,url,username,password\r\n\
+         Admin,https://shop.example,root,new\r\n\
+         Stripe,https://stripe.example,ops,pw\r\n",
+    );
+    let outcome = fx
+        .vault
+        .import_csv_into(&path, &[0, 1], Some(&shop))
+        .unwrap();
+    assert_eq!((outcome.added, outcome.updated), (1, 1));
+    let mut logins = fx.vault.project(&shop).unwrap().logins;
+    logins.sort();
+    let mut expected = vec![find(&fx.vault, "Admin").id, find(&fx.vault, "Stripe").id];
+    expected.sort();
+    assert_eq!(logins, expected);
+
+    // A project that's gone imports nothing.
+    let before = fx.vault.entries().len();
+    let other = fx.csv(
+        "other.csv",
+        "name,url,username,password\r\nX,https://x.example,u,p\r\n",
+    );
+    assert!(
+        fx.vault
+            .import_csv_into(&other, &[0], Some("0b6e1c52-6a3f-4c1e-9d55-1f2a3b4c5d99"))
+            .is_err()
+    );
+    assert_eq!(fx.vault.entries().len(), before);
+}

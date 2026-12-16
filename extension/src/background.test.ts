@@ -532,6 +532,30 @@ describe('typed logins', () => {
     });
   });
 
+  it('say which project the app put a new login in, the one holding the site’s others', async () => {
+    world.session.pending = {
+      1: {
+        id: 'p1',
+        tabId: 1,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+      },
+    };
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'new' } }
+        : { ok: true, value: { entryId: 'e1', project: 'Shop' } },
+    );
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: true,
+      mode: 'save',
+      project: 'Shop',
+    });
+  });
+
   it('are saved as typed where they were typed, whichever page answers the banner', async () => {
     const bankFrame = { origin: 'https://bank.example', frameId: 5, tab: { id: 31 } };
     const newsTop = { origin: 'https://news.example', frameId: 0, tab: { id: 31 } };

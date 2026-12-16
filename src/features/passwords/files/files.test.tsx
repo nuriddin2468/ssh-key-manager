@@ -210,7 +210,7 @@ describe('ImportDialog', () => {
     expect(screen.getByRole('checkbox', { name: 'Import Wi-Fi' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
-    expect(api.vaultImport).toHaveBeenCalledWith([0, 3]);
+    expect(api.vaultImport).toHaveBeenCalledWith([0, 3], null);
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.getByText(/bitwarden_export\.csv still holds these passwords/)).toBeVisible();
 
@@ -251,7 +251,7 @@ describe('ImportDialog', () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Import 2, update 1' }));
-    expect(api.vaultImport).toHaveBeenCalledWith([0, 3, 4]);
+    expect(api.vaultImport).toHaveBeenCalledWith([0, 3, 4], null);
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.getByText('1 entry updated')).toBeInTheDocument();
   });
@@ -419,7 +419,7 @@ describe('ImportDialog', () => {
     expect(screen.getByRole('table', { name: 'Logins in Work' })).toBeInTheDocument();
     expect(screen.getByText(/1 password wasn’t read: only Chrome can decrypt it/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
-    expect(api.vaultBrowserImport).toHaveBeenCalledWith([0, 3]);
+    expect(api.vaultBrowserImport).toHaveBeenCalledWith([0, 3], null);
     expect(api.vaultImport).not.toHaveBeenCalled();
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
@@ -459,7 +459,7 @@ describe('ImportDialog', () => {
     expect(await screen.findByText('from-chrome')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Update 1 entry' }));
-    expect(api.vaultBrowserImport).toHaveBeenCalledWith([1]);
+    expect(api.vaultBrowserImport).toHaveBeenCalledWith([1], null);
     expect(await screen.findByText('1 entry updated')).toBeInTheDocument();
   });
 

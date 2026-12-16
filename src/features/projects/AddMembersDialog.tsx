@@ -53,8 +53,9 @@ function choices(kind: MemberKind, project: Project, library: Library): Choice[]
       out.push({ member, title: key.name, subtitle: key.comment || key.fingerprint, mono: true });
     }
   } else if (kind === 'logins') {
+    // Website logins: a server's password and a key's passphrase go where those are.
     for (const entry of library.entries ?? []) {
-      if (entry.inTrash) continue;
+      if (entry.inTrash || entry.kind !== 'login') continue;
       const member: ProjectMember = { type: 'login', id: entry.id };
       if (holds(project, member)) continue;
       out.push({

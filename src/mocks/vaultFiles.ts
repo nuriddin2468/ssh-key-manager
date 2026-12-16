@@ -17,6 +17,7 @@ import type { ImportPick } from '@/bindings/ImportPick';
 import type { ImportRow } from '@/bindings/ImportRow';
 import type { VaultLocation } from '@/bindings/VaultLocation';
 import type { VaultStatus } from '@/bindings/VaultStatus';
+import { projectsHandlers } from './projects';
 import { vaultHandlers } from './vault';
 
 type Handler = (args: Record<string, unknown>) => unknown;
@@ -206,8 +207,14 @@ async function rowsFor(existing: EntrySummary[]): Promise<ImportRow[]> {
  * Imports the sample rows at `indices`: a row whose entry has another password updates it, any
  * other is added.
  */
-async function applySample(existing: EntrySummary[], indices: number[]): Promise<ImportOutcome> {
+async function applySample(
+  existing: EntrySummary[],
+  indices: number[],
+  project: string | null = null,
+): Promise<ImportOutcome> {
   const outcome: ImportOutcome = { added: 0, updated: 0 };
+  // With a project, what's imported goes into it too.
+  const touched: string[] = [];
   for (const index of new Set(indices as number[])) {
     const row = SAMPLE[index];
     if (!row) return fail('invalid_input', 'the file changed since it was previewed');
@@ -218,6 +225,7 @@ async function applySample(existing: EntrySummary[], indices: number[]): Promise
         id: duplicate.id,
         input: { ...detail, password: row.password, otp: null },
       });
+      touched.push(duplicate.id);
       outcome.updated += 1;
       continue;
     }
@@ -232,8 +240,14 @@ async function applySample(existing: EntrySummary[], indices: number[]): Promise
       host: null,
       keyFingerprint: null,
     };
-    await vaultHandlers.vault_add?.({ input });
+    const added = (await vaultHandlers.vault_add?.({ input })) as EntryDetail;
+    touched.push(added.id);
     outcome.added += 1;
+  }
+  if (project) {
+    await projectsHandlers.projects_set_members?.({
+      changes: touched.map((id) => ({ project, member: { type: 'login', id }, included: true })),
+    });
   }
   return outcome;
 }
@@ -280,11 +294,15 @@ export const vaultFilesHandlers: Record<string, Handler> = {
     picked = path;
     return { path, preview: { format, rows: await rowsFor(existing), skipped: 1 } };
   },
-  vault_import: async ({ indices }): Promise<ImportOutcome> => {
+  vault_import: async ({ indices, project }): Promise<ImportOutcome> => {
     const existing = await entries();
     const path = picked;
     if (!path) return fail('invalid_input', 'choose the file to import again');
-    const outcome = await applySample(existing, indices as number[]);
+    const outcome = await applySample(
+      existing,
+      indices as number[],
+      (project as string | null) ?? null,
+    );
     picked = null;
     lastImport = path;
     return outcome;
@@ -320,9 +338,13 @@ export const vaultFilesHandlers: Record<string, Handler> = {
       appBound,
     };
   },
-  vault_browser_import: async ({ indices }) => {
+  vault_browser_import: async ({ indices, project }) => {
     if (!browserRead) return fail('invalid_input', 'read the browser’s logins again');
-    const outcome = await applySample(await entries(), indices as number[]);
+    const outcome = await applySample(
+      await entries(),
+      indices as number[],
+      (project as string | null) ?? null,
+    );
     browserRead = false;
     return outcome;
   },

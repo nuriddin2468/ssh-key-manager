@@ -8,6 +8,7 @@ import {
   FileSearch,
   Folder,
   FolderInput,
+  FolderKanban,
   FolderOpen,
   FolderPlus,
   FolderSync,
@@ -70,7 +71,10 @@ import { useVaultAudit } from '@/features/audit/queries';
 import { vaultFindingTitle } from '@/features/audit/vaultModel';
 import { FileStateLine } from '@/features/envs/files/FileStateLine';
 import { useFilesOverview } from '@/features/envs/files/queries';
+import { MoveEnvDialog } from '@/features/envs/MoveEnvDialog';
 import { isProduction } from '@/features/envs/model';
+import { useEnv } from '@/features/envs/queries';
+import { findHostEntry, hostAliases } from '@/features/hosts/vault';
 import { editOf } from '@/features/hostsFile/draft';
 import { isSystemName, listsSystemName, normalizeName } from '@/features/hostsFile/model';
 import { ReviewDialog, type ReviewNote } from '@/features/hostsFile/ReviewDialog';
@@ -109,6 +113,24 @@ const COPIED = {
   url: 'passwords.copiedUrl',
   otp: 'passwords.copiedOtp',
 } as const;
+
+/** Copies a field of a vault entry, saying when the clipboard is cleared. */
+function useCopyEntry() {
+  const { t } = useTranslation();
+  return useMutation({
+    mutationFn: ({ id, field }: { id: string; field: CopyField }) => api.vaultCopy(id, field),
+    onSuccess: (result, { field }) => {
+      toast.success(t(COPIED[field]), {
+        id: 'vault-copy',
+        description:
+          result.clearsInSecs !== null
+            ? t('passwords.clearsIn', { seconds: result.clearsInSecs })
+            : undefined,
+      });
+    },
+    onError: (error) => toastVaultError(t, error),
+  });
+}
 
 export const SEVERITY_DOT: Record<Severity, string> = {
   critical: 'bg-critical-solid',
@@ -205,7 +227,7 @@ export function Cards({
   const lockedNotice =
     locked && (!project || project.environments.length > 0 || project.logins.length === 0);
 
-  const hosts = useHostsCard(origin, members.hosts, gone.hosts);
+  const hosts = useHostsCard(origin, members.hosts, gone.hosts, library);
   const hostsFile = useHostsFileCard(origin, members.hostsFile, gone.hostsFile);
   const places = usePlaces(project?.id).data;
   const folders = useFoldersCard(project, members.folders, gone.folders, locked, library, places);
@@ -528,11 +550,13 @@ function useHostsCard(
   { project, back, made }: Origin,
   hosts: string[],
   gone: Set<string>,
+  library: Library,
 ): CardSpec | null {
   const { t } = useTranslation();
   const { navigate } = useRouter();
   const terminals = useTerminals();
   const config = useConfig();
+  const copy = useCopyEntry();
   const byAlias = useMemo(() => {
     const map = new Map<string, HostEntry>();
     for (const host of config.data?.view.hosts ?? [])
@@ -552,6 +576,8 @@ function useHostsCard(
       const member: ProjectMember = { type: 'host', alias };
       const host = byAlias.get(alias);
       const problem = gone.has(alias);
+      // Its saved password is where the server is: copied from its row.
+      const saved = host ? findHostEntry(library.entries, hostAliases(host))?.entry : undefined;
       return {
         key: alias,
         problem,
@@ -578,6 +604,15 @@ function useHostsCard(
             ) : (
               <>
                 {project ? null : <AddToProjectButton member={member} name={alias} />}
+                {saved?.hasPassword ? (
+                  <IconButton
+                    label={t('projects.copyPasswordOf', { name: alias })}
+                    variant="ghost"
+                    // The Passwords icon: a key here would read as the server's SSH key.
+                    icon={<RectangleEllipsis className="size-4" strokeWidth={1.9} />}
+                    onClick={() => copy.mutate({ id: saved.id, field: 'password' })}
+                  />
+                ) : null}
                 <Button
                   size="sm"
                   icon={<SquareTerminal className="size-3.5" strokeWidth={2} />}
@@ -1176,6 +1211,40 @@ function PartMenu({ project, place }: { project: Project; place: FolderPlace }) 
 }
 
 /**
+ * "Add to project" for an environment in Personal: it is in one project at
+ * a time, so it moves there, through Move to project… (which names the
+ * project's first part when this gives it a second).
+ */
+function MoveToProjectButton({
+  envId,
+  name,
+  all,
+}: {
+  envId: string;
+  name: string;
+  all: readonly EnvSummary[];
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const detail = useEnv(open ? envId : undefined);
+  return (
+    <>
+      <IconButton
+        label={t('projects.addToProjectFor', { name })}
+        variant="ghost"
+        icon={<FolderKanban className="size-4" strokeWidth={1.9} />}
+        onClick={() => setOpen(true)}
+      />
+      <Dialog open={open && Boolean(detail.data)} onOpenChange={setOpen}>
+        {open && detail.data ? (
+          <MoveEnvDialog env={detail.data} all={all} onDone={() => setOpen(false)} />
+        ) : null}
+      </Dialog>
+    </>
+  );
+}
+
+/**
  * The project's environments, and before them the `.env` files found in its
  * folders that none of them writes, each to take under management: the card
  * shows for those alone too, so a new project with a folder offers its files.
@@ -1272,7 +1341,9 @@ function useEnvironmentsCard(
               />
             }
           >
-            {project ? null : <AddToProjectButton member={member} name={label} />}
+            {project ? null : (
+              <MoveToProjectButton envId={env.id} name={label} all={library.envs ?? []} />
+            )}
             <Button
               size="sm"
               icon={<Play className="size-3" strokeWidth={2.4} />}
@@ -1372,19 +1443,7 @@ function useLoginsCard(
 ): CardSpec | null {
   const { t } = useTranslation();
   const { navigate } = useRouter();
-  const copy = useMutation({
-    mutationFn: ({ id, field }: { id: string; field: CopyField }) => api.vaultCopy(id, field),
-    onSuccess: (result, { field }) => {
-      toast.success(t(COPIED[field]), {
-        id: 'vault-copy',
-        description:
-          result.clearsInSecs !== null
-            ? t('passwords.clearsIn', { seconds: result.clearsInSecs })
-            : undefined,
-      });
-    },
-    onError: (error) => toastVaultError(t, error),
-  });
+  const copy = useCopyEntry();
   const byId = new Map((library.entries ?? []).map((entry) => [entry.id, entry]));
   const shown = logins.map((id) => byId.get(id)).filter((entry) => entry !== undefined);
   if (shown.length === 0) return null;

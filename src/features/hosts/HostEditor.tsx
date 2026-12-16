@@ -46,13 +46,16 @@ import { HostResolution } from '@/features/hostsFile/HostResolution';
 import { CheckHostKeyDialog } from '@/features/known/CheckHostKeyDialog';
 import type { KnownHostsRemoval } from '@/features/known/removal';
 import { SendDialog } from '@/features/nearby/SendDialog';
+import { useFollowLinks } from '@/features/projects/actions';
+import { editLinks, linksOf, newNeeds, serverNeeds } from '@/features/projects/follow';
+import { aliasOf } from '@/features/projects/model';
 import { ProjectChips, useProjectMenu } from '@/features/projects/ProjectMenu';
 import { useConnect } from '@/features/terminal/connect';
 import { copyText } from '@/lib/clipboard';
 import { displayPath } from '@/lib/format';
 import { configChangeError, fileChangeError } from './fileErrors';
 import { HistorySection } from './HistorySection';
-import { ConfigPreview, ServerFields, useHostErrors } from './HostFields';
+import { ConfigPreview, ServerFields, useHostErrors, useKeyFinder } from './HostFields';
 import { HostPasswordDialog } from './HostPasswordDialog';
 import { LoginResult } from './LoginResult';
 import type { MessageAction } from './login';
@@ -221,6 +224,9 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
   const name = edit.patterns.join(' ') || hostLabel(host);
   const mono = hostMonogram(host);
 
+  // A key or jump server the server takes on joins its projects.
+  const keyFor = useKeyFinder();
+  const followLinks = useFollowLinks();
   const save = useAppMutation(
     async (vars: { edit: HostEdit; followUp: EntryFollowUp }) => {
       const result = await api.saveHost(vars.edit, revision);
@@ -245,6 +251,15 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
           toast.error(t('hosts.editor.vaultUpdateFailed'), {
             description: vaultErrorMessage(t, vaultError),
           });
+        }
+        const server = aliasOf(vars.edit.patterns);
+        if (server && concrete) {
+          const before = serverNeeds(linksOf(host), hosts, keyFor, alias);
+          const after = serverNeeds(editLinks(vars.edit), hosts, keyFor, server);
+          const needs = newNeeds(before, after);
+          if (needs.length > 0) {
+            followLinks.mutate({ server, aliases: [alias, server], needs });
+          }
         }
         navigate({ page: 'hosts', hostId: result.id });
       },
@@ -585,10 +600,13 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
                     openSwitch({ alias, entryId: saved.id, keyPath: form.identityFile.trim() })
                   }
                   onCreateKey={() =>
-                    dialogs.generateKeyFor((made) => {
-                      const file = displayPath(made.privatePath ?? '', home);
-                      if (file) setForm((f) => chooseKey(f, file));
-                    })
+                    dialogs.generateKeyFor(
+                      (made) => {
+                        const file = displayPath(made.privatePath ?? '', home);
+                        if (file) setForm((f) => chooseKey(f, file));
+                      },
+                      { forServer: true },
+                    )
                   }
                 />
               ) : null}

@@ -86,6 +86,15 @@ const MAX_FIELD_LEN: usize = 64 * 1024;
 const KIND_FIELD: &str = "sshkm.kind";
 const HOST_FIELD: &str = "sshkm.host";
 const KEY_FIELD: &str = "sshkm.fingerprint";
+
+/// Whether a KeePass entry is a website login: one of the password list's
+/// ([`envs::is_login`]) that isn't a server's saved password or a key's
+/// passphrase. Only these are a project's logins; the other two show
+/// wherever their server or key is.
+pub(crate) fn is_site_login(entry: &EntryRef<'_>) -> bool {
+    envs::is_login(entry)
+        && EntryKind::parse(entry.get(KIND_FIELD).unwrap_or_default()) == EntryKind::Login
+}
 /// A 2FA secret an import could not read (`steam://`, HOTP, …): protected
 /// like a password, never shown in the app, and visible in KeePassXC's
 /// additional attributes.

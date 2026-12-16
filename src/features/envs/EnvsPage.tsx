@@ -20,6 +20,8 @@ import { CreateVault, RecoveryKeyScreen } from '@/features/passwords/CreateVault
 import { UnlockVault } from '@/features/passwords/UnlockVault';
 import { usePendingRecoveryKey } from '@/features/passwords/vault';
 import { BackToProject } from '@/features/projects/BackToProject';
+import { backProject, projectOf } from '@/features/projects/ProjectField';
+import { useProjects } from '@/features/projects/queries';
 import { EnvDialog } from './EnvDialog';
 import { EnvList } from './EnvList';
 import { EnvPane } from './EnvPane';
@@ -95,7 +97,9 @@ type Editing =
 
 function EnvBrowser({ envId, view, project }: EnvsPageProps) {
   const { t } = useTranslation();
-  const { navigate } = useRouter();
+  const { route, navigate } = useRouter();
+  // Opened from a project ("← Shop"): new environments start there.
+  const back = backProject(route, useProjects().data ?? []);
   const envs = useEnvs();
   const statuses = useFileStatuses();
   const risks = useFileRisks();
@@ -260,7 +264,9 @@ function EnvBrowser({ envId, view, project }: EnvsPageProps) {
             defaultProject={
               dialog.kind === 'new' && dialog.project !== undefined
                 ? dialog.project
-                : selected?.project
+                : back !== undefined
+                  ? projectOf(back)
+                  : selected?.project
             }
             onDone={(id) => {
               setDialog(null);
@@ -272,6 +278,7 @@ function EnvBrowser({ envId, view, project }: EnvsPageProps) {
           <ImportEnvDialog
             all={all}
             into={dialog.into}
+            defaultProject={back !== undefined ? projectOf(back) : selected?.project}
             onDone={(id) => {
               setDialog(null);
               if (id) select(id);

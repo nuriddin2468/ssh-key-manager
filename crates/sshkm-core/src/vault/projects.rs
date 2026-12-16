@@ -71,6 +71,9 @@ pub const MAX_PROJECTS: usize = 256;
 pub const MAX_RECORDS: usize = 1024;
 /// Most members of one kind a project has, and folders.
 pub const MAX_MEMBERS: usize = 1000;
+/// Most member changes made at once ([`Vault::set_project_members`]): an
+/// item with what it needs, in each project that has it.
+pub const MAX_CHANGES: usize = 1000;
 /// Most members a record keeps, removed ones and later kinds included.
 const MAX_STORED_MEMBERS: usize = 8 * MAX_MEMBERS;
 /// Longest record, in bytes of JSON.
@@ -233,6 +236,19 @@ pub enum ProjectMember {
     /// The system hosts file's entries for a name, as [`hosts_file_name`]
     /// writes it. Changing those entries is the hosts file's own business.
     HostsFile { name: String },
+}
+
+/// One change of a project's members: `member` goes into the project
+/// `project` (`included`) or comes out. Several make one change of the
+/// vault ([`Vault::set_project_members`]): an item with what it needs, and
+/// their Undo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
+pub struct MemberChange {
+    pub project: String,
+    pub member: ProjectMember,
+    pub included: bool,
 }
 
 /// A name of the system hosts file as a project keeps it: lower case,
@@ -939,6 +955,11 @@ impl Vault {
             (true, ProjectMember::Login { id }) if envs::is_shared(&self.find(id)?) => Err(
                 Error::invalid("a shared value is in the projects of the environments that use it"),
             ),
+            (true, ProjectMember::Login { id }) if !super::is_site_login(&self.find(id)?) => {
+                Err(Error::invalid(
+                    "a server's password or a key's passphrase goes where its server or key is",
+                ))
+            }
             (true, ProjectMember::Environment { id }) if !envs::is_environment(&self.find(id)?) => {
                 Err(Error::invalid("not an environment"))
             }
@@ -1117,6 +1138,38 @@ impl Vault {
             self.sync_tags();
         }
         Ok(true)
+    }
+
+    /// Makes `changes` in order, as [`Self::set_project_member`] makes
+    /// each; one that fails fails them all (the caller doesn't save). Returns
+    /// those that changed something: what an Undo turns back.
+    pub fn set_project_members(&mut self, changes: &[MemberChange]) -> Result<Vec<MemberChange>> {
+        if changes.len() > MAX_CHANGES {
+            return Err(Error::invalid("too many changes at once"));
+        }
+        let mut made = Vec::new();
+        for change in changes {
+            if self.set_project_member(&change.project, &change.member, change.included)? {
+                made.push(change.clone());
+            }
+        }
+        Ok(made)
+    }
+
+    /// Puts a new website login into the project `id` (the one it was made
+    /// for) and into nothing else: in the same change of the vault as the
+    /// login, so it never shows in Personal for a moment.
+    pub fn add_entry_to_project(&mut self, input: &super::EntryInput, id: &str) -> Result<String> {
+        if input.kind != super::EntryKind::Login {
+            return Err(Error::invalid(
+                "a server's password or a key's passphrase goes where its server or key is",
+            ));
+        }
+        // Checked first: a project that's gone adds nothing.
+        self.live_project(id)?;
+        let entry = self.add_entry(input)?;
+        self.set_project_member(id, &ProjectMember::Login { id: entry.clone() }, true)?;
+        Ok(entry)
     }
 
     /// Moves the host `old` to `new` in every live project that holds it:
@@ -1556,7 +1609,7 @@ impl Vault {
         };
         let mut adopted: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for entry in self.db.iter_all_entries() {
-            if !envs::is_login(&entry) {
+            if !super::is_site_login(&entry) {
                 continue;
             }
             let login = entry.id().uuid().to_string();
@@ -1680,7 +1733,7 @@ impl Vault {
             .collect();
         self.db
             .iter_all_entries()
-            .filter(envs::is_login)
+            .filter(super::is_site_login)
             .filter_map(|entry| {
                 let summary = self.summary(&entry);
                 (!summary.in_trash).then(|| suggest::LoginFacts {
@@ -1714,7 +1767,8 @@ impl Vault {
             .collect()
     }
 
-    /// The vault's logins and environments outside the recycle bin, by id.
+    /// The vault's website logins and environments outside the recycle
+    /// bin, by id.
     fn entry_ids(&self) -> (BTreeSet<String>, BTreeSet<String>) {
         let bin = self.db.meta.recyclebin_uuid;
         let mut logins = BTreeSet::new();
@@ -1726,7 +1780,10 @@ impl Vault {
             let id = entry.id().uuid().to_string();
             if envs::is_environment(&entry) {
                 envs.insert(id);
-            } else if envs::is_login(&entry) {
+            } else if super::is_site_login(&entry) {
+                // A server's password or a key's passphrase an older
+                // version put in a project stays in its record, unshown:
+                // it shows with its server or key.
                 logins.insert(id);
             }
         }

@@ -392,15 +392,21 @@ pub async fn vault_otp(app: AppHandle, state: State<'_, Shared>, id: String) -> 
     .await
 }
 
+/// Adds an entry; a website login made for a project (`project`, its id)
+/// goes into it in the same change.
 #[tauri::command]
 pub async fn vault_add(
     app: AppHandle,
     state: State<'_, Shared>,
     input: EntryInput,
+    project: Option<String>,
 ) -> AppResult<EntryDetail> {
     blocking(&state, move |state| {
         state.vault.change(&app, &state.backup_dir, |vault| {
-            let id = vault.add_entry(&input)?;
+            let id = match &project {
+                Some(project) => vault.add_entry_to_project(&input, project)?,
+                None => vault.add_entry(&input)?,
+            };
             Ok(vault.entry(&id)?)
         })
     })

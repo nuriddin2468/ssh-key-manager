@@ -21,6 +21,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use zeroize::Zeroizing;
 
+use super::projects::ProjectMember;
 use super::{
     EntryInput, EntryKind, EntrySummary, SecretField, UNREADABLE_OTP_FIELD, Vault, check_field,
     otp_uri, parse_id, wanted_fields,
@@ -171,10 +172,26 @@ impl Vault {
     /// of them fails, or if an index no longer names a row (the file changed
     /// since the preview). The caller saves the vault.
     pub fn import_csv(&mut self, path: &Path, indices: &[u32]) -> Result<ImportOutcome> {
-        self.apply_parsed(&read(path)?, indices)
+        self.import_csv_into(path, indices, None)
     }
 
-    fn apply_parsed(&mut self, parsed: &Parsed, indices: &[u32]) -> Result<ImportOutcome> {
+    /// [`Self::import_csv`], putting the logins it adds or updates into the
+    /// project `project` (by id) too, in the same change.
+    pub fn import_csv_into(
+        &mut self,
+        path: &Path,
+        indices: &[u32],
+        project: Option<&str>,
+    ) -> Result<ImportOutcome> {
+        self.apply_parsed(&read(path)?, indices, project)
+    }
+
+    fn apply_parsed(
+        &mut self,
+        parsed: &Parsed,
+        indices: &[u32],
+        project: Option<&str>,
+    ) -> Result<ImportOutcome> {
         let wanted: BTreeSet<u32> = indices.iter().copied().collect();
         let records: Vec<&Record> = parsed
             .records
@@ -203,13 +220,25 @@ impl Vault {
             .collect();
         let before = self.db.clone();
         let mut outcome = ImportOutcome::default();
+        let mut touched = Vec::new();
         let result = plan.into_iter().try_for_each(|(record, update)| {
             if let Some(id) = update {
                 self.set_imported_password(&id, record)?;
+                touched.push(id);
                 outcome.updated += 1;
             } else {
-                self.add_imported(record)?;
+                touched.push(self.add_imported(record)?);
                 outcome.added += 1;
+            }
+            Ok(())
+        });
+        // Into the project chosen for them: all of them, or the import fails.
+        let result = result.and_then(|()| {
+            let Some(project) = project else {
+                return Ok(());
+            };
+            for id in touched {
+                self.set_project_member(project, &ProjectMember::Login { id }, true)?;
             }
             Ok(())
         });
@@ -276,7 +305,8 @@ impl Vault {
         Ok(())
     }
 
-    fn add_imported(&mut self, record: &Record) -> Result<()> {
+    /// Adds the row as a new login; returns its id.
+    fn add_imported(&mut self, record: &Record) -> Result<String> {
         let input = EntryInput {
             title: record.title.clone(),
             username: record.username.clone(),
@@ -307,7 +337,7 @@ impl Vault {
         if let Some(otp) = &record.unreadable_otp {
             entry.set_protected(UNREADABLE_OTP_FIELD, otp.as_str());
         }
-        Ok(())
+        Ok(entry.id().uuid().to_string())
     }
 
     /// The folder at `path` below the top level, created as needed. Never the

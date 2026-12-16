@@ -22,8 +22,8 @@ use sshkm_core::paths::home_dir;
 use sshkm_core::vault::envs::PartRename;
 use sshkm_core::vault::projects::suggest::{self, Declined, HostFacts, ProjectSuggestion};
 use sshkm_core::vault::projects::{
-    self, FolderPlace, PartFolderChoice, Project, ProjectFolder, ProjectInput, ProjectMember,
-    places,
+    self, FolderPlace, MemberChange, PartFolderChoice, Project, ProjectFolder, ProjectInput,
+    ProjectMember, places,
 };
 use sshkm_core::{ErrorCode, fsutil, keys};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -175,6 +175,32 @@ pub async fn projects_set_member(
             }
             vault.set_project_member(&id, &member, included)?;
             Ok(vault.project(&id)?)
+        })
+    })
+    .await
+}
+
+/// Makes several member changes as one change of the vault: an item that
+/// joins with what it needs (a server's key and jump server), in every
+/// project it goes into, and their Undo. A folder only comes back, as in
+/// [`projects_set_member`]. Returns the changes that changed something.
+#[tauri::command]
+pub async fn projects_set_members(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    changes: Vec<MemberChange>,
+) -> AppResult<Vec<MemberChange>> {
+    blocking(&state, move |state| {
+        state.vault.change(&app, &state.backup_dir, |vault| {
+            for change in &changes {
+                if change.included
+                    && matches!(change.member, ProjectMember::Folder { .. })
+                    && !vault.project_has_held(&change.project, &change.member)?
+                {
+                    return Err(AppError::invalid("choose the folder in the folder dialog"));
+                }
+            }
+            Ok(vault.set_project_members(&changes)?)
         })
     })
     .await

@@ -17,7 +17,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
@@ -35,6 +35,7 @@ import { CheckboxControl } from '@/components/ui/Checkbox';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
 import { useBrowserStatus } from '@/features/browser/queries';
+import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
 import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -140,9 +141,19 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
     },
   });
 
+  // The logins imported go into the project chosen on the preview step.
+  const { choice, choose: chooseProject, project } = useProjectChoice();
   const importRows = useAppMutation(
-    (vars: { source: ImportSource; path: string; indices: number[]; browser?: BrowserRead }) =>
-      vars.browser ? api.vaultBrowserImport(vars.indices) : api.vaultImport(vars.indices),
+    (vars: {
+      source: ImportSource;
+      path: string;
+      indices: number[];
+      browser?: BrowserRead;
+      project: string | null;
+    }) =>
+      vars.browser
+        ? api.vaultBrowserImport(vars.indices, vars.project)
+        : api.vaultImport(vars.indices, vars.project),
     {
       onSuccess: (outcome, vars) =>
         setStep({
@@ -319,6 +330,7 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
           browser={step.browser}
           browserName={step.source.name}
           onSelect={(selected) => setStep({ ...step, selected })}
+          project={<ProjectField value={choice} onChange={chooseProject} />}
           busy={importRows.isPending}
           onChooseOther={() => {
             const profiles = profilesOf(step.source);
@@ -333,6 +345,7 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
               source: step.source,
               path: step.path,
               browser: step.browser,
+              project: project?.id ?? null,
               indices: step.preview.rows
                 .map((r) => r.index)
                 .filter((index) => step.selected.has(index)),
@@ -427,6 +440,8 @@ interface PreviewStepProps {
   browserName?: string;
   selected: ReadonlySet<number>;
   onSelect: (selected: ReadonlySet<number>) => void;
+  /** The Project field: where the imported logins go. */
+  project: ReactNode;
   busy: boolean;
   onChooseOther: () => void;
   onCancel: () => void;
@@ -440,6 +455,7 @@ function PreviewStep({
   browserName,
   selected,
   onSelect,
+  project,
   busy,
   onChooseOther,
   onCancel,
@@ -581,6 +597,7 @@ function PreviewStep({
             </table>
           </div>
         )}
+        {rows.length > 0 ? project : null}
       </DialogBody>
       <DialogFooter>
         <Button variant="ghost" size="lg" className="mr-auto" onClick={onChooseOther}>

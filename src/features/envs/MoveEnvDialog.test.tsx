@@ -23,7 +23,10 @@ function show(env = ALL[5] as ReturnType<typeof summary>) {
 const part = () => screen.getByRole('textbox', { name: 'Part' }) as HTMLInputElement;
 const move = () => screen.getByRole('button', { name: 'Move' });
 async function choose(project: string) {
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project' }), { key: 'ArrowDown' });
+  // The Project field shows once the projects are known.
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Project' }), {
+    key: 'ArrowDown',
+  });
   fireEvent.click(await screen.findByRole('option', { name: project }));
 }
 

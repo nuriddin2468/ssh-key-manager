@@ -153,6 +153,8 @@ pub type FillAnswer = Box<dyn FnOnce(bool) + Send>;
 pub enum Changed {
     /// Logins were added or updated.
     Entries,
+    /// A saved login went into a project too.
+    Projects,
     /// A browser was paired.
     Browsers,
 }
@@ -713,6 +715,9 @@ impl Broker {
                     })
                     .map_err(|e| reply_error(&e))?;
                 env.changed(Changed::Entries);
+                if project.is_some() {
+                    env.changed(Changed::Projects);
+                }
                 Ok(to_json(&SavedReply { entry_id, project }))
             }
             Action::Update {

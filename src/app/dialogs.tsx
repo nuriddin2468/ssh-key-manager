@@ -78,7 +78,9 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
   const { route, navigate } = useRouter();
   const settings = useSettings();
   const projects = useProjects().data ?? [];
-  const setMember = useSetMember();
+  // Joins a project from inside the context (`useSetMember` asks to unlock
+  // through these dialogs): set by `MemberSetter` below.
+  const setMember = useRef<SetMember | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
   // Its own state, so it opens above another of these dialogs instead of
@@ -120,10 +122,11 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
       if (!key) return;
       const project = projects.find((p) => p.id === into);
       if (project && key.fingerprint) {
-        setMember.mutate({
+        setMember.current?.({
           project,
           member: { type: 'key', fingerprint: key.fingerprint },
           included: true,
+          name: key.name,
         });
       }
       navigate({ page: 'keys', keyId: key.id });
@@ -153,6 +156,7 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
 
   return (
     <DialogsContext value={value}>
+      <MemberSetter into={setMember} />
       {children}
       <Dialog open={open !== null} onOpenChange={(next) => (next ? undefined : close())}>
         {open?.kind === 'generate' ? (
@@ -188,6 +192,15 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
       </Dialog>
     </DialogsContext>
   );
+}
+
+type SetMember = ReturnType<typeof useSetMember>['mutate'];
+
+/** Hands `useSetMember`, which needs these dialogs, to their provider. */
+function MemberSetter({ into }: { into: { current: SetMember | null } }) {
+  const setMember = useSetMember();
+  into.current = setMember.mutate;
+  return null;
 }
 
 export function useDialogs(): DialogsValue {

@@ -513,12 +513,22 @@ impl Vault {
             url: page.to_string(),
             ..super::EntryInput::default()
         };
-        let project = self.site_project(page);
+        // The user didn't choose the project: one without room keeps the
+        // login in Personal rather than losing it.
+        let project = self
+            .site_project(page)
+            .filter(|(project, _)| self.has_room_for_login(project));
         let id = self.add_entry(&input)?;
-        if let Some((project, _)) = &project {
-            self.set_project_member(project, &ProjectMember::Login { id: id.clone() }, true)?;
+        let Some((project, name)) = project else {
+            return Ok((id, None));
+        };
+        let saved = self.snapshot();
+        let member = ProjectMember::Login { id: id.clone() };
+        if self.set_project_member(&project, &member, true).is_err() {
+            self.restore(saved);
+            return Ok((id, None));
         }
-        Ok((id, project.map(|(_, name)| name)))
+        Ok((id, Some(name)))
     }
 
     /// The project, by id and name, that holds the logins of the page's
@@ -1119,6 +1129,39 @@ mod tests {
         let (third, project_name) = vault.save_login(&shop, "d", &s("pw")).unwrap();
         assert_eq!(project_name, None);
         assert!(vault.projects().iter().all(|p| !p.logins.contains(&third)));
+    }
+
+    #[test]
+    fn a_site_project_counts_logins_outside_the_bin_and_a_full_one_keeps_personal() {
+        use crate::vault::projects::{ProjectColor, ProjectInput};
+        let (_dir, mut vault) = vault();
+        let shop = page("https://shop.example.com");
+        let work = vault
+            .add_project(&ProjectInput {
+                name: "Work".into(),
+                color: ProjectColor::Teal,
+            })
+            .unwrap();
+        let member = |id: &str| ProjectMember::Login { id: id.into() };
+        // Two of the site's logins in one project: that project.
+        let (a, _) = vault.save_login(&shop, "a", &s("pw")).unwrap();
+        let (b, _) = vault.save_login(&shop, "b", &s("pw")).unwrap();
+        vault.set_project_member(&work, &member(&a), true).unwrap();
+        vault.set_project_member(&work, &member(&b), true).unwrap();
+        assert_eq!(
+            vault.site_project(&shop).map(|(_, n)| n).as_deref(),
+            Some("Work")
+        );
+        // Only in the recycle bin: no project to follow.
+        vault.trash_entry(&a).unwrap();
+        vault.trash_entry(&b).unwrap();
+        assert_eq!(vault.site_project(&shop), None);
+        vault.restore_entry(&a).unwrap();
+        // A full project: saved in Personal, said as none.
+        vault.fill_logins_for_test(&work, crate::vault::projects::MAX_MEMBERS);
+        let (c, project) = vault.save_login(&shop, "c", &s("pw")).unwrap();
+        assert_eq!(project, None);
+        assert!(vault.entry(&c).is_ok());
     }
 
     #[test]

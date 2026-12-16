@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { type Route, useRouteIfAny } from '@/app/router';
 import type { Project } from '@/bindings/Project';
 import type { ProjectMember } from '@/bindings/ProjectMember';
-import { Select } from '@/components/ui/Select';
+import { FIELD_LABEL, Select } from '@/components/ui/Select';
+import { cn } from '@/lib/cn';
 import type { Need } from './follow';
 import { holds } from './model';
 import { PersonalTile, ProjectTile } from './ProjectTile';
@@ -58,15 +59,23 @@ export function backProject(
 export function useProjectChoice(given?: string | null) {
   const route = useRouteIfAny();
   const projects = useProjects().data ?? [];
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
   const start = startingProject(route, projects, given);
-  const chosen = picked ?? start;
+  const chosen = picked?.id ?? start;
   const project = projects.find((item) => item.id === chosen);
+  // Named when chosen, so a project deleted meanwhile can be said by name.
+  const [startName, setStartName] = useState<string | null>(null);
+  const known = projects.find((item) => item.id === start)?.name;
+  if (!picked && known && known !== startName) setStartName(known);
+  const lost = !project && chosen !== PERSONAL ? (picked?.name ?? startName) : null;
   return {
     /** A project's id, or [`PERSONAL`]. */
     choice: project ? chosen : PERSONAL,
-    choose: setPicked,
+    choose: (id: string) =>
+      setPicked({ id, name: projects.find((item) => item.id === id)?.name ?? '' }),
     project,
+    /** The name of the project chosen, deleted since: this goes to Personal. */
+    gone: lost || undefined,
   };
 }
 
@@ -76,6 +85,8 @@ interface ProjectFieldProps {
   onChange: (value: string) => void;
   /** Under the field: what else goes into the project with it, say. */
   note?: ReactNode;
+  /** The project chosen was deleted meanwhile ([`useProjectChoice`]'s `gone`). */
+  gone?: string;
   className?: string;
 }
 
@@ -84,13 +95,14 @@ interface ProjectFieldProps {
  * (in no project) or one project. More come later with Add to project.
  * Nothing when there are no projects: there is nothing to choose.
  */
-export function ProjectField({ value, onChange, note, className }: ProjectFieldProps) {
+export function ProjectField({ value, onChange, note, gone, className }: ProjectFieldProps) {
   const { t } = useTranslation();
   const projects = useProjects().data ?? [];
   if (projects.length === 0) return null;
+  const said = gone ? t('projects.attach.projectGone', { name: gone }) : note;
   return (
     <Select
-      label={t('envs.form.project')}
+      label={t('projects.attach.label')}
       value={value}
       onValueChange={onChange}
       className={className}
@@ -103,10 +115,10 @@ export function ProjectField({ value, onChange, note, className }: ProjectFieldP
         })),
       ]}
       hint={
-        note ? (
+        said ? (
           <span className="flex gap-1.5">
             <Link2 aria-hidden="true" className="mt-px size-3.5 shrink-0" strokeWidth={1.9} />
-            <span>{note}</span>
+            <span>{said}</span>
           </span>
         ) : undefined
       }
@@ -178,12 +190,18 @@ export function ProjectFollows({
   kind,
   owner,
   name,
+  id,
 }: {
   kind: 'host' | 'key';
   /** The server or key chosen; `null` while none is. */
   owner: ProjectMember | null;
   /** Its name: the server's alias, the key's name. */
   name: string;
+  /**
+   * Its text's id: the Server or Key field names it in its
+   * `aria-describedby`, so it is heard from a field Tab reaches.
+   */
+  id?: string;
 }) {
   const { t } = useTranslation();
   const projects = useProjects().data ?? [];
@@ -197,10 +215,12 @@ export function ProjectFollows({
   return (
     // A group named "Project": read with its label, as the field it stands in for.
     <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-[12px] font-semibold text-fg-2">
-        {t('envs.form.project')}
-      </legend>
-      <p className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-dashed border-line-strong px-[11px] py-1.5 text-[12.5px] text-fg-2">
+      <legend className={cn(FIELD_LABEL, 'mb-1.5 p-0')}>{t('projects.attach.label')}</legend>
+      {/* Read-only: a field's edge, flat, without a field's fill or chevron. */}
+      <p
+        id={id}
+        className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-line-field px-[11px] py-1.5 text-[12.5px] text-fg-2"
+      >
         {owner ? (
           inside.length === 0 ? (
             <span className="flex items-center gap-2">

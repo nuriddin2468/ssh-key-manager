@@ -522,7 +522,19 @@ impl Vault {
         ids.dedup();
         ids.into_iter()
             .map(|(id, kind)| {
-                let (projects, lost) = self.projects_of_entry(id, kind == ItemKind::Environment);
+                // A server's password or a key's passphrase is in no project
+                // of its own: it comes back with its server or key.
+                let hidden = kind == ItemKind::Login
+                    && Uuid::parse_str(id).is_ok_and(|uuid| {
+                        copy.db
+                            .entry(EntryId::from_uuid(uuid))
+                            .is_some_and(|entry| !crate::vault::is_site_login(&entry))
+                    });
+                let (projects, lost) = if hidden {
+                    (Vec::new(), Vec::new())
+                } else {
+                    self.projects_of_entry(id, kind == ItemKind::Environment)
+                };
                 Return {
                     id: id.clone(),
                     projects: projects.into_iter().map(|(_, name)| name).collect(),

@@ -556,6 +556,7 @@ impl Env for TauriEnv {
         let event = match what {
             Changed::Entries => crate::vault_watcher::EVENT,
             Changed::Browsers => CHANGED_EVENT,
+            Changed::Projects => crate::commands::projects::CHANGED_EVENT,
         };
         let _ = self.app.emit(event, ());
     }

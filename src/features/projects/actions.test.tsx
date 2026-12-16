@@ -165,7 +165,7 @@ describe('a server added to a project', () => {
     const [title, options] = vi.mocked(toast.success).mock.calls[0] ?? [];
     expect(title).toBe('Added to Home');
     expect(options?.description).toBe(
-      'Also key id_shop, jump server bastion, and key id_jump: needed to sign in to prod-api.',
+      'Key id_shop, jump server bastion, and key id_jump were added too: prod-api needs them to connect.',
     );
     api.projectsSetMembers.mockResolvedValue([]);
     const action = options?.action as unknown as { onClick: () => void };
@@ -207,7 +207,7 @@ describe('a server’s links changed', () => {
     expect(api.projectsSetMembers).toHaveBeenCalledWith(made);
     const [title, options] = vi.mocked(toast.success).mock.calls[0] ?? [];
     expect(title).toBe('Key id_new added to Lab and Shop');
-    expect(options?.description).toBe('Needed to sign in to prod-api.');
+    expect(options?.description).toBe('Needed to connect to prod-api.');
   });
 
   it('changes nothing for a server in no project', async () => {
@@ -218,19 +218,41 @@ describe('a server’s links changed', () => {
     expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('offers to unlock a locked vault in its toast, and adds them then', async () => {
+  it('offers to unlock a locked vault in its toast, and adds what the server needs then', async () => {
+    // prod-api signs in with id_shop (the config's): still needed at Unlock.
+    const shopKey = [
+      { member: { type: 'key' as const, fingerprint: 'SHA256:shop' }, name: 'id_shop' },
+    ];
     api.projectsSetMembers
       .mockRejectedValueOnce({ code: 'vault_locked', message: 'locked' })
       .mockResolvedValue([]);
     dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
     const { result } = await ready(() => useFollowLinks());
-    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs }));
+    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs: shopKey }));
     await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
     const [title, options] = vi.mocked(toast.info).mock.calls[0] ?? [];
-    expect(title).toBe('Key id_new not added to Lab and Shop');
+    expect(title).toBe('Key id_shop isn’t in Lab and Shop yet');
+    expect(options?.description).toBe('Unlock the vault to add it: prod-api needs it to connect.');
     expect(dialogs.unlockVault).not.toHaveBeenCalled();
     (options as unknown as { action: { onClick: () => void } }).action.onClick();
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(2));
+    expect(api.projectsSetMembers).toHaveBeenLastCalledWith([
+      { project: 'p2', member: shopKey[0]?.member, included: true },
+      { project: 'p1', member: shopKey[0]?.member, included: true },
+    ]);
+  });
+
+  it('adds nothing at Unlock that the server no longer needs', async () => {
+    api.projectsSetMembers.mockRejectedValueOnce({ code: 'vault_locked', message: 'locked' });
+    dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
+    const { result } = await ready(() => useFollowLinks());
+    // id_new was its key a moment ago; the config says id_shop now.
+    act(() => result.current.mutate({ server: 'prod-api', aliases: ['prod-api'], needs }));
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalled());
+    const [, options] = vi.mocked(toast.info).mock.calls[0] ?? [];
+    (options as unknown as { action: { onClick: () => void } }).action.onClick();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(api.projectsSetMembers).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -256,6 +278,8 @@ describe('a rotated key', () => {
       { project: 'p2', member: next, included: true },
       { project: 'p2', member: old, included: false },
     ]);
-    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe('id_next took id_old’s place in Lab.');
+    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toBe(
+      'Key id_next took id_old’s place in Lab.',
+    );
   });
 });

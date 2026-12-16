@@ -21,7 +21,6 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use zeroize::Zeroizing;
 
-use super::projects::ProjectMember;
 use super::{
     EntryInput, EntryKind, EntrySummary, SecretField, UNREADABLE_OTP_FIELD, Vault, check_field,
     otp_uri, parse_id, wanted_fields,
@@ -123,6 +122,15 @@ pub struct ImportOutcome {
     pub updated: u32,
 }
 
+/// What an import does with a row.
+enum Step {
+    /// Sets the row's password on the login it matches.
+    Update(String),
+    /// The vault has it as it is: only puts that login into the project.
+    Join(String),
+    Add,
+}
+
 impl Vault {
     /// Reads a CSV export and lists its rows, marking duplicates of entries
     /// outside the recycle bin and those with another password.
@@ -203,44 +211,57 @@ impl Vault {
                 "the file changed since it was previewed; preview it again",
             ));
         }
+        // A project that's gone imports nothing ([`Error::NotFound`]).
+        if let Some(project) = project {
+            self.project(project)?;
+        }
         // Which entry each row updates, judged before anything is added, as
-        // the preview judged it.
+        // the preview judged it. Into a project, a row the vault has already
+        // (the same login, the same password) isn't added again: the login
+        // it has goes into the project.
         let existing: Vec<EntrySummary> =
             self.entries().into_iter().filter(|e| !e.in_trash).collect();
         let duplicates = Duplicates::new(&existing);
-        let plan: Vec<(&Record, Option<String>)> = records
+        let plan: Vec<(&Record, Step)> = records
             .into_iter()
             .map(|record| {
-                let update = duplicates
-                    .find(record)
-                    .filter(|id| self.password_differs(id, record))
-                    .map(str::to_owned);
-                (record, update)
+                let duplicate = duplicates.find(record);
+                let step = match duplicate {
+                    Some(id) if self.password_differs(id, record) => Step::Update(id.to_owned()),
+                    Some(id)
+                        if project.is_some()
+                            && self.find(id).is_ok_and(|e| super::is_site_login(&e)) =>
+                    {
+                        Step::Join(id.to_owned())
+                    }
+                    _ => Step::Add,
+                };
+                (record, step)
             })
             .collect();
         let before = self.db.clone();
         let mut outcome = ImportOutcome::default();
         let mut touched = Vec::new();
-        let result = plan.into_iter().try_for_each(|(record, update)| {
-            if let Some(id) = update {
-                self.set_imported_password(&id, record)?;
-                touched.push(id);
-                outcome.updated += 1;
-            } else {
-                touched.push(self.add_imported(record)?);
-                outcome.added += 1;
+        let result = plan.into_iter().try_for_each(|(record, step)| {
+            match step {
+                Step::Update(id) => {
+                    self.set_imported_password(&id, record)?;
+                    touched.push(id);
+                    outcome.updated += 1;
+                }
+                Step::Join(id) => touched.push(id),
+                Step::Add => {
+                    touched.push(self.add_imported(record)?);
+                    outcome.added += 1;
+                }
             }
             Ok(())
         });
-        // Into the project chosen for them: all of them, or the import fails.
-        let result = result.and_then(|()| {
-            let Some(project) = project else {
-                return Ok(());
-            };
-            for id in touched {
-                self.set_project_member(project, &ProjectMember::Login { id }, true)?;
-            }
-            Ok(())
+        // Into the project chosen for them, in one change of its record: all
+        // of them, or the import fails (a full project: [`Error::Unsupported`]).
+        let result = result.and_then(|()| match project {
+            Some(project) => self.join_logins(project, &touched),
+            None => Ok(()),
         });
         if let Err(error) = result {
             self.db = before;

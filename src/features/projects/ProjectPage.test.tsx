@@ -5,6 +5,7 @@ import { RouterProvider } from '@/app/router';
 import type { Project } from '@/bindings/Project';
 import type { UnmanagedEnvFile } from '@/bindings/UnmanagedEnvFile';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { detailOf, summary } from '@/features/envs/testing';
 import { ProjectPage } from './ProjectPage';
 
 const api = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ const api = vi.hoisted(() => ({
   envsFilesRisks: vi.fn(),
   envsFilesOverview: vi.fn(),
   vaultCopy: vi.fn(),
+  envsGet: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 vi.mock('@/app/dialogs', () => ({
@@ -244,5 +246,31 @@ describe('the Servers card', () => {
     expect(screen.queryByRole('button', { name: 'Copy password of db' })).toBeNull();
     fireEvent.click(copy);
     await vi.waitFor(() => expect(api.vaultCopy).toHaveBeenCalledWith('e1', 'password'));
+  });
+});
+
+describe('an environment in Personal', () => {
+  it('moves to a project through Move to project, one project at a time', async () => {
+    const env = summary('e1', null, '', 'local');
+    api.envsList.mockResolvedValue([env]);
+    api.envsGet.mockResolvedValue(detailOf(env));
+    api.vaultStatus.mockResolvedValue({ state: 'unlocked' });
+    api.projectsList.mockResolvedValue([shop]);
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <RouterProvider initial={{ page: 'personal' }}>
+            <ProjectPage />
+          </RouterProvider>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Move local to a project' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Move local to another project' }),
+    ).toBeInTheDocument();
+    expect(api.envsGet).toHaveBeenCalledWith('e1');
+    // Not the tick list Add to project shows for items that can be in several.
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
   });
 });

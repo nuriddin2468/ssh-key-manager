@@ -31,7 +31,8 @@ const api = vi.hoisted(() => {
     | 'agent'
     | 'projectsSetMembers'
     | 'saveHost'
-    | 'vaultAdd',
+    | 'vaultAdd'
+    | 'generateKey',
     ReturnType<typeof vi.fn>
   >;
 });
@@ -154,7 +155,7 @@ describe('Add server', () => {
     expect(await field()).toHaveTextContent('Shop');
     expect(
       await screen.findByText(
-        'Key id_shop and jump server bastion go into Shop too: the server needs them to connect.',
+        'Key id_shop and jump server bastion are added to Shop too: this server needs them to connect.',
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add server' }));
@@ -203,7 +204,7 @@ describe('New entry', () => {
     await field();
     fireEvent.click(screen.getByRole('radio', { name: /SSH server/ }));
     expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull();
-    expect(screen.getByText('Goes where its server goes.')).toBeInTheDocument();
+    expect(screen.getByText('Same as its server’s.')).toBeInTheDocument();
   });
 });
 
@@ -217,6 +218,40 @@ describe('Generate key', () => {
     });
     expect(await screen.findByText(/prod-api/, { selector: '[id$="-error"], p' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Generate key' })).toBeDisabled();
+  });
+
+  it('puts the key and its new server into the project in one change', async () => {
+    answer();
+    api.generateKey.mockResolvedValue({
+      id: 'k9',
+      name: 'id_nas',
+      fingerprint: 'SHA256:nas',
+      privatePath: '/home/me/.ssh/id_nas',
+    });
+    const onCreated = vi.fn();
+    show(<GenerateKeyDialog onDone={() => undefined} onCreated={onCreated} />, {
+      page: 'project',
+      id: 'p1',
+    });
+    expect(await field()).toHaveTextContent('Shop');
+    fireEvent.click(await screen.findByRole('switch', { name: /Add a server/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'nas-backup' },
+    });
+    expect(
+      await screen.findByText('The key and server nas-backup are both added to this project.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Generate key' }));
+    await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalled());
+    expect(api.projectsSetMembers).toHaveBeenCalledWith([
+      { project: 'p1', member: { type: 'key', fingerprint: 'SHA256:nas' }, included: true },
+      { project: 'p1', member: { type: 'host', alias: 'nas-backup' }, included: true },
+    ]);
+    expect(onCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'k9' }),
+      'nas-backup',
+      'p1',
+    );
   });
 
   it('has no Project field for a key made for a server that exists', async () => {

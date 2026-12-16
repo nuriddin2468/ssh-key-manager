@@ -8,6 +8,21 @@ import { labelProblem, partsOf } from './model';
 
 export { PERSONAL, projectOf } from '@/features/projects/ProjectField';
 
+/**
+ * Where a new or imported environment starts (a project's id, `null` for
+ * Personal): the section's own "+" (`asked`), else the project the user came
+ * from (`back`: an id or Personal), else the selected environment's.
+ */
+export function startingEnvProject(
+  asked: string | null | undefined,
+  back: string | undefined,
+  selected: string | null | undefined,
+): string | null | undefined {
+  if (asked !== undefined) return asked;
+  if (back !== undefined) return projectOf(back);
+  return selected;
+}
+
 /** What a part may be: none, or a name like a project's. */
 export function partProblem(part: string): ReturnType<typeof labelProblem> {
   return part.trim() === '' ? null : labelProblem(part);

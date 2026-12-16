@@ -58,7 +58,7 @@ export function EntryDialog({ initial, groups, defaultGroup, onSave, onDone }: E
   const [expiry, setExpiry] = useState<string>(initial?.expires ? KEEP : 'never');
   const [touched, setTouched] = useState(false);
   // A new entry's names join a project once the change is applied.
-  const { choice, choose, project } = useProjectChoice();
+  const { choice, choose, project, gone } = useProjectChoice();
 
   const list = splitNames(names);
   const addressError = !isIpAddress(address.trim()) ? t('hostsFile.addressInvalid') : undefined;
@@ -202,6 +202,7 @@ export function EntryDialog({ initial, groups, defaultGroup, onSave, onDone }: E
             <ProjectField
               value={choice}
               onChange={choose}
+              gone={gone}
               note={project ? t('projects.attach.hostsFileHint') : undefined}
             />
           )}

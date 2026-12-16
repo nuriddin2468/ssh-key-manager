@@ -20,7 +20,7 @@ import { CreateVault, RecoveryKeyScreen } from '@/features/passwords/CreateVault
 import { UnlockVault } from '@/features/passwords/UnlockVault';
 import { usePendingRecoveryKey } from '@/features/passwords/vault';
 import { BackToProject } from '@/features/projects/BackToProject';
-import { backProject, projectOf } from '@/features/projects/ProjectField';
+import { backProject } from '@/features/projects/ProjectField';
 import { useProjects } from '@/features/projects/queries';
 import { EnvDialog } from './EnvDialog';
 import { EnvList } from './EnvList';
@@ -33,6 +33,7 @@ import { sectionsOf, showsParts, trashed } from './model';
 import { useEnvs } from './queries';
 import { useProjectNames } from './useProjectNames';
 import { type EnvsView, ViewTabs, viewPanelId } from './ViewTabs';
+import { startingEnvProject } from './WhereFields';
 
 /**
  * Secret environments: the variables of a project's `.env` files, kept in
@@ -261,13 +262,11 @@ function EnvBrowser({ envId, view, project }: EnvsPageProps) {
           <EnvDialog
             env={dialog.kind === 'edit' ? dialog.env : null}
             all={all}
-            defaultProject={
-              dialog.kind === 'new' && dialog.project !== undefined
-                ? dialog.project
-                : back !== undefined
-                  ? projectOf(back)
-                  : selected?.project
-            }
+            defaultProject={startingEnvProject(
+              dialog.kind === 'new' ? dialog.project : undefined,
+              back,
+              selected?.project,
+            )}
             onDone={(id) => {
               setDialog(null);
               if (id) select(id);
@@ -278,7 +277,7 @@ function EnvBrowser({ envId, view, project }: EnvsPageProps) {
           <ImportEnvDialog
             all={all}
             into={dialog.into}
-            defaultProject={back !== undefined ? projectOf(back) : selected?.project}
+            defaultProject={startingEnvProject(undefined, back, selected?.project)}
             onDone={(id) => {
               setDialog(null);
               if (id) select(id);

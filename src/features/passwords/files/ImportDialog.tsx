@@ -36,6 +36,7 @@ import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/compone
 import { Tile } from '@/components/ui/Tile';
 import { useBrowserStatus } from '@/features/browser/queries';
 import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
+import { refreshSuggestions, useProjects } from '@/features/projects/queries';
 import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -142,7 +143,8 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
   });
 
   // The logins imported go into the project chosen on the preview step.
-  const { choice, choose: chooseProject, project } = useProjectChoice();
+  const { choice, choose: chooseProject, project, gone } = useProjectChoice();
+  const projects = useProjects().data ?? [];
   const importRows = useAppMutation(
     (vars: {
       source: ImportSource;
@@ -155,19 +157,30 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
         ? api.vaultBrowserImport(vars.indices, vars.project)
         : api.vaultImport(vars.indices, vars.project),
     {
-      onSuccess: (outcome, vars) =>
+      onSuccess: (outcome, vars) => {
+        if (vars.project) void refreshSuggestions();
         setStep({
           kind: 'done',
           source: vars.source,
           path: vars.path,
           outcome,
           browser: vars.browser,
-        }),
-      onError: (appError) =>
-        showFileError(t, appError, {
+        });
+      },
+      onError: (appError, vars) => {
+        const into = projects.find((item) => item.id === vars.project);
+        return showFileError(t, appError, {
           invalid_input: t('vaultFiles.import.changed'),
           vault_locked: t('vaultFiles.import.unlockFirst'),
-        }),
+          // Into a project: one deleted meanwhile, or one without room.
+          ...(vars.project
+            ? {
+                not_found: t('projects.attach.importGone', { project: into?.name ?? '' }),
+                unsupported: t('projects.attach.importFull', { project: into?.name ?? '' }),
+              }
+            : {}),
+        });
+      },
     },
   );
 
@@ -330,7 +343,14 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
           browser={step.browser}
           browserName={step.source.name}
           onSelect={(selected) => setStep({ ...step, selected })}
-          project={<ProjectField value={choice} onChange={chooseProject} />}
+          project={<ProjectField value={choice} onChange={chooseProject} gone={gone} />}
+          destination={
+            projects.length === 0
+              ? undefined
+              : project
+                ? t('projects.attach.importInto', { project: project.name })
+                : t('projects.attach.importIntoPersonal')
+          }
           busy={importRows.isPending}
           onChooseOther={() => {
             const profiles = profilesOf(step.source);
@@ -442,6 +462,8 @@ interface PreviewStepProps {
   onSelect: (selected: ReadonlySet<number>) => void;
   /** The Project field: where the imported logins go. */
   project: ReactNode;
+  /** Where they go, said with the summary the Import button points to. */
+  destination?: string;
   busy: boolean;
   onChooseOther: () => void;
   onCancel: () => void;
@@ -456,6 +478,7 @@ function PreviewStep({
   selected,
   onSelect,
   project,
+  destination,
   busy,
   onChooseOther,
   onCancel,
@@ -525,6 +548,7 @@ function PreviewStep({
           )}
           <p id={summaryId} className="text-[12.5px] text-muted">
             {summary}
+            {destination ? <span className="sr-only"> {destination}</span> : null}
           </p>
         </div>
 

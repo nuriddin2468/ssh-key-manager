@@ -47,8 +47,7 @@ import { CheckHostKeyDialog } from '@/features/known/CheckHostKeyDialog';
 import type { KnownHostsRemoval } from '@/features/known/removal';
 import { SendDialog } from '@/features/nearby/SendDialog';
 import { useFollowLinks } from '@/features/projects/actions';
-import { editLinks, linksOf, newNeeds, serverNeeds } from '@/features/projects/follow';
-import { aliasOf } from '@/features/projects/model';
+import { followAfterSave } from '@/features/projects/follow';
 import { ProjectChips, useProjectMenu } from '@/features/projects/ProjectMenu';
 import { useConnect } from '@/features/terminal/connect';
 import { copyText } from '@/lib/clipboard';
@@ -252,19 +251,9 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
             description: vaultErrorMessage(t, vaultError),
           });
         }
-        const server = aliasOf(vars.edit.patterns);
-        if (server && concrete) {
-          const before = serverNeeds(linksOf(host), hosts, keyFor, alias);
-          const after = serverNeeds(
-            editLinks(vars.edit, { hostId: host.id }),
-            hosts,
-            keyFor,
-            server,
-          );
-          const needs = newNeeds(before, after);
-          if (needs.length > 0) {
-            followLinks.mutate({ server, aliases: [alias, server], needs });
-          }
+        if (concrete) {
+          const followed = followAfterSave(host, vars.edit, hosts, keyFor);
+          if (followed) followLinks.mutate(followed);
         }
         navigate({ page: 'hosts', hostId: result.id });
       },

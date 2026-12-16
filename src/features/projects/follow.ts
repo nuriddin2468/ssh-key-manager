@@ -162,3 +162,34 @@ export function undoOf(made: readonly MemberChange[]): MemberChange[] {
 export function holding(projects: readonly Project[], member: ProjectMember): Project[] {
   return projects.filter((project) => holds(project, member));
 }
+
+/** The names a block's patterns give a host by: not wildcards or negations. */
+function namesOf(patterns: readonly string[]): string[] {
+  return patterns.filter((p) => p && !p.startsWith('!') && !/[*?]/.test(p));
+}
+
+/**
+ * What a server's editor saving `edit` over `host` brings into the
+ * server's projects: what it needs now that it didn't before, held by any
+ * of its names before the save or after (a rename too). `null` when it
+ * needs nothing new, or has no name to be held by.
+ */
+export function followAfterSave(
+  host: HostEntry,
+  edit: HostEdit,
+  hosts: readonly HostEntry[],
+  keyFor: KeyFinder,
+): { server: string; aliases: string[]; needs: Need[] } | null {
+  const [server] = namesOf(edit.patterns);
+  const [was] = namesOf(host.patterns);
+  if (!server) return null;
+  const before = serverNeeds(linksOf(host), hosts, keyFor, was);
+  const after = serverNeeds(editLinks(edit, { hostId: host.id }), hosts, keyFor, server);
+  const needs = newNeeds(before, after);
+  if (needs.length === 0) return null;
+  return {
+    server,
+    aliases: [...new Set([...namesOf(host.patterns), ...namesOf(edit.patterns)])],
+    needs,
+  };
+}

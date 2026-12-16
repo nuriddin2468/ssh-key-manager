@@ -190,6 +190,10 @@ pub async fn projects_set_members(
     state: State<'_, Shared>,
     changes: Vec<MemberChange>,
 ) -> AppResult<Vec<MemberChange>> {
+    // Nothing to change: no save, no backup, nothing for devices to sync.
+    if changes.is_empty() {
+        return Ok(Vec::new());
+    }
     blocking(&state, move |state| {
         state.vault.change(&app, &state.backup_dir, |vault| {
             for change in &changes {

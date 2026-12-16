@@ -30,7 +30,7 @@ import { LoginResult } from './LoginResult';
 import type { MessageAction } from './login';
 import { formFromHost, pointHostAtKey, previewLines } from './model';
 import { needsUnlock, preselectKey, usableKeys } from './switchKey';
-import { vaultErrorMessage } from './vault';
+import { hostAliases, vaultErrorMessage } from './vault';
 
 const STEPS = ['key', 'install', 'config', 'verify', 'finish'] as const;
 type Step = (typeof STEPS)[number];
@@ -178,7 +178,8 @@ export function SwitchToKeyDialog({
         if (key?.fingerprint) {
           followLinks.mutate({
             server: alias,
-            aliases: [alias],
+            // Projects hold the block by any of its names.
+            aliases: [...new Set([alias, ...hostAliases(host)])],
             needs: [{ member: { type: 'key', fingerprint: key.fingerprint }, name: key.name }],
           });
         }

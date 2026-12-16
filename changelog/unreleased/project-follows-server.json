@@ -1,6 +1,6 @@
 {
   "kind": "notice",
-  "en": "A server now brings what it needs into its projects: its key and jump server join when it does, or when you change them, with Undo in the message. A server’s saved password and a key’s passphrase show with their server or key, no longer under Logins.",
-  "ru": "Теперь сервер берёт с собой в проекты всё, что нужно для подключения: его ключ и промежуточный сервер добавляются вместе с ним или когда вы их меняете, а в сообщении есть «Отменить». Сохранённый пароль сервера и пароль ключа показываются вместе с сервером или ключом, а не в «Логинах».",
-  "uz": "Endi server ulanish uchun keraklisini loyihalariga oʻzi bilan olib kiradi: uning kaliti va oraliq serveri u bilan birga yoki siz ularni almashtirganda qoʻshiladi, xabarda «Bekor qilish» bor. Serverning saqlangan paroli va kalit paroli loginlar orasida emas, server yoki kalit bilan birga koʻrsatiladi."
+  "en": "A server now brings what it needs into its projects: its key and jump server are added with it, or when you change them, with Undo. A login saved from the browser goes into the project that has the site’s other logins. Server passwords and key passphrases show with their server or key, not under Logins.",
+  "ru": "Сервер теперь берёт в свои проекты всё нужное для подключения: его ключ и промежуточный сервер добавляются вместе с ним или когда вы их меняете, с «Отменить». Логин из браузера попадает в проект с другими логинами сайта. Пароли серверов и парольные фразы ключей показываются с сервером или ключом, а не в «Логинах».",
+  "uz": "Endi server ulanish uchun keraklisini loyihalariga oʻzi bilan oladi: kaliti va oraliq serveri u bilan birga yoki ularni almashtirganda qoʻshiladi, «Bekor qilish» bor. Brauzerdan saqlangan login sayt loginlari turgan loyihaga tushadi. Server parollari va kalit parol iboralari loginlar orasida emas, server yoki kalit bilan koʻrsatiladi."
 }

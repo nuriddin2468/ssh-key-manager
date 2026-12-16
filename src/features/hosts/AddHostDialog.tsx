@@ -45,7 +45,7 @@ export function AddHostDialog({
   const hosts = config.data?.view.hosts ?? [];
   const revision = config.data?.view.revision ?? '';
   const keyFor = useKeyFinder();
-  const { choice, choose, project } = useProjectChoice(given);
+  const { choice, choose, project, gone } = useProjectChoice(given);
   const join = useJoinMade();
   const [form, setForm] = useState<HostForm>(initial ?? EMPTY_FORM);
   // A filled-in form shows its problems (a name in use) right away.
@@ -113,7 +113,7 @@ export function AddHostDialog({
             errors={touched ? errors : { port: errors.port }}
             autoFocus
           />
-          <ProjectField value={choice} onChange={choose} note={note} />
+          <ProjectField value={choice} onChange={choose} note={note} gone={gone} />
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold tracking-[0.02em] text-subtle">
               {t('hosts.preview')}

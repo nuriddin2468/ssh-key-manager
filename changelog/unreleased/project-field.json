@@ -1,6 +1,6 @@
 {
   "kind": "new",
-  "en": "Pick a project where you make something: Add a server, Generate a new key, New entry, Import passwords, Save to vault and the hosts file’s Add entry have a Project field. It starts at the project you came from; a login saved from the browser goes to the project that holds the site’s other logins.",
-  "ru": "Проект выбирается прямо при создании: в окнах «Новый сервер», «Новый ключ», «Новая запись», «Импорт паролей», «Сохранить в хранилище» и «Добавить запись» в файле hosts есть поле «Проект». Оно начинается с проекта, из которого вы пришли; логин, сохранённый из браузера, попадает в проект с другими логинами этого сайта.",
-  "uz": "Loyiha yaratish paytida tanlanadi: «Yangi server», «Yangi kalit yaratish», «Yangi yozuv», «Parollarni import qilish», «Omborga saqlash» va hosts faylidagi «Yozuv qoʻshish» oynalarida «Loyiha» maydoni bor. U siz kelgan loyihadan boshlanadi; brauzerdan saqlangan login shu saytning boshqa loginlari turgan loyihaga tushadi."
+  "en": "Choose a project as you add something: Add a server, Generate a new key, New entry, Import passwords, Save to vault and the hosts file’s Add an entry have a Project field. It is set to the project you opened the window from.",
+  "ru": "Проект можно выбрать сразу при добавлении: в окнах «Новый сервер», «Новый ключ», «Новая запись», «Импорт паролей», «Сохранить в хранилище» и «Новая запись» в файле hosts есть поле «Проект». В нём уже выбран проект, из которого вы открыли окно.",
+  "uz": "Biror narsa qoʻshayotganda loyihani tanlash mumkin: «Yangi server», «Yangi kalit yaratish», «Yangi yozuv», «Parollarni import qilish», «Omborga saqlash» va hosts faylidagi «Yangi yozuv» oynalarida «Loyiha» maydoni bor. Unda oynani ochgan loyihangiz tanlangan boʻladi."
 }

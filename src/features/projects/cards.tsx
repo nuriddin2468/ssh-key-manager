@@ -1229,18 +1229,37 @@ function MoveToProjectButton({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const detail = useEnv(open ? envId : undefined);
+  // Where the button is: `IconButton` takes no ref.
+  const button = useRef<HTMLSpanElement>(null);
+  // Moved, the row leaves Personal: focus goes to its card's heading (the
+  // page's, when that was the last), not to the page's body.
+  const done = () => {
+    const card = button.current?.closest('section')?.querySelector<HTMLElement>('h2, h3');
+    setOpen(false);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (button.current?.isConnected) return;
+        const target = card?.isConnected
+          ? card
+          : document.querySelector<HTMLElement>('main h1, header h1');
+        if (!target) return;
+        target.tabIndex = -1;
+        target.focus();
+      }, 0),
+    );
+  };
   return (
     <>
-      <IconButton
-        label={t('projects.addToProjectFor', { name })}
-        variant="ghost"
-        icon={<FolderKanban className="size-4" strokeWidth={1.9} />}
-        onClick={() => setOpen(true)}
-      />
+      <span ref={button} className="contents">
+        <IconButton
+          label={t('projects.attach.moveFor', { name })}
+          variant="ghost"
+          icon={<FolderKanban className="size-4" strokeWidth={1.9} />}
+          onClick={() => setOpen(true)}
+        />
+      </span>
       <Dialog open={open && Boolean(detail.data)} onOpenChange={setOpen}>
-        {open && detail.data ? (
-          <MoveEnvDialog env={detail.data} all={all} onDone={() => setOpen(false)} />
-        ) : null}
+        {open && detail.data ? <MoveEnvDialog env={detail.data} all={all} onDone={done} /> : null}
       </Dialog>
     </>
   );

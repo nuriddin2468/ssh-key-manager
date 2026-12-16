@@ -13,6 +13,7 @@ import type { KeyView } from '@/bindings/KeyView';
 import { DialogContent, DialogHeader } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
 import { vaultErrorMessage } from '@/features/hosts/vault';
+import { useFollowLinks } from '@/features/projects/actions';
 import { cn } from '@/lib/cn';
 import { CleanupStep } from './CleanupStep';
 import { HostsStep } from './HostsStep';
@@ -69,6 +70,9 @@ export function RotateKeyDialog({ keyView, onDone }: { keyView: KeyView; onDone:
     [keyView.privatePath, historyData, sshDir],
   );
   const describe = useCallback((cause: unknown) => vaultErrorMessage(t, cause), [t]);
+  // A server moved to the new key: the key joins the server's projects
+  // (the old key leaves them at the end, once it is gone).
+  const followLinks = useFollowLinks();
   const run = useRotationRun({
     oldKeyId: keyView.id,
     newKey,
@@ -76,6 +80,15 @@ export function RotateKeyDialog({ keyView, onDone }: { keyView: KeyView; onDone:
     withVault: vaultUnlocked,
     stillUsing,
     describe,
+    onMoved: (aliases) => {
+      const [server] = aliases;
+      if (!server || !newKey?.fingerprint) return;
+      followLinks.mutate({
+        server,
+        aliases,
+        needs: [{ member: { type: 'key', fingerprint: newKey.fingerprint }, name: newKey.name }],
+      });
+    },
   });
   const working = run.active !== null;
 

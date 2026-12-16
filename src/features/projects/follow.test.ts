@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { HostEntry } from '@/bindings/HostEntry';
 import type { KeyView } from '@/bindings/KeyView';
 import type { Project } from '@/bindings/Project';
-import { editLinks, joins, jumpHosts, newNeeds, serverNeeds, undoOf } from './follow';
+import {
+  editLinks,
+  followAfterSave,
+  joins,
+  jumpHosts,
+  newNeeds,
+  serverNeeds,
+  undoOf,
+} from './follow';
 import { entryOwner } from './model';
 
 const host = (alias: string, more: Partial<HostEntry> = {}): HostEntry => ({
@@ -155,5 +163,33 @@ describe('where a vault entry shows in projects', () => {
     });
     expect(entryOwner({ ...entry, kind: 'host' })).toBeNull();
     expect(entryOwner({ ...entry, kind: 'login', inTrash: true })).toBeNull();
+  });
+});
+
+describe('a server saved in its editor', () => {
+  const keysByFile: Record<string, KeyView> = {
+    '~/.ssh/id_old': { name: 'id_old', fingerprint: 'SHA256:old' } as KeyView,
+    '~/.ssh/id_new': { name: 'id_new', fingerprint: 'SHA256:new' } as KeyView,
+  };
+  const find = (file: string) => keysByFile[file];
+  const prod = host('prod', { identityFiles: ['~/.ssh/id_old'], patterns: ['prod', 'prod-eu'] });
+  const edit = (patterns: string[], key: string) => ({
+    id: prod.id,
+    patterns,
+    options: [{ key: 'IdentityFile', value: key }],
+  });
+
+  it('brings its new key along, held by its names before and after a rename', () => {
+    const followed = followAfterSave(prod, edit(['web', 'prod-eu'], '~/.ssh/id_new'), [prod], find);
+    expect(followed).toEqual({
+      server: 'web',
+      aliases: ['prod', 'prod-eu', 'web'],
+      needs: [{ member: { type: 'key', fingerprint: 'SHA256:new' }, name: 'id_new' }],
+    });
+  });
+
+  it('brings nothing when its links stay as they were', () => {
+    expect(followAfterSave(prod, edit(['web'], '~/.ssh/id_old'), [prod], find)).toBeNull();
+    expect(followAfterSave(prod, edit(['*.corp'], '~/.ssh/id_new'), [prod], find)).toBeNull();
   });
 });

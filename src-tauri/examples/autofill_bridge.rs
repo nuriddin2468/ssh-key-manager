@@ -137,6 +137,7 @@ impl Env for Harness {
         let what = match what {
             Changed::Entries => "entries",
             Changed::Browsers => "browsers",
+            Changed::Projects => "projects",
         };
         say(&json!({ "event": "changed", "what": what }));
     }

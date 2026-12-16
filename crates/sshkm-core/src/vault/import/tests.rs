@@ -996,3 +996,42 @@ fn an_import_into_a_project_puts_what_it_adds_and_updates_there() {
     );
     assert_eq!(fx.vault.entries().len(), before);
 }
+
+#[test]
+fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
+    use crate::vault::projects::{MAX_MEMBERS, ProjectColor, ProjectInput, ProjectMember};
+    let mut fx = Fixture::new();
+    let shop = fx
+        .vault
+        .add_project(&ProjectInput {
+            name: "Shop".into(),
+            color: ProjectColor::Teal,
+        })
+        .unwrap();
+    let csv = "name,url,username,password\r\nAdmin,https://shop.example,root,same\r\n";
+    let seed = fx.csv("seed.csv", csv);
+    fx.vault.import_csv(&seed, &[0]).unwrap();
+    let admin = find(&fx.vault, "Admin").id;
+    // Already a member, and the same row again: no second login, no error.
+    fx.vault
+        .set_project_member(&shop, &ProjectMember::Login { id: admin.clone() }, true)
+        .unwrap();
+    let again = fx.csv("again.csv", csv);
+    let outcome = fx.vault.import_csv_into(&again, &[0], Some(&shop)).unwrap();
+    assert_eq!((outcome.added, outcome.updated), (0, 0));
+    assert_eq!(fx.vault.entries().len(), 1);
+    assert_eq!(fx.vault.project(&shop).unwrap().logins, vec![admin.clone()]);
+
+    // A full project imports nothing, and says why apart from a changed file.
+    fx.vault.fill_logins_for_test(&shop, MAX_MEMBERS);
+    let more = fx.csv(
+        "more.csv",
+        "name,url,username,password\r\nNew,https://new.example,u,p\r\n",
+    );
+    let error = fx
+        .vault
+        .import_csv_into(&more, &[0], Some(&shop))
+        .unwrap_err();
+    assert_eq!(error.code(), crate::ErrorCode::Unsupported);
+    assert_eq!(fx.vault.entries().len(), 1);
+}

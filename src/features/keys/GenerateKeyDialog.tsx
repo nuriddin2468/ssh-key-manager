@@ -73,7 +73,7 @@ export function GenerateKeyDialog({
   const keys = useKeys();
   const agent = useAgent();
   const hosts = useConfig().data?.view.hosts ?? [];
-  const { choice, choose, project } = useProjectChoice(given);
+  const { choice, choose, project, gone } = useProjectChoice(given);
   const join = useJoinMade();
 
   const taken = useMemo(() => {
@@ -118,17 +118,27 @@ export function GenerateKeyDialog({
   const mismatch = passphrase !== repeat;
   // Written as the Add server dialog writes them: names apart, none in use.
   const patterns = alias.trim().split(/\s+/).filter(Boolean);
+  const config = useConfig();
   const aliasTaken = patterns.find((pattern) =>
     hosts.some((host) => host.kind === 'host' && host.patterns.includes(pattern)),
   );
+  // As the backend checks a pattern (`validate_patterns`): no comment mark,
+  // quotes, backslash or control characters.
+  const badPattern = patterns.some(
+    (pattern) => pattern.startsWith('#') || /["'\\\p{Cc}]/u.test(pattern),
+  );
   const aliasError = !addHost
     ? undefined
-    : /["']/.test(alias)
+    : badPattern
       ? t('hosts.aliasInvalid')
       : aliasTaken
         ? t('hosts.aliasTaken', { alias: aliasTaken })
         : undefined;
-  const hostInvalid = addHost && (patterns.length === 0 || aliasError !== undefined);
+  // Not before the config is read: a name in use couldn't be told.
+  const hostInvalid =
+    addHost && (patterns.length === 0 || aliasError !== undefined || !config.data);
+  // A project holds a server by a name, not a wildcard.
+  const serverName = aliasOf(patterns);
 
   const algorithm: GenerateAlgorithm =
     algo === 'rsa'
@@ -374,9 +384,10 @@ export function GenerateKeyDialog({
             <ProjectField
               value={choice}
               onChange={choose}
+              gone={gone}
               note={
-                addHost && project && patterns.length > 0
-                  ? t('projects.attach.forKeyAndServer', { alias: patterns.join(' ') })
+                addHost && project && serverName
+                  ? t('projects.attach.forKeyAndServer', { alias: serverName })
                   : undefined
               }
             />

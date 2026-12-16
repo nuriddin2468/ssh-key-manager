@@ -12,7 +12,6 @@ import { PassphraseFields } from '@/components/ui/PassphraseFields';
 import { SwitchGroup, SwitchRow } from '@/components/ui/Switch';
 import { TextField } from '@/components/ui/TextField';
 import { OkBox, Text } from '@/features/hosts/Feedback';
-import { useReplaceKey } from '@/features/projects/actions';
 import { useSettings } from '@/lib/settings';
 import { FILE_NAME_PATTERN, suggestFileName } from '../model';
 import { GeneratePassphraseButton, savePassphrase, VaultSaveRow } from '../VaultControls';
@@ -81,7 +80,6 @@ export function NewKeyStep({
       : undefined;
   const mismatch = passphrase !== repeat;
 
-  const replaceKey = useReplaceKey();
   const create = useAppMutation(
     async () => {
       const key = await api.generateKey({
@@ -110,15 +108,6 @@ export function NewKeyStep({
       success: ({ key, saved }) =>
         t(saved ? 'generate.createdSaved' : 'generate.created', { name: key.name }),
       onSuccess: ({ key }) => {
-        // It takes the old key's place in its projects; the old one leaves once it's gone.
-        if (oldKey.fingerprint && key.fingerprint) {
-          replaceKey.mutate({
-            old: { fingerprint: oldKey.fingerprint, name: oldKey.name },
-            next: { fingerprint: key.fingerprint, name: key.name },
-            removeOld: false,
-            announce: false,
-          });
-        }
         updateRotation(oldKey.id, (current) => ({
           ...current,
           newKeyId: key.id,

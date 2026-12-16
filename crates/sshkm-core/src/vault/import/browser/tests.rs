@@ -738,6 +738,31 @@ fn browser_logins_preview_and_import_like_a_file() {
 }
 
 #[test]
+fn browser_logins_go_into_the_project_chosen_for_them() {
+    use crate::vault::projects::{ProjectColor, ProjectInput};
+    let dir = tempfile::tempdir().unwrap();
+    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+    let (mut vault, _recovery) = Vault::create(&paths, &s("master")).unwrap();
+    let shop = vault
+        .add_project(&ProjectInput {
+            name: "Shop".into(),
+            color: ProjectColor::Teal,
+        })
+        .unwrap();
+    let profile = firefox(Nss::Aes, "", FIREFOX_LOGINS);
+    let logins = firefox::read(profile.path(), None).unwrap();
+    let preview = vault.browser_import_preview(&logins);
+    let indices: Vec<u32> = preview.rows.iter().map(|r| r.index).collect();
+    let outcome = vault
+        .import_browser_into(&logins, &indices, Some(&shop))
+        .unwrap();
+    assert_eq!(
+        vault.project(&shop).unwrap().logins.len(),
+        outcome.added as usize
+    );
+}
+
+#[test]
 fn chromium_times_count_from_1601() {
     assert_eq!(chromium::chromium_time(0), None);
     let time = chromium::chromium_time(13_344_473_600_000_000).unwrap();

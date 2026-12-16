@@ -91,6 +91,11 @@ const KEY_FIELD: &str = "sshkm.fingerprint";
 /// ([`envs::is_login`]) that isn't a server's saved password or a key's
 /// passphrase. Only these are a project's logins; the other two show
 /// wherever their server or key is.
+///
+/// A login whose kind is changed to a server's or a key's stays in its
+/// projects' records, unshown: it keeps its `project/` tag (older versions
+/// write tags from the records, so taking it off here would make the two
+/// rewrite the entry by turns) and counts toward the project's logins.
 pub(crate) fn is_site_login(entry: &EntryRef<'_>) -> bool {
     envs::is_login(entry)
         && EntryKind::parse(entry.get(KIND_FIELD).unwrap_or_default()) == EntryKind::Login

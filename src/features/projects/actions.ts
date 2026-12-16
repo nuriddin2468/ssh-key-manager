@@ -1,32 +1,74 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
-import { invalidateAll, useConfig } from '@/api/queries';
+import { invalidateAll, keys, queryClient, useConfig } from '@/api/queries';
 import { errorMessage } from '@/api/useAppMutation';
 import { useDialogs } from '@/app/dialogs';
 import type { MemberChange } from '@/bindings/MemberChange';
 import type { Project } from '@/bindings/Project';
 import type { ProjectMember } from '@/bindings/ProjectMember';
+import type { VaultStatus } from '@/bindings/VaultStatus';
 import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { refreshFileReports } from '@/features/envs/files/queries';
 import { useKeyFinder } from '@/features/hosts/HostFields';
-import { markLocked, useVaultMutation } from '@/features/passwords/vault';
+import { markLocked, toastVaultError, useVaultMutation } from '@/features/passwords/vault';
+import { AppError } from '@/lib/ipc';
 import { hostBlock, joins, linksOf, type Need, serverNeeds, undoOf } from './follow';
 import { holds, memberKey } from './model';
 import { needList, useListFormat } from './ProjectField';
 import { refreshSuggestions, useProjects } from './queries';
 
+/** A toast with Undo: long enough to reach the button, styled as the app's. */
+export const UNDO_TOAST = { duration: 10_000, classNames: TOAST_ACTION_CLASSES } as const;
+/** A toast that asks for something (Unlock): missed, nothing happens, so longer. */
+const ASK_TOAST = { duration: 15_000, classNames: TOAST_ACTION_CLASSES } as const;
+
 interface MemberChangeAsked {
   project: Project;
   member: ProjectMember;
   included: boolean;
+  /** What the user calls it: asked to unlock, the prompt says it is saved. */
+  name?: string;
 }
 
-/** Puts back what a change made. */
-function undo(made: readonly MemberChange[], folder = false) {
-  return api.projectsSetMembers(undoOf(made)).then(() => {
-    void invalidateAll();
-    if (folder) void refreshFileReports();
+/**
+ * Undo for a toast: puts back what `made` did. A vault that locked since
+ * asks to unlock first; a failure says so. A change into a project that is
+ * gone since leaves nothing to undo there (the backend skips it).
+ */
+export function useUndoMade() {
+  const { t } = useTranslation();
+  const dialogs = useDialogs();
+  const run = (made: readonly MemberChange[], folder = false) => {
+    api
+      .projectsSetMembers(undoOf(made))
+      .then(() => {
+        void invalidateAll();
+        void refreshSuggestions();
+        if (folder) void refreshFileReports();
+      })
+      .catch((error: unknown) => {
+        const appError = AppError.from(error);
+        if (appError.code === 'vault_locked') {
+          markLocked();
+          dialogs.unlockVault({
+            description: t('projects.unlockToChange'),
+            onUnlocked: () => run(made, folder),
+          });
+          return;
+        }
+        toastVaultError(t, appError);
+      });
+  };
+  return run;
+}
+
+/** The names of the projects `changes` go into, those that still exist. */
+function projectNames(changes: readonly MemberChange[], projects: readonly Project[]): string[] {
+  return [...new Set(changes.map((change) => change.project))].flatMap((id) => {
+    const name = projects.find((project) => project.id === id)?.name;
+    return name ? [name] : [];
   });
 }
 
@@ -48,13 +90,16 @@ export function useServerNeeds(): (alias: string) => Need[] {
  * it. A server going in takes what it needs to connect along (its key, its
  * jump server), and the toast says so; taking it out leaves those. A new
  * folder goes in through the folder dialog (`projectsAddFolder`); here only
- * one the project held comes back.
+ * one the project held comes back. With the vault locked, it asks to unlock
+ * and goes on.
  */
 export function useSetMember() {
   const { t } = useTranslation();
   const list = useListFormat();
+  const dialogs = useDialogs();
   const needsOf = useServerNeeds();
-  return useVaultMutation(
+  const undo = useUndoMade();
+  const setMember = useVaultMutation(
     async ({ project, member, included }: MemberChangeAsked) => {
       const along =
         included && member.type === 'host'
@@ -82,23 +127,45 @@ export function useSetMember() {
         const description =
           along.length > 0 && member.type === 'host'
             ? t('projects.attach.alsoAdded', {
-                count: along.length,
-                what: needList(t, list, along, false),
+                count: plural(along.length),
+                what: needList(t, list, along, true),
                 server: member.alias,
               })
             : undefined;
         // Undo puts back exactly what changed, a folder too: the project
         // held it, so it may come back.
         toast.success(message, {
+          ...UNDO_TOAST,
           description,
           action:
             made.length > 0
-              ? { label: t('projects.undo'), onClick: () => void undo(made, folder) }
+              ? { label: t('projects.undo'), onClick: () => undo(made, folder) }
               : undefined,
         });
       },
+      onError: (error, asked) => {
+        if (error.code !== 'vault_locked') return false;
+        markLocked();
+        dialogs.unlockVault({
+          description: asked.name
+            ? t('projects.unlockToJoin', { name: asked.name, project: asked.project.name })
+            : t('projects.unlockToChange'),
+          onUnlocked: () => setMember.mutate(asked),
+        });
+        return true;
+      },
     },
   );
+  return setMember;
+}
+
+/**
+ * A count for grammatical number: Russian picks its forms by the number's
+ * last digits (21 is "one"), but "added" agrees with how many things there
+ * are, one or several.
+ */
+export function plural(count: number): number {
+  return count === 1 ? 1 : 2;
 }
 
 /**
@@ -129,12 +196,7 @@ export function useJoinMade() {
   const list = useListFormat();
   const dialogs = useDialogs();
   const projects = useProjects().data ?? [];
-  const namesOf = ({ changes }: Joining) =>
-    list(
-      [...new Set(changes.map((change) => change.project))].map(
-        (id) => projects.find((project) => project.id === id)?.name ?? '',
-      ),
-    );
+  const namesOf = ({ changes }: Joining) => list(projectNames(changes, projects));
   const join = useVaultMutation(
     ({ changes }: Joining) =>
       changes.length > 0 ? api.projectsSetMembers(changes) : Promise.resolve([]),
@@ -154,9 +216,8 @@ export function useJoinMade() {
         toast.error(
           t('projects.attach.notJoined', { name: joining.name, project: namesOf(joining) }),
           {
+            ...ASK_TOAST,
             description: errorMessage(t, error),
-            duration: 15_000,
-            classNames: TOAST_ACTION_CLASSES,
             action: { label: t('common.retry'), onClick: () => join.mutate(joining) },
           },
         );
@@ -171,23 +232,29 @@ export function useJoinMade() {
 export interface Followed {
   /** Its alias now. */
   server: string;
-  /** The aliases projects may hold it by: before a rename too. */
+  /** Every name projects may hold it by: before a rename too. */
   aliases: string[];
   needs: Need[];
 }
 
 /**
  * A server's key or jump server changed (the editor, Install key on the
- * server, a new key made for it): what it needs now joins the projects
- * that hold the server, with a toast that says so and can undo it. Nothing
- * when the server is in no project, or they hold all of it already. With
- * the vault locked, the toast offers to unlock it and add them then.
+ * server, a rotation): what it needs now joins the projects that hold the
+ * server, with a toast that says so and can undo it. Nothing when the
+ * server is in no project, or they hold all of it already. With the vault
+ * locked, a toast offers to unlock it; Unlock then adds what the server
+ * still needs by then.
  */
 export function useFollowLinks() {
   const { t } = useTranslation();
   const list = useListFormat();
   const dialogs = useDialogs();
   const projects = useProjects().data ?? [];
+  const undo = useUndoMade();
+  // Read when Unlock is chosen, not when the toast showed.
+  const needsOf = useServerNeeds();
+  const latest = useRef(needsOf);
+  latest.current = needsOf;
   const plan = ({ aliases, needs }: Followed) =>
     joins(
       projects.filter((project) =>
@@ -199,13 +266,11 @@ export function useFollowLinks() {
   const describe = (changes: readonly MemberChange[], needs: readonly Need[]) => {
     const changed = new Set(changes.map((change) => memberKey(change.member)));
     const joined = needs.filter((need) => changed.has(memberKey(need.member)));
-    const names = [...new Set(changes.map((change) => change.project))].map(
-      (id) => projects.find((project) => project.id === id)?.name ?? '',
-    );
+    const names = projectNames(changes, projects);
     return {
-      count: joined.length,
+      count: plural(joined.length),
       what: needList(t, list, joined, true),
-      projects: t('projects.attach.projects', { count: names.length, list: list(names) }),
+      projects: t('projects.attach.projects', { count: plural(names.length), list: list(names) }),
     };
   };
   const follow = useVaultMutation(
@@ -219,18 +284,39 @@ export function useFollowLinks() {
         void refreshSuggestions();
         const said = describe(made, needs);
         toast.success(t('projects.attach.added', said), {
+          ...UNDO_TOAST,
           description: t('projects.attach.needed', { count: said.count, server }),
-          action: { label: t('projects.undo'), onClick: () => void undo(made) },
+          action: { label: t('projects.undo'), onClick: () => undo(made) },
         });
       },
       onError: (error, followed) => {
         if (error.code !== 'vault_locked') return false;
         markLocked();
-        toast.info(t('projects.attach.notAdded', describe(plan(followed), followed.needs)), {
-          description: t('projects.unlockToChange'),
+        const said = describe(plan(followed), followed.needs);
+        // What the server needs when the user comes back to it: a key
+        // changed again meanwhile isn't added.
+        const again = () => {
+          const now = new Set(
+            latest.current(followed.server).map((need) => memberKey(need.member)),
+          );
+          follow.mutate({
+            ...followed,
+            needs: followed.needs.filter((need) => now.has(memberKey(need.member))),
+          });
+        };
+        toast.info(t('projects.attach.notAdded', said), {
+          ...ASK_TOAST,
+          description: t('projects.attach.unlockToAdd', {
+            count: said.count,
+            server: followed.server,
+          }),
           action: {
             label: t('projects.unlock'),
-            onClick: () => dialogs.unlockVault({ onUnlocked: () => follow.mutate(followed) }),
+            onClick: () => {
+              const status = queryClient.getQueryData<VaultStatus>(keys.vaultStatus);
+              if (status?.state === 'unlocked') again();
+              else dialogs.unlockVault({ onUnlocked: again });
+            },
           },
         });
         return true;
@@ -280,7 +366,7 @@ export function useReplaceKey() {
         if (!announce || !removeOld) return;
         toast.success(
           t('projects.attach.replaced', {
-            count: into.length,
+            count: plural(into.length),
             new: next.name,
             old: old.name,
             projects: list(into.map((project) => project.name)),

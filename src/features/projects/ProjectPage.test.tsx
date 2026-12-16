@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   envsFilesStatus: vi.fn(),
   envsFilesRisks: vi.fn(),
   envsFilesOverview: vi.fn(),
+  vaultCopy: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 vi.mock('@/app/dialogs', () => ({
@@ -190,5 +191,58 @@ describe('adding a folder', () => {
     await vi.waitFor(() => expect(api.envsFilesOverview).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(toast.info).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Servers card', () => {
+  const block = (id: number, patterns: string[], hostName: string | null) => ({
+    id,
+    kind: 'host',
+    patterns,
+    criteria: null,
+    options: [],
+    hostName,
+    user: null,
+    port: null,
+    identityFiles: [],
+    proxyJump: null,
+    isWildcard: false,
+    lineStart: id,
+    lineEnd: id,
+  });
+  const password = (id: string, host: string) => ({
+    id,
+    title: host,
+    username: 'deploy',
+    url: '',
+    group: '',
+    kind: 'host',
+    host,
+    keyFingerprint: null,
+    hasPassword: true,
+    hasOtp: false,
+    inTrash: false,
+    tags: [],
+    modified: null,
+    created: null,
+  });
+
+  it('copies the password saved for the row’s own server, not another name of its block', async () => {
+    // `web` has a block of its own first; a block shared with staging comes later.
+    api.config.mockResolvedValue({
+      view: {
+        hosts: [block(1, ['web'], '10.0.0.5'), block(2, ['staging', 'web', 'db'], null)],
+        includes: [],
+        revision: 'r',
+      },
+    });
+    api.vaultEntries.mockResolvedValue([password('e1', 'staging')]);
+    api.vaultCopy.mockResolvedValue({ clearsInSecs: 30 });
+    show({ ...shop, hosts: ['web', 'staging', 'db'] });
+    const copy = await screen.findByRole('button', { name: 'Copy password of staging' });
+    expect(screen.queryByRole('button', { name: 'Copy password of web' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy password of db' })).toBeNull();
+    fireEvent.click(copy);
+    await vi.waitFor(() => expect(api.vaultCopy).toHaveBeenCalledWith('e1', 'password'));
   });
 });

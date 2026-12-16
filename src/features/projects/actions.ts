@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { invalidateAll, useConfig } from '@/api/queries';
+import { errorMessage } from '@/api/useAppMutation';
 import { useDialogs } from '@/app/dialogs';
 import type { MemberChange } from '@/bindings/MemberChange';
 import type { Project } from '@/bindings/Project';
 import type { ProjectMember } from '@/bindings/ProjectMember';
+import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { refreshFileReports } from '@/features/envs/files/queries';
 import { useKeyFinder } from '@/features/hosts/HostFields';
 import { markLocked, useVaultMutation } from '@/features/passwords/vault';
@@ -99,36 +101,65 @@ export function useSetMember() {
   );
 }
 
-/** Made in a Library dialog, joining `into`: `name` is what the user calls it. */
+/**
+ * What a dialog made, joining the projects chosen for it: the changes (into
+ * one project, or several: a hosts file change's new entries), and `name`,
+ * what the user calls what was made.
+ */
 export interface Joining {
-  into: Project;
-  members: ProjectMember[];
+  changes: MemberChange[];
   name: string;
 }
 
+/** `members` into `into`, those it doesn't hold yet. */
+export function joiningInto(into: Project, members: ProjectMember[], name: string): Joining {
+  return { changes: joins([into], members), name };
+}
+
 /**
- * Puts what a dialog just made into the project chosen in its Project
+ * Puts what a dialog just made into the projects chosen in its Project
  * field, with what it needs, as one change; the dialog's own toast says it
- * was made, its field where. The vault may have locked while the dialog
- * was open (New server and Generate key don't use it): then it asks to
- * unlock, and goes on.
+ * was made, its field where. The vault may have locked while the dialog was
+ * open (New server and Generate key don't use it): then it asks to unlock,
+ * and goes on. Another failure says what was saved and what wasn't, with
+ * Try again.
  */
 export function useJoinMade() {
   const { t } = useTranslation();
+  const list = useListFormat();
   const dialogs = useDialogs();
+  const projects = useProjects().data ?? [];
+  const namesOf = ({ changes }: Joining) =>
+    list(
+      [...new Set(changes.map((change) => change.project))].map(
+        (id) => projects.find((project) => project.id === id)?.name ?? '',
+      ),
+    );
   const join = useVaultMutation(
-    ({ into, members }: Joining) => api.projectsSetMembers(joins([into], members)),
+    ({ changes }: Joining) =>
+      changes.length > 0 ? api.projectsSetMembers(changes) : Promise.resolve([]),
     {
       onSuccess: () => void refreshSuggestions(),
       onError: (error, joining) => {
-        if (error.code !== 'vault_locked') return false;
-        markLocked();
-        dialogs.unlockVault({
-          description: joining.name
-            ? t('projects.unlockToJoin', { name: joining.name, project: joining.into.name })
-            : t('projects.unlockToChange'),
-          onUnlocked: () => join.mutate(joining),
-        });
+        if (error.code === 'vault_locked') {
+          markLocked();
+          dialogs.unlockVault({
+            description: joining.name
+              ? t('projects.unlockToJoin', { name: joining.name, project: namesOf(joining) })
+              : t('projects.unlockToChange'),
+            onUnlocked: () => join.mutate(joining),
+          });
+          return true;
+        }
+        toast.error(
+          t('projects.attach.notJoined', { name: joining.name, project: namesOf(joining) }),
+          {
+            description: errorMessage(t, error),
+            duration: 15_000,
+            classNames: TOAST_ACTION_CLASSES,
+            action: { label: t('common.retry'), onClick: () => join.mutate(joining) },
+          },
+        );
         return true;
       },
     },

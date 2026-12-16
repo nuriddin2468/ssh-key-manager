@@ -255,7 +255,12 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
         const server = aliasOf(vars.edit.patterns);
         if (server && concrete) {
           const before = serverNeeds(linksOf(host), hosts, keyFor, alias);
-          const after = serverNeeds(editLinks(vars.edit), hosts, keyFor, server);
+          const after = serverNeeds(
+            editLinks(vars.edit, { hostId: host.id }),
+            hosts,
+            keyFor,
+            server,
+          );
           const needs = newNeeds(before, after);
           if (needs.length > 0) {
             followLinks.mutate({ server, aliases: [alias, server], needs });
@@ -592,6 +597,7 @@ export function HostEditor({ host, hosts, onClose }: HostEditorProps) {
                   savedMethod={initial.method ?? 'key'}
                   vault={vault}
                   alias={alias}
+                  hostId={host.id}
                   trashPending={followUp.kind === 'trash'}
                   otherDirty={otherDirty}
                   onEditPassword={openPassword}

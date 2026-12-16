@@ -9,7 +9,7 @@ import type { HostEdit } from '@/bindings/HostEdit';
 import { Button } from '@/components/ui/Button';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
-import { useJoinMade } from '@/features/projects/actions';
+import { joiningInto, useJoinMade } from '@/features/projects/actions';
 import { editLinks, serverNeeds } from '@/features/projects/follow';
 import { aliasOf } from '@/features/projects/model';
 import { ProjectField, useFollowNote, useProjectChoice } from '@/features/projects/ProjectField';
@@ -70,11 +70,13 @@ export function AddHostDialog({
       const name = aliasOf(next.patterns);
       const into = name ? project : undefined;
       if (into && name) {
-        join.mutate({
-          into,
-          name,
-          members: [{ type: 'host', alias: name }, ...needs.map((need) => need.member)],
-        });
+        join.mutate(
+          joiningInto(
+            into,
+            [{ type: 'host', alias: name }, ...needs.map((need) => need.member)],
+            name,
+          ),
+        );
       }
       if (onSaved && name) onSaved(name, into?.id ?? null);
       else navigate({ page: 'hosts', hostId: saved.id });

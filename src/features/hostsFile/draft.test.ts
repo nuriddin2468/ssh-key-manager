@@ -3,6 +3,7 @@ import type { HostsFileEntry } from '@/bindings/HostsFileEntry';
 import type { HostsFileView } from '@/bindings/HostsFileView';
 import {
   addEntry,
+  addedNames,
   addReceived,
   changeCount,
   createGroup,
@@ -11,6 +12,7 @@ import {
   freeGroupName,
   groupNames,
   rebase,
+  removeAdded,
   removeEntry,
   renameGroup,
   restoreEntry,
@@ -19,6 +21,7 @@ import {
   setEntry,
   toChanges,
   ungroup,
+  updateAdded,
 } from './draft';
 
 function entry(line: number, names: string[], group: string | null = null): HostsFileEntry {
@@ -274,5 +277,34 @@ describe('received groups', () => {
     // A group of that name only in the draft counts as taken too.
     expect(addReceived(first.draft, view, 'dev', received).group).toBe('dev 3');
     expect(toChanges(first.draft).every((change) => change.kind === 'add')).toBe(true);
+  });
+});
+
+describe('the projects new entries join once applied', () => {
+  const edit = (names: string[]) => ({
+    address: '10.0.0.5',
+    names,
+    comment: null,
+    enabled: true,
+    expires: null,
+    group: null,
+  });
+
+  it('go with the entry: gone when it is removed, renamed with it', () => {
+    let draft = addEntry(emptyDraft('r'), edit(['API.local', 'api']), 'shop');
+    draft = addEntry(draft, edit(['x.test']));
+    expect(addedNames(draft)).toEqual([
+      { project: 'shop', name: 'api.local' },
+      { project: 'shop', name: 'api' },
+    ]);
+    const shopAdd = draft.adds[0];
+    if (!shopAdd) throw new Error('no add');
+    // Edited: its new names join, not the old ones.
+    expect(addedNames(updateAdded(draft, shopAdd.id, edit(['y.test'])))).toEqual([
+      { project: 'shop', name: 'y.test' },
+    ]);
+    // Removed, then added again in Personal: nothing joins Shop.
+    const again = addEntry(removeAdded(draft, shopAdd.id), edit(['api.local']));
+    expect(addedNames(again)).toEqual([]);
   });
 });

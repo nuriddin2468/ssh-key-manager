@@ -181,6 +181,7 @@ const uz = {
     unlockToChange: 'Loyihalar omborda saqlanadi. Ularni oʻzgartirish uchun omborni oching.',
     unlockToJoin: '{{name}} saqlandi. Uni {{project}} loyihasiga qoʻshish uchun omborni oching.',
     attach: {
+      notJoined: '{{name}} saqlandi, lekin {{project}} loyihasiga qoʻshilmadi',
       keyToo: '{{key}} kaliti ham {{project}} loyihasiga qoʻshiladi: serverga u bilan kiriladi.',
       jumpToo:
         '{{jump}} oraliq serveri ham {{project}} loyihasiga qoʻshiladi: serverga u orqali ulaniladi.',

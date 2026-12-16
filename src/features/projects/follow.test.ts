@@ -65,6 +65,32 @@ describe('what a server needs to connect', () => {
     expect(needs).toEqual([]);
   });
 
+  it('reads a shared IdentityFile line in each block, and names jump servers in any case', () => {
+    const named: Record<string, KeyView> = {
+      alpha: { name: 'alpha_key', fingerprint: 'SHA256:alpha' } as KeyView,
+      beta: { name: 'beta_key', fingerprint: 'SHA256:beta' } as KeyView,
+    };
+    // As the backend expands `%n` per block.
+    const perBlock = (file: string, block?: { alias?: string }) =>
+      file === '~/.ssh/%n_key' && block?.alias ? named[block.alias] : undefined;
+    const hosts = [
+      host('alpha', { identityFiles: ['~/.ssh/%n_key'] }),
+      host('beta', { identityFiles: ['~/.ssh/%n_key'], proxyJump: 'Alpha' }),
+    ];
+    const needs = serverNeeds(
+      { identityFiles: ['~/.ssh/%n_key'], proxyJump: 'Alpha', block: { alias: 'beta' } },
+      hosts,
+      perBlock,
+      'beta',
+    );
+    expect(needs.map((need) => need.member)).toEqual([
+      { type: 'key', fingerprint: 'SHA256:beta' },
+      // As the config spells it, and with the jump server's own key.
+      { type: 'host', alias: 'alpha' },
+      { type: 'key', fingerprint: 'SHA256:alpha' },
+    ]);
+  });
+
   it('reads an edit’s IdentityFile and ProxyJump, whatever their case', () => {
     expect(
       editLinks({
@@ -76,7 +102,12 @@ describe('what a server needs to connect', () => {
           { key: 'ProxyJump', value: 'bastion' },
         ],
       }),
-    ).toEqual({ identityFiles: ['~/.ssh/id_shop'], proxyJump: 'bastion' });
+    ).toEqual({
+      identityFiles: ['~/.ssh/id_shop'],
+      proxyJump: 'bastion',
+      // Read in the block it writes, for `%n`-style tokens.
+      block: { alias: 'prod', hostName: 'prod.example', user: undefined },
+    });
   });
 
   it('after a change of links, is only what wasn’t needed before', () => {

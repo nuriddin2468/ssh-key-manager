@@ -12,6 +12,7 @@ import { useVaultKey } from '@/features/keys/vaultKey';
 import { AppError } from '@/lib/ipc';
 import { useKeyForFile } from './HostFields';
 import { KeyCheckDialog } from './KeyCheckDialog';
+import { blockOf } from './keyFor';
 import type { RunContext } from './login';
 import { formFromHost, type SignInMethod } from './model';
 import { useDialog } from './useDialog';
@@ -71,7 +72,8 @@ export function useHostCheck(host: HostEntry, { form, onResult }: Options = {}) 
   const saved = useMemo(() => formFromHost(host, { passwordSaved }), [host, passwordSaved]);
   const identityFile = form?.identityFile ?? saved.identityFile;
   const method = form ? form.method : saved.method;
-  const hostKey = useKeyForFile(identityFile).key;
+  // Read in its own block: `%n`-style tokens name its key, not another's.
+  const hostKey = useKeyForFile(identityFile, blockOf(host)).key;
   const hostKeyVault = useVaultKey(hostKey?.fingerprint);
   const lockedKey =
     method !== 'password' &&

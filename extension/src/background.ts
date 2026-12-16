@@ -648,8 +648,12 @@ async function save(tabId: number, page: string, id: string, typed?: string): Pr
   await dropPending(tabId, id);
   await forgetUsername(tabId);
   logins.delete(origin);
+  // The project's name is the vault's business: only a page of the site it
+  // was typed on hears it, as with the login's username and title.
   const project = done.value?.project;
-  return isString(project, MAX_PROJECT_NAME) ? { ok: true, mode, project } : { ok: true, mode };
+  return isString(project, MAX_PROJECT_NAME) && (await sameSiteAs(origin, page))
+    ? { ok: true, mode, project }
+    : { ok: true, mode };
 }
 
 async function handle(

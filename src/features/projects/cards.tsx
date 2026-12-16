@@ -74,7 +74,7 @@ import { useFilesOverview } from '@/features/envs/files/queries';
 import { MoveEnvDialog } from '@/features/envs/MoveEnvDialog';
 import { isProduction } from '@/features/envs/model';
 import { useEnv } from '@/features/envs/queries';
-import { findHostEntry, hostAliases } from '@/features/hosts/vault';
+import { hostEntry } from '@/features/hosts/model';
 import { editOf } from '@/features/hostsFile/draft';
 import { isSystemName, listsSystemName, normalizeName } from '@/features/hostsFile/model';
 import { ReviewDialog, type ReviewNote } from '@/features/hostsFile/ReviewDialog';
@@ -576,8 +576,10 @@ function useHostsCard(
       const member: ProjectMember = { type: 'host', alias };
       const host = byAlias.get(alias);
       const problem = gone.has(alias);
-      // Its saved password is where the server is: copied from its row.
-      const saved = host ? findHostEntry(library.entries, hostAliases(host))?.entry : undefined;
+      // Its saved password is where the server is: copied from its row. By
+      // the row's own alias, as Connect signs in with it (another name of a
+      // block it shares can have a password of its own).
+      const saved = host ? hostEntry(library.entries ?? [], alias) : undefined;
       return {
         key: alias,
         problem,

@@ -807,6 +807,7 @@ describe('the save banner on a locked vault', () => {
     expect(await banner.onSave(OFFER, 'alice')).toEqual({
       ok: true,
       message: t('savedIn', { project: 'Shop' }),
+      fromVault: true,
     });
   });
 

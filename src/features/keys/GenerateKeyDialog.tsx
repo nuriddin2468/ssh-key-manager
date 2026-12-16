@@ -19,7 +19,7 @@ import { PassphraseFields } from '@/components/ui/PassphraseFields';
 import { SwitchGroup, SwitchRow } from '@/components/ui/Switch';
 import { TextField } from '@/components/ui/TextField';
 import { Tile, type Tone } from '@/components/ui/Tile';
-import { useJoinMade } from '@/features/projects/actions';
+import { joiningInto, useJoinMade } from '@/features/projects/actions';
 import { aliasOf } from '@/features/projects/model';
 import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
 import { cn } from '@/lib/cn';
@@ -173,14 +173,18 @@ export function GenerateKeyDialog({
           : undefined;
         const into = forServer ? undefined : project;
         if (into) {
-          join.mutate({
-            into,
-            name: key.name,
-            members: [
-              ...(key.fingerprint ? [{ type: 'key' as const, fingerprint: key.fingerprint }] : []),
-              ...(server ? [{ type: 'host' as const, alias: server }] : []),
-            ],
-          });
+          join.mutate(
+            joiningInto(
+              into,
+              [
+                ...(key.fingerprint
+                  ? [{ type: 'key' as const, fingerprint: key.fingerprint }]
+                  : []),
+                ...(server ? [{ type: 'host' as const, alias: server }] : []),
+              ],
+              key.name,
+            ),
+          );
         }
         if (onCreated) onCreated(key, server, into?.id ?? null);
         else navigate({ page: 'keys', keyId: key.id });

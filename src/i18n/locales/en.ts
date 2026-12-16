@@ -178,6 +178,7 @@ const en = {
     unlockToChange: 'Projects are kept in the vault. Unlock it to change them.',
     unlockToJoin: '{{name}} is saved. Unlock the vault to add it to {{project}}.',
     attach: {
+      notJoined: '{{name}} is saved, but wasn’t added to {{project}}',
       keyToo: 'Key {{key}} goes into {{project}} too: the server signs in with it.',
       jumpToo: 'Jump server {{jump}} goes into {{project}} too: the server is reached through it.',
       needsToo: '{{what}} go into {{project}} too: the server needs them to connect.',

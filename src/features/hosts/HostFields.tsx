@@ -11,6 +11,7 @@ import { Tile } from '@/components/ui/Tile';
 import { algorithmBadge, keyTone } from '@/features/keys/model';
 import { cn } from '@/lib/cn';
 import { displayPath } from '@/lib/format';
+import { type KeyBlock, keyForFile } from './keyFor';
 import { chooseKey, type HostForm, type PreviewLine, validatePort } from './model';
 
 /** Radix Select reserves the empty string, so "none" needs its own value. */
@@ -94,12 +95,13 @@ export function ServerFields({ form, set, errors, aliasHint, autoFocus }: Server
 }
 
 /**
- * The key a host file names, if it is one of the keys found: by the
- * `IdentityFile` value as written (`~/.ssh/id_work`) or by its expanded path.
- * `missing`: the file isn't there. `remote`: it is on a network share
- * (Windows), which the app never opens.
+ * The key an `IdentityFile` value names in `block` (see `keyFor.ts`), and
+ * whether that file is missing or on another machine.
  */
-export function useKeyForFile(file: string): {
+export function useKeyForFile(
+  file: string,
+  block?: KeyBlock,
+): {
   key: KeyView | undefined;
   missing: boolean;
   remote: boolean;
@@ -107,8 +109,10 @@ export function useKeyForFile(file: string): {
   const keyFor = useKeyFinder();
   const config = useConfig();
   if (!file) return { key: undefined, missing: false, remote: false };
-  const usage = (config.data?.usage ?? []).find((u) => u.raw === file);
-  const key = keyFor(file);
+  const usage = (config.data?.usage ?? []).find(
+    (u) => u.raw === file && (block?.hostId == null || u.hostId === block.hostId),
+  );
+  const key = keyFor(file, block);
   return {
     key,
     missing: !key && Boolean(usage?.resolved && !usage.exists),
@@ -117,25 +121,16 @@ export function useKeyForFile(file: string): {
 }
 
 /**
- * The key an `IdentityFile` value names, as written (`~/.ssh/id_shop`), by
- * the keys and the config loaded now: for what follows a server into its
- * projects.
+ * The key an `IdentityFile` value names in a block, by the keys and the
+ * config loaded now (`keyForFile`): for what follows a server into its
+ * projects too.
  */
-export function useKeyFinder(): (file: string) => KeyView | undefined {
+export function useKeyFinder(): (file: string, block?: KeyBlock) => KeyView | undefined {
   const keys = useKeys();
   const config = useConfig();
   const home = useEnvironment().data?.paths.home;
-  return (file) => {
-    if (!file) return undefined;
-    const usage = (config.data?.usage ?? []).find((u) => u.raw === file);
-    return (keys.data?.keys ?? []).find(
-      (k) =>
-        k.privatePath &&
-        (displayPath(k.privatePath, home) === file ||
-          k.privatePath === file ||
-          k.privatePath === usage?.path),
-    );
-  };
+  return (file, block) =>
+    keyForFile(file, keys.data?.keys ?? [], config.data?.usage ?? [], home, block);
 }
 
 interface KeyPickerProps {
@@ -146,6 +141,8 @@ interface KeyPickerProps {
   onCreate?: () => void;
   label?: string;
   'aria-label'?: string;
+  /** The block the value is read in, for `%n`-style tokens. */
+  block?: KeyBlock;
 }
 
 /** "Any key", the keys in `~/.ssh` (tile, name, type) and optionally "Create a new key…". */
@@ -155,11 +152,12 @@ export function KeyPicker({
   onCreate,
   label,
   'aria-label': ariaLabel,
+  block,
 }: KeyPickerProps) {
   const { t } = useTranslation();
   const keys = useKeys();
   const home = useEnvironment().data?.paths.home;
-  const { key: current, missing } = useKeyForFile(value);
+  const { key: current, missing } = useKeyForFile(value, block);
 
   const options: SelectOption[] = [
     {
@@ -257,6 +255,18 @@ export function JumpHostSelect({ value, onChange, hosts, hostId }: JumpHostSelec
   );
 }
 
+/** The block a form writes, for the tokens in its `IdentityFile`. */
+export function formBlock(form: HostForm, hostId: number | null): KeyBlock {
+  const alias = form.patterns.split(/\s+/).filter(Boolean);
+  return {
+    hostId,
+    // `%n` is the name typed after ssh: a block of one name has it.
+    alias: alias.length === 1 && !/[*?!]/.test(alias[0] ?? '') ? alias[0] : undefined,
+    hostName: form.hostName.trim() || undefined,
+    user: form.user.trim() || undefined,
+  };
+}
+
 interface HostFieldsProps {
   form: HostForm;
   set: SetField;
@@ -281,6 +291,7 @@ export function HostFields({ form, set, hosts, errors, autoFocus }: HostFieldsPr
         <KeyPicker
           label={t('hosts.identityFile')}
           value={form.identityFile}
+          block={formBlock(form, null)}
           onChange={(file) => {
             const next = chooseKey(form, file);
             set('identityFile', next.identityFile);

@@ -215,11 +215,10 @@ function start(): void {
       if (reply?.ok) {
         stopBannerWait();
         // A new login the app put into the project holding the site's others says so.
-        const message =
-          reply.mode === 'save' && reply.project
-            ? t('savedIn', { project: reply.project })
-            : t(SAVED[reply.mode]);
-        return { ok: true, message };
+        if (reply.mode === 'save' && reply.project) {
+          return { ok: true, message: t('savedIn', { project: reply.project }), fromVault: true };
+        }
+        return { ok: true, message: t(SAVED[reply.mode]) };
       }
       // Locked, or the app isn't running: saved once the vault is open
       // (the app started, and the user unlocked it), while the login still waits.

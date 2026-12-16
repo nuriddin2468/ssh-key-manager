@@ -7,7 +7,7 @@ import { queryClient } from '@/api/queries';
 import type { HostEntry } from '@/bindings/HostEntry';
 import type { KeyView } from '@/bindings/KeyView';
 import type { Project } from '@/bindings/Project';
-import { useFollowLinks, useJoinMade, useReplaceKey, useSetMember } from './actions';
+import { joiningInto, useFollowLinks, useJoinMade, useReplaceKey, useSetMember } from './actions';
 
 const api = vi.hoisted(() => ({
   projectsSetMembers: vi.fn(),
@@ -106,14 +106,16 @@ describe('what a dialog made, joining the project chosen for it', () => {
     api.projectsSetMembers.mockResolvedValue([]);
     const { result } = renderHook(() => useJoinMade(), { wrapper });
     act(() =>
-      result.current.mutate({
-        into: shop,
-        name: 'id_shop',
-        members: [
-          { type: 'key', fingerprint: 'SHA256:a' },
-          { type: 'host', alias: 'prod-api' },
-        ],
-      }),
+      result.current.mutate(
+        joiningInto(
+          shop,
+          [
+            { type: 'key', fingerprint: 'SHA256:a' },
+            { type: 'host', alias: 'prod-api' },
+          ],
+          'id_shop',
+        ),
+      ),
     );
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(1));
     // Shop holds prod-api already: only the key changes.
@@ -127,13 +129,9 @@ describe('what a dialog made, joining the project chosen for it', () => {
       .mockRejectedValueOnce({ code: 'vault_locked', message: 'locked' })
       .mockResolvedValue([]);
     dialogs.unlockVault.mockImplementation(({ onUnlocked }) => onUnlocked());
-    const { result } = renderHook(() => useJoinMade(), { wrapper });
+    const { result } = await ready(() => useJoinMade());
     act(() =>
-      result.current.mutate({
-        into: shop,
-        name: 'shop-web',
-        members: [{ type: 'host', alias: 'shop-web' }],
-      }),
+      result.current.mutate(joiningInto(shop, [{ type: 'host', alias: 'shop-web' }], 'shop-web')),
     );
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalledTimes(2));
     expect(dialogs.unlockVault).toHaveBeenCalledWith(

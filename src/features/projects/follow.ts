@@ -10,6 +10,7 @@ import type { KeyView } from '@/bindings/KeyView';
 import type { MemberChange } from '@/bindings/MemberChange';
 import type { Project } from '@/bindings/Project';
 import type { ProjectMember } from '@/bindings/ProjectMember';
+import { blockOf, type KeyBlock } from '@/features/hosts/keyFor';
 import { holds, memberKey } from './model';
 
 /** How a server connects: the keys it offers and the jump servers it goes through. */
@@ -18,7 +19,12 @@ export interface Links {
   identityFiles: readonly string[];
   /** The `ProxyJump` value, as written; `null` or `none` for none. */
   proxyJump: string | null;
+  /** The block they are read in, for `%n`-style tokens in `identityFiles`. */
+  block?: KeyBlock;
 }
+
+/** The key an `IdentityFile` value names in a block (`keyForFile`). */
+export type KeyFinder = (file: string, block?: KeyBlock) => KeyView | undefined;
 
 /** Something a server needs, with the name the user knows it by. */
 export interface Need {
@@ -27,16 +33,29 @@ export interface Need {
   name: string;
 }
 
-/** How the block an edit writes connects: its `IdentityFile`s and `ProxyJump`. */
-export function editLinks(edit: HostEdit): Links {
+/**
+ * How the block an edit writes connects: its `IdentityFile`s and
+ * `ProxyJump`, read in `block` (its id once saved, and its names).
+ */
+export function editLinks(edit: HostEdit, block: KeyBlock = {}): Links {
   const values = (name: string) =>
     edit.options.filter((o) => o.key.toLowerCase() === name).map((o) => o.value);
-  return { identityFiles: values('identityfile'), proxyJump: values('proxyjump')[0] ?? null };
+  const names = edit.patterns.filter((p) => !p.startsWith('!'));
+  return {
+    identityFiles: values('identityfile'),
+    proxyJump: values('proxyjump')[0] ?? null,
+    block: {
+      alias: edit.patterns.length === 1 && !/[*?]/.test(names[0] ?? '') ? names[0] : undefined,
+      hostName: values('hostname')[0],
+      user: values('user')[0],
+      ...block,
+    },
+  };
 }
 
 /** The links of a block in `~/.ssh/config`. */
 export function linksOf(host: HostEntry): Links {
-  return { identityFiles: host.identityFiles, proxyJump: host.proxyJump };
+  return { identityFiles: host.identityFiles, proxyJump: host.proxyJump, block: blockOf(host) };
 }
 
 /**
@@ -57,9 +76,20 @@ export function jumpHosts(proxyJump: string | null): string[] {
     .filter(Boolean);
 }
 
-/** The block a project's host alias names: one that lists it, not a wildcard. */
+/**
+ * The block a host name names: the first that lists it, not a wildcard, as
+ * ssh reads them; names compared in any case, as ssh compares them.
+ */
 export function hostBlock(hosts: readonly HostEntry[], alias: string): HostEntry | undefined {
-  return hosts.find((h) => h.kind === 'host' && !h.isWildcard && h.patterns.includes(alias));
+  const wanted = alias.toLowerCase();
+  return hosts.find(
+    (h) => h.kind === 'host' && !h.isWildcard && h.patterns.some((p) => p.toLowerCase() === wanted),
+  );
+}
+
+/** The name `block` lists for `alias`, as written there (a project holds it so). */
+function listedAs(block: HostEntry, alias: string): string {
+  return block.patterns.find((p) => p.toLowerCase() === alias.toLowerCase()) ?? alias;
 }
 
 /**
@@ -67,17 +97,25 @@ export function hostBlock(hosts: readonly HostEntry[], alias: string): HostEntry
  * it offers (those the key list knows, with a fingerprint) and the jump
  * servers it goes through that are hosts of `~/.ssh/config`, and what those
  * need, in turn. `self` (the server's own alias) is never one of them.
+ *
+ * Not followed: what `Host *` and `Match` blocks add (they hold for every
+ * server, not this one), a jump made with `ProxyCommand` alone, jump servers
+ * in files the config `Include`s, and the server's own `ProxyJump` when an
+ * earlier `Host *` block sets one first (ssh takes the first value it reads).
  */
 export function serverNeeds(
   links: Links,
   hosts: readonly HostEntry[],
-  keyFor: (file: string) => KeyView | undefined,
+  keyFor: KeyFinder,
   self?: string,
 ): Need[] {
   const needs: Need[] = [];
-  const seen = new Set<string>(self ? [memberKey({ type: 'host', alias: self })] : []);
+  // Host names compare in any case.
+  const keyOf = (member: ProjectMember) =>
+    memberKey(member.type === 'host' ? { ...member, alias: member.alias.toLowerCase() } : member);
+  const seen = new Set<string>(self ? [keyOf({ type: 'host', alias: self })] : []);
   const add = (need: Need) => {
-    const key = memberKey(need.member);
+    const key = keyOf(need.member);
     if (seen.has(key)) return false;
     seen.add(key);
     needs.push(need);
@@ -85,13 +123,14 @@ export function serverNeeds(
   };
   const visit = (current: Links) => {
     for (const file of current.identityFiles) {
-      const key = keyFor(file);
+      const key = keyFor(file, current.block);
       if (key?.fingerprint)
         add({ member: { type: 'key', fingerprint: key.fingerprint }, name: key.name });
     }
-    for (const alias of jumpHosts(current.proxyJump)) {
-      const block = hostBlock(hosts, alias);
+    for (const jump of jumpHosts(current.proxyJump)) {
+      const block = hostBlock(hosts, jump);
       if (!block) continue;
+      const alias = listedAs(block, jump);
       if (add({ member: { type: 'host', alias }, name: alias })) visit(linksOf(block));
     }
   };

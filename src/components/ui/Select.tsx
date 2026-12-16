@@ -3,6 +3,9 @@ import { Select as RSelect } from 'radix-ui';
 import { type ReactNode, useId } from 'react';
 import { cn } from '@/lib/cn';
 
+/** A field's label: Select's, TextField's, and a read-only field's. */
+export const FIELD_LABEL = 'text-[12px] font-semibold text-fg-2';
+
 export interface SelectOption {
   value: string;
   label: ReactNode;
@@ -65,7 +68,9 @@ export function Select({
       <RSelect.Trigger
         id={id}
         aria-label={ariaLabel}
-        aria-describedby={hint ? `${id}-hint` : describedBy}
+        aria-describedby={
+          [hint ? `${id}-hint` : null, describedBy].filter(Boolean).join(' ') || undefined
+        }
         aria-busy={busy || undefined}
         className={cn(
           'field pressable-soft group flex w-full min-w-0 items-center gap-2 text-left text-fg outline-none',
@@ -143,7 +148,7 @@ export function Select({
   if (!label) return field;
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-[12px] font-semibold text-fg-2">
+      <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
       {field}

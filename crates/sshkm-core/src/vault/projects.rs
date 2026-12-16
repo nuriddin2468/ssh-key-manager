@@ -71,6 +71,12 @@ pub const MAX_PROJECTS: usize = 256;
 pub const MAX_RECORDS: usize = 1024;
 /// Most members of one kind a project has, and folders.
 pub const MAX_MEMBERS: usize = 1000;
+/// What a project without room for more logins says ([`Error::Unsupported`]):
+/// told apart from an import file the app can't read.
+pub const PROJECT_FULL: &str = "the chosen project is full";
+/// Most member changes made at once ([`Vault::set_project_members`]): an
+/// item with what it needs, in each project that has it.
+pub const MAX_CHANGES: usize = 1000;
 /// Most members a record keeps, removed ones and later kinds included.
 const MAX_STORED_MEMBERS: usize = 8 * MAX_MEMBERS;
 /// Longest record, in bytes of JSON.
@@ -233,6 +239,19 @@ pub enum ProjectMember {
     /// The system hosts file's entries for a name, as [`hosts_file_name`]
     /// writes it. Changing those entries is the hosts file's own business.
     HostsFile { name: String },
+}
+
+/// One change of a project's members: `member` goes into the project
+/// `project` (`included`) or comes out. Several make one change of the
+/// vault ([`Vault::set_project_members`]): an item with what it needs, and
+/// their Undo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
+pub struct MemberChange {
+    pub project: String,
+    pub member: ProjectMember,
+    pub included: bool,
 }
 
 /// A name of the system hosts file as a project keeps it: lower case,
@@ -939,6 +958,11 @@ impl Vault {
             (true, ProjectMember::Login { id }) if envs::is_shared(&self.find(id)?) => Err(
                 Error::invalid("a shared value is in the projects of the environments that use it"),
             ),
+            (true, ProjectMember::Login { id }) if !super::is_site_login(&self.find(id)?) => {
+                Err(Error::invalid(
+                    "a server's password or a key's passphrase goes where its server or key is",
+                ))
+            }
             (true, ProjectMember::Environment { id }) if !envs::is_environment(&self.find(id)?) => {
                 Err(Error::invalid("not an environment"))
             }
@@ -1017,12 +1041,18 @@ impl Vault {
             }
         };
         let old_key = member_key(&member(old));
+        let new_key = member_key(&member(new));
+        // A server's password or a key's passphrase an older version put in a
+        // project: moved to its new id as it is, still unshown, and nothing
+        // to report (it shows with its server or key, wherever that is).
+        let hidden = !environment && self.find(new).is_ok_and(|e| !super::is_site_login(&e));
         let (live, _) = self.projects_of_entry(old, environment);
         let mut not_back = Vec::new();
         for (project, name) in live {
-            if self
-                .set_project_member(&project, &member(new), true)
-                .is_err()
+            if !hidden
+                && self
+                    .set_project_member(&project, &member(new), true)
+                    .is_err()
             {
                 not_back.push(name);
                 continue;
@@ -1031,16 +1061,51 @@ impl Vault {
                 continue;
             };
             let t = stored.tick();
+            // Not past the most a record keeps: a record over it can't be
+            // read, here or on the other devices.
+            if hidden && stored.members.len() < MAX_STORED_MEMBERS {
+                stored
+                    .members
+                    .insert(new_key.clone(), Presence { a: t, r: None });
+            }
             if let Some(presence) = stored.members.get_mut(&old_key)
                 && presence.present()
             {
                 presence.r = Some(t);
-                // Not put back when it fails: the old id is gone, so it
-                // shows nowhere anyway.
-                let _ = self.put_project(&project, &stored);
             }
+            // Not put back when it fails: the old id is gone, so it shows
+            // nowhere anyway.
+            let _ = self.put_project(&project, &stored);
         }
         not_back
+    }
+
+    /// Fills the project `id` with `n` logins that aren't in the vault, as
+    /// one change: for a test of a full project.
+    #[cfg(test)]
+    pub(in crate::vault) fn fill_logins_for_test(&mut self, id: &str, n: usize) {
+        let mut stored = self.live_project(id).unwrap();
+        let t = stored.tick();
+        for _ in 0..n {
+            let login = uuid::Uuid::new_v4().to_string();
+            stored.members.insert(
+                member_key(&ProjectMember::Login { id: login }),
+                Presence { a: t, r: None },
+            );
+        }
+        self.put_project(id, &stored).unwrap();
+    }
+
+    /// Puts `member` into the record of the project `id` as it is, without
+    /// the checks: for a test of a member an older version wrote.
+    #[cfg(test)]
+    pub(in crate::vault) fn put_member_unchecked(&mut self, id: &str, member: &ProjectMember) {
+        let mut stored = self.live_project(id).unwrap();
+        let t = stored.tick();
+        stored
+            .members
+            .insert(member_key(member), Presence { a: t, r: None });
+        self.put_project(id, &stored).unwrap();
     }
 
     /// Puts `member` into the project (`included`) or takes it out.
@@ -1051,6 +1116,21 @@ impl Vault {
         member: &ProjectMember,
         included: bool,
     ) -> Result<bool> {
+        let changed = self.change_member(id, member, included)?;
+        if changed
+            && matches!(
+                member,
+                ProjectMember::Login { .. } | ProjectMember::Environment { .. }
+            )
+        {
+            self.sync_tags();
+        }
+        Ok(changed)
+    }
+
+    /// [`Self::set_project_member`] without writing the `project/` tags:
+    /// those are written once for a batch.
+    fn change_member(&mut self, id: &str, member: &ProjectMember, included: bool) -> Result<bool> {
         self.check_project_member(member, included)?;
         let mut stored = self.live_project(id)?;
         let key = member_key(member);
@@ -1110,13 +1190,122 @@ impl Vault {
                 self.put_project(&other, &stored)?;
             }
         }
-        if matches!(
-            member,
-            ProjectMember::Login { .. } | ProjectMember::Environment { .. }
-        ) {
+        Ok(true)
+    }
+
+    /// Makes `changes` in order, as [`Self::set_project_member`] makes
+    /// each; one that fails fails them all (the caller doesn't save). Returns
+    /// those that changed something: what an Undo turns back.
+    pub fn set_project_members(&mut self, changes: &[MemberChange]) -> Result<Vec<MemberChange>> {
+        if changes.len() > MAX_CHANGES {
+            return Err(Error::invalid("too many changes at once"));
+        }
+        let before = self.snapshot();
+        let mut made = Vec::new();
+        let mut tags = false;
+        for change in changes {
+            // Taking something out of a project that is gone (a sync removed
+            // it since) leaves nothing to do: an Undo still undoes the rest.
+            if !change.included && self.live_project(&change.project).is_err() {
+                continue;
+            }
+            match self.change_member(&change.project, &change.member, change.included) {
+                Ok(true) => {
+                    tags |= matches!(
+                        change.member,
+                        ProjectMember::Login { .. } | ProjectMember::Environment { .. }
+                    );
+                    made.push(change.clone());
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    self.restore(before);
+                    return Err(error);
+                }
+            }
+        }
+        if tags {
             self.sync_tags();
         }
-        Ok(true)
+        Ok(made)
+    }
+
+    /// Puts the website logins `ids` into the project `id` as one change of
+    /// its record (an import's), with the `project/` tags written once.
+    /// Checked first, all of them: a project that is gone, or one without
+    /// room for them, takes none ([`Error::NotFound`], [`Error::Unsupported`]).
+    pub(super) fn join_logins(&mut self, id: &str, ids: &[String]) -> Result<()> {
+        let mut stored = self.live_project(id)?;
+        let wanted: Vec<String> = ids
+            .iter()
+            .filter(|login| {
+                !stored
+                    .members
+                    .get(&member_key(&ProjectMember::Login {
+                        id: (*login).clone(),
+                    }))
+                    .is_some_and(|p| p.present())
+            })
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Self::check_room(&stored, wanted.len())?;
+        for login in &wanted {
+            self.check_project_member(&ProjectMember::Login { id: login.clone() }, true)?;
+        }
+        let t = stored.tick();
+        for login in wanted {
+            let key = member_key(&ProjectMember::Login { id: login });
+            let r = stored.members.get(&key).and_then(|p| p.r);
+            stored.members.insert(key, Presence { a: t, r });
+        }
+        self.put_project(id, &stored)?;
+        self.sync_tags();
+        Ok(())
+    }
+
+    /// Whether `stored` has room for `more` new logins: at most
+    /// [`MAX_MEMBERS`] (a server's password an older version put in counts
+    /// too), within [`MAX_STORED_MEMBERS`] in all.
+    fn check_room(stored: &Stored, more: usize) -> Result<()> {
+        if stored.count("login") + more > MAX_MEMBERS
+            || stored.members.len() + more > MAX_STORED_MEMBERS
+        {
+            return Err(Error::Unsupported(format!(
+                "{PROJECT_FULL}: a project holds at most {MAX_MEMBERS} logins"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether the project `id` can take one more website login: live, and
+    /// with room ([`Self::check_room`]).
+    pub(super) fn has_room_for_login(&self, id: &str) -> bool {
+        self.live_project(id)
+            .is_ok_and(|stored| Self::check_room(&stored, 1).is_ok())
+    }
+
+    /// Puts a new website login into the project `id` (the one it was made
+    /// for) and into nothing else: in the same change of the vault as the
+    /// login, so it never shows in Personal for a moment.
+    pub fn add_entry_to_project(&mut self, input: &super::EntryInput, id: &str) -> Result<String> {
+        if input.kind != super::EntryKind::Login {
+            return Err(Error::invalid(
+                "a server's password or a key's passphrase goes where its server or key is",
+            ));
+        }
+        // Checked first: a project that's gone adds nothing.
+        self.live_project(id)?;
+        let before = self.snapshot();
+        let entry = self.add_entry(input)?;
+        if let Err(error) =
+            self.set_project_member(id, &ProjectMember::Login { id: entry.clone() }, true)
+        {
+            self.restore(before);
+            return Err(error);
+        }
+        Ok(entry)
     }
 
     /// Moves the host `old` to `new` in every live project that holds it:
@@ -1556,7 +1745,7 @@ impl Vault {
         };
         let mut adopted: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for entry in self.db.iter_all_entries() {
-            if !envs::is_login(&entry) {
+            if !super::is_site_login(&entry) {
                 continue;
             }
             let login = entry.id().uuid().to_string();
@@ -1680,7 +1869,7 @@ impl Vault {
             .collect();
         self.db
             .iter_all_entries()
-            .filter(envs::is_login)
+            .filter(super::is_site_login)
             .filter_map(|entry| {
                 let summary = self.summary(&entry);
                 (!summary.in_trash).then(|| suggest::LoginFacts {
@@ -1714,7 +1903,8 @@ impl Vault {
             .collect()
     }
 
-    /// The vault's logins and environments outside the recycle bin, by id.
+    /// The vault's website logins and environments outside the recycle
+    /// bin, by id.
     fn entry_ids(&self) -> (BTreeSet<String>, BTreeSet<String>) {
         let bin = self.db.meta.recyclebin_uuid;
         let mut logins = BTreeSet::new();
@@ -1726,7 +1916,10 @@ impl Vault {
             let id = entry.id().uuid().to_string();
             if envs::is_environment(&entry) {
                 envs.insert(id);
-            } else if envs::is_login(&entry) {
+            } else if super::is_site_login(&entry) {
+                // A server's password or a key's passphrase an older
+                // version put in a project stays in its record, unshown:
+                // it shows with its server or key.
                 logins.insert(id);
             }
         }

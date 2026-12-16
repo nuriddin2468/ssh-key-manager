@@ -335,6 +335,7 @@ pub fn run() {
             commands::projects::projects_update,
             commands::projects::projects_delete,
             commands::projects::projects_set_member,
+            commands::projects::projects_set_members,
             commands::projects::projects_add_folder,
             commands::projects::projects_suggestions,
             commands::projects::projects_accept_suggestion,

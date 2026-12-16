@@ -156,6 +156,14 @@ export function useRouter(): RouterValue {
 }
 
 /**
+ * The route, where a dialog only reads it to start somewhere (the project
+ * the user is in): `undefined` outside a router, as in a dialog's tests.
+ */
+export function useRouteIfAny(): Route | undefined {
+  return use(RouterContext)?.route;
+}
+
+/**
  * `navigate` for the sidebar, the menus and the palette: what they open
  * starts without the way back to a project.
  */

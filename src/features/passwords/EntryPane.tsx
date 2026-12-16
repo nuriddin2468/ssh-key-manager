@@ -36,6 +36,7 @@ import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { HostPreview } from '@/features/hosts/HostPreview';
 import { KeyPreview } from '@/features/keys/KeyPreview';
 import { SendDialog } from '@/features/nearby/SendDialog';
+import { entryOwner } from '@/features/projects/model';
 import { ProjectChips, useProjectMenu } from '@/features/projects/ProjectMenu';
 import { cn } from '@/lib/cn';
 import { formatDate, formatRelative, shortFingerprint } from '@/lib/format';
@@ -70,9 +71,11 @@ interface EntryPaneProps {
  */
 export function EntryPane({ entry, onEdit, onGone }: EntryPaneProps) {
   const { t, i18n } = useTranslation();
-  const projectMember: ProjectMember | null = entry.inTrash
-    ? null
-    : { type: 'login', id: entry.id };
+  // A website login is in projects of its own; a server's password and a
+  // key's passphrase show their server's or key's.
+  const projectMember: ProjectMember | null =
+    entry.inTrash || entry.kind !== 'login' ? null : { type: 'login', id: entry.id };
+  const ownerMember = entryOwner(entry);
   const projectMenu = useProjectMenu(projectMember);
   const { navigate } = useRouter();
   const detail = useVaultEntry(entry.id);
@@ -212,7 +215,7 @@ export function EntryPane({ entry, onEdit, onGone }: EntryPaneProps) {
                 </Badge>
               ) : null}
             </p>
-            <ProjectChips member={projectMember} className="mt-1.5" />
+            <ProjectChips member={ownerMember} className="mt-1.5" />
           </div>
           <Menu>
             <MenuTrigger asChild>

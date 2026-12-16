@@ -35,7 +35,9 @@ describe('importing a .env into a new environment', () => {
     renderIn(<ImportEnvDialog all={ALL} onDone={onDone} />);
     fireEvent.click(screen.getByRole('button', { name: 'Choose file…' }));
     await screen.findByText(/1 variable found/);
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project' }), { key: 'ArrowDown' });
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Project' }), {
+      key: 'ArrowDown',
+    });
     fireEvent.click(await screen.findByRole('option', { name: 'Site' }));
     fireEvent.click(screen.getByRole('button', { name: 'Import 1 variable' }));
 

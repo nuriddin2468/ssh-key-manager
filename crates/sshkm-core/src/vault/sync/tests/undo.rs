@@ -933,6 +933,53 @@ mod projects_and_files {
     }
 
     #[test]
+    fn a_server_password_an_older_version_put_in_a_project_comes_back_hidden() {
+        let (dir, mut a, mut b) = two();
+        let (env, _) = project_with_env(dir.path(), &mut a, &mut b);
+        let project = a.vault.environment(&env).unwrap().summary.project.unwrap();
+        let password = a
+            .vault
+            .add_entry(&EntryInput {
+                title: "prod".into(),
+                kind: crate::vault::EntryKind::Host,
+                host: Some("prod".into()),
+                ..EntryInput::default()
+            })
+            .unwrap();
+        let member = ProjectMember::Login {
+            id: password.clone(),
+        };
+        a.vault.put_member_unchecked(&project, &member);
+        a.save();
+        sync(&mut a, &mut b);
+        b.vault.merge_projects(&a.vault.project_records()).unwrap();
+        b.save();
+        delete_for_good(&mut a, &password);
+        let synced = sync(&mut a, &mut b);
+        let (plan, undone) = undo(&mut b, &synced.b.history, |_| false);
+        // Neither the preview nor the result names the project.
+        let back_plan = plan.returns.iter().find(|r| r.id == password).unwrap();
+        assert_eq!(back_plan.projects, Vec::<String>::new());
+        assert!(undone.not_back.is_empty(), "{:?}", undone.not_back);
+        // Its new id is held, present (not written as taken out), hidden,
+        // so older versions still show it there; the old one is taken out.
+        let back = &undone.renewed[&password];
+        let record = b
+            .vault
+            .project_records()
+            .into_iter()
+            .find(|r| r.id == project)
+            .unwrap()
+            .record;
+        let json: serde_json::Value = serde_json::from_str(&record).unwrap();
+        let presence = |id: &str| json["members"][format!("login:{id}")].clone();
+        assert!(presence(back)["a"].is_number(), "{record}");
+        assert!(presence(back)["r"].is_null(), "{record}");
+        assert!(presence(&password)["r"].is_number(), "{record}");
+        assert!(!b.vault.project(&project).unwrap().logins.contains(back));
+    }
+
+    #[test]
     fn a_login_deleted_for_good_goes_back_into_its_projects() {
         let (dir, mut a, mut b) = two();
         let (env, _) = project_with_env(dir.path(), &mut a, &mut b);

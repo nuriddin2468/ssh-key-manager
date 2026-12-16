@@ -237,6 +237,7 @@ const COMMANDS: &[&str] = &[
     "projects_update",
     "projects_delete",
     "projects_set_member",
+    "projects_set_members",
     "projects_add_folder",
     "projects_suggestions",
     "projects_accept_suggestion",

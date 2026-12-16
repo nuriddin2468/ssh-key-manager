@@ -120,6 +120,22 @@ pub struct ImportOutcome {
     pub added: u32,
     /// Existing entries that got the row's password.
     pub updated: u32,
+    /// Logins the vault had as the rows are, only put into the project
+    /// chosen for the import.
+    pub joined: u32,
+}
+
+/// What an import into a project says when the project is gone: told apart
+/// from a file that is ([`Error::NotFound`] both).
+pub const CHOSEN_PROJECT_GONE: &str = "the chosen project is gone";
+
+/// What an import does with a row.
+enum Step {
+    /// Sets the row's password on the login it matches.
+    Update(String),
+    /// The vault has it as it is: only puts that login into the project.
+    Join(String),
+    Add,
 }
 
 impl Vault {
@@ -171,10 +187,37 @@ impl Vault {
     /// of them fails, or if an index no longer names a row (the file changed
     /// since the preview). The caller saves the vault.
     pub fn import_csv(&mut self, path: &Path, indices: &[u32]) -> Result<ImportOutcome> {
-        self.apply_parsed(&read(path)?, indices)
+        self.import_csv_into(path, indices, None)
     }
 
-    fn apply_parsed(&mut self, parsed: &Parsed, indices: &[u32]) -> Result<ImportOutcome> {
+    /// [`Self::import_csv`], putting the logins it adds or updates into the
+    /// project `project` (by id) too, in the same change.
+    pub fn import_csv_into(
+        &mut self,
+        path: &Path,
+        indices: &[u32],
+        project: Option<&str>,
+    ) -> Result<ImportOutcome> {
+        // Before the file: a project that's gone says so, not the file.
+        if let Some(project) = project {
+            self.chosen_project(project)?;
+        }
+        self.apply_parsed(&read(path)?, indices, project)
+    }
+
+    /// The project an import goes into, or [`CHOSEN_PROJECT_GONE`].
+    pub(super) fn chosen_project(&self, project: &str) -> Result<()> {
+        self.project(project)
+            .map(drop)
+            .map_err(|_| Error::NotFound(CHOSEN_PROJECT_GONE.into()))
+    }
+
+    fn apply_parsed(
+        &mut self,
+        parsed: &Parsed,
+        indices: &[u32],
+        project: Option<&str>,
+    ) -> Result<ImportOutcome> {
         let wanted: BTreeSet<u32> = indices.iter().copied().collect();
         let records: Vec<&Record> = parsed
             .records
@@ -186,32 +229,63 @@ impl Vault {
                 "the file changed since it was previewed; preview it again",
             ));
         }
+        // A project that's gone imports nothing.
+        if let Some(project) = project {
+            self.chosen_project(project)?;
+        }
         // Which entry each row updates, judged before anything is added, as
-        // the preview judged it.
+        // the preview judged it. Into a project, a row the vault has already
+        // (the same login, the same password) isn't added again: the login
+        // it has goes into the project.
         let existing: Vec<EntrySummary> =
             self.entries().into_iter().filter(|e| !e.in_trash).collect();
         let duplicates = Duplicates::new(&existing);
-        let plan: Vec<(&Record, Option<String>)> = records
+        let plan: Vec<(&Record, Step)> = records
             .into_iter()
             .map(|record| {
-                let update = duplicates
-                    .find(record)
-                    .filter(|id| self.password_differs(id, record))
-                    .map(str::to_owned);
-                (record, update)
+                let duplicate = duplicates.find(record);
+                let step = match duplicate {
+                    Some(id) if self.password_differs(id, record) => Step::Update(id.to_owned()),
+                    // The same password, not merely none: a row without one
+                    // isn't that login.
+                    Some(id)
+                        if project.is_some()
+                            && self.password_same(id, record)
+                            && self.find(id).is_ok_and(|e| super::is_site_login(&e)) =>
+                    {
+                        Step::Join(id.to_owned())
+                    }
+                    _ => Step::Add,
+                };
+                (record, step)
             })
             .collect();
         let before = self.db.clone();
         let mut outcome = ImportOutcome::default();
-        let result = plan.into_iter().try_for_each(|(record, update)| {
-            if let Some(id) = update {
-                self.set_imported_password(&id, record)?;
-                outcome.updated += 1;
-            } else {
-                self.add_imported(record)?;
-                outcome.added += 1;
+        let mut touched = Vec::new();
+        let result = plan.into_iter().try_for_each(|(record, step)| {
+            match step {
+                Step::Update(id) => {
+                    self.set_imported_password(&id, record)?;
+                    touched.push(id);
+                    outcome.updated += 1;
+                }
+                Step::Join(id) => {
+                    touched.push(id);
+                    outcome.joined += 1;
+                }
+                Step::Add => {
+                    touched.push(self.add_imported(record)?);
+                    outcome.added += 1;
+                }
             }
             Ok(())
+        });
+        // Into the project chosen for them, in one change of its record: all
+        // of them, or the import fails (a full project: [`Error::Unsupported`]).
+        let result = result.and_then(|()| match project {
+            Some(project) => self.join_logins(project, &touched),
+            None => Ok(()),
         });
         if let Err(error) = result {
             self.db = before;
@@ -252,6 +326,14 @@ impl Vault {
     /// one. SSH hosts and keys are never updated by an import: a CSV row
     /// that happens to share a host's or key's title could otherwise replace
     /// its password or passphrase.
+    /// The row has a password, and the entry `id` is a login with that one.
+    fn password_same(&self, id: &str, record: &Record) -> bool {
+        !record.password.is_empty()
+            && self
+                .secret(id, SecretField::Password)
+                .is_ok_and(|saved| saved.expose_secret() == record.password.as_str())
+    }
+
     fn password_differs(&self, id: &str, record: &Record) -> bool {
         !record.password.is_empty()
             && self
@@ -276,7 +358,8 @@ impl Vault {
         Ok(())
     }
 
-    fn add_imported(&mut self, record: &Record) -> Result<()> {
+    /// Adds the row as a new login; returns its id.
+    fn add_imported(&mut self, record: &Record) -> Result<String> {
         let input = EntryInput {
             title: record.title.clone(),
             username: record.username.clone(),
@@ -307,7 +390,7 @@ impl Vault {
         if let Some(otp) = &record.unreadable_otp {
             entry.set_protected(UNREADABLE_OTP_FIELD, otp.as_str());
         }
-        Ok(())
+        Ok(entry.id().uuid().to_string())
     }
 
     /// The folder at `path` below the top level, created as needed. Never the

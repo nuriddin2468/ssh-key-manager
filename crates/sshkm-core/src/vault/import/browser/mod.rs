@@ -178,7 +178,21 @@ impl Vault {
         logins: &BrowserLogins,
         indices: &[u32],
     ) -> Result<ImportOutcome> {
-        self.apply_parsed(&logins.parsed, indices)
+        self.import_browser_into(logins, indices, None)
+    }
+
+    /// [`Self::import_browser`], putting the logins it adds or updates into
+    /// the project `project` (by id) too, in the same change.
+    pub fn import_browser_into(
+        &mut self,
+        logins: &BrowserLogins,
+        indices: &[u32],
+        project: Option<&str>,
+    ) -> Result<ImportOutcome> {
+        if let Some(project) = project {
+            self.chosen_project(project)?;
+        }
+        self.apply_parsed(&logins.parsed, indices, project)
     }
 
     /// The password of the login at `index` and that of the entry it would

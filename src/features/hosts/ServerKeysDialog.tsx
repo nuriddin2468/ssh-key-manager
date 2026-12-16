@@ -371,7 +371,7 @@ export function ServerKeysDialog({
             {addable.length > 0 ? <MenuSeparator /> : null}
             <MenuItem
               icon={<Plus className="size-[15px]" strokeWidth={1.9} />}
-              onSelect={() => dialogs.generateKeyFor(addKey)}
+              onSelect={() => dialogs.generateKeyFor(addKey, { forServer: true })}
             >
               {t('hosts.serverKeys.newKey')}
             </MenuItem>

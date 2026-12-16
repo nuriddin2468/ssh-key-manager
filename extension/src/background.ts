@@ -77,6 +77,15 @@ const SIGN_IN_FAILED_WITHIN = 20_000;
 const MAX_FIELD = 4096;
 /** Longest username taken from the banner or a two-step login's first step. */
 const MAX_USERNAME = 256;
+/** Longest project name the app sends back (it keeps them to 64 characters). */
+const MAX_PROJECT_NAME = 256;
+
+/** What the app answers a saved or updated login with. */
+interface SavedResult {
+  entryId: string;
+  /** The project a new login went into: the one holding the site's other logins. */
+  project?: string;
+}
 /** How often the background asks the app whether the vault opened, after the user asked to unlock it. */
 const UNLOCK_POLL = 1500;
 
@@ -626,20 +635,25 @@ async function save(tabId: number, page: string, id: string, typed?: string): Pr
     const ask = await pendingFor(tabId, page);
     return ask ? { ok: false, ask } : { ok: false, problem: 'expired' };
   }
-  let done: Result<unknown> = { ok: true, value: null };
+  let done: Result<SavedResult | null> = { ok: true, value: null };
   let mode: 'save' | 'update' | 'kept' = 'kept';
   if (found.status === 'new') {
     mode = 'save';
-    done = await request({ save: { origin, username, password } });
+    done = await request<SavedResult>({ save: { origin, username, password } });
   } else if (found.status === 'update') {
     mode = 'update';
-    done = await request({ update: { origin, entryId: found.entryId, password } });
+    done = await request<SavedResult>({ update: { origin, entryId: found.entryId, password } });
   }
   if (!done.ok) return { ok: false, problem: saveProblem(done.problem) };
   await dropPending(tabId, id);
   await forgetUsername(tabId);
   logins.delete(origin);
-  return { ok: true, mode };
+  // The project's name is the vault's business: only a page of the site it
+  // was typed on hears it, as with the login's username and title.
+  const project = done.value?.project;
+  return isString(project, MAX_PROJECT_NAME) && (await sameSiteAs(origin, page))
+    ? { ok: true, mode, project }
+    : { ok: true, mode };
 }
 
 async function handle(

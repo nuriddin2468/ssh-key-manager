@@ -532,6 +532,44 @@ describe('typed logins', () => {
     });
   });
 
+  it('say which project the app put a new login in, the one holding the site’s others', async () => {
+    world.session.pending = {
+      1: {
+        id: 'p1',
+        tabId: 1,
+        origin: 'https://bank.example',
+        username: 'alice',
+        password: 'hunter2',
+        mode: 'save',
+        at: Date.now(),
+      },
+    };
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'new' } }
+        : { ok: true, value: { entryId: 'e1', project: 'Shop' } },
+    );
+    expect(await send({ kind: 'save', id: 'p1' }, bank)).toEqual({
+      ok: true,
+      mode: 'save',
+      project: 'Shop',
+    });
+  });
+
+  it('keep the project off a page of another site that answers the banner', async () => {
+    const bankFrame = { origin: 'https://bank.example', frameId: 5, tab: { id: 32 } };
+    const newsTop = { origin: 'https://news.example', frameId: 0, tab: { id: 32 } };
+    client.sameSite.mockResolvedValue(false);
+    client.request.mockImplementation(async (action: Record<string, unknown>) =>
+      'check' in action
+        ? { ok: true, value: { status: 'new' } }
+        : { ok: true, value: { entryId: 'e1', project: 'Banking' } },
+    );
+    await send({ kind: 'capture', username: 'alice', password: 'typed' }, bankFrame);
+    const offer = (await send({ kind: 'pendingSave' }, newsTop)) as { id: string };
+    expect(await send({ kind: 'save', id: offer.id }, newsTop)).toEqual({ ok: true, mode: 'save' });
+  });
+
   it('are saved as typed where they were typed, whichever page answers the banner', async () => {
     const bankFrame = { origin: 'https://bank.example', frameId: 5, tab: { id: 31 } };
     const newsTop = { origin: 'https://news.example', frameId: 0, tab: { id: 31 } };

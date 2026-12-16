@@ -1,18 +1,26 @@
 import { useTranslation } from 'react-i18next';
 import type { EnvSummary } from '@/bindings/EnvSummary';
-import { Select } from '@/components/ui/Select';
 import { TextField } from '@/components/ui/TextField';
-import { PersonalTile, ProjectTile } from '@/features/projects/ProjectTile';
+import { ProjectField, projectOf } from '@/features/projects/ProjectField';
 import { useProjects } from '@/features/projects/queries';
 import { cn } from '@/lib/cn';
 import { labelProblem, partsOf } from './model';
 
-/** Personal in the project choice: Select values are strings, never empty. */
-export const PERSONAL = 'personal';
+export { PERSONAL, projectOf } from '@/features/projects/ProjectField';
 
-/** The project (by id) a choice names; `null` for Personal. */
-export function projectOf(choice: string): string | null {
-  return choice === PERSONAL ? null : choice;
+/**
+ * Where a new or imported environment starts (a project's id, `null` for
+ * Personal): the section's own "+" (`asked`), else the project the user came
+ * from (`back`: an id or Personal), else the selected environment's.
+ */
+export function startingEnvProject(
+  asked: string | null | undefined,
+  back: string | undefined,
+  selected: string | null | undefined,
+): string | null | undefined {
+  if (asked !== undefined) return asked;
+  if (back !== undefined) return projectOf(back);
+  return selected;
 }
 
 /** What a part may be: none, or a name like a project's. */
@@ -55,21 +63,7 @@ export function WhereFields({
   const parts = partsOf(all, chosen);
   return (
     <>
-      {partOnly ? null : (
-        <Select
-          label={t('envs.form.project')}
-          value={project}
-          onValueChange={onProject}
-          options={[
-            { value: PERSONAL, label: t('projects.personal'), icon: <PersonalTile size={18} /> },
-            ...projects.map((item) => ({
-              value: item.id,
-              label: item.name,
-              icon: <ProjectTile project={item} size={18} />,
-            })),
-          ]}
-        />
-      )}
+      {partOnly ? null : <ProjectField value={project} onChange={onProject} />}
       <div className="flex min-w-0 flex-col gap-2">
         <TextField
           label={t('envs.form.part')}

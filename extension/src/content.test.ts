@@ -802,6 +802,15 @@ describe('the save banner on a locked vault', () => {
     expect(resumed).not.toHaveBeenCalled();
   });
 
+  it('says which project a new login went into', async () => {
+    const banner = await saveBanner([{ ok: true, mode: 'save', project: 'Shop' }]);
+    expect(await banner.onSave(OFFER, 'alice')).toEqual({
+      ok: true,
+      message: t('savedIn', { project: 'Shop' }),
+      fromVault: true,
+    });
+  });
+
   it('stops waiting once it asks: the vault opening chooses nothing for the user', async () => {
     const ask = { ...OFFER, mode: 'update', title: 'Bank' };
     const resumed = vi.spyOn(SaveBanner.prototype, 'resume');

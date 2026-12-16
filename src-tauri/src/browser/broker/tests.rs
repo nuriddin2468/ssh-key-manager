@@ -862,6 +862,47 @@ fn typed_logins_are_checked_then_saved_or_updated() {
 }
 
 #[test]
+fn a_login_saved_goes_into_the_project_holding_its_site_and_says_so() {
+    use sshkm_core::vault::projects::{ProjectColor, ProjectInput, ProjectMember};
+    let (broker, env, extension) = paired();
+    let save = |username: &str| {
+        extension.ask(
+            &broker,
+            &env,
+            &json!({ "save": { "origin": "https://shop.example", "username": username, "password": "pw" } }),
+        )
+    };
+    // No project holds the site's logins: the reply names none.
+    let first = save("alice");
+    assert_eq!(first.get("project"), None);
+    let id = first["entryId"].as_str().unwrap().to_owned();
+    {
+        let mut vault = lock(&env.vault);
+        let vault = vault.as_mut().unwrap();
+        let shop = vault
+            .add_project(&ProjectInput {
+                name: "Shop".into(),
+                color: ProjectColor::Teal,
+            })
+            .unwrap();
+        vault
+            .set_project_member(&shop, &ProjectMember::Login { id }, true)
+            .unwrap();
+    }
+    let second = save("bob");
+    assert_eq!(second["project"], "Shop");
+    assert_eq!(
+        *lock(&env.changes),
+        [
+            Changed::Browsers,
+            Changed::Entries,
+            Changed::Entries,
+            Changed::Projects
+        ]
+    );
+}
+
+#[test]
 fn logins_are_edited_and_removed_only_on_their_site_without_a_prompt() {
     let (broker, env, extension) = paired();
     let id = env.add("Shop", "bob", "https://shop.example", "pw1");

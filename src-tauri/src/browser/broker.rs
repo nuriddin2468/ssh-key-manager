@@ -153,6 +153,8 @@ pub type FillAnswer = Box<dyn FnOnce(bool) + Send>;
 pub enum Changed {
     /// Logins were added or updated.
     Entries,
+    /// A saved login went into a project too.
+    Projects,
     /// A browser was paired.
     Browsers,
 }
@@ -707,13 +709,16 @@ impl Broker {
             } => {
                 let page = page(&origin)?;
                 self.take_change(client_id)?;
-                let entry_id = self
+                let (entry_id, project) = self
                     .write_logins(env, |vault| {
                         Ok(vault.save_login(&page, &username, &password)?)
                     })
                     .map_err(|e| reply_error(&e))?;
                 env.changed(Changed::Entries);
-                Ok(to_json(&SavedReply { entry_id }))
+                if project.is_some() {
+                    env.changed(Changed::Projects);
+                }
+                Ok(to_json(&SavedReply { entry_id, project }))
             }
             Action::Update {
                 origin,
@@ -727,7 +732,10 @@ impl Broker {
                 })
                 .map_err(|e| reply_error(&e))?;
                 env.changed(Changed::Entries);
-                Ok(to_json(&SavedReply { entry_id }))
+                Ok(to_json(&SavedReply {
+                    entry_id,
+                    project: None,
+                }))
             }
             Action::Edit { .. } | Action::Remove { .. } => self.change(env, client_id, &action),
             Action::Rekey { public_key } => {
@@ -778,7 +786,10 @@ impl Broker {
         })
         .map_err(|e| reply_error(&e))?;
         env.changed(Changed::Entries);
-        Ok(to_json(&SavedReply { entry_id }))
+        Ok(to_json(&SavedReply {
+            entry_id,
+            project: None,
+        }))
     }
 
     /// Counts one more login saved, updated, edited or removed by

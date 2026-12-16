@@ -71,7 +71,10 @@ describe('a new environment', () => {
 
   it('takes the only part of the project it is moved to, none with two', async () => {
     show();
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project' }), { key: 'ArrowDown' });
+    // The Project field shows once the projects are known.
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Project' }), {
+      key: 'ArrowDown',
+    });
     fireEvent.click(await screen.findByRole('option', { name: 'Shop' }));
     expect(part().value).toBe('');
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Project' }), { key: 'ArrowDown' });

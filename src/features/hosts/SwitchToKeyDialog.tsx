@@ -20,6 +20,7 @@ import { SwitchGroup, SwitchRow } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
 import { algorithmBadge, keyTone } from '@/features/keys/model';
 import { findKeyEntry } from '@/features/keys/vaultKey';
+import { useFollowLinks } from '@/features/projects/actions';
 import { cn } from '@/lib/cn';
 import { displayPath } from '@/lib/format';
 import { AppError } from '@/lib/ipc';
@@ -29,7 +30,7 @@ import { LoginResult } from './LoginResult';
 import type { MessageAction } from './login';
 import { formFromHost, pointHostAtKey, previewLines } from './model';
 import { needsUnlock, preselectKey, usableKeys } from './switchKey';
-import { vaultErrorMessage } from './vault';
+import { hostAliases, vaultErrorMessage } from './vault';
 
 const STEPS = ['key', 'install', 'config', 'verify', 'finish'] as const;
 type Step = (typeof STEPS)[number];
@@ -166,12 +167,22 @@ export function SwitchToKeyDialog({
       onError: failed('install'),
     },
   );
+  // The key the server signs in with now joins the server's projects.
+  const followLinks = useFollowLinks();
   const saveConfig = useAppMutation(
     () => api.saveHost(pointed.edit, config.data?.view.revision ?? ''),
     {
       onSuccess: () => {
         setConfigSaved(true);
         onConfigSaved?.();
+        if (key?.fingerprint) {
+          followLinks.mutate({
+            servers: [alias],
+            // Projects hold the block by any of its names.
+            aliases: [...new Set([alias, ...hostAliases(host)])],
+            needs: [{ member: { type: 'key', fingerprint: key.fingerprint }, name: key.name }],
+          });
+        }
         focusPrimary();
       },
       onError: (cause) => {
@@ -338,10 +349,13 @@ export function SwitchToKeyDialog({
             selected={key}
             onSelect={setChosenId}
             onCreate={() =>
-              dialogs.generateKeyFor((made) => {
-                setChosenId(made.id);
-                setCreated(made.id);
-              })
+              dialogs.generateKeyFor(
+                (made) => {
+                  setChosenId(made.id);
+                  setCreated(made.id);
+                },
+                { forServer: true },
+              )
             }
             created={created}
             onShown={clearCreated}

@@ -1820,3 +1820,285 @@ fn a_project_joined_into_another_of_its_name_isnt_a_removed_one() {
         assert_eq!(owner(&z, &env).as_deref(), Some(keep.as_str()));
     }
 }
+
+fn server_password(vault: &mut Vault, alias: &str) -> String {
+    vault
+        .add_entry(&EntryInput {
+            title: alias.into(),
+            kind: crate::vault::EntryKind::Host,
+            host: Some(alias.into()),
+            ..EntryInput::default()
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_servers_password_and_a_keys_passphrase_are_no_projects_logins() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let id = vault.add_project(&input("Shop")).unwrap();
+    let password = server_password(&mut vault, "prod");
+    let passphrase = vault
+        .add_entry(&EntryInput {
+            title: "id_shop".into(),
+            kind: crate::vault::EntryKind::Key,
+            key_fingerprint: Some("SHA256:abc".into()),
+            ..EntryInput::default()
+        })
+        .unwrap();
+    for entry in [&password, &passphrase] {
+        assert!(
+            vault
+                .set_project_member(&id, &login_member(entry), true)
+                .is_err()
+        );
+    }
+
+    // One an older version put in: kept in the record, not shown, and
+    // taken out as any member.
+    let website = login(&mut vault, "Shop admin");
+    add(&mut vault, &id, &login_member(&website));
+    let mut stored = vault.live_project(&id).unwrap();
+    let t = stored.tick();
+    stored.members.insert(
+        member_key(&login_member(&password)),
+        Presence { a: t, r: None },
+    );
+    vault.put_project(&id, &stored).unwrap();
+    assert_eq!(vault.project(&id).unwrap().logins, vec![website.clone()]);
+    assert!(
+        vault
+            .project_has_held(&id, &login_member(&password))
+            .unwrap()
+    );
+    assert!(
+        vault
+            .set_project_member(&id, &login_member(&password), false)
+            .unwrap()
+    );
+    // Not offered as a suggestion's login either.
+    assert!(
+        vault
+            .suggestion_logins()
+            .iter()
+            .all(|facts| facts.id != password && facts.id != passphrase)
+    );
+}
+
+#[test]
+fn a_new_login_goes_into_its_project_in_the_same_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let id = vault.add_project(&input("Shop")).unwrap();
+    let entry = vault
+        .add_entry_to_project(
+            &EntryInput {
+                title: "Shop admin".into(),
+                ..EntryInput::default()
+            },
+            &id,
+        )
+        .unwrap();
+    assert_eq!(vault.project(&id).unwrap().logins, vec![entry]);
+
+    // A server's password follows its server; a project that's gone adds nothing.
+    let before = vault.entries().len();
+    let server = EntryInput {
+        title: "prod".into(),
+        kind: crate::vault::EntryKind::Host,
+        host: Some("prod".into()),
+        ..EntryInput::default()
+    };
+    assert!(vault.add_entry_to_project(&server, &id).is_err());
+    let gone = EntryInput {
+        title: "Lost".into(),
+        ..EntryInput::default()
+    };
+    assert!(
+        vault
+            .add_entry_to_project(&gone, "0b6e1c52-6a3f-4c1e-9d55-1f2a3b4c5d99")
+            .is_err()
+    );
+    assert_eq!(vault.entries().len(), before);
+}
+
+#[test]
+fn member_changes_are_made_together_and_say_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    let lab = vault.add_project(&input("Lab")).unwrap();
+    let key = ProjectMember::Key {
+        fingerprint: "SHA256:abc".into(),
+    };
+    add(&mut vault, &lab, &key);
+    let change = |project: &str, member: &ProjectMember, included: bool| MemberChange {
+        project: project.into(),
+        member: member.clone(),
+        included,
+    };
+    // The key joins both projects of the server; Lab had it already.
+    let made = vault
+        .set_project_members(&[
+            change(&shop, &host("prod"), true),
+            change(&shop, &key, true),
+            change(&lab, &key, true),
+        ])
+        .unwrap();
+    assert_eq!(
+        made,
+        vec![
+            change(&shop, &host("prod"), true),
+            change(&shop, &key, true)
+        ]
+    );
+    assert_eq!(
+        vault.project(&shop).unwrap().keys,
+        vec!["SHA256:abc".to_owned()]
+    );
+
+    // Its Undo takes out only what it put in.
+    let undo: Vec<MemberChange> = made
+        .iter()
+        .map(|c| change(&c.project, &c.member, false))
+        .collect();
+    vault.set_project_members(&undo).unwrap();
+    assert_eq!(vault.project(&shop).unwrap().keys, Vec::<String>::new());
+    assert_eq!(
+        vault.project(&lab).unwrap().keys,
+        vec!["SHA256:abc".to_owned()]
+    );
+
+    // One bad change fails them all (the caller saves nothing then).
+    assert!(
+        vault
+            .set_project_members(&[
+                change(&shop, &host("ok"), true),
+                change(&shop, &host("a b"), true)
+            ])
+            .is_err()
+    );
+}
+
+#[test]
+fn a_hidden_member_survives_other_changes_and_a_merge_with_an_older_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = vault(&dir, "a");
+    let mut b = vault(&dir, "b");
+    let id = a.add_project(&input("Shop")).unwrap();
+    let password = server_password(&mut a, "prod");
+    a.put_member_unchecked(&id, &login_member(&password));
+    // Something else changes: it stays held.
+    add(&mut a, &id, &host("prod"));
+    assert!(a.project_has_held(&id, &login_member(&password)).unwrap());
+    // Merged into another vault and back, as an older version's record.
+    b.merge_projects(&a.project_records()).unwrap();
+    let records = b.project_records();
+    let record = records.iter().find(|r| r.id == id).unwrap();
+    assert!(record.record.contains(&format!("login:{password}")));
+    a.merge_projects(&records).unwrap();
+    assert!(a.project_has_held(&id, &login_member(&password)).unwrap());
+    assert_eq!(a.project(&id).unwrap().logins, Vec::<String>::new());
+}
+
+#[test]
+fn a_batch_takes_duplicates_once_nothing_when_empty_and_all_or_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    let change = |member: ProjectMember, included: bool| MemberChange {
+        project: shop.clone(),
+        member,
+        included,
+    };
+    assert_eq!(vault.set_project_members(&[]).unwrap(), Vec::new());
+    let made = vault
+        .set_project_members(&[change(host("prod"), true), change(host("prod"), true)])
+        .unwrap();
+    assert_eq!(made, vec![change(host("prod"), true)]);
+
+    // One bad change: what the good ones did is undone too.
+    assert!(
+        vault
+            .set_project_members(&[change(host("ok"), true), change(host("a b"), true)])
+            .is_err()
+    );
+    assert_eq!(vault.project(&shop).unwrap().hosts, vec!["prod".to_owned()]);
+}
+
+#[test]
+fn an_undo_after_a_project_went_takes_the_rest_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    let lab = vault.add_project(&input("Lab")).unwrap();
+    let key = ProjectMember::Key {
+        fingerprint: "SHA256:abc".into(),
+    };
+    let made = vault
+        .set_project_members(&[
+            MemberChange {
+                project: shop.clone(),
+                member: key.clone(),
+                included: true,
+            },
+            MemberChange {
+                project: lab.clone(),
+                member: key.clone(),
+                included: true,
+            },
+        ])
+        .unwrap();
+    vault.remove_project(&lab).unwrap();
+    let undo: Vec<MemberChange> = made
+        .iter()
+        .map(|c| MemberChange {
+            included: false,
+            ..c.clone()
+        })
+        .collect();
+    let undone = vault.set_project_members(&undo).unwrap();
+    assert_eq!(undone.len(), 1);
+    assert_eq!(vault.project(&shop).unwrap().keys, Vec::<String>::new());
+    // Putting something into a project that's gone still fails.
+    assert!(
+        vault
+            .set_project_members(&[MemberChange {
+                project: lab,
+                member: key,
+                included: true,
+            }])
+            .is_err()
+    );
+}
+
+#[test]
+fn a_login_whose_project_refuses_it_is_not_added_either() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    vault.fill_logins_for_test(&shop, MAX_MEMBERS);
+    let before = vault.entries().len();
+    let login = EntryInput {
+        title: "One too many".into(),
+        ..EntryInput::default()
+    };
+    assert!(vault.add_entry_to_project(&login, &shop).is_err());
+    assert_eq!(vault.entries().len(), before);
+}
+
+#[test]
+fn a_login_joined_in_a_batch_carries_the_projects_tag() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut vault = vault(&dir, "vault");
+    let shop = vault.add_project(&input("Shop")).unwrap();
+    let entry = login(&mut vault, "Admin");
+    vault
+        .set_project_members(&[MemberChange {
+            project: shop,
+            member: login_member(&entry),
+            included: true,
+        }])
+        .unwrap();
+    assert_eq!(tags(&vault, &entry), vec!["project/Shop".to_owned()]);
+}

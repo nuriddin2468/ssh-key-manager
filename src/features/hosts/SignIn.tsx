@@ -6,7 +6,7 @@ import { ChoiceCards, type ChoiceOption } from '@/components/ui/ChoiceCards';
 import { SwitchRow } from '@/components/ui/Switch';
 import { algorithmBadge } from '@/features/keys/model';
 import { useVaultKey } from '@/features/keys/vaultKey';
-import { KeyPicker, useKeyForFile } from './HostFields';
+import { formBlock, KeyPicker, useKeyForFile } from './HostFields';
 import { MethodCard, PasswordCard } from './HostPassword';
 import { chooseKey, type HostForm, type SignInMethod } from './model';
 import type { HostVault } from './vault';
@@ -46,6 +46,8 @@ interface SignInSectionProps {
   vault: HostVault;
   /** The alias the password is (or would be) saved for. */
   alias: string;
+  /** The block's id, for which key its `IdentityFile` names. */
+  hostId: number | null;
   /** Saving moves the saved password to the recycle bin (the Key method). */
   trashPending: boolean;
   /** The form has changes besides sign-in, which installing a key would lose. */
@@ -64,6 +66,7 @@ export function SignInSection({
   savedMethod,
   vault,
   alias,
+  hostId,
   trashPending,
   otherDirty,
   onEditPassword,
@@ -147,6 +150,7 @@ export function SignInSection({
         {showKey ? (
           <KeyCard
             form={form}
+            hostId={hostId}
             update={update}
             canInstall={Boolean(entry)}
             otherDirty={otherDirty}
@@ -178,13 +182,23 @@ interface KeyCardProps {
   otherDirty: boolean;
   onInstall: () => void;
   onCreate: () => void;
+  /** The block's id, for which key its `IdentityFile` names. */
+  hostId: number | null;
 }
 
 /** The key ssh offers: any, or one of yours, and whether to offer only that one. */
-function KeyCard({ form, update, canInstall, otherDirty, onInstall, onCreate }: KeyCardProps) {
+function KeyCard({
+  form,
+  hostId,
+  update,
+  canInstall,
+  otherDirty,
+  onInstall,
+  onCreate,
+}: KeyCardProps) {
   const { t } = useTranslation();
   const hintId = useId();
-  const { key, missing, remote } = useKeyForFile(form.identityFile);
+  const { key, missing, remote } = useKeyForFile(form.identityFile, formBlock(form, hostId));
   const vaultKey = useVaultKey(key?.fingerprint);
   const passphraseSaved =
     (vaultKey.vault === 'unlocked' && Boolean(vaultKey.entry)) ||
@@ -212,6 +226,7 @@ function KeyCard({ form, update, canInstall, otherDirty, onInstall, onCreate }: 
       <KeyPicker
         aria-label={t('hosts.signIn.keyLabel')}
         value={form.identityFile}
+        block={formBlock(form, hostId)}
         onChange={(file) => update((f) => chooseKey(f, file))}
         onCreate={onCreate}
       />

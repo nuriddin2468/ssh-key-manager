@@ -548,6 +548,29 @@ describe('the banner', () => {
     );
   });
 
+  it('draws the project a login went into, out of find-in-page’s reach', async () => {
+    vi.spyOn(performance, 'now').mockReturnValue(20_000);
+    const onSave = vi.fn(async () => ({
+      ok: true,
+      message: 'Saved in the Banking project',
+      fromVault: true,
+    }));
+    const banner = new SaveBanner({ onSave, onDismiss: vi.fn() });
+    banner.show({ id: 'p1', site: 'bank.example', username: 'alice', mode: 'save' });
+    vi.spyOn(performance, 'now').mockReturnValue(20_000 + SETTLE_MS);
+    const input = field(banner);
+    if (!input) throw new Error('no field');
+    input.focus();
+    press(input, 'Enter');
+    await microtasks();
+    const status = inside(banner).root.querySelector('.status');
+    expect(drawnText(status)).toBe('Saved in the Banking project');
+    expect(inside(banner).root.textContent).not.toContain('Banking');
+    // Drawn, it has no text of its own: still shown.
+    if (!status) throw new Error('no status');
+    expect(getComputedStyle(status).display).not.toBe('none');
+  });
+
   describe('while the vault is locked', () => {
     const offer = { id: 'p1', site: 'bank.example', username: 'alice', mode: 'save' as const };
     const status = (banner: SaveBanner) => inside(banner).root.querySelector('.status');

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
+import type { EntryInput } from '@/bindings/EntryInput';
 import { Button } from '@/components/ui/Button';
 import {
   DialogBody,
@@ -15,6 +16,8 @@ import {
 } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
+import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
+import { refreshSuggestions } from '@/features/projects/queries';
 
 interface SaveDialogProps {
   secret: string;
@@ -31,8 +34,10 @@ export function SaveDialog({ secret, initialTitle, initialUser, notes, onDone }:
   const { navigate } = useRouter();
   const [title, setTitle] = useState(initialTitle);
   const [user, setUser] = useState(initialUser);
-  const save = useAppMutation(api.vaultAdd, {
+  const { choice, choose, project, gone } = useProjectChoice();
+  const save = useAppMutation((input: EntryInput) => api.vaultAdd(input, project?.id ?? null), {
     onSuccess: (entry) => {
+      if (project) void refreshSuggestions();
       toast.success(t('toolGenerator.save.saved', { title: entry.title }), {
         action: {
           label: t('toolGenerator.save.open'),
@@ -83,6 +88,7 @@ export function SaveDialog({ secret, initialTitle, initialUser, notes, onDone }:
             value={user}
             onChange={(event) => setUser(event.target.value)}
           />
+          <ProjectField value={choice} onChange={choose} gone={gone} />
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>

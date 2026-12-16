@@ -2,8 +2,7 @@ import { Check, FolderKanban, LockKeyhole, Plus } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/api/commands';
-import { invalidateAll, useVaultStatus } from '@/api/queries';
+import { useVaultStatus } from '@/api/queries';
 import { useDialogs } from '@/app/dialogs';
 import { useRouter } from '@/app/router';
 import type { Project } from '@/bindings/Project';
@@ -105,12 +104,9 @@ export function useProjectMenu(
           all={projects}
           onDone={(saved) => {
             setCreating(false);
-            if (saved) {
-              void api
-                .projectsSetMember(saved.id, member, true)
-                .then(() => invalidateAll())
-                .catch(() => undefined);
-            }
+            // Into the new project as Add to project puts it: what a
+            // server needs comes along, the toast says so and can undo it.
+            if (saved) setMember.mutate({ project: saved, member, included: true });
           }}
         />
       ) : null}

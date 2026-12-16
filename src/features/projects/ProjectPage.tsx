@@ -28,7 +28,6 @@ import {
 import { useDialogs } from '@/app/dialogs';
 import { useRouter } from '@/app/router';
 import type { Project } from '@/bindings/Project';
-import type { ProjectMember } from '@/bindings/ProjectMember';
 import type { UnmanagedEnvFile } from '@/bindings/UnmanagedEnvFile';
 import { PageBody, Toolbar } from '@/components/layout/Toolbar';
 import { Button } from '@/components/ui/Button';
@@ -45,9 +44,8 @@ import { useEnvs } from '@/features/envs/queries';
 import { EntryEditor } from '@/features/passwords/EntryEditor';
 import { useVaultMutation } from '@/features/passwords/vault';
 import { AddMembersDialog, type MemberKind } from './AddMembersDialog';
-import { useJoinMade } from './actions';
 import { Cards } from './cards';
-import { holds, type Library, type Members, memberKey, memberSummary, personal } from './model';
+import { type Library, type Members, memberKey, memberSummary, personal } from './model';
 import { ProjectDialog } from './ProjectDialog';
 import { PersonalTile, ProjectTile } from './ProjectTile';
 import { lastName } from './places';
@@ -130,14 +128,8 @@ export function ProjectPage({ id }: { id?: string }) {
       },
     },
   );
-  const join = useJoinMade();
-  // Marks what was made (`memberKey`, or `envs:<id>`) and puts it in the project.
+  // Marks what was made here (`memberKey`, or `envs:<id>`): listed first on its card.
   const remember = (made: string) => setMade((current) => new Set(current).add(made));
-  const joinMade = (into: Project, name: string, ...made: ProjectMember[]) => {
-    for (const member of made) remember(memberKey(member));
-    const members = made.filter((member) => !holds(into, member));
-    if (members.length > 0) join.mutate({ into, members, name });
-  };
 
   if (id && !projects.data) {
     // Loading, or between the locked and the unlocked list: not Personal.
@@ -192,16 +184,19 @@ export function ProjectPage({ id }: { id?: string }) {
     else setAdding(kind);
   };
 
+  // The dialogs put what they make into the project their Project field
+  // names, this one to start with; made here, it is marked new on its card.
   const openNew = (kind: NewKind, into: Project) => {
     if (kind === 'host') {
-      dialogs.addHostFor((alias) => joinMade(into, alias, { type: 'host', alias }));
+      dialogs.addHostFor((alias, chosen) => {
+        if (chosen === into.id) remember(memberKey({ type: 'host', alias }));
+      });
     } else if (kind === 'key') {
-      // The dialog can add a host for the key too: it joins with it.
-      dialogs.generateKeyFor((key, alias) => {
-        const made: ProjectMember[] = [];
-        if (key.fingerprint) made.push({ type: 'key', fingerprint: key.fingerprint });
-        if (alias) made.push({ type: 'host', alias });
-        joinMade(into, key.name, ...made);
+      // The dialog can add a server for the key too: it joins with it.
+      dialogs.generateKeyFor((key, alias, chosen) => {
+        if (chosen !== into.id) return;
+        if (key.fingerprint) remember(memberKey({ type: 'key', fingerprint: key.fingerprint }));
+        if (alias) remember(memberKey({ type: 'host', alias }));
       });
     } else setCreating(kind);
   };
@@ -328,9 +323,12 @@ export function ProjectPage({ id }: { id?: string }) {
             {creating === 'login' ? (
               <EntryEditor
                 entry={null}
-                onDone={(savedId) => {
+                project={project.id}
+                onDone={(savedId, chosen) => {
                   setCreating(null);
-                  if (savedId) joinMade(project, '', { type: 'login', id: savedId });
+                  if (savedId && chosen === project.id) {
+                    remember(memberKey({ type: 'login', id: savedId }));
+                  }
                 }}
               />
             ) : null}
@@ -340,8 +338,8 @@ export function ProjectPage({ id }: { id?: string }) {
                 all={envs.data ?? []}
                 defaultProject={project.id}
                 onSaved={(saved) => {
-                  // Made in this project already: marked as new on its card.
-                  remember(`envs:${saved.id}`);
+                  // Made in this project: marked as new on its card.
+                  if (saved.project === project.id) remember(`envs:${saved.id}`);
                 }}
                 onDone={() => setCreating(null)}
               />

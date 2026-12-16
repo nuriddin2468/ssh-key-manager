@@ -175,6 +175,20 @@ export function hostsFileEntries(
   return entries.filter((entry) => entry.names.some((name) => wanted.has(normalizeName(name))));
 }
 
+/**
+ * Where a vault entry shows in projects: a website login as itself, a
+ * server's saved password with its server, a key's passphrase with its
+ * key. `null` in the recycle bin.
+ */
+export function entryOwner(
+  entry: Pick<EntrySummary, 'id' | 'kind' | 'host' | 'keyFingerprint' | 'inTrash'>,
+): ProjectMember | null {
+  if (entry.inTrash) return null;
+  if (entry.kind === 'login') return { type: 'login', id: entry.id };
+  if (entry.kind === 'host') return entry.host ? { type: 'host', alias: entry.host } : null;
+  return entry.keyFingerprint ? { type: 'key', fingerprint: entry.keyFingerprint } : null;
+}
+
 /** Whether `project` holds `member`. */
 export function holds(project: Project, member: ProjectMember): boolean {
   switch (member.type) {

@@ -263,16 +263,21 @@ impl Vault {
         let before = self.db.clone();
         let mut outcome = ImportOutcome::default();
         let mut touched = Vec::new();
+        // Logins only put into the project: counted once each, and only
+        // those it didn't hold and the import didn't update.
+        let mut join_only = BTreeSet::new();
+        let mut updated = BTreeSet::new();
         let result = plan.into_iter().try_for_each(|(record, step)| {
             match step {
                 Step::Update(id) => {
                     self.set_imported_password(&id, record)?;
+                    updated.insert(id.clone());
                     touched.push(id);
                     outcome.updated += 1;
                 }
                 Step::Join(id) => {
+                    join_only.insert(id.clone());
                     touched.push(id);
-                    outcome.joined += 1;
                 }
                 Step::Add => {
                     touched.push(self.add_imported(record)?);
@@ -285,12 +290,22 @@ impl Vault {
         // of them, or the import fails (a full project: [`Error::Unsupported`]).
         let result = result.and_then(|()| match project {
             Some(project) => self.join_logins(project, &touched),
-            None => Ok(()),
+            None => Ok(BTreeSet::new()),
         });
-        if let Err(error) = result {
-            self.db = before;
-            return Err(error);
-        }
+        let newly = match result {
+            Ok(newly) => newly,
+            Err(error) => {
+                self.db = before;
+                return Err(error);
+            }
+        };
+        outcome.joined = u32::try_from(
+            join_only
+                .iter()
+                .filter(|id| newly.contains(*id) && !updated.contains(*id))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
         Ok(outcome)
     }
 
@@ -322,10 +337,6 @@ impl Vault {
         })
     }
 
-    /// The row has a password, and the entry `id` is a login with another
-    /// one. SSH hosts and keys are never updated by an import: a CSV row
-    /// that happens to share a host's or key's title could otherwise replace
-    /// its password or passphrase.
     /// The row has a password, and the entry `id` is a login with that one.
     fn password_same(&self, id: &str, record: &Record) -> bool {
         !record.password.is_empty()
@@ -334,6 +345,10 @@ impl Vault {
                 .is_ok_and(|saved| saved.expose_secret() == record.password.as_str())
     }
 
+    /// The row has a password, and the entry `id` is a login with another
+    /// one. SSH hosts and keys are never updated by an import: a CSV row
+    /// that happens to share a host's or key's title could otherwise replace
+    /// its password or passphrase.
     fn password_differs(&self, id: &str, record: &Record) -> bool {
         !record.password.is_empty()
             && self

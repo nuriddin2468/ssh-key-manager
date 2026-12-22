@@ -315,7 +315,7 @@ describe('a join that fails', () => {
     expect(options?.action).toBeUndefined();
   });
 
-  it('leaves out a project deleted meanwhile, and a server no longer there', async () => {
+  it('leaves out a server no longer there, and says a project deleted meanwhile', async () => {
     api.projectsSetMembers.mockResolvedValue([]);
     const { result } = await ready(() => useJoinMade());
     api.projectsList.mockResolvedValue([lab]);
@@ -327,13 +327,48 @@ describe('a join that fails', () => {
           { project: 'p2', member: { type: 'host', alias: 'gone' }, included: true },
         ],
         name: 'bastion',
-        projects: ['Shop', 'Lab'],
+        projects: [
+          { id: 'p1', name: 'Shop' },
+          { id: 'p2', name: 'Lab' },
+        ],
       }),
     );
     await vi.waitFor(() => expect(api.projectsSetMembers).toHaveBeenCalled());
     expect(api.projectsSetMembers).toHaveBeenCalledWith([
       { project: 'p2', member: { type: 'host', alias: 'bastion' }, included: true },
     ]);
+    // Shop, deleted while bastion was being made: said, without Try again.
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const [title, options] = vi.mocked(toast.error).mock.calls[0] ?? [];
+    expect(title).toBe('bastion is saved, but wasn’t added to Shop');
+    expect(options?.description).toBe('The project was deleted in the meantime.');
+    expect(options?.action).toBeUndefined();
+  });
+
+  it('says a full project, or one of several, without Try again', async () => {
+    api.projectsSetMembers.mockRejectedValue({
+      code: 'invalid_input',
+      message: 'the project is too large',
+    });
+    const { result } = await ready(() => useJoinMade());
+    act(() =>
+      result.current.mutate({
+        changes: [
+          { project: 'p2', member: { type: 'hostsFile', name: 'api.test' }, included: true },
+        ],
+        name: 'api.test',
+        projects: [
+          { id: 'p1', name: 'Shop' },
+          { id: 'p2', name: 'Lab' },
+        ],
+      }),
+    );
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
+    const [, options] = vi.mocked(toast.error).mock.calls[0] ?? [];
+    expect(options?.description).toBe(
+      'One of these projects is full: a project holds up to 1,000 of each kind.',
+    );
+    expect(options?.action).toBeUndefined();
   });
 
   it('offers Try again for another failure, which tries again', async () => {

@@ -1232,11 +1232,12 @@ impl Vault {
 
     /// Puts the website logins `ids` into the project `id` as one change of
     /// its record (an import's), with the `project/` tags written once.
+    /// Returns those it didn't hold before.
     /// Checked first, all of them: a project that is gone, or one without
     /// room for them, takes none ([`Error::NotFound`], [`Error::Unsupported`]).
-    pub(super) fn join_logins(&mut self, id: &str, ids: &[String]) -> Result<()> {
+    pub(super) fn join_logins(&mut self, id: &str, ids: &[String]) -> Result<BTreeSet<String>> {
         let mut stored = self.live_project(id)?;
-        let wanted: Vec<String> = ids
+        let wanted: BTreeSet<String> = ids
             .iter()
             .filter(|login| {
                 !stored
@@ -1247,22 +1248,20 @@ impl Vault {
                     .is_some_and(|p| p.present())
             })
             .cloned()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
             .collect();
         Self::check_room(&stored, wanted.len())?;
         for login in &wanted {
             self.check_project_member(&ProjectMember::Login { id: login.clone() }, true)?;
         }
         let t = stored.tick();
-        for login in wanted {
-            let key = member_key(&ProjectMember::Login { id: login });
+        for login in &wanted {
+            let key = member_key(&ProjectMember::Login { id: login.clone() });
             let r = stored.members.get(&key).and_then(|p| p.r);
             stored.members.insert(key, Presence { a: t, r });
         }
         self.put_project(id, &stored)?;
         self.sync_tags();
-        Ok(())
+        Ok(wanted)
     }
 
     /// Whether `stored` has room for `more` new logins: at most

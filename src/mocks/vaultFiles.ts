@@ -15,6 +15,7 @@ import type { ImportOutcome } from '@/bindings/ImportOutcome';
 import type { ImportPasswords } from '@/bindings/ImportPasswords';
 import type { ImportPick } from '@/bindings/ImportPick';
 import type { ImportRow } from '@/bindings/ImportRow';
+import type { MemberChange } from '@/bindings/MemberChange';
 import type { VaultLocation } from '@/bindings/VaultLocation';
 import type { VaultStatus } from '@/bindings/VaultStatus';
 import { projectsHandlers } from './projects';
@@ -204,8 +205,9 @@ async function rowsFor(existing: EntrySummary[]): Promise<ImportRow[]> {
 }
 
 /**
- * Imports the sample rows at `indices`: a row whose entry has another password updates it, any
- * other is added.
+ * Imports the sample rows at `indices`: a row whose entry has another password updates it; into
+ * a project, one the vault has as it is joins it as it is (as `import_csv_into` does); any other
+ * is added.
  */
 async function applySample(
   existing: EntrySummary[],
@@ -215,6 +217,8 @@ async function applySample(
   const outcome: ImportOutcome = { added: 0, updated: 0, joined: 0 };
   // With a project, what's imported goes into it too.
   const touched: string[] = [];
+  const updated = new Set<string>();
+  const joinOnly = new Set<string>();
   for (const index of new Set(indices as number[])) {
     const row = SAMPLE[index];
     if (!row) return fail('invalid_input', 'the file changed since it was previewed');
@@ -226,7 +230,18 @@ async function applySample(
         input: { ...detail, password: row.password, otp: null },
       });
       touched.push(duplicate.id);
+      updated.add(duplicate.id);
       outcome.updated += 1;
+      continue;
+    }
+    const same =
+      duplicate?.kind === 'login' &&
+      row.password !== '' &&
+      (await vaultHandlers.vault_reveal?.({ id: duplicate.id, field: 'password' })) ===
+        row.password;
+    if (project && duplicate && same) {
+      touched.push(duplicate.id);
+      joinOnly.add(duplicate.id);
       continue;
     }
     const input: EntryInput = {
@@ -245,9 +260,14 @@ async function applySample(
     outcome.added += 1;
   }
   if (project) {
-    await projectsHandlers.projects_set_members?.({
+    const made = (await projectsHandlers.projects_set_members?.({
       changes: touched.map((id) => ({ project, member: { type: 'login', id }, included: true })),
-    });
+    })) as MemberChange[];
+    // Counted once each, only those the project didn't hold and the import didn't update.
+    const newly = new Set(
+      made.map((change) => (change.member.type === 'login' ? change.member.id : '')),
+    );
+    outcome.joined = [...joinOnly].filter((id) => newly.has(id) && !updated.has(id)).length;
   }
   return outcome;
 }

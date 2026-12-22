@@ -181,10 +181,12 @@ const uz = {
     unlockToChange: 'Loyihalar omborda saqlanadi. Ularni oʻzgartirish uchun omborni oching.',
     unlockToJoin: '{{name}} saqlandi. Uni {{project}} qoʻshish uchun omborni oching.',
     attach: {
+      joinFullSome:
+        'Loyihalardan biri toʻlgan: loyihada har bir turdan 1000 tagacha narsa boʻladi.',
       joinGone: 'Loyiha shu orada oʻchirildi.',
       joinFull: '{{project}} loyihasi toʻlgan: loyihada har bir turdan 1000 tagacha narsa boʻladi.',
-      importJoined_one: 'Omborda bor {{count}} ta login {{projects}} qoʻshildi',
-      importJoined_other: 'Omborda bor {{count}} ta login {{projects}} qoʻshildi',
+      importJoined_one: 'Omborda allaqachon bor {{count}} ta yozuv {{projects}} qoʻshildi',
+      importJoined_other: 'Omborda allaqachon bor {{count}} ta yozuv {{projects}} qoʻshildi',
       and: 'va',
       label: 'Loyiha',
       notJoined: '{{name}} saqlandi, lekin {{projects}} qoʻshilmadi',

@@ -178,10 +178,11 @@ const en = {
     unlockToChange: 'Projects are kept in the vault. Unlock it to change them.',
     unlockToJoin: '{{name}} is saved. Unlock the vault to add it to {{project}}.',
     attach: {
+      joinFullSome: 'One of these projects is full: a project holds up to 1,000 of each kind.',
       joinGone: 'The project was deleted in the meantime.',
       joinFull: '{{project}} is full: a project holds up to 1,000 of each kind.',
-      importJoined_one: '{{count}} login already in the vault was added to {{projects}}',
-      importJoined_other: '{{count}} logins already in the vault were added to {{projects}}',
+      importJoined_one: '{{count}} entry already in the vault was added to {{projects}}',
+      importJoined_other: '{{count}} entries already in the vault were added to {{projects}}',
       and: 'and',
       label: 'Project',
       notJoined: '{{name}} is saved, but wasn’t added to {{projects}}',

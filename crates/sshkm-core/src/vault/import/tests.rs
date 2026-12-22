@@ -1011,22 +1011,40 @@ fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
             color: ProjectColor::Teal,
         })
         .unwrap();
-    let csv = "name,url,username,password\r\nAdmin,https://shop.example,root,same\r\n";
+    let csv = "name,url,username,password\r\n\
+               Admin,https://shop.example,root,same\r\n\
+               Billing,https://billing.example/invoices,root,pw\r\n\
+               Ops,https://ops.example,ops,old\r\n";
     let seed = fx.csv("seed.csv", csv);
-    fx.vault.import_csv(&seed, &[0]).unwrap();
+    fx.vault.import_csv(&seed, &[0, 1, 2]).unwrap();
     let admin = find(&fx.vault, "Admin").id;
-    // Already a member, and the same row again: no second login, no error.
+    let billing = find(&fx.vault, "Billing").id;
+    // Admin is in Shop already; Billing isn't, and comes in two rows (as a
+    // browser's export lists each path); Ops comes in its own row and one
+    // with a new password, which updates it.
     fx.vault
         .set_project_member(&shop, &ProjectMember::Login { id: admin.clone() }, true)
         .unwrap();
-    let again = fx.csv("again.csv", csv);
-    let outcome = fx.vault.import_csv_into(&again, &[0], Some(&shop)).unwrap();
-    assert_eq!((outcome.added, outcome.updated, outcome.joined), (0, 0, 1));
-    assert_eq!(fx.vault.entries().len(), 1);
-    assert_eq!(fx.vault.project(&shop).unwrap().logins, vec![admin.clone()]);
+    let again = fx.csv(
+        "again.csv",
+        "name,url,username,password\r\n\
+         Admin,https://shop.example,root,same\r\n\
+         Billing,https://billing.example/invoices,root,pw\r\n\
+         Billing,https://billing.example/invoices,root,pw\r\n\
+         Ops,https://ops.example,ops,old\r\n\
+         Ops,https://ops.example,ops,new\r\n",
+    );
+    let outcome = fx
+        .vault
+        .import_csv_into(&again, &[0, 1, 2, 3, 4], Some(&shop))
+        .unwrap();
+    // Only Billing is new to Shop by joining alone: once, though in two rows.
+    assert_eq!((outcome.added, outcome.updated, outcome.joined), (0, 1, 1));
+    assert_eq!(fx.vault.entries().len(), 3);
+    assert_eq!(fx.vault.project(&shop).unwrap().logins.len(), 3);
 
-    // It carries the project's tag, written once for the import.
-    let tags = fx.vault.find(&admin).unwrap().tags.clone();
+    // Billing carries the project's tag, which only the import gave it.
+    let tags = fx.vault.find(&billing).unwrap().tags.clone();
     assert!(tags.contains(&"project/Shop".to_owned()), "{tags:?}");
 
     // A row without a password isn't the login with its title and username.
@@ -1037,11 +1055,12 @@ fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
     let outcome = fx.vault.import_csv_into(&empty, &[0], Some(&shop)).unwrap();
     assert_eq!((outcome.added, outcome.joined), (1, 0));
 
-    // A project that's gone says so before the file is read: told apart from
-    // a file that is gone.
+    // A project that's gone says so before the file is read, even one that
+    // is gone too: told apart from a missing file.
+    let missing = fx.dir.path().join("moved-away.csv");
     let gone = fx
         .vault
-        .import_csv_into(&empty, &[0], Some("0b6e1c52-6a3f-4c1e-9d55-1f2a3b4c5d99"))
+        .import_csv_into(&missing, &[0], Some("0b6e1c52-6a3f-4c1e-9d55-1f2a3b4c5d99"))
         .unwrap_err();
     assert!(gone.to_string().contains(CHOSEN_PROJECT_GONE), "{gone}");
 
@@ -1061,5 +1080,5 @@ fn an_import_into_a_project_joins_logins_the_vault_has_as_they_are() {
             .to_string()
             .contains(crate::vault::projects::PROJECT_FULL)
     );
-    assert_eq!(fx.vault.entries().len(), 2);
+    assert_eq!(fx.vault.entries().len(), 4);
 }

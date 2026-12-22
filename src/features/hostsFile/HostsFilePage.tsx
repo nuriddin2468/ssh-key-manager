@@ -228,7 +228,10 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
         included: true,
       })),
       name: [...new Set(names.map(({ name }) => name))].join(' '),
-      projects: into.flatMap((id) => projects.find((project) => project.id === id)?.name ?? []),
+      projects: into.flatMap((id) => {
+        const name = projects.find((project) => project.id === id)?.name;
+        return name ? [{ id, name }] : [];
+      }),
     });
   };
   // Unsaved changes would be lost on another page, so leaving asks first.

@@ -12,7 +12,12 @@ import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { refreshFileReports } from '@/features/envs/files/queries';
 import { useKeyFinder } from '@/features/hosts/HostFields';
 import { keyForFile } from '@/features/hosts/keyFor';
-import { markLocked, toastVaultError, useVaultMutation } from '@/features/passwords/vault';
+import {
+  handleVaultError,
+  markLocked,
+  toastVaultError,
+  useVaultMutation,
+} from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
 import {
   hostBlock,
@@ -188,12 +193,16 @@ export function plural(count: number): number {
 export interface Joining {
   changes: MemberChange[];
   name: string;
-  projects: string[];
+  projects: { id: string; name: string }[];
 }
 
 /** `members` into `into`, those it doesn't hold yet. */
 export function joiningInto(into: Project, members: ProjectMember[], name: string): Joining {
-  return { changes: joins([into], members), name, projects: [into.name] };
+  return {
+    changes: joins([into], members),
+    name,
+    projects: [{ id: into.id, name: into.name }],
+  };
 }
 
 /** The config, keys and environment as they are now, fetched again when stale. */
@@ -209,47 +218,84 @@ async function library() {
 }
 
 /**
- * `changes` without those that can't be made now: into a project deleted
- * meanwhile, or of a server or key no longer there (the backend doesn't
- * know which exist).
+ * `changes` split by what can be made now: not into a project deleted
+ * meanwhile (`gone`, by id), nor of a server or key no longer there (the
+ * backend doesn't know which exist; the library is read only when the
+ * changes name one).
  */
-async function stillPossible(changes: readonly MemberChange[]): Promise<MemberChange[]> {
-  const [projects, now] = await Promise.all([api.projectsList(), library()]);
+async function stillPossible(
+  changes: readonly MemberChange[],
+): Promise<{ possible: MemberChange[]; gone: string[] }> {
+  const items = changes.some((c) => c.member.type === 'host' || c.member.type === 'key');
+  const [projects, now] = await Promise.all([api.projectsList(), items ? library() : null]);
   const live = new Set(projects.map((project) => project.id));
-  return changes.filter((change) => {
+  const gone = [...new Set(changes.map((c) => c.project))].filter((id) => !live.has(id));
+  const possible = changes.filter((change) => {
     if (!live.has(change.project)) return false;
-    if (change.member.type === 'host')
-      return hostBlock(now.hosts, change.member.alias) !== undefined;
+    if (change.member.type === 'host') {
+      // Any block that lists the name: one that lists a wildcard too
+      // (`Host web *.corp`) is still that server.
+      const alias = change.member.alias.toLowerCase();
+      return (
+        now?.hosts.some(
+          (h) => h.kind === 'host' && h.patterns.some((p) => p.toLowerCase() === alias),
+        ) ?? false
+      );
+    }
     if (change.member.type === 'key') {
       const fingerprint = change.member.fingerprint;
-      return now.keys.some((key) => key.fingerprint === fingerprint);
+      return now?.keys.some((key) => key.fingerprint === fingerprint) ?? false;
     }
     return true;
   });
+  return { possible, gone };
+}
+
+/** A join's failure that trying again won't fix: a project full, or its record too large. */
+function isFull(error: { code: string; message: string }): boolean {
+  return error.code === 'unsupported' || /at most|too large/.test(error.message);
 }
 
 /**
  * Puts what a dialog just made into the projects chosen in its Project
  * field, with what it needs, as one change; the dialog's own toast says it
- * was made, its field where. What can't go in now (a project deleted
- * meanwhile, a server gone) is left out. The vault may have locked while
- * the dialog was open (New server and Generate key don't use it): then it
- * asks to unlock, and goes on. A failure says what was saved and what
- * wasn't; Try again where trying again can help.
+ * was made, its field where. What can't go in now is left out: a server or
+ * key gone quietly, a project deleted meanwhile said. The vault may have
+ * locked while the dialog was open (New server and Generate key don't use
+ * it): then it asks to unlock, and goes on. A failure says what was saved
+ * and what wasn't; Try again where trying again can help.
  */
 export function useJoinMade() {
   const { t } = useTranslation();
   const list = useListFormat();
   const dialogs = useDialogs();
-  const into = ({ projects }: Joining) =>
-    t('projects.attach.projects', { count: plural(projects.length), list: list(projects) });
+  const phrase = (names: readonly string[]) =>
+    t('projects.attach.projects', { count: plural(names.length), list: list([...names]) });
+  const into = ({ projects }: Joining) => phrase(projects.map((project) => project.name));
+  const titleOf = (joining: Joining, names?: readonly string[]) =>
+    t('projects.attach.notJoined', {
+      name: joining.name,
+      projects: names ? phrase(names) : into(joining),
+    });
   const join = useVaultMutation(
     async ({ changes }: Joining) => {
-      const possible = await stillPossible(changes);
-      return possible.length > 0 ? api.projectsSetMembers(possible) : [];
+      const { possible, gone } = await stillPossible(changes);
+      const made = possible.length > 0 ? await api.projectsSetMembers(possible) : [];
+      return { made, gone };
     },
     {
-      onSuccess: () => void refreshSuggestions(),
+      onSuccess: ({ gone }, joining) => {
+        void refreshSuggestions();
+        if (gone.length === 0) return;
+        // Deleted while the item was being made: said, not left out quietly.
+        const names = joining.projects
+          .filter((project) => gone.includes(project.id))
+          .map((project) => project.name);
+        toast.error(titleOf(joining, names), {
+          ...ASK_TOAST,
+          description: t('projects.attach.joinGone'),
+        });
+      },
       onError: (error, joining) => {
         if (error.code === 'vault_locked') {
           markLocked();
@@ -261,24 +307,31 @@ export function useJoinMade() {
           });
           return true;
         }
-        // A conflict or a cancel: said as any vault change says it.
-        if (error.code === 'conflict' || error.code === 'cancelled') return false;
-        const title = t('projects.attach.notJoined', {
-          name: joining.name,
-          projects: into(joining),
-        });
+        const retry = { label: t('common.retry'), onClick: () => join.mutate(joining) };
         if (error.code === 'not_found') {
-          toast.error(title, { ...ASK_TOAST, description: t('projects.attach.joinGone') });
-        } else if (error.code === 'unsupported' || /at most/.test(error.message)) {
-          toast.error(title, {
+          toast.error(titleOf(joining), {
             ...ASK_TOAST,
-            description: t('projects.attach.joinFull', { project: list(joining.projects) }),
+            description: t('projects.attach.joinGone'),
           });
+        } else if (isFull(error)) {
+          const [only] = joining.projects;
+          toast.error(titleOf(joining), {
+            ...ASK_TOAST,
+            description:
+              joining.projects.length === 1 && only
+                ? t('projects.attach.joinFull', { project: only.name })
+                : t('projects.attach.joinFullSome'),
+          });
+        } else if (error.code === 'conflict' || error.code === 'cancelled') {
+          // Said as any vault change says it (a conflict reads the vault
+          // again), and that the item isn't in the project yet.
+          handleVaultError(t, error);
+          toast.error(titleOf(joining), { ...ASK_TOAST, action: retry });
         } else {
-          toast.error(title, {
+          toast.error(titleOf(joining), {
             ...ASK_TOAST,
             description: errorMessage(t, error),
-            action: { label: t('common.retry'), onClick: () => join.mutate(joining) },
+            action: retry,
           });
         }
         return true;

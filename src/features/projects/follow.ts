@@ -78,7 +78,9 @@ export function jumpHosts(proxyJump: string | null): string[] {
 
 /**
  * The block a host name names: the first that lists it, not a wildcard, as
- * ssh reads them; names compared in any case, as ssh compares them.
+ * ssh reads them; names compared in any case, as ssh compares them. A block
+ * that lists a wildcard too (`Host web *.corp`) holds for other servers as
+ * well: what it needs isn't followed, as with `Host *`.
  */
 export function hostBlock(hosts: readonly HostEntry[], alias: string): HostEntry | undefined {
   const wanted = alias.toLowerCase();

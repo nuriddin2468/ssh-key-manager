@@ -24,6 +24,7 @@
 
 pub mod bridge;
 mod external;
+mod host_key;
 mod local;
 pub mod shells;
 pub(crate) mod store;
@@ -32,6 +33,7 @@ pub mod types;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -50,6 +52,7 @@ use time::format_description::well_known::Rfc3339;
 
 pub use self::bridge::Bridge;
 pub use self::external::open_external;
+use self::host_key::HostKeyWatch;
 use self::store::VaultStore;
 use self::text::Resolved;
 use self::types::{OpenOptions, Phase, PromptAnswer, SessionState, TerminalEvent, TerminalInfo};
@@ -100,6 +103,9 @@ pub struct Terminals {
     sessions: Mutex<HashMap<u32, Arc<Terminal>>>,
     /// Where sessions record signing in and failing; `None` in tests.
     history: Option<Arc<History>>,
+    /// The user's `known_hosts`, whose changed keys local shells point out
+    /// ([`host_key`]); `None` in tests.
+    known_hosts: Option<PathBuf>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -107,9 +113,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Terminals {
-    pub fn new(history: Arc<History>) -> Self {
+    pub fn new(history: Arc<History>, known_hosts: PathBuf) -> Self {
         Self {
             history: Some(history),
+            known_hosts: Some(known_hosts),
             ..Self::default()
         }
     }
@@ -330,6 +337,8 @@ pub struct Terminal {
     /// Closed by the user: ends as "ended", whatever the exit status.
     closing: AtomicBool,
     progress: Mutex<Progress>,
+    /// A local shell's `ssh` refusing a server whose key changed.
+    host_keys: Option<Mutex<HostKeyWatch>>,
     /// The list it is in, which also keeps the connection history; empty
     /// for detached sessions.
     terminals: std::sync::Weak<Terminals>,
@@ -385,6 +394,11 @@ impl Terminal {
             Phase::Connecting
         };
         info.phase = phase;
+        let host_keys = terminals
+            .upgrade()
+            .and_then(|list| list.known_hosts.clone())
+            .filter(|_| local)
+            .map(|known_hosts| Mutex::new(HostKeyWatch::new(known_hosts)));
 
         let terminal = Arc::new(Self {
             info: Mutex::new(info),
@@ -401,6 +415,7 @@ impl Terminal {
                 connected_at: local.then(Instant::now),
                 tail: Vec::new(),
             }),
+            host_keys,
             terminals,
         });
         if local {
@@ -495,6 +510,13 @@ impl Terminal {
             self.connected(false);
         }
         self.sink.output(chunk);
+        let changed = self
+            .host_keys
+            .as_ref()
+            .and_then(|watch| lock(watch).read(chunk));
+        if let Some(changed) = changed {
+            self.sink.event(&TerminalEvent::HostKeyChanged { changed });
+        }
     }
 
     /// The remote session started: tell the UI what signing in used, then

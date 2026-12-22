@@ -8,6 +8,10 @@
 // - gitlab.com: asks for a key passphrase, greets and exits;
 // - legacy-nas: fails, its host key changed;
 // - old-vpn: fails, the server can't be reached.
+//
+// In a local shell, `ssh 192.168.1.20` (or `user@192.168.1.20`) stops on a
+// changed host key, so the tab's banner shows; `ssh` to anything else is
+// refused.
 
 import type { FailReason } from '@/bindings/FailReason';
 import type { HostEntry } from '@/bindings/HostEntry';
@@ -317,6 +321,13 @@ function command(session: Session, line: string) {
     case 'whoami':
       out(user);
       break;
+    case 'ssh':
+      if (session.vars) {
+        localSsh(session, line);
+        break;
+      }
+      out('-bash: ssh: command not found');
+      break;
     case 'env':
     case 'printenv':
       for (const [key, value] of session.vars ?? [['SHELL', '/bin/bash']]) {
@@ -343,6 +354,37 @@ function command(session: Session, line: string) {
       out(`-bash: ${name}: command not found`);
   }
   prompt(session);
+}
+
+/** `ssh` typed in a local shell: 192.168.1.20's key has changed. */
+function localSsh(session: Session, line: string) {
+  const target = line.trim().split(/\s+/).at(-1) ?? '';
+  const host = target.slice(target.lastIndexOf('@') + 1);
+  const out = (text: string) => write(session, `${text}\r\n`);
+  if (host !== '192.168.1.20') {
+    out(`ssh: connect to host ${host} port 22: Connection refused`);
+    return;
+  }
+  const fingerprint = 'SHA256:N3wServerKeyAfterReinstall0000000000000000';
+  const frame = '@'.repeat(59);
+  for (const text of [
+    frame,
+    '@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @',
+    frame,
+    'IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!',
+    'Someone could be eavesdropping on you right now (man-in-the-middle attack)!',
+    'It is also possible that a host key has just been changed.',
+    'The fingerprint for the ED25519 key sent by the remote host is',
+    `${fingerprint}.`,
+    'Please contact your system administrator.',
+    'Add correct host key in /Users/dev/.ssh/known_hosts to get rid of this message.',
+    'Offending RSA key in /Users/dev/.ssh/known_hosts:18',
+    `Host key for ${host} has changed and you have requested strict checking.`,
+    'Host key verification failed.',
+  ]) {
+    out(text);
+  }
+  session.emit({ type: 'hostKeyChanged', changed: { host, port: null, fingerprint } });
 }
 
 /** The shell's line editing: echo, backspace, Ctrl+C, Enter. */

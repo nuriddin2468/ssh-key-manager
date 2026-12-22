@@ -821,7 +821,9 @@ impl Sink for TunnelSink {
                     *prompt = None;
                 }
             }
-            TerminalEvent::State { .. } | TerminalEvent::Saved { .. } => return,
+            TerminalEvent::State { .. }
+            | TerminalEvent::Saved { .. }
+            | TerminalEvent::HostKeyChanged { .. } => return,
         }
         tunnels.changed();
     }

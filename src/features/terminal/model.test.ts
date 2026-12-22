@@ -125,6 +125,21 @@ describe('tab state', () => {
     expect(refused.keyChanged).toBe(false);
   });
 
+  it('keeps the server a local shell’s ssh refused for its banner', () => {
+    const shell = tab('zsh', { local: { shell: null } });
+    const changed = { host: '192.168.81.125', port: null, fingerprint: 'SHA256:Wcoo7' };
+    const warned = applyEvent(shell, { type: 'hostKeyChanged', changed }, true);
+    expect(warned.keyWarning).toEqual(changed);
+    expect(warned.keyChanged).toBe(false);
+    // The shell goes on: the banner stays.
+    const ended = applyEvent(
+      warned,
+      { type: 'state', state: { phase: 'ended', exitCode: 0, durationSecs: 9 } },
+      true,
+    );
+    expect(ended.keyWarning).toEqual(changed);
+  });
+
   it('picks the next tab when the active one closes', () => {
     const [a, b, c] = [tab('a'), tab('b'), tab('c')];
     expect(afterClose([a, b, c], b.key, b.key)).toEqual({ tabs: [a, c], active: c.key });

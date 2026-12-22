@@ -16,6 +16,8 @@ import { type KnownHostsRemoval, removalOf } from './removal';
 
 interface CheckHostKeyDialogProps {
   initialHost: string;
+  /** `null` or left out: port 22. */
+  initialPort?: number | null;
   /** Asks to remove the saved keys that no longer match. */
   onRemove: (removal: KnownHostsRemoval) => void;
   onDone: () => void;
@@ -49,11 +51,16 @@ const RESULT = {
 } as const;
 
 /** Compares the key a server offers now with the saved one (`ssh-keyscan`). */
-export function CheckHostKeyDialog({ initialHost, onRemove, onDone }: CheckHostKeyDialogProps) {
+export function CheckHostKeyDialog({
+  initialHost,
+  initialPort,
+  onRemove,
+  onDone,
+}: CheckHostKeyDialogProps) {
   const { t } = useTranslation();
   const failure = useShowError();
   const [host, setHost] = useState(initialHost);
-  const [port, setPort] = useState('');
+  const [port, setPort] = useState(initialPort ? String(initialPort) : '');
   const [result, setResult] = useState<HostKeyCheck | null>(null);
   const check = useAppMutation(
     (vars: { host: string; port: number | null }) => api.checkHostKey(vars.host, vars.port),

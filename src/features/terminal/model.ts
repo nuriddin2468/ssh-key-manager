@@ -3,6 +3,7 @@
 // be tested on its own.
 
 import type { TFunction } from 'i18next';
+import type { ChangedHostKey } from '@/bindings/ChangedHostKey';
 import type { Diagnosis } from '@/bindings/Diagnosis';
 import type { FailReason } from '@/bindings/FailReason';
 import type { Failure } from '@/bindings/Failure';
@@ -57,6 +58,8 @@ export interface Tab {
   banner: SignIn | null;
   /** The "key has changed" alert waits to be seen. */
   keyChanged: boolean;
+  /** A local shell's `ssh` refused this server, whose key changed: its banner shows. */
+  keyWarning: ChangedHostKey | null;
   cols: number;
   rows: number;
 }
@@ -76,6 +79,7 @@ export function newTab(alias: string, local?: LocalShell): Tab {
     promptOpen: false,
     banner: null,
     keyChanged: false,
+    keyWarning: null,
     cols: 100,
     rows: 30,
   };
@@ -112,6 +116,8 @@ export function applyEvent(tab: Tab, event: TerminalEvent, showPrompt: boolean):
       return tab.prompt?.id === event.id ? { ...tab, prompt: null, promptOpen: false } : tab;
     case 'saved':
       return tab;
+    case 'hostKeyChanged':
+      return { ...tab, keyWarning: event.changed };
   }
 }
 

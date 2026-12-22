@@ -23,7 +23,7 @@ import { HostPicker } from './HostPicker';
 import { hostIdOf, isLive, phaseLabel, type Tab } from './model';
 import { PromptDialog } from './PromptDialog';
 import { panelId, SessionTabs, tabId } from './SessionTabs';
-import { FindBar, LoginBanner, SessionView, StatusBar } from './SessionView';
+import { FindBar, KeyChangedBanner, LoginBanner, SessionView, StatusBar } from './SessionView';
 import { defaultShell, shellName, useShells } from './shells';
 import { useTerminals } from './TerminalProvider';
 
@@ -41,7 +41,7 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
   const tab = tabs.find((item) => item.key === active) ?? null;
   const [closing, setClosing] = useState<{ tab: Tab; keepTab: boolean } | null>(null);
   const [findOpen, setFindOpen] = useState(false);
-  const [checking, setChecking] = useState<string | null>(null);
+  const [checking, setChecking] = useState<{ host: string; port: number | null } | null>(null);
   const [toRemove, setToRemove] = useState<KnownHostsRemoval | null>(null);
 
   const remove = useAppMutation(api.removeKnownHosts, {
@@ -131,6 +131,14 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
               describe={(item) => phaseLabel(t, item)}
             />
             <LoginBanner tab={tab} onDismiss={() => terminals.dismissBanner(tab.key)} />
+            <KeyChangedBanner
+              tab={tab}
+              onCompare={() => {
+                if (tab.keyWarning) setChecking(tab.keyWarning);
+                terminals.dismissKeyWarning(tab.key);
+              }}
+              onDismiss={() => terminals.dismissKeyWarning(tab.key)}
+            />
             <div
               role="tabpanel"
               id={panelId(tab.key)}
@@ -144,7 +152,7 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
                 onShowPrompt={() => terminals.setPromptOpen(tab.key, true)}
                 onReconnect={(options) => terminals.reconnect(tab.key, options)}
                 onCloseTab={() => terminals.close(tab.key)}
-                onCompare={() => setChecking(tab.info?.host ?? tab.alias)}
+                onCompare={() => setChecking({ host: tab.info?.host ?? tab.alias, port: null })}
                 host={hostEntry}
                 onFixInHost={
                   hostId === undefined
@@ -247,7 +255,7 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
         onConfirm={() => {
           if (!tab) return;
           terminals.dismissKeyChanged(tab.key);
-          setChecking(tab.info?.host ?? tab.alias);
+          setChecking({ host: tab.info?.host ?? tab.alias, port: null });
         }}
       />
 
@@ -257,7 +265,8 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
       >
         {checking !== null ? (
           <CheckHostKeyDialog
-            initialHost={checking}
+            initialHost={checking.host}
+            initialPort={checking.port}
             onRemove={setToRemove}
             onDone={() => setChecking(null)}
           />

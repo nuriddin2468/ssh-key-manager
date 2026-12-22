@@ -63,6 +63,21 @@ pub enum TerminalEvent {
         /// `None` when it was saved.
         error: Option<ErrorCode>,
     },
+    /// In a local shell, `ssh` refused a server whose key changed; the key
+    /// saved for it is in the user's `known_hosts`.
+    HostKeyChanged { changed: ChangedHostKey },
+}
+
+/// A server `ssh` refused because its key is not the saved one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub struct ChangedHostKey {
+    pub host: String,
+    /// `None` for port 22.
+    pub port: Option<u16>,
+    /// The key the server sent: `SHA256:…`.
+    pub fingerprint: Option<String>,
 }
 
 /// A session's state.

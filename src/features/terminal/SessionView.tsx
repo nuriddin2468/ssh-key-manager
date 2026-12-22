@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { AlertOctagon, Check, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
@@ -349,6 +349,60 @@ export function LoginBanner({ tab, onDismiss }: { tab: Tab; onDismiss: () => voi
       >
         <X aria-hidden="true" className="size-3.5" strokeWidth={2.2} />
       </button>
+    </div>
+  );
+}
+
+/**
+ * A local shell's `ssh` refused a server whose key changed: offers to compare
+ * the key and remove the saved one. Stays until hidden or acted on.
+ */
+export function KeyChangedBanner({
+  tab,
+  onCompare,
+  onDismiss,
+}: {
+  tab: Tab;
+  onCompare: () => void;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  const changed = tab.keyWarning;
+  if (!changed) return null;
+  const host = changed.port === null ? changed.host : `[${changed.host}]:${changed.port}`;
+  return (
+    <div
+      role="status"
+      className="mx-3 mt-2.5 flex animate-fade-in flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-[11px] border border-critical-solid/30 bg-critical-solid/10 px-3 py-2"
+    >
+      <AlertOctagon
+        aria-hidden="true"
+        className="size-[15px] shrink-0 text-critical"
+        strokeWidth={2.2}
+      />
+      {/* Narrow, the buttons go under the text rather than squeezing it. */}
+      <span className="min-w-0 flex-[1_1_14rem] font-medium" style={{ overflowWrap: 'anywhere' }}>
+        {t('terminal.local.keyChanged', { host })}
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-1">
+        <Button
+          variant="danger"
+          size="sm"
+          // On the banner's tint the usual red is too faint to read.
+          className="bg-critical-solid/[0.14] font-semibold text-critical-strong"
+          onClick={onCompare}
+        >
+          {t('terminal.failed.compare')}
+        </Button>
+        <button
+          type="button"
+          aria-label={t('terminal.banner.dismiss')}
+          onClick={onDismiss}
+          className="pressable grid size-6 shrink-0 place-items-center rounded-md text-critical hover:bg-fill"
+        >
+          <X aria-hidden="true" className="size-3.5" strokeWidth={2.2} />
+        </button>
+      </span>
     </div>
   );
 }

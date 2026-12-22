@@ -3173,6 +3173,7 @@ const uz = {
       folderMissing: 'Bu papka yoki uning loyihasi endi bu kompyuterda yoʻq.',
       secretsDeclined:
         'Ishga tushirilmadi: siz unga muhitning maxfiy qiymatlarini bermaslikni tanladingiz.',
+      keyChanged: '{{host}} kaliti oʻzgargan, shuning uchun ssh ulanmadi.',
       status: {
         connecting: 'ishga tushmoqda…',
         connected: 'ishlamoqda',

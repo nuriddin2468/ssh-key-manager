@@ -6,7 +6,8 @@
 //! folder.
 //!
 //! Such a session starts connected, asks nothing through askpass and stays
-//! out of the connection history.
+//! out of the connection history. Its output is read for `ssh` refusing a
+//! server whose key changed ([`host_key`](super::host_key)).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -105,7 +106,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
-    use crate::terminal::types::{SessionState, TerminalEvent};
+    use crate::terminal::types::{ChangedHostKey, SessionState, TerminalEvent};
 
     #[derive(Default)]
     struct Collect {
@@ -176,5 +177,79 @@ mod tests {
                 state: SessionState::Ended { .. }
             })
         ));
+    }
+
+    /// `ssh` in the shell refusing a server whose saved key changed: the
+    /// session says which server.
+    #[test]
+    fn a_local_shell_points_out_a_changed_host_key() {
+        let home = tempfile::tempdir().unwrap();
+        let known_hosts = home.path().join("known_hosts");
+        std::fs::write(
+            &known_hosts,
+            "192.168.81.125 ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIBIZFNq0hlvHGZ/oas65Ba4jkcFEy3dX/aRZy70M73oL\n",
+        )
+        .unwrap();
+        let file = known_hosts.display();
+        std::fs::write(
+            home.path().join("ssh-said.txt"),
+            format!(
+                "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+                 @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n\
+                 @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+                 The fingerprint for the ED25519 key sent by the remote host is\n\
+                 SHA256:Wcoo7TZEoINv2CecJhtvMHGAvHdLmhbTSD1c3evjYkw.\n\
+                 Offending ECDSA key in {file}:1\n\
+                 Host key for 192.168.81.125 has changed and you have requested strict checking.\n\
+                 Host key verification failed.\n"
+            ),
+        )
+        .unwrap();
+        let terminals = Arc::new(Terminals {
+            known_hosts: Some(known_hosts.clone()),
+            ..Terminals::default()
+        });
+        let sink = Arc::new(Collect::default());
+        let shell = crate::terminal::shells::find(None).unwrap();
+        let info = terminals
+            .open_local(
+                "shell",
+                &shell,
+                &[],
+                home.path(),
+                (80, 24),
+                Arc::clone(&sink) as Arc<dyn Sink>,
+            )
+            .unwrap();
+        terminals
+            .write(info.id, b"cat ssh-said.txt; exit\n".to_vec())
+            .unwrap();
+        let started = Instant::now();
+        while !terminals.list().is_empty() {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "the shell didn't end"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let changed: Vec<_> = sink
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|event| match event {
+                TerminalEvent::HostKeyChanged { changed } => Some(changed.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            changed,
+            [ChangedHostKey {
+                host: "192.168.81.125".into(),
+                port: None,
+                fingerprint: Some("SHA256:Wcoo7TZEoINv2CecJhtvMHGAvHdLmhbTSD1c3evjYkw".into()),
+            }]
+        );
     }
 }

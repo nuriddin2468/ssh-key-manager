@@ -35,6 +35,7 @@
 
 mod auto;
 pub mod chat;
+mod computer_keys;
 mod get_app;
 pub mod history;
 mod invite;
@@ -45,6 +46,7 @@ pub mod prompt;
 pub mod sync_prompt;
 
 pub use self::auto::AutoNote;
+use self::computer_keys::{ComputerKeysSeen, LossKept};
 use self::phone_keys::PhoneKeySeen;
 pub use self::phone_keys::{LostPhone, PhoneKeyState};
 
@@ -265,6 +267,9 @@ pub struct MyDevice {
     /// Where that key stands on this computer, for another of the user's
     /// phones.
     pub key_state: Option<PhoneKeyState>,
+    /// The SSH keys a computer has, as its record tells; `None` for a phone
+    /// and for one that hasn't told.
+    pub ssh_keys: Option<vault::ComputerKeys>,
     /// What the last sync with it left for this computer's user: changes
     /// put off and conflicts, for a sync by hand to review.
     pub waits: Option<DeviceWaits>,
@@ -309,6 +314,14 @@ struct Settings {
     /// when it was lost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     handled_lost: Vec<String>,
+    /// The SSH keys this computer saw for each of the user's others (see
+    /// `computer_keys`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    computer_keys: Vec<ComputerKeysSeen>,
+    /// The devices marked lost here, kept outside the vault: an older vault
+    /// file put back doesn't make them the user's again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lost: Vec<LossKept>,
     /// The devices a notification said today that changes wait from: key
     /// and local date, today's only.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -329,6 +342,7 @@ pub struct Nearby {
     code_shown: AtomicBool,
     chats: chat::Chats,
     auto: auto::Auto,
+    records: computer_keys::Records,
     /// Tests: whether a vault is open, and one on disk, in place of the
     /// app's.
     #[cfg(test)]
@@ -571,6 +585,7 @@ impl Nearby {
             code_shown: AtomicBool::new(false),
             chats: chat::Chats::default(),
             auto: auto::Auto::default(),
+            records: computer_keys::Records::default(),
             #[cfg(test)]
             test_vault: Mutex::new(None),
             #[cfg(test)]
@@ -597,8 +612,22 @@ impl Nearby {
         app.listen_any(crate::watcher::EVENT, move |_| {
             if let Some(nearby) = nearby.upgrade() {
                 nearby.auto_files();
+                nearby.records_due(true);
             }
         });
+        // The vault opened, or its file changed: what it says of the user's
+        // devices may be out of date.
+        for (event, keys) in [
+            (crate::vault::UNLOCKED_EVENT, true),
+            (crate::vault_watcher::EVENT, false),
+        ] {
+            let nearby = Arc::downgrade(self);
+            app.listen_any(event, move |_| {
+                if let Some(nearby) = nearby.upgrade() {
+                    nearby.records_due(keys);
+                }
+            });
+        }
         if let Some(state) = app.try_state::<Shared>() {
             let nearby = Arc::downgrade(self);
             state.vault.on_save(move || {
@@ -611,6 +640,7 @@ impl Nearby {
         Arc::clone(self).watch_presence();
         Arc::clone(self).watch_chats();
         Arc::clone(self).watch_auto();
+        Arc::clone(self).watch_records();
     }
 
     /// Drops the other device's copy of the vault, if a sync holds one,
@@ -1300,6 +1330,7 @@ impl Nearby {
                         .filter(|_| phone && device.key != me)
                         .map(|key| phone_keys::key_state(&seen, &device.key, &key.fingerprint)),
                     ssh_key: device.ssh_key,
+                    ssh_keys: device.ssh_keys,
                     reachable,
                     learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),
                     key: device.key,
@@ -2678,6 +2709,11 @@ impl Device for AppSide<'_> {
             .slot(self.id)
             .as_mut()
             .is_some_and(|slot| slot.view.phone);
+        // Before it is written: a look at the records in between would mark
+        // it lost again.
+        self.nearby
+            .forget_loss(&peer)
+            .map_err(|_| PairingFailure::NotSaved)?;
         self.write(|vault| {
             let mine = vault.add_own_device(&me, &my_name)?;
             let theirs = if phone {
@@ -2746,6 +2782,8 @@ impl Device for AppSide<'_> {
 
 impl SyncStore for AppSide<'_> {
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
+        // The other device hears of this computer's keys as they are now.
+        self.nearby.tend_records(true);
         let (state, _) = self.context()?;
         let identity = self.nearby.identity().map_err(|_| PairingFailure::Broken)?;
         let config = SshConfig::load(&state.paths.config).map_err(|_| PairingFailure::NotSaved)?;
@@ -2764,7 +2802,7 @@ impl SyncStore for AppSide<'_> {
 
     fn sync_write(
         &self,
-        _peer: PeerKey,
+        peer: PeerKey,
         write: &SyncWrite,
         done: &mut Wrote,
     ) -> Result<(), PairingFailure> {
@@ -2797,6 +2835,10 @@ impl SyncStore for AppSide<'_> {
                 log::warn!("nearby: devices learned of were not noted: {error}");
             }
         }
+        if let Some(keys) = vault::told_keys(&write.devices, &peer) {
+            self.nearby.heard_keys(&peer, &keys);
+        }
+        self.nearby.records_due(false);
         if let Some(app) = self.nearby.app.get() {
             if devices {
                 let _ = app.emit(DEVICES_EVENT, ());

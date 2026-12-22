@@ -5,16 +5,17 @@
 //!   A phone writes its own ([`Vault::set_own_ssh_key`]), so that a computer
 //!   can offer to put it on the servers it reaches. It is read leniently: a
 //!   value that isn't one plain public key is as good as none, and never
-//!   makes the record one a sync refuses.
+//!   makes the record one a sync refuses. A computer tells its keys in
+//!   `sshKeys` instead (`computer_keys`).
 //! - `lost`: on a tombstone, when the device was marked lost
 //!   ([`Vault::mark_lost`]). Such a tombstone keeps the device's name, kind
-//!   and key, so the user's other computers can take the key off the
-//!   servers they reach too.
+//!   and keys, so the user's other computers can take them off the servers
+//!   they reach too.
 //!
 //! Versions that don't know these fields (0.11.0) keep them with the record
 //! and pass them on; to them a lost device is a removed one.
 
-use super::{DeviceKind, Stored, time};
+use super::{ComputerKeys, DeviceKind, Stored, time};
 use crate::authorized_keys;
 use crate::p2p::{Identity, PeerKey};
 use crate::vault::{Vault, rfc3339};
@@ -49,8 +50,11 @@ pub struct LostDevice {
     pub kind: DeviceKind,
     /// When it was marked lost: RFC 3339, UTC.
     pub lost: String,
-    /// The SSH key it had, to take off servers; `None` if it had none.
+    /// The SSH key a phone had, to take off servers; `None` if it had none.
     pub ssh_key: Option<DeviceSshKey>,
+    /// The SSH keys a computer had, as its record told last; `None` if it
+    /// never told.
+    pub ssh_keys: Option<ComputerKeys>,
 }
 
 /// `line` as a device's SSH key, if it is one: a single public key with no
@@ -87,15 +91,16 @@ impl Stored {
     }
 
     /// The tombstone of this device, removed at `now`: its name, kind and
-    /// SSH key kept, and `lost` too when it was lost.
-    pub(super) fn tombstone(&self, now: String, lost: bool) -> Self {
+    /// SSH keys kept, and when it was `lost` if it was.
+    pub(super) fn tombstone(&self, now: String, lost: Option<&str>) -> Self {
         let mut rest = serde_json::Map::new();
-        if lost {
-            rest.insert(LOST.to_owned(), Value::String(now.clone()));
+        if let Some(lost) = lost {
+            rest.insert(LOST.to_owned(), Value::String(lost.to_owned()));
         }
         if let Some(key) = self.ssh_key() {
             rest.insert(SSH_KEY.to_owned(), Value::String(key.line));
         }
+        self.keep_ssh_keys(&mut rest);
         Self {
             name: self.name.clone(),
             added: String::new(),
@@ -136,33 +141,53 @@ impl Vault {
         Ok(true)
     }
 
-    /// Marks the phone `key` (standard base64) lost: it is removed from the
+    /// Marks the device `key` (standard base64) lost: it is removed from the
     /// user's devices as [`Self::remove_own_device`] removes one, and its
-    /// tombstone keeps its name, kind and SSH key, so the user's other
-    /// computers learn of the key to take off servers. A phone removed
-    /// before can still be marked lost, with the key its tombstone kept.
-    /// Returns the lost device, or `None` when `key` is no phone of the
-    /// user's, or one marked lost already (then nothing changed).
+    /// tombstone keeps its name, kind and SSH keys, so the user's other
+    /// computers learn of the keys to take off servers. A device removed
+    /// before can still be marked lost, with the keys its tombstone kept.
+    /// Returns the lost device, or `None` when `key` is no device of the
+    /// user's, or one marked lost already (then nothing changed). The caller
+    /// makes sure that it isn't this device.
     pub fn mark_lost(&mut self, key: &str) -> Result<Option<LostDevice>> {
         if PeerKey::from_base64(key).is_err() {
             return Ok(None);
         }
-        let Some(stored) = self
-            .record(key)
-            .filter(|s| s.kind() == DeviceKind::Phone && s.lost().is_none())
-        else {
+        let Some(stored) = self.record(key).filter(|s| s.lost().is_none()) else {
             return Ok(None);
         };
         let now = rfc3339(keepass::db::Times::now());
-        let tombstone = stored.tombstone(now.clone(), true);
+        let tombstone = stored.tombstone(now.clone(), Some(&now));
         self.put(key, &tombstone)?;
         Ok(Some(LostDevice {
             key: key.to_owned(),
+            kind: stored.kind(),
             name: stored.name,
-            kind: DeviceKind::Phone,
             lost: now,
             ssh_key: tombstone.ssh_key(),
+            ssh_keys: tombstone.ssh_keys(),
         }))
+    }
+
+    /// Marks the device `key` lost again, as it was at `lost`, if it is one
+    /// of the user's devices: an older vault file put back has it as one,
+    /// and so may a file another computer writes to. One added after `lost`
+    /// is left alone: the user added it again, on another computer with the
+    /// same file. Returns whether anything changed (then the vault needs
+    /// saving).
+    pub fn mark_lost_again(&mut self, key: &str, lost: &str) -> Result<bool> {
+        let Some(when) = time(lost) else {
+            return Ok(false);
+        };
+        let Some(stored) = self
+            .record(key)
+            .filter(|s| s.removed.is_none() && time(&s.added).is_none_or(|added| added <= when))
+        else {
+            return Ok(false);
+        };
+        let now = rfc3339(keepass::db::Times::now());
+        self.put(key, &stored.tombstone(now, Some(lost)))?;
+        Ok(true)
     }
 
     /// The devices marked lost, here or on another device; the latest
@@ -180,6 +205,7 @@ impl Vault {
                     key: key.to_owned(),
                     lost: stored.lost()?.to_owned(),
                     ssh_key: stored.ssh_key(),
+                    ssh_keys: stored.ssh_keys(),
                     kind: stored.kind(),
                     name: stored.name,
                 })
@@ -193,7 +219,7 @@ impl Vault {
 /// Now, or a second after `previous` when that is later: a record changed
 /// here must win over the one it changes, even where a clock a little ahead
 /// dated that one.
-fn after(previous: &str) -> String {
+pub(super) fn after(previous: &str) -> String {
     let now = rfc3339(keepass::db::Times::now());
     match time(previous).map(|previous| previous + time::Duration::seconds(1)) {
         Some(next) if time(&now).is_some_and(|now| next > now) => next

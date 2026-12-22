@@ -1270,6 +1270,15 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   peer with the same vault checks it in constant time, and it can't be replayed in
   another session. A new recovery key replaces the key, so a computer that is gone
   fails the check.
+- **The keys a computer has.** Each computer writes into its own record the public halves
+  of its SSH keys (`sshKeys`), by itself: once the vault is unlocked, when `~/.ssh`
+  changes, and before a sync. These are the key pairs in `~/.ssh`, with their file names,
+  and the keys its SSH agents list; never a comment, a path or anything private. The
+  record is in the encrypted vault and goes only to the user's own devices. At most 16 keys
+  and 8 KiB are told; `sshKeysMore` says that there are, or may be, others. A record that
+  names something else than a key loses that entry, not the sync. Each computer remembers
+  outside the vault, in `nearby.json`, every key it saw in another's record, and what that
+  computer said itself in a sync, as any own device can send another's record.
 - **Adding a device.** The computer with the vault connects to the other. Both users
   compare the code, always, even between contacts; then the first user confirms with
   Touch ID / Windows Hello or the master password. Only the app's own check of either

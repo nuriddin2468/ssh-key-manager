@@ -21,7 +21,8 @@ use tauri::Emitter;
 use super::{DEVICES_EVENT, Nearby, Settings};
 use crate::error::{AppError, AppResult};
 
-/// The most phone keys and lost phones remembered; the oldest go first.
+/// The most phone keys, computers and lost devices remembered; the oldest go
+/// first.
 const KEPT: usize = 64;
 
 /// One of the user's phones that was marked lost, here or on another
@@ -170,7 +171,7 @@ fn remember(list: &mut Vec<String>, value: String) {
     }
 }
 
-fn keep_latest<T>(list: &mut Vec<T>) {
+pub(super) fn keep_latest<T>(list: &mut Vec<T>) {
     let extra = list.len().saturating_sub(KEPT);
     list.drain(..extra);
 }
@@ -238,9 +239,12 @@ impl Nearby {
         let lost = state
             .vault
             .change(self.app()?, &state.backup_dir, |vault| {
-                Ok(vault.mark_lost(key)?)
-            })?
-            .ok_or_else(|| AppError::not_found("that device is not one of your phones"))?;
+                let lost = vault.mark_lost(key)?;
+                // A computer has no dialog of its own yet.
+                lost.filter(|device| device.kind == DeviceKind::Phone)
+                    .ok_or_else(|| AppError::not_found("that device is not one of your phones"))
+            })?;
+        self.keep_loss(key, &lost.lost);
         store::forget(&self.data_dir, &peer);
         self.devices_changed();
         self.reconcile_presence();
@@ -269,14 +273,14 @@ impl Nearby {
     }
 
     /// Changes the settings and saves them, with the lock held.
-    fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<()> {
+    pub(super) fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<()> {
         let mut inner = self.lock();
         let mut settings = inner.settings.clone();
         change(&mut settings);
         self.save(&mut inner, settings)
     }
 
-    fn devices_changed(&self) {
+    pub(super) fn devices_changed(&self) {
         if let Some(app) = self.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
         }
@@ -300,6 +304,7 @@ mod tests {
                 public_key: "ssh-ed25519 AAAA".to_owned(),
                 fingerprint: "SHA256:x".to_owned(),
             }),
+            ssh_keys: None,
         }
     }
 
@@ -382,6 +387,7 @@ mod tests {
                 public_key: "ssh-ed25519 AAAA".to_owned(),
                 fingerprint: fingerprint.to_owned(),
             }),
+            ssh_keys: None,
         }
     }
 

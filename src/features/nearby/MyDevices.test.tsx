@@ -54,6 +54,7 @@ function device(key: string, name: string, rest: Partial<MyDevice> = {}): MyDevi
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    sshKeys: null,
     waits: null,
     auto: null,
     ...rest,
@@ -102,6 +103,53 @@ describe('MyDevices', () => {
     api.nearbyLostPhones.mockResolvedValue([]);
     api.nearbySync.mockResolvedValue(undefined);
     api.nearbySetAuto.mockResolvedValue(status(true));
+  });
+
+  it('lists the public keys a computer told, and what it left out', async () => {
+    const user = userEvent.setup();
+    const key = (name: string | null, mark: string) => ({
+      publicKey: `ssh-ed25519 ${mark}`,
+      fingerprint: `SHA256:${mark}`,
+      name,
+      agent: name === null,
+      hardware: false,
+    });
+    const [me, imac, mini, thinkpad, pixel] = DEVICES as [
+      MyDevice,
+      MyDevice,
+      MyDevice,
+      MyDevice,
+      MyDevice,
+    ];
+    api.nearbyDevices.mockResolvedValue([
+      { ...me, sshKeys: { keys: [key('id_ed25519', 'a')], more: false } },
+      { ...imac, sshKeys: { keys: [key('work', 'b'), key(null, 'c')], more: true } },
+      { ...mini, sshKeys: { keys: [], more: false } },
+      thinkpad,
+      pixel,
+    ]);
+    show(status(false));
+
+    await user.click(within(await row('iMac')).getByRole('button', { name: '2 SSH keys: iMac' }));
+    const list = await screen.findByRole('dialog', { name: 'SSH keys' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(list).toHaveTextContent('workED25519SHA256:b');
+    expect(list).toHaveTextContent('In an SSH agent');
+    expect(list).toHaveTextContent('It may have others that couldn’t be listed.');
+    expect(list).toHaveTextContent('The private ones stay on iMac.');
+    await user.keyboard('{Escape}');
+
+    await user.click(
+      within(await row('macbook')).getByRole('button', { name: '1 SSH key: macbook' }),
+    );
+    const mine = await screen.findByRole('dialog', { name: 'SSH keys' });
+    expect(mine).toHaveTextContent('Your other devices see only these public keys.');
+    expect(mine).not.toHaveTextContent('It may have others');
+
+    // None is said; one that hasn't told, and a phone, say nothing.
+    expect(await row('Mac mini')).toHaveTextContent('No SSH keys');
+    expect(await row('ThinkPad')).not.toHaveTextContent('SSH key');
+    expect(await row('Pixel 9')).not.toHaveTextContent('SSH key');
   });
 
   it('turns automatic sync on with its own switch', async () => {

@@ -197,8 +197,7 @@ fn a_lost_phone_is_removed_and_its_tombstone_keeps_its_key() {
     let mut there = vault(&dir, "there");
     there.merge_own_devices(&here.device_records()).unwrap();
 
-    // Only a phone of the user's.
-    assert_eq!(here.mark_lost(&laptop.to_string()).unwrap(), None);
+    // Only a device of the user's.
     assert_eq!(here.mark_lost("not a key").unwrap(), None);
     assert_eq!(
         here.mark_lost(&Identity::generate().unwrap().public().to_string())
@@ -359,4 +358,29 @@ fn a_loss_takes_the_place_of_a_plain_removal_and_carries_the_key() {
     assert_eq!(later.name, "Pixel");
     assert_eq!(later.ssh_key.unwrap().line, NEW_KEY);
     assert!(c.is_removed_device(&other.public()));
+}
+
+#[test]
+fn a_lost_device_an_older_file_brings_back_is_marked_lost_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut here = vault(&dir, "here");
+    let laptop = Identity::generate().unwrap().public();
+    let key = laptop.to_string();
+    here.add_own_device(&laptop, "MacBook Air").unwrap();
+    let before = here.device_records();
+    let lost = here.mark_lost(&key).unwrap().unwrap();
+    // Lost already, or never one of the user's: nothing to do.
+    assert!(!here.mark_lost_again(&key, &lost.lost).unwrap());
+    let other = Identity::generate().unwrap().public().to_string();
+    assert!(!here.mark_lost_again(&other, &lost.lost).unwrap());
+
+    let mut older = vault(&dir, "older");
+    older.merge_own_devices(&before).unwrap();
+    assert!(!older.mark_lost_again(&key, "yesterday").unwrap());
+    // Lost before it was added: the user added it again since.
+    assert!(!older.mark_lost_again(&key, "2026-12-01T10:00:00Z").unwrap());
+    assert!(older.is_own_device(&laptop));
+    assert!(older.mark_lost_again(&key, "2099-12-01T10:00:00Z").unwrap());
+    assert!(older.is_removed_device(&laptop));
+    assert_eq!(older.lost_devices()[0].lost, "2099-12-01T10:00:00Z");
 }

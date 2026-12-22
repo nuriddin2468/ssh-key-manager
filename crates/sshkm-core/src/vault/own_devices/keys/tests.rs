@@ -384,3 +384,40 @@ fn a_lost_device_an_older_file_brings_back_is_marked_lost_again() {
     assert!(older.is_removed_device(&laptop));
     assert_eq!(older.lost_devices()[0].lost, "2099-12-01T10:00:00Z");
 }
+
+#[test]
+fn a_device_marked_lost_again_stays_where_it_was_added_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let phone = Identity::generate().unwrap().public();
+    let key = phone.to_string();
+    let live = |added: &str| {
+        vec![DeviceRecord {
+            key: key.clone(),
+            record: format!(
+                r#"{{"name":"Pixel","added":"{added}","modified":"{added}","kind":"phone"}}"#
+            ),
+        }]
+    };
+    // Lost on the 2nd, added again elsewhere on the 3rd; then an older file
+    // is put back here.
+    let mut elsewhere = vault(&dir, "elsewhere");
+    elsewhere
+        .merge_own_devices(&live("2026-12-03T10:00:00Z"))
+        .unwrap();
+    let mut older = vault(&dir, "older");
+    older
+        .merge_own_devices(&live("2026-12-01T10:00:00Z"))
+        .unwrap();
+    assert!(older.mark_lost_again(&key, "2026-12-02T10:00:00Z").unwrap());
+    elsewhere
+        .merge_own_devices(&older.device_records())
+        .unwrap();
+    assert!(elsewhere.is_own_device(&phone));
+    // Where it wasn't added again it goes.
+    let mut third = vault(&dir, "third");
+    third
+        .merge_own_devices(&live("2026-12-01T10:00:00Z"))
+        .unwrap();
+    third.merge_own_devices(&older.device_records()).unwrap();
+    assert!(third.is_removed_device(&phone));
+}

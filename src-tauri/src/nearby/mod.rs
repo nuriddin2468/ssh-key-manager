@@ -46,7 +46,7 @@ pub mod prompt;
 pub mod sync_prompt;
 
 pub use self::auto::AutoNote;
-use self::computer_keys::{ComputerKeysSeen, LossKept};
+use self::computer_keys::{AgentKeys, ComputerKeysSeen, LossKept};
 use self::phone_keys::PhoneKeySeen;
 pub use self::phone_keys::{LostPhone, PhoneKeyState};
 
@@ -318,6 +318,9 @@ struct Settings {
     /// `computer_keys`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     computer_keys: Vec<ComputerKeysSeen>,
+    /// What this computer's SSH agents held when they last said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    agent_keys: Vec<AgentKeys>,
     /// The devices marked lost here, kept outside the vault: an older vault
     /// file put back doesn't make them the user's again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2711,10 +2714,11 @@ impl Device for AppSide<'_> {
             .is_some_and(|slot| slot.view.phone);
         // Before it is written: a look at the records in between would mark
         // it lost again.
-        self.nearby
+        let loss = self
+            .nearby
             .forget_loss(&peer)
             .map_err(|_| PairingFailure::NotSaved)?;
-        self.write(|vault| {
+        let written = self.write(|vault| {
             let mine = vault.add_own_device(&me, &my_name)?;
             let theirs = if phone {
                 vault.add_own_phone(&peer, name)?
@@ -2722,7 +2726,14 @@ impl Device for AppSide<'_> {
                 vault.add_own_device(&peer, name)?
             };
             Ok(theirs || mine)
-        })?;
+        });
+        if let Err(error) = written {
+            // It is still lost.
+            if let Some(loss) = loss {
+                self.nearby.keep_loss(loss);
+            }
+            return Err(error);
+        }
         if let Some(app) = self.nearby.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
         }
@@ -2782,8 +2793,11 @@ impl Device for AppSide<'_> {
 
 impl SyncStore for AppSide<'_> {
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
-        // The other device hears of this computer's keys as they are now.
-        self.nearby.tend_records(true);
+        self.nearby.tend_for_sync();
+        // An older vault file may have had a lost device as the user's.
+        if !self.read(|vault| vault.is_own_device(&peer))? {
+            return Err(PairingFailure::NotOwn);
+        }
         let (state, _) = self.context()?;
         let identity = self.nearby.identity().map_err(|_| PairingFailure::Broken)?;
         let config = SshConfig::load(&state.paths.config).map_err(|_| PairingFailure::NotSaved)?;

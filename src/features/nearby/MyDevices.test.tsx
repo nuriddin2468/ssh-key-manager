@@ -135,8 +135,8 @@ describe('MyDevices', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(list).toHaveTextContent('workED25519SHA256:b');
     expect(list).toHaveTextContent('In an SSH agent');
-    expect(list).toHaveTextContent('It may have others that couldn’t be listed.');
-    expect(list).toHaveTextContent('The private ones stay on iMac.');
+    expect(list).toHaveTextContent('There may be others.');
+    expect(list).toHaveTextContent('Public keys only.');
     await user.keyboard('{Escape}');
 
     await user.click(
@@ -144,7 +144,7 @@ describe('MyDevices', () => {
     );
     const mine = await screen.findByRole('dialog', { name: 'SSH keys' });
     expect(mine).toHaveTextContent('Your other devices see only these public keys.');
-    expect(mine).not.toHaveTextContent('It may have others');
+    expect(mine).not.toHaveTextContent('There may be others');
 
     // None is said; one that hasn't told, and a phone, say nothing.
     expect(await row('Mac mini')).toHaveTextContent('No SSH keys');

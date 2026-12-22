@@ -914,7 +914,7 @@ const INCLUDE_DEPTH: usize = 4;
 /// The files `config` includes, and those they include, as `ssh` finds
 /// them: a relative path in the `.ssh` folder, `*` and `?` in a file's
 /// name. A file that can't be read is left out.
-fn included(config: &SshConfig, paths: &SshPaths) -> Vec<SshConfig> {
+pub(super) fn included(config: &SshConfig, paths: &SshPaths) -> Vec<SshConfig> {
     let mut found = Vec::new();
     let mut pending: Vec<(String, usize)> = config
         .includes()

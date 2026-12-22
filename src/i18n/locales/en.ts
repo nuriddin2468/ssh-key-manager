@@ -703,7 +703,7 @@ const en = {
       add: 'Add as my device',
       addWith: 'Add {{name}} as my device',
       more: 'More for {{name}}',
-      what: 'The vault, servers, server keys and this list sync between your devices. Each computer keeps its own sign-in keys and tells the others only the public ones.',
+      what: 'The vault, servers, server keys and this list sync between your devices. Each computer keeps its own sign-in keys.',
     },
     computerKeys: {
       title: 'SSH keys',
@@ -712,9 +712,9 @@ const en = {
       none: 'No SSH keys',
       open: '{{keys}}: {{name}}',
       agent: 'In an SSH agent',
-      more: 'It may have others that couldn’t be listed.',
+      more: 'There may be others.',
       here: 'Your other devices see only these public keys.',
-      there: 'Only the public keys. The private ones stay on {{name}}.',
+      there: 'Public keys only.',
     },
     phoneKey: {
       menu: 'Put its key on servers…',

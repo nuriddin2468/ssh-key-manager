@@ -66,9 +66,7 @@ export function ComputerKeys({ device }: { device: MyDevice }) {
         ) : null}
         {more ? <p className="leading-[18px] text-fg-2">{t('nearby.computerKeys.more')}</p> : null}
         <p className="leading-[18px] text-subtle">
-          {device.this
-            ? t('nearby.computerKeys.here')
-            : t('nearby.computerKeys.there', { name: device.name })}
+          {device.this ? t('nearby.computerKeys.here') : t('nearby.computerKeys.there')}
         </p>
       </PreviewPopover>
     </Popover>

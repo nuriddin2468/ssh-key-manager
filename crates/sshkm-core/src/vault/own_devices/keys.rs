@@ -22,7 +22,7 @@ use crate::vault::{Vault, rfc3339};
 use crate::{Error, Result};
 use serde_json::Value;
 
-const SSH_KEY: &str = "sshKey";
+pub(super) const SSH_KEY: &str = "sshKey";
 const LOST: &str = "lost";
 /// The longest key line taken: an RSA key of 8192 bits fits.
 const MAX_SSH_KEY: usize = 2048;
@@ -90,8 +90,9 @@ impl Stored {
         (self.removed.is_some() && time(lost).is_some()).then_some(lost)
     }
 
-    /// The tombstone of this device, removed at `now`: its name, kind and
-    /// SSH keys kept, and when it was `lost` if it was.
+    /// The tombstone of this device, written at `now`: its name, kind and
+    /// SSH keys kept, and when it was `lost` if it was. That is when it was
+    /// removed too: a device added again elsewhere since then stays.
     pub(super) fn tombstone(&self, now: String, lost: Option<&str>) -> Self {
         let mut rest = serde_json::Map::new();
         if let Some(lost) = lost {
@@ -104,8 +105,8 @@ impl Stored {
         Self {
             name: self.name.clone(),
             added: String::new(),
-            modified: now.clone(),
-            removed: Some(now),
+            removed: Some(lost.unwrap_or(&now).to_owned()),
+            modified: now,
             kind: self.kind.clone(),
             rest,
         }

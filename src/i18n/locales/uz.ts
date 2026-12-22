@@ -719,7 +719,7 @@ const uz = {
       add: 'Qurilmam sifatida qoʻshish',
       addWith: '{{name}}ni qurilmam sifatida qoʻshish',
       more: '{{name}} uchun yana',
-      what: 'Ombor, serverlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki, boshqalarga u faqat ochiq kalitlarini bildiradi.',
+      what: 'Ombor, serverlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki.',
     },
     computerKeys: {
       title: 'SSH kalitlari',
@@ -728,9 +728,9 @@ const uz = {
       none: 'SSH kaliti yoʻq',
       open: '{{keys}}: {{name}}',
       agent: 'SSH agentida',
-      more: 'Roʻyxatga tushmagan boshqa kalitlar ham boʻlishi mumkin.',
+      more: 'Boshqalari ham boʻlishi mumkin.',
       here: 'Boshqa qurilmalaringiz faqat shu ochiq kalitlarni koʻradi.',
-      there: 'Faqat ochiq kalitlar. Yopiq kalitlar {{name}}da qoladi.',
+      there: 'Faqat ochiq kalitlar.',
     },
     phoneKey: {
       menu: 'Kalitini serverlarga qoʻshish…',

@@ -156,17 +156,63 @@ fn a_record_with_much_else_in_it_stays_one_a_sync_takes() {
     mine.add_own_device(&me.public(), "MacBook").unwrap();
     let key = me.public().to_string();
     let mut stored = mine.record(&key).unwrap();
-    stored
-        .rest
-        .insert("later".to_owned(), "x".repeat(MAX_RECORD - 280).into());
+    stored.rest.insert("later".to_owned(), "x".into());
     mine.put(&key, &stored).unwrap();
     let keys = ComputerKeys::new(vec![file(KEY, "a"), file(OTHER, "b")], false);
     assert!(mine.set_own_ssh_keys(&me, &keys).unwrap());
+    // What a later version wrote there stays, unless the keys don't fit: any
+    // of the user's devices could have filled the record.
+    let mut stored = mine.record(&key).unwrap();
+    assert_eq!(stored.rest["later"], "x");
+    stored.rest.remove(SSH_KEYS);
+    stored
+        .rest
+        .insert("later".to_owned(), "x".repeat(MAX_RECORD - 200).into());
+    mine.put(&key, &stored).unwrap();
     check_records(&mine.device_records()).unwrap();
-    let told = mine.own_devices()[0].ssh_keys.clone().unwrap();
-    assert!(told.more && told.keys.len() < 2);
+    assert!(mine.set_own_ssh_keys(&me, &keys).unwrap());
+    check_records(&mine.device_records()).unwrap();
+    assert_eq!(mine.own_devices()[0].ssh_keys.as_ref(), Some(&keys));
+    assert_eq!(mine.own_devices()[0].name, "MacBook");
     // The same keys again: nothing to write.
     assert!(!mine.set_own_ssh_keys(&me, &keys).unwrap());
+}
+
+#[test]
+fn a_computer_another_device_wrote_down_as_a_phone_is_one_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let me = Identity::generate().unwrap();
+    let mut mine = vault(&dir, "mine");
+    mine.add_own_device(&me.public(), "MacBook").unwrap();
+    let key = me.public().to_string();
+    let mut stored = mine.record(&key).unwrap();
+    stored.kind = Some("phone".to_owned());
+    stored.rest.insert(SSH_KEY.to_owned(), OTHER.into());
+    mine.put(&key, &stored).unwrap();
+    assert_eq!(mine.own_devices()[0].kind, DeviceKind::Phone);
+    let keys = ComputerKeys::new(vec![file(KEY, "id_ed25519")], false);
+    assert!(mine.set_own_ssh_keys(&me, &keys).unwrap());
+    let device = &mine.own_devices()[0];
+    assert_eq!(device.kind, DeviceKind::Computer);
+    assert_eq!(device.ssh_keys.as_ref(), Some(&keys));
+    assert_eq!(device.ssh_key, None);
+}
+
+#[test]
+fn a_name_that_changes_when_cleaned_is_written_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let me = Identity::generate().unwrap();
+    let mut mine = vault(&dir, "mine");
+    mine.add_own_device(&me.public(), "MacBook").unwrap();
+    for name in [
+        format!("{} key", "x".repeat(63)),
+        "my \u{200B} key".to_owned(),
+        " \u{200B}".to_owned(),
+    ] {
+        let keys = ComputerKeys::new(vec![file(KEY, &name)], false);
+        assert!(mine.set_own_ssh_keys(&me, &keys).unwrap(), "{name:?}");
+        assert!(!mine.set_own_ssh_keys(&me, &keys).unwrap(), "{name:?}");
+    }
 }
 
 #[test]
@@ -253,13 +299,16 @@ fn a_removed_or_lost_computer_keeps_its_keys_in_its_tombstone() {
 }
 
 #[test]
-fn a_phone_tells_no_list_and_a_computer_no_single_key() {
+fn a_phones_list_and_a_computers_single_key_count_for_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (phone, computer) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let mut mine = vault(&dir, "mine");
     mine.add_own_phone(&phone.public(), "Pixel").unwrap();
     mine.add_own_device(&computer.public(), "MacBook").unwrap();
-    let keys = ComputerKeys::new(vec![file(KEY, "id_ed25519")], false);
-    assert!(!mine.set_own_ssh_keys(&phone, &keys).unwrap());
+    let key = phone.public().to_string();
+    let mut stored = mine.record(&key).unwrap();
+    ComputerKeys::new(vec![file(KEY, "id_ed25519")], false).write(&mut stored.rest);
+    mine.put(&key, &stored).unwrap();
+    assert!(mine.own_devices().iter().all(|d| d.ssh_keys.is_none()));
     assert!(!mine.set_own_ssh_key(&computer, KEY).unwrap());
 }

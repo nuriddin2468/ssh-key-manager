@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::keys::{after, ssh_key};
+use super::keys::{SSH_KEY, after, ssh_key};
 use super::{DeviceKind, DeviceRecord, MAX_RECORD, MAX_RECORDS, Stored, parse};
 use crate::p2p::protocol::clean_name;
 use crate::p2p::{Identity, PeerKey};
@@ -198,6 +198,12 @@ impl Stored {
             .flatten()
     }
 
+    /// Whether a sync takes the record as it is.
+    fn fits(&self) -> Result<bool> {
+        let json = serde_json::to_string(self).map_err(|e| Error::Parse(format!("device: {e}")))?;
+        Ok(json.len() <= MAX_RECORD)
+    }
+
     /// Copies the keys the record tells to the fields of its tombstone.
     pub(super) fn keep_ssh_keys(&self, rest: &mut Map<String, Value>) {
         if let Some(keys) = self.ssh_keys() {
@@ -208,39 +214,35 @@ impl Stored {
 
 impl Vault {
     /// Tells the user's other devices which SSH keys this computer has, in
-    /// its own record: `me` is the computer's own identity. Returns whether
-    /// anything changed (then the vault needs saving): nothing does unless
-    /// `me` is one of the user's computers, not removed, whose record tells
-    /// something else.
+    /// its own record: `me` is the computer's own identity (a phone has
+    /// [`Self::set_own_ssh_key`]). Returns whether anything changed (then
+    /// the vault needs saving): nothing does unless `me` is one of the
+    /// user's devices, not removed, whose record tells something else.
+    ///
+    /// Another of the user's devices may have sent this record changed: one
+    /// that says it is a phone's says a computer's again, and one so full of
+    /// other fields that the keys don't fit loses those.
     pub fn set_own_ssh_keys(&mut self, me: &Identity, keys: &ComputerKeys) -> Result<bool> {
         let me = me.public().to_string();
-        let Some(mut stored) = self
-            .record(&me)
-            .filter(|s| s.removed.is_none() && s.kind() == DeviceKind::Computer)
-        else {
+        let Some(mut stored) = self.record(&me).filter(|s| s.removed.is_none()) else {
             return Ok(false);
         };
-        let mut keys = ComputerKeys::new(keys.keys.clone(), keys.more);
+        let keys = ComputerKeys::new(keys.keys.clone(), keys.more);
         if stored.ssh_keys().as_ref() == Some(&keys) {
             return Ok(false);
         }
         stored.modified = after(&stored.modified);
-        // Fields of a later version may leave less room than the keys take.
-        loop {
+        if stored.kind() != DeviceKind::Computer {
+            stored.kind = None;
+            stored.rest.remove(SSH_KEY);
+        }
+        keys.write(&mut stored.rest);
+        if !stored.fits()? {
+            stored.rest.clear();
             keys.write(&mut stored.rest);
-            let length = serde_json::to_string(&stored)
-                .map_err(|e| Error::Parse(format!("device: {e}")))?
-                .len();
-            if length <= MAX_RECORD {
-                break;
-            }
-            if keys.keys.pop().is_none() {
+            if !stored.fits()? {
                 return Err(Error::invalid("the device record is too long"));
             }
-            keys.more = true;
-        }
-        if self.record(&me).and_then(|stored| stored.ssh_keys()) == Some(keys) {
-            return Ok(false);
         }
         self.put(&me, &stored)?;
         Ok(true)

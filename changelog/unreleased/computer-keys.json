@@ -1,6 +1,6 @@
 {
   "kind": "notice",
-  "en": "Your computers now tell each other which SSH keys they have: only the public keys, and only to your own devices. “My devices” in Nearby lists them. This prepares for taking a lost computer’s keys off your servers.",
-  "ru": "Ваши компьютеры теперь сообщают друг другу, какие SSH-ключи на них есть: только публичные и только вашим устройствам. Список виден в разделе «Мои устройства» на странице «Рядом». Это подготовка к тому, чтобы удалять с серверов ключи потерянного компьютера.",
-  "uz": "Endi kompyuterlaringiz bir-biriga qanday SSH kalitlari borligini bildiradi: faqat ochiq kalitlarni va faqat oʻz qurilmalaringizga. Roʻyxat «Yaqin atrofda» sahifasidagi «Mening qurilmalarim» boʻlimida koʻrinadi. Bu yoʻqolgan kompyuter kalitlarini serverlardan olib tashlashga tayyorgarlik."
+  "en": "Your computers now tell your other devices which SSH keys they have (public keys and file names only): see “My devices” in Nearby. Later this will help take a lost computer’s keys off your servers.",
+  "ru": "Ваши компьютеры теперь сообщают другим вашим устройствам, какие SSH-ключи на них есть (только публичные ключи и имена файлов): см. «Мои устройства» в «Рядом». Позже это поможет удалить с серверов ключи потерянного компьютера.",
+  "uz": "Endi kompyuterlaringiz boshqa qurilmalaringizga oʻzidagi SSH kalitlarni bildiradi (faqat ochiq kalitlar va fayl nomlari): «Yaqin atrofda»gi «Mening qurilmalarim»ga qarang. Keyinchalik bu yoʻqolgan kompyuter kalitlarini serverlardan olib tashlashga yordam beradi."
 }

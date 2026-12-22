@@ -760,7 +760,7 @@ const en = {
       passwords:
         'Every password in the vault was on it. Change them, the ones that matter most first.',
       recovery:
-        'Then create a new recovery key, so the one on the phone no longer opens the vault. Your other devices need the vault again after that.',
+        'Then create a new recovery key, so the one on the phone no longer opens the vault.',
     },
     keyNotice: {
       title: '{{name}} has its own SSH key',
@@ -3039,6 +3039,11 @@ const en = {
     newRecoveryText:
       'The current recovery key stops opening this vault and the backups the app keeps. Copies made elsewhere, such as exports, cloud versions or Time Machine, still open with it. Enter your master password to continue.',
     newRecoveryDevice: 'If you unlock with {{method}}, turn it on again afterwards.',
+    newRecoveryDevicesTitle: 'Your other devices will stop syncing with this computer',
+    newRecoveryDevices:
+      'This version of the app can’t give them the new key, and you can’t add them again while they keep their old copy of the vault.',
+    newRecoveryDevicesCloud:
+      'Computers that open this same file in {{service}} only need your master password again.',
     newRecoverySubmit: 'Create new key',
     newRecoveryDone: 'Done',
     newRecoveryBusy:

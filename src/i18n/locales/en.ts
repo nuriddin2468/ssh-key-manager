@@ -3119,6 +3119,7 @@ const en = {
         'This shell is no longer on this computer. Choose another one in Settings → Terminal.',
       folderMissing: 'This folder, or its project, is no longer on this computer.',
       secretsDeclined: 'Not started: you chose not to give it the environment’s secret values.',
+      keyChanged: '{{host}}’s key has changed, so ssh didn’t connect.',
       status: {
         connecting: 'starting…',
         connected: 'running',

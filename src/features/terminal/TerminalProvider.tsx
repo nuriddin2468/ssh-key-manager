@@ -65,6 +65,7 @@ interface TerminalsValue {
   setPromptOpen: (key: string, open: boolean) => void;
   dismissBanner: (key: string) => void;
   dismissKeyChanged: (key: string) => void;
+  dismissKeyWarning: (key: string) => void;
   cycle: (step: 1 | -1) => void;
   screen: (key: string) => Screen | undefined;
   recent: RecentHost[];
@@ -348,6 +349,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         promptOpen: false,
         banner: null,
         keyChanged: false,
+        keyWarning: null,
       }));
       start(key, tab.alias, options, tab.local);
       screens.current.get(key)?.focus();
@@ -402,6 +404,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         update(key, (tab) => ({ ...tab, promptOpen: open && tab.prompt !== null })),
       dismissBanner: (key) => update(key, (tab) => ({ ...tab, banner: null })),
       dismissKeyChanged: (key) => update(key, (tab) => ({ ...tab, keyChanged: false })),
+      dismissKeyWarning: (key) => update(key, (tab) => ({ ...tab, keyWarning: null })),
       cycle: (step) => {
         const next = cycle(tabs, active, step);
         if (next) setActiveKey(next);

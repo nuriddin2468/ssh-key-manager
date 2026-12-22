@@ -46,6 +46,7 @@ impl AppState {
         data_dir: PathBuf,
     ) -> Self {
         let history = Arc::new(History::new(&data_dir));
+        let terminals = Terminals::new(Arc::clone(&history), paths.known_hosts.clone());
         let pipe_list = crate::env_pipes::list_path(&data_dir);
         Self {
             paths,
@@ -56,7 +57,7 @@ impl AppState {
             history: Arc::clone(&history),
             vault: Arc::new(VaultRuntime::new(data_dir)),
             askpass: Mutex::new(None),
-            terminals: Arc::new(Terminals::new(history)),
+            terminals: Arc::new(terminals),
             served_pipes: crate::env_pipes::KnownPipes::default(),
             pipe_list,
         }

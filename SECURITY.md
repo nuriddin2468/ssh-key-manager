@@ -1272,18 +1272,18 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   fails the check.
 - **The keys a computer has.** Each computer writes into its own record the public halves
   of its SSH keys (`sshKeys`), by itself: once the vault is unlocked, when `~/.ssh`
-  changes, and before a sync. These are the key pairs in `~/.ssh`, with their file names,
-  and the keys its SSH agents list (the session's, and those an `IdentityAgent` in the
-  config names); never a comment, a path or anything private. An agent that can't be asked
-  counts as holding what it held last. The record is in the encrypted vault and goes only to
-  the user's own devices. At most 16 keys and 8 KiB are told. `sshKeysMore` says that there
-  are, or may be, others: keys that don't fit, a backup copy, a key in another folder, a
-  file or an agent the app can't read. A record that names something else than a key loses
-  that entry, not the sync. A computer puts its own record right if another device sent it
-  changed. Each computer remembers outside the vault, in `nearby.json`, the keys it saw in
-  another's record (up to 64, for up to 64 computers) and what that computer said itself in
-  a sync, as any own device can send another's record; what a computer said itself is never
-  pushed out by what others say.
+  changes, and before a sync. These are the key pairs in `~/.ssh`, backup copies and those
+  in its folders too, and the ones the config uses from elsewhere, each with its file's
+  name; and the keys its SSH agents list (the session's, and those an `IdentityAgent` in
+  the config names). Never a comment, a path or anything private. An agent that can't be
+  asked counts as holding what it held last, for 30 days. The record is in the encrypted
+  vault and goes only to the user's own devices. At most 16 keys and 8 KiB are told.
+  `sshKeysMore` says that there are, or may be, others: keys that don't fit, a file the app
+  can't read, an agent that doesn't answer. An entry that isn't a key is passed over, and the
+  record still taken. Each computer remembers outside the vault, in `nearby.json`, the keys it
+  saw in another's record (up to 64, for up to 64 computers) and what that computer said
+  itself in a sync, as any own device can send another's record. When there is no room for
+  more, what other devices say pushes out nothing a computer said itself.
 - **A lost device stays lost.** A device marked lost on this computer is noted in
   `nearby.json` too. If an older vault file is put back, or another computer with the same
   file writes one in which the device is still the user's, it is marked lost again before

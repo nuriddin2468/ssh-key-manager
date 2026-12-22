@@ -23,11 +23,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::keys::{SSH_KEY, after, ssh_key};
-use super::{DeviceKind, DeviceRecord, MAX_RECORD, MAX_RECORDS, Stored, parse};
+use super::{DeviceKind, DeviceRecord, MAX_RECORDS, Stored, parse};
+use crate::Result;
 use crate::p2p::protocol::clean_name;
 use crate::p2p::{Identity, PeerKey};
 use crate::vault::Vault;
-use crate::{Error, Result};
 
 const SSH_KEYS: &str = "sshKeys";
 const MORE: &str = "sshKeysMore";
@@ -130,7 +130,7 @@ impl ComputerKeys {
     }
 
     /// Puts them in a record's fields.
-    fn write(&self, rest: &mut Map<String, Value>) {
+    pub(super) fn write(&self, rest: &mut Map<String, Value>) {
         let keys = self.keys.iter().map(Value::from).collect();
         rest.insert(SSH_KEYS.to_owned(), Value::Array(keys));
         if self.more {
@@ -197,19 +197,6 @@ impl Stored {
             .then(|| ComputerKeys::read(&self.rest))
             .flatten()
     }
-
-    /// Whether a sync takes the record as it is.
-    fn fits(&self) -> Result<bool> {
-        let json = serde_json::to_string(self).map_err(|e| Error::Parse(format!("device: {e}")))?;
-        Ok(json.len() <= MAX_RECORD)
-    }
-
-    /// Copies the keys the record tells to the fields of its tombstone.
-    pub(super) fn keep_ssh_keys(&self, rest: &mut Map<String, Value>) {
-        if let Some(keys) = self.ssh_keys() {
-            keys.write(rest);
-        }
-    }
 }
 
 impl Vault {
@@ -232,18 +219,9 @@ impl Vault {
             return Ok(false);
         }
         stored.modified = after(&stored.modified);
-        if stored.kind() != DeviceKind::Computer {
-            stored.kind = None;
-            stored.rest.remove(SSH_KEY);
-        }
+        stored.kind = None;
+        stored.rest.remove(SSH_KEY);
         keys.write(&mut stored.rest);
-        if !stored.fits()? {
-            stored.rest.clear();
-            keys.write(&mut stored.rest);
-            if !stored.fits()? {
-                return Err(Error::invalid("the device record is too long"));
-            }
-        }
         self.put(&me, &stored)?;
         Ok(true)
     }

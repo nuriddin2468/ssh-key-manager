@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::vault::own_devices::check_records;
+use crate::vault::own_devices::{MAX_RECORD, check_records};
 use crate::vault::{DeviceRecord, VaultPaths};
 
 const KEY: &str =
@@ -176,6 +176,82 @@ fn a_record_with_much_else_in_it_stays_one_a_sync_takes() {
     assert_eq!(mine.own_devices()[0].name, "MacBook");
     // The same keys again: nothing to write.
     assert!(!mine.set_own_ssh_keys(&me, &keys).unwrap());
+}
+
+#[test]
+fn a_record_filled_to_the_limit_can_still_be_written_and_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (me, other) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let key = other.public().to_string();
+    let keys = ComputerKeys::new(vec![file(KEY, "id_ed25519")], false);
+    let full = |field: &str| {
+        let mut record = json!({
+            "name": "MacBook",
+            "added": "2026-12-01T10:00:00Z",
+            "modified": "2026-12-01T10:00:00Z",
+        });
+        keys.write(record.as_object_mut().unwrap());
+        record[field] = "".into();
+        let room = MAX_RECORD - record.to_string().len();
+        record[field] = "x".repeat(room).into();
+        vec![DeviceRecord {
+            key: key.clone(),
+            record: record.to_string(),
+        }]
+    };
+    for (n, field) in ["kind", "later"].into_iter().enumerate() {
+        let filled = |name: &str| {
+            let mut vault = vault(&dir, &format!("{name}{n}"));
+            vault.add_own_device(&me.public(), "Desktop").unwrap();
+            assert!(vault.merge_own_devices(&full(field)).unwrap());
+            assert!(vault.is_own_device(&other.public()));
+            vault
+        };
+        let mut removed = filled("removed");
+        assert!(removed.remove_own_device(&key).unwrap());
+        let mut lost = filled("lost");
+        assert_eq!(
+            lost.mark_lost(&key).unwrap().unwrap().ssh_keys.as_ref(),
+            Some(&keys)
+        );
+        for mut vault in [removed, lost] {
+            assert!(vault.is_removed_device(&other.public()));
+            // It goes to the others, and nothing brings the device back.
+            assert_eq!(vault.device_records().len(), 2);
+            check_records(&vault.device_records()).unwrap();
+            vault.merge_own_devices(&full(field)).unwrap();
+            assert!(vault.is_removed_device(&other.public()));
+        }
+        // Its own keys, and a new name for it.
+        let mut theirs = filled("theirs");
+        let none = ComputerKeys::default();
+        assert!(theirs.set_own_ssh_keys(&other, &none).unwrap());
+        assert!(!theirs.set_own_ssh_keys(&other, &none).unwrap());
+        let mut renamed = filled("renamed");
+        renamed
+            .add_own_device(&other.public(), "MacBook in the office")
+            .unwrap();
+        assert!(renamed.is_own_device(&other.public()));
+    }
+}
+
+#[test]
+fn a_record_that_grows_when_written_is_not_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = Identity::generate().unwrap();
+    let mut mine = vault(&dir, "mine");
+    mine.add_own_device(&other.public(), "MacBook").unwrap();
+    let numbers = vec!["1E9"; 3000].join(",");
+    let grows = DeviceRecord {
+        key: other.public().to_string(),
+        record: format!(
+            r#"{{"name":"MacBook","added":"2026-12-01T10:00:00Z","modified":"{}","later":[{numbers}]}}"#,
+            after("2026-12-01T10:00:00Z"),
+        ),
+    };
+    assert!(grows.record.len() <= MAX_RECORD);
+    mine.merge_own_devices(&[grows]).unwrap();
+    assert!(mine.is_own_device(&other.public()));
 }
 
 #[test]

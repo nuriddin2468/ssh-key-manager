@@ -380,9 +380,18 @@ fn a_lost_device_an_older_file_brings_back_is_marked_lost_again() {
     // Lost before it was added: the user added it again since.
     assert!(!older.mark_lost_again(&key, "2026-12-01T10:00:00Z").unwrap());
     assert!(older.is_own_device(&laptop));
-    assert!(older.mark_lost_again(&key, "2099-12-01T10:00:00Z").unwrap());
+    assert!(older.mark_lost_again(&key, &lost.lost).unwrap());
     assert!(older.is_removed_device(&laptop));
-    assert_eq!(older.lost_devices()[0].lost, "2099-12-01T10:00:00Z");
+    assert_eq!(older.lost_devices()[0].lost, lost.lost);
+
+    // A date still to come: the others take the loss all the same.
+    let mut ahead = vault(&dir, "ahead");
+    ahead.merge_own_devices(&before).unwrap();
+    let mut third = vault(&dir, "third");
+    third.merge_own_devices(&before).unwrap();
+    assert!(ahead.mark_lost_again(&key, "2099-12-01T10:00:00Z").unwrap());
+    third.merge_own_devices(&ahead.device_records()).unwrap();
+    assert!(third.is_removed_device(&laptop));
 }
 
 #[test]

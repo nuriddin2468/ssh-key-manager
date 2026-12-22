@@ -15,7 +15,7 @@
 //! Versions that don't know these fields (0.11.0) keep them with the record
 //! and pass them on; to them a lost device is a removed one.
 
-use super::{ComputerKeys, DeviceKind, Stored, time};
+use super::{ComputerKeys, DeviceKind, Stored, clean_name, time};
 use crate::authorized_keys;
 use crate::p2p::{Identity, PeerKey};
 use crate::vault::{Vault, rfc3339};
@@ -23,7 +23,7 @@ use crate::{Error, Result};
 use serde_json::Value;
 
 pub(super) const SSH_KEY: &str = "sshKey";
-const LOST: &str = "lost";
+pub(super) const LOST: &str = "lost";
 /// The longest key line taken: an RSA key of 8192 bits fits.
 const MAX_SSH_KEY: usize = 2048;
 
@@ -90,24 +90,33 @@ impl Stored {
         (self.removed.is_some() && time(lost).is_some()).then_some(lost)
     }
 
+    /// The fields that tell the device's SSH keys, a phone's or a
+    /// computer's, as this version writes them.
+    pub(super) fn known_keys(&self) -> serde_json::Map<String, Value> {
+        let mut rest = serde_json::Map::new();
+        if let Some(key) = self.ssh_key() {
+            rest.insert(SSH_KEY.to_owned(), Value::String(key.line));
+        }
+        if let Some(keys) = self.ssh_keys() {
+            keys.write(&mut rest);
+        }
+        rest
+    }
+
     /// The tombstone of this device, written at `now`: its name, kind and
     /// SSH keys kept, and when it was `lost` if it was. That is when it was
     /// removed too: a device added again elsewhere since then stays.
     pub(super) fn tombstone(&self, now: String, lost: Option<&str>) -> Self {
-        let mut rest = serde_json::Map::new();
+        let mut rest = self.known_keys();
         if let Some(lost) = lost {
             rest.insert(LOST.to_owned(), Value::String(lost.to_owned()));
         }
-        if let Some(key) = self.ssh_key() {
-            rest.insert(SSH_KEY.to_owned(), Value::String(key.line));
-        }
-        self.keep_ssh_keys(&mut rest);
         Self {
-            name: self.name.clone(),
+            name: clean_name(&self.name),
             added: String::new(),
             removed: Some(lost.unwrap_or(&now).to_owned()),
             modified: now,
-            kind: self.kind.clone(),
+            kind: self.known_kind(),
             rest,
         }
     }
@@ -187,7 +196,14 @@ impl Vault {
             return Ok(false);
         };
         let now = rfc3339(keepass::db::Times::now());
-        self.put(key, &stored.tombstone(now, Some(lost)))?;
+        // A date still to come, from a clock that ran ahead, is one the
+        // user's other devices wouldn't take.
+        let lost = if time(&now).is_some_and(|now| when > now) {
+            now.clone()
+        } else {
+            lost.to_owned()
+        };
+        self.put(key, &stored.tombstone(now, Some(&lost)))?;
         Ok(true)
     }
 

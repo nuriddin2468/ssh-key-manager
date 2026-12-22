@@ -22,16 +22,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use sshkm_core::agent::AgentClient;
+use sshkm_core::agent::{AgentClient, AgentProblem};
 use sshkm_core::config::SshConfig;
 use sshkm_core::keys::{self, SkipReason};
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::{Identity, PeerKey};
 use sshkm_core::paths::{SshPaths, expand_tilde_in};
-use sshkm_core::vault::{ComputerKey, ComputerKeys, OwnDevice, Vault};
+use sshkm_core::vault::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, OwnDevice, Vault};
 
 use super::Nearby;
 use super::items::included;
@@ -46,6 +46,8 @@ const AGENTS_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long what the agents said stands for the next sync: starting one
 /// asks more than once.
 const FRESH: Duration = Duration::from_secs(60);
+/// How long an agent that can't be asked counts as holding what it held.
+const HELD_FOR: u64 = 30 * 24 * 60 * 60;
 /// Most keys remembered for a computer, and of an agent.
 const KEYS_KEPT: usize = 64;
 /// Most computers whose keys are remembered.
@@ -107,6 +109,9 @@ pub(super) struct AgentKeys {
     /// It holds others that can't be told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     more: bool,
+    /// Since when it can't be asked, in seconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    silent: Option<u64>,
 }
 
 /// A device marked lost on this computer.
@@ -261,7 +266,8 @@ fn entry<'a>(
 
 /// Remembers `key`, which the computer `itself` told or its record as
 /// another device sent it. With no room left, only its own word gets in, in
-/// place of the latest key it never told itself.
+/// place of the latest key it never told itself; but the first ones stay
+/// whoever told them, as the computer may have changed hands since.
 fn remember_key(entry: &mut ComputerKeysSeen, key: &ComputerKey, itself: bool) -> bool {
     if let Some(seen) = entry.keys.iter_mut().find(|k| k.key == key.public_key) {
         let news = itself && !seen.said;
@@ -275,7 +281,7 @@ fn remember_key(entry: &mut ComputerKeysSeen, key: &ComputerKey, itself: bool) -
             .keys
             .iter()
             .rposition(|key| !key.said)
-            .filter(|_| itself)
+            .filter(|at| itself && *at >= MAX_COMPUTER_KEYS)
         else {
             return news;
         };
@@ -290,31 +296,54 @@ fn remember_key(entry: &mut ComputerKeysSeen, key: &ComputerKey, itself: bool) -
     true
 }
 
-/// The SSH keys this computer has: those of the key pairs in `~/.ssh`, and
-/// those its agents hold, `session` being the one of the user's session. An
-/// agent that can't be asked holds what it `held`, which is then what each
-/// holds now. `None` when `~/.ssh` can't be read: what was told before then
-/// stays.
+/// The SSH keys this computer has: those of the key pairs in `~/.ssh` and of
+/// those its config uses from elsewhere, and those its agents hold,
+/// `session` being the one of the user's session. An agent that can't be
+/// asked counts for a while as holding what it `held`, which is then what
+/// each holds at `now` (seconds since 1970). `None` when `~/.ssh` can't be
+/// read: what was told before then stays.
 fn own_keys(
     paths: &SshPaths,
     session: Option<&AgentClient>,
     held: &mut Vec<AgentKeys>,
+    now: u64,
 ) -> Option<ComputerKeys> {
     let scanned = keys::scan(&paths.dir).ok()?;
-    let mut found = Vec::new();
     // What may be a key, but isn't read as one.
-    let mut more = keys::has_unlisted(&paths.dir)
-        || scanned.skipped.iter().any(|file| {
-            matches!(
-                file.reason,
-                SkipReason::Putty
-                    | SkipReason::Unreadable
-                    | SkipReason::Malformed
-                    | SkipReason::UnsupportedFormat
-                    | SkipReason::NonUtf8Name
-            )
-        });
-    for key in scanned.keys.iter().filter(|key| key.private_path.is_some()) {
+    let mut more = scanned.skipped.iter().any(|file| {
+        matches!(
+            file.reason,
+            SkipReason::Putty
+                | SkipReason::Unreadable
+                | SkipReason::Malformed
+                | SkipReason::UnsupportedFormat
+                | SkipReason::NonUtf8Name
+        )
+    });
+    let (configs, config_read) = match SshConfig::load(&paths.config) {
+        Ok(config) => {
+            let mut configs = included(&config, paths);
+            configs.push(config);
+            (configs, true)
+        }
+        Err(_) => (Vec::new(), false),
+    };
+    more |= !config_read;
+    let mut pairs = scanned.keys;
+    pairs.extend(keys::unlisted(&paths.dir));
+    for usage in configs.iter().flat_map(|c| c.identity_usage(paths)) {
+        if !usage.resolved {
+            // A place only `ssh` can tell.
+            more = true;
+        } else if usage.exists && Path::new(&usage.path).parent() != Some(paths.dir.as_path()) {
+            match keys::inspect(Path::new(&usage.path)) {
+                Ok(key) => pairs.push(key),
+                Err(_) => more = true,
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for key in pairs.iter().filter(|key| key.private_path.is_some()) {
         let line = key.public_key.as_deref();
         match line.and_then(|line| ComputerKey::of_file(line, &key.name)) {
             Some(key) => found.push(key),
@@ -322,25 +351,8 @@ fn own_keys(
             None => more = true,
         }
     }
-    let mut configs = Vec::new();
-    match SshConfig::load(&paths.config) {
-        Ok(config) => {
-            configs = included(&config, paths);
-            configs.push(config);
-        }
-        Err(_) => more = true,
-    }
-    // A key a server uses from another folder, or from a place only `ssh`
-    // can tell.
-    more |= configs.iter().any(|config| {
-        config.identity_usage(paths).iter().any(|usage| {
-            !usage.resolved
-                || (usage.exists && Path::new(&usage.path).parent() != Some(paths.dir.as_path()))
-        })
-    });
     let (named, unknown) = named_agents(&configs, paths);
     more |= unknown;
-    let deadline = Instant::now() + AGENTS_TIMEOUT;
     let mut agents = vec![(session, None)];
     for agent in &named {
         if session.is_none_or(|session| session.socket() != agent.socket()) {
@@ -348,29 +360,47 @@ fn own_keys(
             agents.push((Some(agent), Some(socket)));
         }
     }
-    let mut now = Vec::new();
+    if !config_read {
+        // Which agents it names isn't known: those it named last.
+        let sockets = held.iter().filter_map(|agent| agent.socket.clone());
+        agents.extend(sockets.map(|socket| (None, Some(socket))));
+    }
+    let deadline = Instant::now() + AGENTS_TIMEOUT;
+    let mut holding = Vec::new();
     for (agent, socket) in agents {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let answer = agent.and_then(|agent| ask(agent, left.min(AGENT_TIMEOUT)));
-        let holds = match answer {
-            Some((keys, more)) => Some(AgentKeys {
-                socket: socket.clone(),
+        let answer = agent.map_or(Answer::NotRunning, |agent| ask(agent, deadline));
+        let not_told = match &answer {
+            Answer::Holds { more, .. } => *more,
+            // Named in the config, it most likely holds something.
+            Answer::NotRunning => socket.is_some(),
+            Answer::Silent => true,
+        };
+        let agent = if let Answer::Holds { keys, more } = answer {
+            Some(AgentKeys {
+                socket,
                 keys,
                 more,
-            }),
-            None => held.iter().find(|agent| agent.socket == socket).cloned(),
-        };
-        if let Some(holds) = holds {
-            more |= holds.more;
-            let lines = holds.keys.iter();
-            found.extend(lines.filter_map(|line| ComputerKey::of_agent(line)));
-            now.push(holds);
+                silent: None,
+            })
         } else {
-            // The config names it, so it most likely holds something.
-            more |= socket.is_some();
+            held.iter()
+                .find(|agent| agent.socket == socket)
+                .map(|agent| AgentKeys {
+                    silent: agent.silent.or(Some(now)),
+                    ..agent.clone()
+                })
+                .filter(|agent| agent.silent.is_none_or(|since| now < since + HELD_FOR))
+        };
+        if let Some(agent) = agent {
+            more |= agent.more;
+            let lines = agent.keys.iter();
+            found.extend(lines.filter_map(|line| ComputerKey::of_agent(line)));
+            holding.push(agent);
+        } else {
+            more |= not_told;
         }
     }
-    *held = now;
+    *held = holding;
     Some(ComputerKeys::new(found, more))
 }
 
@@ -403,15 +433,40 @@ fn named_agents(configs: &[SshConfig], paths: &SshPaths) -> (Vec<AgentClient>, b
     (agents, unknown)
 }
 
-/// The keys `agent` holds (`<type> <base64>`), and whether it has others;
-/// `None` when it doesn't say within `timeout`. Asking which keys it holds
-/// brings up no prompt (1Password answers from the public halves it keeps
-/// while locked); only signing does.
-fn ask(agent: &AgentClient, timeout: Duration) -> Option<(Vec<String>, bool)> {
-    if timeout.is_zero() {
-        return None;
+/// What an SSH agent says.
+enum Answer {
+    /// The keys it holds, `<type> <base64>`, and whether it has others.
+    Holds { keys: Vec<String>, more: bool },
+    /// Nothing answers at its socket: it holds none, as far as `ssh` goes.
+    NotRunning,
+    /// It didn't say.
+    Silent,
+}
+
+/// Asks `agent` which keys it holds, until `deadline`. That brings up no
+/// prompt (1Password answers from the public halves it keeps while locked);
+/// only signing does.
+fn ask(agent: &AgentClient, deadline: Instant) -> Answer {
+    let agent = || {
+        let left = deadline.saturating_duration_since(Instant::now());
+        (!left.is_zero()).then(|| agent.clone().with_timeout(left.min(AGENT_TIMEOUT)))
+    };
+    let Some(status) = agent().map(|agent| agent.status()) else {
+        return Answer::Silent;
+    };
+    if !status.available {
+        return match status.error {
+            Some(
+                AgentProblem::NotConfigured
+                | AgentProblem::NotFound
+                | AgentProblem::ConnectionRefused,
+            ) => Answer::NotRunning,
+            _ => Answer::Silent,
+        };
     }
-    let identities = agent.clone().with_timeout(timeout).list().ok()?;
+    let Some(Ok(identities)) = agent().map(|agent| agent.list()) else {
+        return Answer::Silent;
+    };
     let mut keys = Vec::new();
     let mut more = false;
     // A certificate comes with its key; a server trusts who signed it.
@@ -422,7 +477,7 @@ fn ask(agent: &AgentClient, timeout: Duration) -> Option<(Vec<String>, bool)> {
         }
     }
     keys.sort();
-    Some((keys, more))
+    Answer::Holds { keys, more }
 }
 
 impl Nearby {
@@ -510,14 +565,20 @@ impl Nearby {
         let mut done = tend(None);
         if with_keys && devices.iter().any(|device| device.key == my_key) {
             let keys = self.look_at_keys(&state.paths)?;
-            if let Some(keys) = keys {
-                done = done.and_then(|lost_again| {
-                    let told = tend(Some(&keys))?;
-                    Ok(Tended {
-                        told: told.told,
-                        lost_again: [lost_again.lost_again, told.lost_again].concat(),
-                    })
-                });
+            done = done.and_then(|before| {
+                let after = keys.as_ref().map(|keys| tend(Some(keys)));
+                let after = after.transpose()?.unwrap_or_default();
+                Ok(Tended {
+                    told: after.told,
+                    lost_again: [before.lost_again, after.lost_again].concat(),
+                })
+            });
+            if done.is_ok() {
+                *self
+                    .records
+                    .looked
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
             }
         }
         // Whatever became of that, what the others tell is remembered.
@@ -541,15 +602,13 @@ impl Nearby {
         let before = self.lock().settings.agent_keys.clone();
         let mut held = before.clone();
         let session = AgentClient::from_env().ok();
-        let keys = own_keys(paths, session.as_ref(), &mut held);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let keys = own_keys(paths, session.as_ref(), &mut held, now);
         if held != before {
             self.change_settings(|settings| settings.agent_keys = held)?;
         }
-        *self
-            .records
-            .looked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
         Ok(keys)
     }
 
@@ -660,7 +719,7 @@ mod tests {
 
     /// The names of the keys told.
     fn files(paths: &SshPaths) -> Vec<String> {
-        let keys = own_keys(paths, None, &mut Vec::new()).unwrap();
+        let keys = own_keys(paths, None, &mut Vec::new(), 0).unwrap();
         assert!(!keys.more);
         keys.keys.into_iter().filter_map(|key| key.name).collect()
     }
@@ -675,8 +734,27 @@ mod tests {
         std::fs::write(paths.dir.join("friend.pub"), format!("{KEY} friend\n")).unwrap();
         std::fs::write(paths.dir.join("notes.txt"), "not a key").unwrap();
         assert_eq!(files(&paths), ["id_ed25519", "work"]);
-        let keys = own_keys(&paths, None, &mut Vec::new()).unwrap();
+        let keys = own_keys(&paths, None, &mut Vec::new(), 0).unwrap();
         assert!(!format!("{keys:?}").contains("someone"));
+    }
+
+    #[test]
+    fn backup_copies_and_keys_from_elsewhere_are_told_by_name_alone() {
+        let (_home, paths) = ssh_dir();
+        generate(&paths.dir, "id_rsa");
+        std::fs::rename(paths.dir.join("id_rsa"), paths.dir.join("id_rsa.old")).unwrap();
+        let folder = paths.home.join("elsewhere");
+        std::fs::create_dir(&folder).unwrap();
+        generate(&folder, "vm_key");
+        std::fs::write(&paths.config, "Include extra\n").unwrap();
+        std::fs::write(
+            paths.dir.join("extra"),
+            "Host vm\n  IdentityFile ~/elsewhere/vm_key\n",
+        )
+        .unwrap();
+        assert_eq!(files(&paths), ["id_rsa.old", "vm_key"]);
+        let keys = own_keys(&paths, None, &mut Vec::new(), 0).unwrap();
+        assert!(!format!("{keys:?}").contains("elsewhere"));
     }
 
     #[test]
@@ -684,7 +762,7 @@ mod tests {
         let more = |set: &dyn Fn(&SshPaths)| {
             let (_home, paths) = ssh_dir();
             set(&paths);
-            own_keys(&paths, None, &mut Vec::new()).unwrap().more
+            own_keys(&paths, None, &mut Vec::new(), 0).unwrap().more
         };
         assert!(!more(&|_| {}));
         assert!(more(&|paths| {
@@ -694,19 +772,12 @@ mod tests {
             )
             .unwrap();
         }));
+        // A place only `ssh` can tell, and an agent it names so.
         assert!(more(&|paths| {
-            let folder = paths.home.join("work");
-            std::fs::create_dir(&folder).unwrap();
-            generate(&folder, "key");
-            std::fs::write(&paths.config, "Host a\n  IdentityFile ~/work/key\n").unwrap();
+            std::fs::write(&paths.config, "Host a\n  IdentityFile ~/keys/%C\n").unwrap();
         }));
         assert!(more(&|paths| {
             std::fs::write(&paths.config, "Host a\n  IdentityAgent $AGENT\n").unwrap();
-        }));
-        // A backup copy, and a config that can't be read.
-        assert!(more(&|paths| {
-            generate(&paths.dir, "id_rsa");
-            std::fs::rename(paths.dir.join("id_rsa"), paths.dir.join("id_rsa.old")).unwrap();
         }));
         assert!(more(
             &|paths| std::fs::write(&paths.config, [0xff, 0xfe]).unwrap()
@@ -802,8 +873,9 @@ mod tests {
         std::fs::write(&paths.config, "Host a\n  IdentityAgent ~/named.sock\n").unwrap();
         let session = AgentClient::new(paths.home.join("session.sock"));
         let mut held = Vec::new();
+        let now = std::cell::Cell::new(1_000);
         let mut look = || {
-            let keys = own_keys(&paths, Some(&session), &mut held).unwrap();
+            let keys = own_keys(&paths, Some(&session), &mut held, now.get()).unwrap();
             let lines: Vec<_> = keys.keys.iter().map(|k| k.public_key.clone()).collect();
             assert!(keys.keys.iter().all(|key| key.agent && key.name.is_none()));
             (lines, keys.more)
@@ -825,6 +897,22 @@ mod tests {
         std::fs::remove_file(&named).unwrap();
         agent(&named, holding(&[]));
         assert_eq!(look(), (vec![OTHER.to_owned()], false));
+        // The session's hasn't run for so long that its keys must be gone.
+        now.set(1_000 + HELD_FOR);
+        assert_eq!(look(), (vec![], false));
+        // One that is there and says nothing of its keys.
+        agent(session.socket(), vec![5]);
+        assert_eq!(look(), (vec![], true));
+        std::fs::remove_file(session.socket()).unwrap();
+        agent(session.socket(), holding(&[OTHER]));
+        assert_eq!(look(), (vec![OTHER.to_owned()], false));
+        // A config that can't be read: the agents it named last count.
+        std::fs::remove_file(&named).unwrap();
+        agent(&named, holding(&[KEY]));
+        assert_eq!(look().0.len(), 2);
+        std::fs::write(&paths.config, [0xff, 0xfe]).unwrap();
+        let (both, more) = look();
+        assert_eq!((both.len(), more), (2, true));
         // Its socket's path isn't noted for the session's: it changes.
         assert_eq!(
             held.iter().filter(|agent| agent.socket.is_none()).count(),
@@ -911,6 +999,8 @@ mod tests {
         }
         assert_eq!(seen[0].keys.len(), KEYS_KEPT);
         assert!(seen[0].keys.iter().any(|key| key.key == "ssh-ed25519 1000"));
+        // The first ones stay whatever it says: it may be in other hands.
+        assert_eq!(seen[0].keys[0].key, KEY);
     }
 
     #[test]
@@ -965,7 +1055,7 @@ mod tests {
         assert_eq!(done.lost_again, [laptop.public()]);
         assert!(vault.is_own_device(&me.public()));
         assert!(vault.is_removed_device(&laptop.public()));
-        assert_eq!(vault.lost_devices()[0].lost, "2099-12-22T10:00:00Z");
+        assert_eq!(vault.lost_devices().len(), 1);
         assert!(!tend(&mut vault, &me, &lost, None).changed());
     }
 

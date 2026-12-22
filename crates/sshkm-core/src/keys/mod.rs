@@ -310,33 +310,34 @@ pub fn scan(dir: &Path) -> Result<ScanResult> {
     Ok(ScanResult { keys, skipped })
 }
 
-/// Most entries of a folder [`has_unlisted`] looks at.
+/// Most entries of a folder [`unlisted`] looks at.
 const MAX_LOOKED_AT: usize = 512;
 
-/// Whether `dir` has private keys [`scan`] doesn't list: a backup copy
-/// (`id_rsa.old`), or one in a folder in it. Such a key may still open
-/// servers.
-pub fn has_unlisted(dir: &Path) -> bool {
-    let files = |dir: &Path| -> Vec<PathBuf> {
+/// The private keys in `dir` that [`scan`] leaves out: backup copies
+/// (`id_rsa.old`), and those in its folders, one level down. Such a key may
+/// still open servers.
+pub fn unlisted(dir: &Path) -> Vec<KeyInfo> {
+    let entries = |dir: &Path| -> Vec<fs::DirEntry> {
         let entries = fs::read_dir(dir).into_iter().flatten().flatten();
-        entries
-            .map(|entry| entry.path())
-            .take(MAX_LOOKED_AT)
-            .collect()
+        entries.take(MAX_LOOKED_AT).collect()
     };
-    let is_private = |path: &PathBuf| {
-        read_found(path).is_ok_and(|found| matches!(found.content, Content::Private(_)))
-    };
-    let (folders, here): (Vec<_>, Vec<_>) = files(dir).into_iter().partition(|path| path.is_dir());
-    here.iter()
-        .filter(|path| {
-            path.file_name()
-                .is_some_and(|name| name.to_str().is_none_or(is_ignored_name))
-        })
-        .any(is_private)
-        || folders
-            .iter()
-            .any(|folder| files(folder).iter().any(is_private))
+    // A link to a folder isn't followed: it may lead to a network drive.
+    let (folders, files): (Vec<_>, Vec<_>) = entries(dir)
+        .into_iter()
+        .partition(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
+    let left_out = files
+        .iter()
+        .filter(|entry| entry.file_name().to_str().is_some_and(is_ignored_name))
+        .map(fs::DirEntry::path);
+    let deeper = folders
+        .iter()
+        .flat_map(|folder| entries(&folder.path()))
+        .map(|entry| entry.path());
+    left_out
+        .chain(deeper)
+        .filter_map(|path| inspect(&path).ok())
+        .filter(|key| key.private_path.is_some())
+        .collect()
 }
 
 /// Describes one key file anywhere on disk (e.g. an `IdentityFile` outside
@@ -832,23 +833,25 @@ mod tests {
 
     #[test]
     fn a_backup_copy_or_a_key_in_a_folder_is_unlisted() {
-        let has = |file: Option<(&str, &str)>| {
-            let dir = tempfile::tempdir().unwrap();
-            fs::create_dir(dir.path().join("config.d")).unwrap();
-            write(dir.path(), "id_ed25519", td::OPENSSH_ED25519);
-            write(dir.path(), "config.bak", "Host a");
-            write(dir.path(), "known_hosts.old", "a ssh-ed25519 AAAA");
-            write(dir.path(), "config.d/work", "Host b");
-            if let Some((name, content)) = file {
-                write(dir.path(), name, content);
-            }
-            has_unlisted(dir.path())
-        };
-        assert!(!has(None));
-        assert!(!has(Some(("id_old.pub.bak", td::OPENSSH_ED25519_PUB))));
-        assert!(has(Some(("id_rsa.old", td::OPENSSH_ED25519))));
-        assert!(has(Some(("config.d/key", td::OPENSSH_ED25519))));
-        assert!(!has_unlisted(Path::new("/nonexistent/.ssh")));
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("work")).unwrap();
+        for (name, content) in [
+            ("id_ed25519", td::OPENSSH_ED25519),
+            ("config.bak", "Host a"),
+            ("known_hosts.old", "a ssh-ed25519 AAAA"),
+            ("id_old.pub.bak", td::OPENSSH_ED25519_PUB),
+            ("work/config", "Host b"),
+            ("work/friend.pub", td::OPENSSH_ED25519_PUB),
+        ] {
+            write(dir.path(), name, content);
+        }
+        assert_eq!(unlisted(dir.path()), []);
+        write(dir.path(), "id_rsa.old", td::OPENSSH_ED25519);
+        write(dir.path(), "work/key", td::OPENSSH_ED25519);
+        let mut names: Vec<_> = unlisted(dir.path()).into_iter().map(|k| k.name).collect();
+        names.sort();
+        assert_eq!(names, ["id_rsa.old", "key"]);
+        assert_eq!(unlisted(Path::new("/nonexistent/.ssh")), []);
     }
 
     #[test]

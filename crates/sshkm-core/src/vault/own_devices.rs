@@ -51,6 +51,7 @@ const OWN_KEY: &str = "sshkm.own.key";
 /// Most records a sync takes, and the longest one.
 pub const MAX_RECORDS: usize = 256;
 const MAX_RECORD: usize = 16 * 1024;
+const MAX_KIND: usize = 32;
 /// How far ahead of this computer's clock a record from another device may
 /// be dated, for clocks a little apart.
 const MAX_AHEAD: Duration = Duration::minutes(5);
@@ -283,6 +284,7 @@ impl Vault {
                 continue;
             };
             if incoming.times().any(|time| time > latest)
+                || !incoming.fits()?
                 || self
                     .record(&record.key)
                     .is_some_and(|mine| !wins(&incoming, &record.record, &mine))
@@ -304,9 +306,17 @@ impl Vault {
         stored(key, item)
     }
 
+    /// Writes the record of `key`. One longer than a sync takes, which this
+    /// computer couldn't read again either, is written with only what this
+    /// version knows of it.
     fn put(&mut self, key: &str, stored: &Stored) -> Result<()> {
-        let json =
-            serde_json::to_string(stored).map_err(|e| Error::Parse(format!("device: {e}")))?;
+        let mut json = stored.json()?;
+        if json.len() > MAX_RECORD {
+            json = stored.known().json()?;
+        }
+        if json.len() > MAX_RECORD {
+            return Err(Error::invalid("the device record is too long"));
+        }
         self.db.meta.custom_data.insert(
             format!("{DEVICE_PREFIX}{key}"),
             CustomDataItem {
@@ -409,6 +419,35 @@ impl Stored {
         } else {
             DeviceKind::Computer
         }
+    }
+
+    fn json(&self) -> Result<String> {
+        serde_json::to_string(self).map_err(|e| Error::Parse(format!("device: {e}")))
+    }
+
+    /// Whether a sync takes the record as it is.
+    fn fits(&self) -> Result<bool> {
+        Ok(self.json()?.len() <= MAX_RECORD)
+    }
+
+    /// The record with only what this version knows of it.
+    fn known(&self) -> Self {
+        let mut rest = self.known_keys();
+        if let Some(lost) = self.lost() {
+            rest.insert(keys::LOST.to_owned(), lost.into());
+        }
+        Self {
+            name: clean_name(&self.name),
+            kind: self.known_kind(),
+            rest,
+            ..self.clone()
+        }
+    }
+
+    /// Its kind as the record says it, a later version's too, if that is a
+    /// word and not a text that fills the record.
+    fn known_kind(&self) -> Option<String> {
+        self.kind.clone().filter(|kind| kind.len() <= MAX_KIND)
     }
 
     /// Every time the record has; each was checked by [`parse`].

@@ -1,6 +1,0 @@
-{
-  "kind": "fixed",
-  "en": "System dialogs and the app’s menu in the menu bar or tray now appear in the app’s language right away, even when the app starts without its window or a browser starts it.",
-  "ru": "Системные окна и меню приложения в строке меню или трее теперь сразу показываются на языке приложения, даже когда приложение запускается без окна или его запускает браузер.",
-  "uz": "Tizim oynalari va ilovaning menyu satri yoki traydagi menyusi endi darhol ilova tilida chiqadi, hatto ilova oynasiz ishga tushganda yoki uni brauzer ishga tushirganda ham."
-}

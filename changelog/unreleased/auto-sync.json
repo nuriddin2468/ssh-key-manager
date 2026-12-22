@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "Your computers can now sync by themselves on the same network. It's off at first: turn on Sync automatically in Nearby → My devices on each of them and sync them once by hand; then anything that needs your choice waits for you, and each sync can be undone in Sync history.",
-  "ru": "Ваши компьютеры теперь могут синхронизироваться сами в одной сети. Сначала это выключено: включите «Синхронизировать автоматически» в «Рядом» → «Мои устройства» на каждом из них и один раз синхронизируйте их вручную; дальше всё, где нужен ваш выбор, подождёт вас, а каждую синхронизацию можно отменить в «Истории синхронизаций».",
-  "uz": "Kompyuterlaringiz endi bir tarmoqda oʻzlari sinxronlana oladi. Dastlab u oʻchiq: har birida «Yaqin atrofda» → «Mening qurilmalarim»da «Avtomatik sinxronlash»ni yoqing va ularni bir marta qoʻlda sinxronlang; keyin tanlovingiz kerak boʻlgan narsalar sizni kutadi, har bir sinxronlashni «Sinxronlash tarixi»da bekor qilish mumkin."
-}

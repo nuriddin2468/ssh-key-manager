@@ -1,6 +1,0 @@
-{
-  "kind": "notice",
-  "en": "When a sync wasn’t started on this device, it now takes at most 100 changes a day from your other devices. Past that, the whole sync waits until you sync from this device, where you see what it brings.",
-  "ru": "Если синхронизацию начали не на этом устройстве, оно теперь принимает от других ваших устройств не больше 100 изменений в день. Сверх этого вся синхронизация ждёт, пока вы не синхронизируете с этого устройства: там видно, что она принесёт.",
-  "uz": "Sinxronlash bu qurilmada boshlanmagan boʻlsa, u endi boshqa qurilmalaringizdan kuniga koʻpi bilan 100 ta oʻzgarishni qabul qiladi. Bundan oshsa, butun sinxronlash siz shu qurilmadan sinxronlamaguningizcha kutib turadi: u yerda nima kelishini koʻrasiz."
-}

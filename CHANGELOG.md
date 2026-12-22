@@ -4,6 +4,41 @@ What changed in each version of SSH Key Manager. The app shows these notes in yo
 
 <!-- Made from changelog/releases.json by scripts/changelog.mjs: edit that file, then run `node scripts/changelog.mjs write`. -->
 
+## 0.13.0 (2026-12-22)
+
+### Before you update
+
+- A server now brings what it needs into its projects: its key and jump server are added with it, or when you change them, with Undo. A login saved from the browser goes into the project that has the site’s other logins. Server passwords and key passphrases show with their server or key, not under Logins.
+- When a sync wasn’t started on this device, it now takes at most 100 changes a day from your other devices. Past that, the whole sync waits until you sync from this device, where you see what it brings.
+
+### Security
+
+- With Git older than 2.38, such as Ubuntu 22.04’s, a folder inside someone else’s project could pass for a Git repository of its own and hide the warning that a .env file isn’t ignored by Git. Now the app doesn’t let Git take such a folder for one.
+
+### New
+
+- Choose how often the app asks before a browser fills a login: Settings → Browser autofill → Ask before filling. Each new login and site stays the default; asking less, or never, needs your yes in a system dialog first.
+- SSH Key Manager for Android can sync by itself too, while the app is open and the vault unlocked. It's off at first: turn on Sync automatically in My devices (in the menu on Passwords) and on your computers, and sync each once by hand. Anything that needs your choice waits for you there, and each sync can be undone in Sync history.
+- Your computers can now sync by themselves on the same network. It's off at first: turn on Sync automatically in Nearby → My devices on each of them and sync them once by hand; then anything that needs your choice waits for you, and each sync can be undone in Sync history.
+- On Linux, the vault can open with the password you sign in to your computer with, or your fingerprint: turn on Unlock with system password in Settings. It needs the .deb or .rpm package; moving from the AppImage keeps your vault and settings, and Open at login then starts the installed app.
+- When ssh in a Local shell stops with “REMOTE HOST IDENTIFICATION HAS CHANGED”, the tab names the server and offers Compare in Server keys: check the key the server offers now and, if you expected the change, remove the saved one, as ssh-keygen -R would.
+- Choose a project as you add something: Add a server, Generate a new key, New entry, Import passwords, Save to vault and the hosts file’s Add an entry have a Project field. It is set to the project you opened the window from.
+- SSH Key Manager for Android has a Sync history too, in My devices: see what each sync with your devices changed on the phone in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.
+- Nearby → My devices has a Sync history: see what each sync with your devices changed on this computer in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.
+
+### Improved
+
+- Sync history keeps up to 1,000 syncs from the last 30 days. When the vault copies it keeps for Undo take too much room, the busiest day’s oldest go first and those syncs stay listed: Undo still puts back their servers and server keys and removes what they added.
+- Syncing two devices whose vaults are already the same is quicker: the vault isn’t sent between them. Both need this version.
+
+### Fixed
+
+- When unlocking with Touch ID, Windows Hello or the system password fails, every unlock screen and window now says why: the method is no longer set up, isn’t available right now, or the system didn’t confirm it’s you. If it’s no longer set up, the message stays and the master password field is ready.
+- With the keyboard or a screen reader, closing a dialog now takes you back to the button or menu you opened it from. After many dialogs you used to lose your place on the page.
+- System dialogs and the app’s menu in the menu bar or tray now appear in the app’s language right away, even when the app starts without its window or a browser starts it.
+- On Linux, confirmation dialogs no longer open with their text selected or show the question twice. Enter chooses the highlighted button, Escape or closing the dialog means no, and while the app’s window is open the question stays on top of it.
+- After Rotate key, the new key takes the old one’s place in its projects. Generate a new key no longer adds a server under a name already in use. Add to project on an environment in Personal now moves it, and New environment and Import .env file start in the project you came from.
+
 ## 0.12.1 (2026-12-09)
 
 ### Improved

@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-22",
+    "changes": [
+      {
+        "kind": "notice",
+        "en": "A server now brings what it needs into its projects: its key and jump server are added with it, or when you change them, with Undo. A login saved from the browser goes into the project that has the site’s other logins. Server passwords and key passphrases show with their server or key, not under Logins.",
+        "ru": "Сервер теперь берёт в свои проекты всё нужное для подключения: его ключ и промежуточный сервер добавляются вместе с ним или когда вы их меняете, и это можно отменить. Логин, сохранённый из браузера, попадает в проект с другими логинами сайта. Пароли серверов и парольные фразы ключей показываются с сервером или ключом, а не в «Логинах».",
+        "uz": "Endi server ulanish uchun keraklisini loyihalariga oʻzi bilan oladi: kaliti va oraliq serveri u bilan birga yoki ularni almashtirganda qoʻshiladi, buni bekor qilish mumkin. Brauzerdan saqlangan login sayt loginlari turgan loyihaga tushadi. Server parollari va kalit parol iboralari loginlar orasida emas, server yoki kalit bilan koʻrsatiladi."
+      },
+      {
+        "kind": "notice",
+        "en": "When a sync wasn’t started on this device, it now takes at most 100 changes a day from your other devices. Past that, the whole sync waits until you sync from this device, where you see what it brings.",
+        "ru": "Если синхронизацию начали не на этом устройстве, оно теперь принимает от других ваших устройств не больше 100 изменений в день. Сверх этого вся синхронизация ждёт, пока вы не синхронизируете с этого устройства: там видно, что она принесёт.",
+        "uz": "Sinxronlash bu qurilmada boshlanmagan boʻlsa, u endi boshqa qurilmalaringizdan kuniga koʻpi bilan 100 ta oʻzgarishni qabul qiladi. Bundan oshsa, butun sinxronlash siz shu qurilmadan sinxronlamaguningizcha kutib turadi: u yerda nima kelishini koʻrasiz."
+      },
+      {
+        "kind": "security",
+        "en": "With Git older than 2.38, such as Ubuntu 22.04’s, a folder inside someone else’s project could pass for a Git repository of its own and hide the warning that a .env file isn’t ignored by Git. Now the app doesn’t let Git take such a folder for one.",
+        "ru": "С Git старше 2.38, например из Ubuntu 22.04, папка внутри чужого проекта могла выдать себя за отдельный репозиторий Git и скрыть предупреждение, что Git не игнорирует файл .env. Теперь приложение не даёт Git принять такую папку за репозиторий.",
+        "uz": "2.38 dan eski Git bilan, masalan Ubuntu 22.04 dagisi bilan, birovning loyihasi ichidagi papka oʻzini alohida Git repozitoriysi qilib koʻrsatib, Git .env faylini eʼtiborsiz qoldirmasligi haqidagi ogohlantirishni yashirishi mumkin edi. Endi ilova Git’ga bunday papkani repozitoriy deb olishga yoʻl qoʻymaydi."
+      },
+      {
+        "kind": "new",
+        "en": "Choose how often the app asks before a browser fills a login: Settings → Browser autofill → Ask before filling. Each new login and site stays the default; asking less, or never, needs your yes in a system dialog first.",
+        "ru": "Можно выбрать, как часто приложение спрашивает, прежде чем браузер заполнит логин: «Настройки» → «Автозаполнение в браузере» → «Спрашивать перед заполнением». По умолчанию остаётся «Каждый новый логин и сайт»; чтобы спрашивать реже или никогда, нужно подтвердить это в системном окне.",
+        "uz": "Brauzer login toʻldirishidan oldin ilova qanchalik tez-tez soʻrashini tanlash mumkin: «Sozlamalar» → «Brauzerda avtomatik toʻldirish» → «Toʻldirishdan oldin soʻrash». Standart holat «Har yangi login va sayt» boʻlib qoladi; kamroq yoki hech qachon soʻramaslik uchun avval tizim oynasida tasdiqlash kerak."
+      },
+      {
+        "kind": "new",
+        "en": "SSH Key Manager for Android can sync by itself too, while the app is open and the vault unlocked. It's off at first: turn on Sync automatically in My devices (in the menu on Passwords) and on your computers, and sync each once by hand. Anything that needs your choice waits for you there, and each sync can be undone in Sync history.",
+        "ru": "SSH Key Manager для Android тоже умеет синхронизироваться сам, пока приложение открыто, а хранилище разблокировано. Сначала это выключено: включите «Синхронизировать автоматически» в «Моих устройствах» (меню экрана «Пароли») и на компьютерах, затем один раз синхронизируйте каждый вручную. Всё, где нужен ваш выбор, подождёт вас там, а каждую синхронизацию можно отменить в «Истории синхронизаций».",
+        "uz": "Android uchun SSH Key Manager ham ilova va ombor ochiq turganida oʻzi sinxronlana oladi. Dastlab u oʻchiq: «Mening qurilmalarim»da («Parollar» ekranidagi menyu) va kompyuterlarda «Avtomatik sinxronlash»ni yoqing hamda har birini bir marta qoʻlda sinxronlang. Tanlovingiz kerak boʻlgan narsalar u yerda sizni kutadi, har bir sinxronlashni «Sinxronlash tarixi»da bekor qilish mumkin."
+      },
+      {
+        "kind": "new",
+        "en": "Your computers can now sync by themselves on the same network. It's off at first: turn on Sync automatically in Nearby → My devices on each of them and sync them once by hand; then anything that needs your choice waits for you, and each sync can be undone in Sync history.",
+        "ru": "Ваши компьютеры теперь могут синхронизироваться сами в одной сети. Сначала это выключено: включите «Синхронизировать автоматически» в «Рядом» → «Мои устройства» на каждом из них и один раз синхронизируйте их вручную; дальше всё, где нужен ваш выбор, подождёт вас, а каждую синхронизацию можно отменить в «Истории синхронизаций».",
+        "uz": "Kompyuterlaringiz endi bir tarmoqda oʻzlari sinxronlana oladi. Dastlab u oʻchiq: har birida «Yaqin atrofda» → «Mening qurilmalarim»da «Avtomatik sinxronlash»ni yoqing va ularni bir marta qoʻlda sinxronlang; keyin tanlovingiz kerak boʻlgan narsalar sizni kutadi, har bir sinxronlashni «Sinxronlash tarixi»da bekor qilish mumkin."
+      },
+      {
+        "kind": "new",
+        "en": "On Linux, the vault can open with the password you sign in to your computer with, or your fingerprint: turn on Unlock with system password in Settings. It needs the .deb or .rpm package; moving from the AppImage keeps your vault and settings, and Open at login then starts the installed app.",
+        "ru": "В Linux хранилище можно открывать паролем, с которым вы входите в компьютер, или отпечатком пальца: включите «Разблокировать системным паролем» в настройках. Нужен пакет .deb или .rpm; при переходе с AppImage хранилище и настройки остаются, а «Открывать при входе в систему» затем запускает установленное приложение.",
+        "uz": "Linuxda omborni kompyuterga kirish parolingiz yoki barmoq izingiz bilan ochish mumkin: Sozlamalarda «Tizim paroli bilan ochish»ni yoqing. Buning uchun .deb yoki .rpm paketi kerak; AppImage’dan oʻtganda ombor va sozlamalar saqlanadi, «Tizimga kirganda ochish» esa oʻrnatilgan ilovani ishga tushiradi."
+      },
+      {
+        "kind": "new",
+        "en": "When ssh in a Local shell stops with “REMOTE HOST IDENTIFICATION HAS CHANGED”, the tab names the server and offers Compare in Server keys: check the key the server offers now and, if you expected the change, remove the saved one, as ssh-keygen -R would.",
+        "ru": "Если ssh в «Локальной оболочке» останавливается с «REMOTE HOST IDENTIFICATION HAS CHANGED», вкладка называет сервер и предлагает «Сравнить в «Ключах серверов»»: проверьте ключ, который сервер предлагает сейчас, и, если вы ждали этой смены, удалите сохранённый, как сделал бы ssh-keygen -R.",
+        "uz": "«Mahalliy shell»dagi ssh «REMOTE HOST IDENTIFICATION HAS CHANGED» bilan toʻxtasa, varaq serverni nomlaydi va «Server kalitlari»da solishtirishni taklif qiladi: server hozir taklif qilayotgan kalitni tekshiring va bu oʻzgarishni kutgan boʻlsangiz, saqlanganini ssh-keygen -R kabi oʻchiring."
+      },
+      {
+        "kind": "new",
+        "en": "Choose a project as you add something: Add a server, Generate a new key, New entry, Import passwords, Save to vault and the hosts file’s Add an entry have a Project field. It is set to the project you opened the window from.",
+        "ru": "Проект можно выбрать сразу при добавлении: в окнах «Новый сервер», «Новый ключ», «Новая запись», «Импорт паролей», «Сохранить в хранилище» и «Новая запись» в файле hosts есть поле «Проект». В нём уже выбран проект, из которого вы открыли окно.",
+        "uz": "Biror narsa qoʻshayotganda loyihani tanlash mumkin: «Yangi server», «Yangi kalit yaratish», «Yangi yozuv», «Parollarni import qilish», «Omborga saqlash» va hosts faylidagi «Yangi yozuv» oynalarida «Loyiha» maydoni bor. Unda oyna qaysi loyihadan ochilgan boʻlsa, oʻsha loyiha tanlangan boʻladi."
+      },
+      {
+        "kind": "new",
+        "en": "SSH Key Manager for Android has a Sync history too, in My devices: see what each sync with your devices changed on the phone in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.",
+        "ru": "В SSH Key Manager для Android тоже появилась история синхронизаций, в «Моих устройствах»: видно, что каждая синхронизация с вашими устройствами изменила на телефоне за последние 30 дней, и любую можно отменить. Отмена сначала показывает, что сделает, и позволяет оставить то, что вы изменили после синхронизации; другие устройства получат её при следующей синхронизации.",
+        "uz": "Android uchun SSH Key Manager’da ham «Mening qurilmalarim»da sinxronlash tarixi paydo boʻldi: qurilmalaringiz bilan har bir sinxronlash oxirgi 30 kunda telefonda nimani oʻzgartirganini koʻring va birini bekor qiling. Bekor qilish avval nima qilishini koʻrsatadi va keyin oʻzgartirganingizni qoldirishga imkon beradi; boshqa qurilmalar uni keyingi sinxronlashda oladi."
+      },
+      {
+        "kind": "new",
+        "en": "Nearby → My devices has a Sync history: see what each sync with your devices changed on this computer in the last 30 days, and undo one. Undo shows what it will do first and lets you keep what you changed since; your other devices get it with their next sync.",
+        "ru": "В «Рядом» → «Мои устройства» появилась история синхронизаций: видно, что каждая синхронизация с вашими устройствами изменила на этом компьютере за последние 30 дней, и любую можно отменить. Отмена сначала показывает, что сделает, и позволяет оставить то, что вы изменили после синхронизации; другие устройства получат её при следующей синхронизации.",
+        "uz": "«Yaqin atrofda» → «Mening qurilmalarim»da sinxronlash tarixi paydo boʻldi: qurilmalaringiz bilan har bir sinxronlash oxirgi 30 kunda bu kompyuterda nimani oʻzgartirganini koʻring va birini bekor qiling. Bekor qilish avval nima qilishini koʻrsatadi va keyin oʻzgartirganingizni qoldirishga imkon beradi; boshqa qurilmalar uni keyingi sinxronlashda oladi."
+      },
+      {
+        "kind": "improved",
+        "en": "Sync history keeps up to 1,000 syncs from the last 30 days. When the vault copies it keeps for Undo take too much room, the busiest day’s oldest go first and those syncs stay listed: Undo still puts back their servers and server keys and removes what they added.",
+        "ru": "История синхронизаций хранит до 1000 синхронизаций за последние 30 дней. Когда копии хранилища для отмены занимают слишком много места, первыми удаляются самые старые копии самого загруженного дня, а сами синхронизации остаются в списке: отмена по-прежнему вернёт их серверы и ключи серверов и уберёт то, что они добавили.",
+        "uz": "Sinxronlash tarixi oxirgi 30 kundagi 1000 tagacha sinxronlashni saqlaydi. Bekor qilish uchun saqlanadigan ombor nusxalari juda koʻp joy egallasa, eng band kunning eng eski nusxalari birinchi oʻchiriladi, sinxronlashlarning oʻzi esa roʻyxatda qoladi: bekor qilish ularning serverlari va server kalitlarini baribir qaytaradi va ular qoʻshganini olib tashlaydi."
+      },
+      {
+        "kind": "improved",
+        "en": "Syncing two devices whose vaults are already the same is quicker: the vault isn’t sent between them. Both need this version.",
+        "ru": "Синхронизация двух устройств с уже одинаковыми хранилищами стала быстрее: хранилище между ними не передаётся. На обоих нужна эта версия.",
+        "uz": "Omborlari allaqachon bir xil boʻlgan ikki qurilmani sinxronlash tezlashdi: ombor ular oʻrtasida yuborilmaydi. Ikkalasida ham shu versiya kerak."
+      },
+      {
+        "kind": "fixed",
+        "en": "When unlocking with Touch ID, Windows Hello or the system password fails, every unlock screen and window now says why: the method is no longer set up, isn’t available right now, or the system didn’t confirm it’s you. If it’s no longer set up, the message stays and the master password field is ready.",
+        "ru": "Если разблокировать через Touch ID, Windows Hello или системный пароль не удалось, каждый экран и окно разблокировки теперь объясняет почему: способ больше не настроен, сейчас недоступен или система не подтвердила, что это вы. Если способ больше не настроен, сообщение остаётся, а поле мастер-пароля готово к вводу.",
+        "uz": "Touch ID, Windows Hello yoki tizim paroli bilan ochib boʻlmasa, har bir qulf ekrani va oynasi endi sababini aytadi: bu usul endi sozlanmagan, hozir mavjud emas yoki tizim bu siz ekaningizni tasdiqlamadi. Usul endi sozlanmagan boʻlsa, xabar qoladi va asosiy parol maydoni kiritishga tayyor boʻladi."
+      },
+      {
+        "kind": "fixed",
+        "en": "With the keyboard or a screen reader, closing a dialog now takes you back to the button or menu you opened it from. After many dialogs you used to lose your place on the page.",
+        "ru": "Если вы работаете с клавиатуры или с программой чтения с экрана, закрытие окна теперь возвращает вас к кнопке или меню, откуда вы его открыли. Раньше после многих окон место на странице терялось.",
+        "uz": "Klaviatura yoki ekrandan oʻqish dasturi bilan ishlasangiz, oynani yopish endi sizni uni ochgan tugma yoki menyuga qaytaradi. Ilgari koʻp oynalardan keyin sahifadagi joyingiz yoʻqolardi."
+      },
+      {
+        "kind": "fixed",
+        "en": "System dialogs and the app’s menu in the menu bar or tray now appear in the app’s language right away, even when the app starts without its window or a browser starts it.",
+        "ru": "Системные окна и меню приложения в строке меню или трее теперь сразу показываются на языке приложения, даже когда приложение запускается без окна или его запускает браузер.",
+        "uz": "Tizim oynalari va ilovaning menyu satri yoki traydagi menyusi endi darhol ilova tilida chiqadi, hatto ilova oynasiz ishga tushganda yoki uni brauzer ishga tushirganda ham."
+      },
+      {
+        "kind": "fixed",
+        "en": "On Linux, confirmation dialogs no longer open with their text selected or show the question twice. Enter chooses the highlighted button, Escape or closing the dialog means no, and while the app’s window is open the question stays on top of it.",
+        "ru": "В Linux окна подтверждения больше не открываются с выделенным текстом и не показывают вопрос дважды. Enter выбирает подсвеченную кнопку, Esc или закрытие окна означает «нет», а пока окно приложения открыто, вопрос остаётся поверх него.",
+        "uz": "Linuxda tasdiqlash oynalari endi belgilangan matn bilan ochilmaydi va savolni ikki marta koʻrsatmaydi. Enter ajratib koʻrsatilgan tugmani tanlaydi, Esc yoki oynani yopish «yoʻq» degani, ilova oynasi ochiq turganda esa savol uning ustida qoladi."
+      },
+      {
+        "kind": "fixed",
+        "en": "After Rotate key, the new key takes the old one’s place in its projects. Generate a new key no longer adds a server under a name already in use. Add to project on an environment in Personal now moves it, and New environment and Import .env file start in the project you came from.",
+        "ru": "После «Заменить ключ» новый ключ занимает место старого в его проектах. «Новый ключ» больше не добавляет сервер с уже занятым именем. «Добавить в проект» для окружения из «Личного» теперь переносит его, а «Новое окружение» и «Импорт файла .env» сразу открываются в проекте, из которого вы пришли.",
+        "uz": "«Kalitni almashtirish»dan keyin yangi kalit eski kalitning loyihalaridagi oʻrnini egallaydi. «Yangi kalit yaratish» endi band nom bilan server qoʻshmaydi. «Shaxsiy»dagi muhit uchun «Loyihaga qoʻshish» endi uni koʻchiradi, «Yangi muhit» va «.env faylini import qilish» esa siz kelgan loyihada ochiladi."
+      }
+    ]
+  },
+  {
     "version": "0.12.1",
     "date": "2026-12-09",
     "changes": [

@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "SSH Key Manager for Android can sync by itself too, while the app is open and the vault unlocked. It's off at first: turn on Sync automatically in My devices (in the menu on Passwords) and on your computers, and sync each once by hand. Anything that needs your choice waits for you there, and each sync can be undone in Sync history.",
-  "ru": "SSH Key Manager для Android тоже умеет синхронизироваться сам, пока приложение открыто, а хранилище разблокировано. Сначала это выключено: включите «Синхронизировать автоматически» в «Моих устройствах» (меню экрана «Пароли») и на компьютерах, затем один раз синхронизируйте каждый вручную. Всё, где нужен ваш выбор, подождёт вас там, а каждую синхронизацию можно отменить в «Истории синхронизаций».",
-  "uz": "Android uchun SSH Key Manager ham ilova va ombor ochiq turganida oʻzi sinxronlana oladi. Dastlab u oʻchiq: «Mening qurilmalarim»da («Parollar» ekranidagi menyu) va kompyuterlarda «Avtomatik sinxronlash»ni yoqing hamda har birini bir marta qoʻlda sinxronlang. Tanlovingiz kerak boʻlgan narsalar u yerda sizni kutadi, har bir sinxronlashni «Sinxronlash tarixi»da bekor qilish mumkin."
-}

@@ -114,7 +114,7 @@ fn a_key_in_a_file_and_in_the_agent_is_told_once_as_the_file() {
         false,
     );
     assert_eq!(keys.keys.len(), 1);
-    assert_eq!(keys.keys[0].name.as_deref(), Some("copy"));
+    assert_eq!(keys.keys[0].name.as_deref(), Some("work"));
     assert!(!keys.keys[0].agent && !keys.keys[0].hardware);
     assert!(!keys.more);
 }
@@ -233,6 +233,66 @@ fn a_record_filled_to_the_limit_can_still_be_written_and_removed() {
             .unwrap();
         assert!(renamed.is_own_device(&other.public()));
     }
+}
+
+#[test]
+fn a_record_full_of_keys_can_be_removed_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = Identity::generate().unwrap();
+    let key = other.public().to_string();
+    let long: Vec<ComputerKey> = (0..4)
+        .map(|n| file(&long_key(n * 2), &format!("key-{n}")))
+        .collect();
+    let keys = ComputerKeys::new(long, false);
+    for kind in [None, Some("phone")] {
+        let mut full = json!({
+            "name": "MacBook",
+            "added": "2026-12-01T10:00:00Z",
+            "modified": "2026-12-01T10:00:00Z",
+            "sshKey": format!("{KEY} "),
+        });
+        keys.write(full.as_object_mut().unwrap());
+        if let Some(kind) = kind {
+            full["kind"] = kind.into();
+        }
+        // Each of these takes six bytes in the record, and one in the line.
+        let room = MAX_RECORD - full.to_string().len();
+        let comment = "\u{1}".repeat(room / 6) + &"x".repeat(room % 6);
+        full["sshKey"] = format!("{KEY} {comment}").into();
+        let full = [DeviceRecord {
+            key: key.clone(),
+            record: full.to_string(),
+        }];
+        assert_eq!(full[0].record.len(), MAX_RECORD);
+        for lost in [false, true] {
+            let mut mine = vault(&dir, &format!("{kind:?}-{lost}"));
+            assert!(mine.merge_own_devices(&full).unwrap());
+            assert!(mine.own_devices()[0].ssh_key.is_some());
+            // Renamed, then gone.
+            mine.add_own_device(&other.public(), "MacBook at work")
+                .unwrap();
+            if lost {
+                assert!(mine.mark_lost(&key).unwrap().is_some());
+            } else {
+                assert!(mine.remove_own_device(&key).unwrap());
+            }
+            assert!(mine.is_removed_device(&other.public()));
+            mine.merge_own_devices(&full).unwrap();
+            assert!(mine.is_removed_device(&other.public()));
+        }
+    }
+}
+
+#[test]
+fn the_first_keys_found_are_told_when_not_all_fit() {
+    let long = (0..40).map(|n| file(&long_key(n * 2), &format!("a{n:02}")));
+    let found = [
+        file(KEY, "id_ed25519"),
+        ComputerKey::of_agent(OTHER).unwrap(),
+    ];
+    let keys = ComputerKeys::new(found.iter().cloned().chain(long).collect(), false);
+    assert!(keys.more);
+    assert!(found.iter().all(|key| keys.keys.contains(key)));
 }
 
 #[test]

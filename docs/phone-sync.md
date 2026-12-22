@@ -241,9 +241,9 @@ the Devices screen (kept for the next start; computers hear it in the next conve
 - Step J adds `sshKey` (the phone writes its own) and, on the tombstone of a phone marked
   lost, `lost` with the name, kind and key kept (see [mobile.md](mobile.md), step J). 0.11.0
   keeps both and treats a lost phone as a removed one.
-- A computer's record tells its SSH keys in `sshKeys`, and `sshKeysMore` when it has others
-  (see "The keys a computer has" in [SECURITY.md](../SECURITY.md)). Older versions keep both
-  and pass them on.
+- A computer's record tells its SSH keys in `sshKeys`, and `sshKeysMore` when it has, or
+  may have, others (see "The keys a computer has" in [SECURITY.md](../SECURITY.md)). Older
+  versions keep both and pass them on.
 - If a later step needs something new on the wire, it goes behind a name in `Hello`'s
   `features`, as everything since version 1 has: a peer that doesn't name it never gets it.
 

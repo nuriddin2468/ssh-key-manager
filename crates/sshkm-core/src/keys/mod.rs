@@ -196,6 +196,20 @@ pub enum SkipReason {
     NonUtf8Name,
 }
 
+impl SkipReason {
+    /// Whether the file may be a key all the same, one this app can't read.
+    pub const fn may_be_key(self) -> bool {
+        matches!(
+            self,
+            Self::Putty
+                | Self::Unreadable
+                | Self::Malformed
+                | Self::UnsupportedFormat
+                | Self::NonUtf8Name
+        )
+    }
+}
+
 /// A file that was looked at but not listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -310,46 +324,127 @@ pub fn scan(dir: &Path) -> Result<ScanResult> {
     Ok(ScanResult { keys, skipped })
 }
 
+/// A private key's file, as far as it takes to name the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyFile {
+    /// Its file name.
+    pub name: String,
+    /// As in [`KeyInfo::public_key`].
+    pub public_key: Option<String>,
+}
+
+/// The private key at `path` (or beside it, if that is a `.pub`), if there is
+/// one. It leaves the permissions out, unlike [`inspect`]: on Windows they
+/// take a process for each file. Fails when the file may be a key this app
+/// can't read.
+pub fn private_key(path: &Path) -> Result<Option<KeyFile>, SkipReason> {
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_file() && meta.len() <= MAX_KEY_FILE_SIZE => {}
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(SkipReason::Unreadable),
+        // Gone, or `/dev/null`, a socket, a folder.
+        _ => return Ok(None),
+    }
+    let found = read_found(path).map_err(|_| SkipReason::Unreadable)?;
+    if let Content::Skip(reason) = found.content {
+        return if reason.may_be_key() {
+            Err(reason)
+        } else {
+            Ok(None)
+        };
+    }
+    let key = describe(path, found).map_err(|_| SkipReason::Unreadable)?;
+    Ok(key.private_path.is_some().then_some(KeyFile {
+        name: key.name,
+        public_key: key.public_key,
+    }))
+}
+
 /// Most entries of a folder [`unlisted`] looks at.
 const MAX_LOOKED_AT: usize = 512;
+
+/// What [`unlisted`] finds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unlisted {
+    /// Those in the folder itself first, then by folder, each by name.
+    pub keys: Vec<KeyFile>,
+    /// There may be others: files that can't be read, a linked folder.
+    pub more: bool,
+}
 
 /// The private keys in `dir` that [`scan`] leaves out: backup copies
 /// (`id_rsa.old`), and those in its folders, one level down. Such a key may
 /// still open servers.
-pub fn unlisted(dir: &Path) -> Vec<KeyInfo> {
-    let entries = |dir: &Path| -> Vec<fs::DirEntry> {
-        let entries = fs::read_dir(dir).into_iter().flatten().flatten();
-        entries.take(MAX_LOOKED_AT).collect()
+pub fn unlisted(dir: &Path) -> Unlisted {
+    let mut found = Unlisted::default();
+    let mut folders = Vec::new();
+    for path in entries(dir, &mut found.more) {
+        let is_folder = |meta: std::io::Result<fs::Metadata>| meta.is_ok_and(|meta| meta.is_dir());
+        if is_folder(fs::symlink_metadata(&path)) {
+            folders.push(path);
+        } else if is_folder(fs::metadata(&path)) {
+            // A link: what it leads to may be large, or on another computer.
+            found.more = true;
+        } else if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(is_ignored_name)
+        {
+            found.look_at(&path);
+        }
+    }
+    for folder in folders {
+        for path in entries(&folder, &mut found.more) {
+            found.look_at(&path);
+        }
+    }
+    found
+}
+
+impl Unlisted {
+    fn look_at(&mut self, path: &Path) {
+        match private_key(path) {
+            Ok(key) => self.keys.extend(key),
+            Err(_) => self.more = true,
+        }
+    }
+}
+
+/// The paths in the folder `dir`, by name; `more` is set when they aren't all.
+fn entries(dir: &Path, more: &mut bool) -> Vec<PathBuf> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            *more |= e.kind() != std::io::ErrorKind::NotFound;
+            return Vec::new();
+        }
     };
-    // A link to a folder isn't followed: it may lead to a network drive.
-    let (folders, files): (Vec<_>, Vec<_>) = entries(dir)
-        .into_iter()
-        .partition(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
-    let left_out = files
-        .iter()
-        .filter(|entry| entry.file_name().to_str().is_some_and(is_ignored_name))
-        .map(fs::DirEntry::path);
-    let deeper = folders
-        .iter()
-        .flat_map(|folder| entries(&folder.path()))
-        .map(|entry| entry.path());
-    left_out
-        .chain(deeper)
-        .filter_map(|path| inspect(&path).ok())
-        .filter(|key| key.private_path.is_some())
-        .collect()
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .take(MAX_LOOKED_AT + 1)
+        .collect();
+    *more |= paths.len() > MAX_LOOKED_AT;
+    paths.truncate(MAX_LOOKED_AT);
+    paths.sort();
+    paths
 }
 
 /// Describes one key file anywhere on disk (e.g. an `IdentityFile` outside
 /// `~/.ssh`). `path` may be the private key or the `.pub`; the other half of
 /// the pair is picked up when it exists next to it.
 pub fn inspect(path: &Path) -> Result<KeyInfo> {
-    let found = read_found(path)?;
+    let mut info = describe(path, read_found(path)?)?;
+    attach_permissions(std::slice::from_mut(&mut info));
+    Ok(info)
+}
+
+/// [`inspect`] of what was `found` at `path`, without the permissions.
+fn describe(path: &Path, found: Found<Content>) -> Result<KeyInfo> {
     let file_name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut info = match found.content {
+    let info = match found.content {
         Content::Private(content) => {
             let private = Found {
                 path: found.path,
@@ -376,7 +471,6 @@ pub fn inspect(path: &Path) -> Result<KeyInfo> {
         }
         Content::Skip(reason) => return Err(skip_error(reason, path)),
     };
-    attach_permissions(std::slice::from_mut(&mut info));
     Ok(info)
 }
 
@@ -834,7 +928,7 @@ mod tests {
     #[test]
     fn a_backup_copy_or_a_key_in_a_folder_is_unlisted() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("work")).unwrap();
+        fs::create_dir_all(dir.path().join("work/deeper")).unwrap();
         for (name, content) in [
             ("id_ed25519", td::OPENSSH_ED25519),
             ("config.bak", "Host a"),
@@ -845,13 +939,55 @@ mod tests {
         ] {
             write(dir.path(), name, content);
         }
-        assert_eq!(unlisted(dir.path()), []);
+        assert_eq!(unlisted(dir.path()), Unlisted::default());
+        write(dir.path(), "work/a_key", td::OPENSSH_ED25519);
         write(dir.path(), "id_rsa.old", td::OPENSSH_ED25519);
-        write(dir.path(), "work/key", td::OPENSSH_ED25519);
-        let mut names: Vec<_> = unlisted(dir.path()).into_iter().map(|k| k.name).collect();
-        names.sort();
-        assert_eq!(names, ["id_rsa.old", "key"]);
-        assert_eq!(unlisted(Path::new("/nonexistent/.ssh")), []);
+        let found = unlisted(dir.path());
+        let names: Vec<_> = found.keys.iter().map(|k| k.name.as_str()).collect();
+        assert_eq!((names, found.more), (vec!["id_rsa.old", "a_key"], false));
+        assert_eq!(
+            unlisted(Path::new("/nonexistent/.ssh")),
+            Unlisted::default()
+        );
+    }
+
+    #[test]
+    fn what_may_be_an_unlisted_key_is_said() {
+        let more = |set_up: &dyn Fn(&Path)| {
+            let dir = tempfile::tempdir().unwrap();
+            fs::create_dir(dir.path().join("work")).unwrap();
+            set_up(dir.path());
+            let found = unlisted(dir.path());
+            assert_eq!(found.keys, []);
+            found.more
+        };
+        assert!(!more(&|_| ()));
+        let cut_short = &td::OPENSSH_ED25519[..td::OPENSSH_ED25519.len() / 2];
+        for (name, content) in [
+            ("work/key.ppk", "PuTTY-User-Key-File-3: ssh-ed25519"),
+            ("work/key", cut_short),
+            ("id_rsa.old", cut_short),
+        ] {
+            assert!(more(&|dir| drop(write(dir, name, content))), "{name}");
+        }
+        assert!(more(&|dir| {
+            for n in 0..=MAX_LOOKED_AT {
+                fs::write(dir.join(format!("work/{n}")), "").unwrap();
+            }
+        }));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let elsewhere = tempfile::tempdir().unwrap();
+            assert!(more(&|dir| {
+                symlink(elsewhere.path(), dir.join("linked")).unwrap();
+            }));
+            // A link to nowhere, and a connection `ssh` shares.
+            assert!(!more(&|dir| {
+                symlink("/nonexistent/key", dir.join("work/gone")).unwrap();
+                std::os::unix::net::UnixListener::bind(dir.join("work/a.sock")).unwrap();
+            }));
+        }
     }
 
     #[test]

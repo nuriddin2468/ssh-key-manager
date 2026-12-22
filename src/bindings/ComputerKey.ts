@@ -13,7 +13,7 @@ publicKey: string,
  */
 fingerprint: string, 
 /**
- * The name of its file in `~/.ssh`; `None` for one only an agent holds.
+ * The name of its file; `None` for one only an agent holds.
  */
 name: string | null, 
 /**

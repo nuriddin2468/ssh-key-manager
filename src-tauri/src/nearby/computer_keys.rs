@@ -27,7 +27,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use sshkm_core::agent::{AgentClient, AgentProblem};
 use sshkm_core::config::SshConfig;
-use sshkm_core::keys::{self, SkipReason};
+use sshkm_core::keys::{self, KeyFile};
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::{Identity, PeerKey};
 use sshkm_core::paths::{SshPaths, expand_tilde_in};
@@ -297,8 +297,9 @@ fn remember_key(entry: &mut ComputerKeysSeen, key: &ComputerKey, itself: bool) -
 }
 
 /// The SSH keys this computer has: those of the key pairs in `~/.ssh` and of
-/// those its config uses from elsewhere, and those its agents hold,
-/// `session` being the one of the user's session. An agent that can't be
+/// those its config uses from elsewhere, those its agents hold, and last, as
+/// not all may fit, those of backup copies and in folders of `~/.ssh`.
+/// `session` is the agent of the user's session. An agent that can't be
 /// asked counts for a while as holding what it `held`, which is then what
 /// each holds at `now` (seconds since 1970). `None` when `~/.ssh` can't be
 /// read: what was told before then stays.
@@ -309,17 +310,7 @@ fn own_keys(
     now: u64,
 ) -> Option<ComputerKeys> {
     let scanned = keys::scan(&paths.dir).ok()?;
-    // What may be a key, but isn't read as one.
-    let mut more = scanned.skipped.iter().any(|file| {
-        matches!(
-            file.reason,
-            SkipReason::Putty
-                | SkipReason::Unreadable
-                | SkipReason::Malformed
-                | SkipReason::UnsupportedFormat
-                | SkipReason::NonUtf8Name
-        )
-    });
+    let mut more = scanned.skipped.iter().any(|file| file.reason.may_be_key());
     let (configs, config_read) = match SshConfig::load(&paths.config) {
         Ok(config) => {
             let mut configs = included(&config, paths);
@@ -329,28 +320,32 @@ fn own_keys(
         Err(_) => (Vec::new(), false),
     };
     more |= !config_read;
-    let mut pairs = scanned.keys;
-    pairs.extend(keys::unlisted(&paths.dir));
+    let mut files: Vec<KeyFile> = scanned
+        .keys
+        .into_iter()
+        .filter(|key| key.private_path.is_some())
+        .map(|key| KeyFile {
+            name: key.name,
+            public_key: key.public_key,
+        })
+        .collect();
+    // Many hosts may use the same one.
+    let mut elsewhere = BTreeSet::new();
     for usage in configs.iter().flat_map(|c| c.identity_usage(paths)) {
         if !usage.resolved {
             // A place only `ssh` can tell.
             more = true;
         } else if usage.exists && Path::new(&usage.path).parent() != Some(paths.dir.as_path()) {
-            match keys::inspect(Path::new(&usage.path)) {
-                Ok(key) => pairs.push(key),
-                Err(_) => more = true,
-            }
+            elsewhere.insert(usage.path);
         }
     }
-    let mut found = Vec::new();
-    for key in pairs.iter().filter(|key| key.private_path.is_some()) {
-        let line = key.public_key.as_deref();
-        match line.and_then(|line| ComputerKey::of_file(line, &key.name)) {
-            Some(key) => found.push(key),
-            // An old encrypted key without its `.pub` file.
-            None => more = true,
+    for path in elsewhere {
+        match keys::private_key(Path::new(&path)) {
+            Ok(key) => files.extend(key),
+            Err(_) => more = true,
         }
     }
+    let mut found = keys_of(&files, &mut more);
     let (named, unknown) = named_agents(&configs, paths);
     more |= unknown;
     let mut agents = vec![(session, None)];
@@ -401,7 +396,24 @@ fn own_keys(
         }
     }
     *held = holding;
+    let unlisted = keys::unlisted(&paths.dir);
+    more |= unlisted.more;
+    found.extend(keys_of(&unlisted.keys, &mut more));
     Some(ComputerKeys::new(found, more))
+}
+
+/// The keys of `files`; `more` is set when one can't be told: an old
+/// encrypted key without its `.pub` file.
+fn keys_of(files: &[KeyFile], more: &mut bool) -> Vec<ComputerKey> {
+    let mut keys = Vec::new();
+    for file in files {
+        let line = file.public_key.as_deref();
+        match line.and_then(|line| ComputerKey::of_file(line, &file.name)) {
+            Some(key) => keys.push(key),
+            None => *more = true,
+        }
+    }
+    keys
 }
 
 /// The agents this computer's `ssh` is told to ask by `configs`
@@ -755,6 +767,37 @@ mod tests {
         assert_eq!(files(&paths), ["id_rsa.old", "vm_key"]);
         let keys = own_keys(&paths, None, &mut Vec::new(), 0).unwrap();
         assert!(!format!("{keys:?}").contains("elsewhere"));
+    }
+
+    #[test]
+    fn keys_in_folders_push_no_main_key_out() {
+        let (_home, paths) = ssh_dir();
+        generate(&paths.dir, "id_ed25519");
+        let folder = paths.dir.join("aws");
+        std::fs::create_dir(&folder).unwrap();
+        for n in 0..MAX_COMPUTER_KEYS {
+            generate(&folder, &format!("client{n}"));
+        }
+        let keys = own_keys(&paths, None, &mut Vec::new(), 0).unwrap();
+        assert_eq!((keys.keys.len(), keys.more), (MAX_COMPUTER_KEYS, true));
+        let main = |key: &ComputerKey| key.name.as_deref() == Some("id_ed25519");
+        assert!(keys.keys.iter().any(main));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_identity_that_is_no_key_hints_at_none() {
+        let (_home, paths) = ssh_dir();
+        let folder = paths.home.join("elsewhere");
+        std::fs::create_dir(&folder).unwrap();
+        // The key is in an agent; the file only picks it.
+        std::fs::write(folder.join("work.pub"), format!("{KEY}\n")).unwrap();
+        std::fs::write(
+            &paths.config,
+            "Host a\n  IdentityFile /dev/null\nHost b\n  IdentityFile ~/elsewhere/work\n",
+        )
+        .unwrap();
+        assert_eq!(files(&paths), Vec::<String>::new());
     }
 
     #[test]

@@ -91,10 +91,13 @@ impl Stored {
     }
 
     /// The fields that tell the device's SSH keys, a phone's or a
-    /// computer's, as this version writes them.
+    /// computer's, as this version writes them. Never both: a record with no
+    /// more than either always has room for a removal.
     pub(super) fn known_keys(&self) -> serde_json::Map<String, Value> {
         let mut rest = serde_json::Map::new();
-        if let Some(key) = self.ssh_key() {
+        if self.kind() == DeviceKind::Phone
+            && let Some(key) = self.ssh_key()
+        {
             rest.insert(SSH_KEY.to_owned(), Value::String(key.line));
         }
         if let Some(keys) = self.ssh_keys() {

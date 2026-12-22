@@ -17,7 +17,7 @@
 //! that isn't a key is still one a sync takes. 0.13.0 passes the list on
 //! and drops it when it removes the computer.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -45,7 +45,7 @@ pub struct ComputerKey {
     pub public_key: String,
     /// `SHA256:…`, as `ssh-keygen -l` prints it.
     pub fingerprint: String,
-    /// The name of its file in `~/.ssh`; `None` for one only an agent holds.
+    /// The name of its file; `None` for one only an agent holds.
     pub name: Option<String>,
     /// Only an SSH agent holds it, such as 1Password: it may be on other
     /// computers too.
@@ -55,7 +55,7 @@ pub struct ComputerKey {
 }
 
 impl ComputerKey {
-    /// The key of a file named `name` in `~/.ssh`, from its public key line;
+    /// The key of a file named `name`, from its public key line;
     /// `None` when that isn't one plain public key.
     pub fn of_file(line: &str, name: &str) -> Option<Self> {
         let name = clean_name(name);
@@ -101,23 +101,27 @@ struct Entry {
 }
 
 impl ComputerKeys {
-    /// The keys `found` on a computer as its record tells them: each once
-    /// (a file's before an agent's), in an order that depends on the keys
-    /// alone, and no more than fit. `more`: it has, or may have, others.
-    pub fn new(mut found: Vec<ComputerKey>, more: bool) -> Self {
-        found.sort_by(|a, b| {
-            (a.agent, &a.name, &a.fingerprint).cmp(&(b.agent, &b.name, &b.fingerprint))
-        });
+    /// The keys `found` on a computer, the likeliest to open a server first,
+    /// as its record tells them: each once (as a file's, if an agent holds it
+    /// too), no more than fit, and then in an order that depends on the keys
+    /// alone. `more`: it has, or may have, others.
+    pub fn new(found: Vec<ComputerKey>, more: bool) -> Self {
+        let mut once: Vec<ComputerKey> = Vec::new();
+        let mut places = BTreeMap::new();
+        for key in found {
+            let place = *places.entry(key.fingerprint.clone()).or_insert(once.len());
+            match once.get_mut(place) {
+                Some(seen) if seen.agent && !key.agent => *seen = key,
+                Some(_) => {}
+                None => once.push(key),
+            }
+        }
         let mut keys = Self {
             keys: Vec::new(),
             more,
         };
-        let mut seen = BTreeSet::new();
         let mut room = MAX_KEYS_LEN;
-        for key in found {
-            if !seen.insert(key.fingerprint.clone()) {
-                continue;
-            }
+        for key in once {
             let length = Value::from(&key).to_string().len() + 1;
             if keys.keys.len() < MAX_COMPUTER_KEYS && length <= room {
                 room -= length;
@@ -126,6 +130,9 @@ impl ComputerKeys {
                 keys.more = true;
             }
         }
+        keys.keys.sort_by(|a, b| {
+            (a.agent, &a.name, &a.fingerprint).cmp(&(b.agent, &b.name, &b.fingerprint))
+        });
         keys
     }
 

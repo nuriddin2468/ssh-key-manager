@@ -3,6 +3,9 @@ name: CI
 # On `main` only, not on pull requests: a pull request is merged on its review and
 # the checks run before it is pushed (CONTRIBUTING.md → Checks). To run CI on a
 # branch anyway: `gh workflow run CI --ref <branch>`.
+#
+# The Linux jobs run on our own runner when the repository variable CI_RUNNER names
+# one, and on GitHub's otherwise. Android stays on GitHub's: it needs their SDK.
 on:
   push:
     branches: [main]
@@ -21,7 +24,7 @@ jobs:
     name: Frontend
     # A release commit only bumps the version; release.yml builds it from its tag.
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -39,7 +42,7 @@ jobs:
   changelog:
     name: Release notes
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -61,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-22.04' && vars.CI_RUNNER || matrix.os }}
     env:
       # No debug info: faster to compile and link (Windows most of all) and a
       # smaller cache. Panics still report the file and line.
@@ -185,7 +188,7 @@ jobs:
   dependencies:
     name: Dependencies
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

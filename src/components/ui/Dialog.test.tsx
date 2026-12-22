@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Toaster, toast } from 'sonner';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppMutation, useShowError } from '@/api/useAppMutation';
 import { stubPointer } from '@/features/envs/testing';
 import { useVaultMutation } from '@/features/passwords/vault';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, fromToast } from './Dialog';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from './Menu';
 import { TextField } from './TextField';
 import { TooltipProvider } from './Tooltip';
 
@@ -285,8 +287,68 @@ describe('a save started by a button', () => {
   }
 });
 
+/** A dialog whose second field, not its first, takes the focus with `autoFocus`. */
+function NameDialog({ onDone, returnTo }: { onDone: () => void; returnTo?: () => HTMLElement }) {
+  return (
+    <DialogContent section="envs" returnTo={returnTo}>
+      <DialogHeader title="Name it" />
+      <DialogBody>
+        <TextField label="Notes" />
+        <TextField label="Name" autoFocus />
+      </DialogBody>
+      <DialogFooter>
+        <button type="button" onClick={onDone}>
+          Cancel
+        </button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}
+
+/** Opens `NameDialog` from a button, which can go meanwhile, or from a menu. */
+function Page({ gone = false }: { gone?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const other = useRef<HTMLButtonElement>(null);
+  return (
+    <TooltipProvider>
+      {gone ? null : (
+        <button type="button" onClick={() => setOpen(true)}>
+          Open
+        </button>
+      )}
+      <button ref={other} type="button">
+        Other
+      </button>
+      <Menu>
+        <MenuTrigger>More</MenuTrigger>
+        <MenuContent>
+          <MenuItem onSelect={() => setOpen(true)}>Rename</MenuItem>
+          <MenuItem onSelect={() => setConfirming(true)}>Delete</MenuItem>
+        </MenuContent>
+      </Menu>
+      <Dialog open={open} onOpenChange={setOpen}>
+        {open ? (
+          <NameDialog
+            onDone={() => setOpen(false)}
+            returnTo={() => other.current as HTMLButtonElement}
+          />
+        ) : null}
+      </Dialog>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Delete it?"
+        description="It goes."
+        confirmLabel="Delete it"
+        onConfirm={() => setConfirming(false)}
+      />
+    </TooltipProvider>
+  );
+}
+
 /** A page button opening a dialog whose button opens a second in its place. */
-function Chained() {
+function Chained({ autoFocus = false }: { autoFocus?: boolean }) {
   const [open, setOpen] = useState<'first' | 'second' | null>(null);
   const close = (next: boolean) => {
     if (!next) setOpen(null);
@@ -309,22 +371,171 @@ function Chained() {
       <Dialog open={open === 'second'} onOpenChange={close}>
         <DialogContent section="envs">
           <DialogHeader title="Second" />
+          <DialogBody>
+            <TextField label="Name" autoFocus={autoFocus} />
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </TooltipProvider>
   );
 }
 
+/** A dialog that opens a second over itself, and stays. */
+function Nested() {
+  const [open, setOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
+  return (
+    <TooltipProvider>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent section="envs">
+          <DialogHeader title="Outer" />
+          <DialogBody>
+            <TextField label="Address" autoFocus />
+            <button type="button" onClick={() => setNaming(true)}>
+              Name
+            </button>
+          </DialogBody>
+          <Dialog open={naming} onOpenChange={setNaming}>
+            <NameDialog onDone={() => setNaming(false)} />
+          </Dialog>
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
+  );
+}
+
+/** Radix moves the focus a moment (a timer) after a dialog or a menu goes. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+const button = (name: string) => screen.getByRole('button', { name });
+
+/** Focuses the button `name` and presses it, as the keyboard does. */
+function press(name: string): HTMLElement {
+  const element = button(name);
+  element.focus();
+  fireEvent.click(element);
+  return element;
+}
+
+/** Opens the menu More and picks `name` with the keyboard. */
+async function pick(name: string): Promise<HTMLElement> {
+  const more = button('More');
+  more.focus();
+  fireEvent.keyDown(more, { key: 'Enter' });
+  const item = await screen.findByRole('menuitem', { name });
+  item.focus();
+  fireEvent.keyDown(item, { key: 'Enter' });
+  return more;
+}
+
+const focused = () => document.activeElement as HTMLElement;
+
+const pressEscape = () =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
 describe('Dialog focus', () => {
+  beforeEach(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+
   it('goes back to what had focus before the first dialog, when the second’s opener is gone', async () => {
     render(<Chained />);
-    const open = screen.getByRole('button', { name: 'Open' });
-    open.focus();
-    fireEvent.click(open);
+    const open = press('Open');
     fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
     const second = await screen.findByRole('dialog', { name: 'Second' });
     fireEvent.click(within(second).getByRole('button', { name: 'Close' }));
     // Radix gives focus back a moment after the dialog goes.
     await vi.waitFor(() => expect(open).toHaveFocus());
+  });
+
+  for (const [how, close] of [
+    ['Escape', pressEscape],
+    ['the close button', () => fireEvent.click(button('Close'))],
+    ['Cancel', () => fireEvent.click(button('Cancel'))],
+  ] as const) {
+    it(`goes back to the opener from a field with autoFocus, closed with ${how}`, async () => {
+      render(<Page />);
+      const open = press('Open');
+      await settle();
+      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+      close();
+      await settle();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(open).toHaveFocus();
+    });
+  }
+
+  it('goes to returnTo when the opener is gone, from a field with autoFocus', async () => {
+    const { rerender } = render(<Page />);
+    press('Open');
+    await settle();
+    rerender(<Page gone />);
+    pressEscape();
+    await settle();
+    expect(button('Other')).toHaveFocus();
+  });
+
+  it('goes back to the button of the menu it was opened from', async () => {
+    render(<Page />);
+    const more = await pick('Rename');
+    await settle();
+    expect(screen.getByRole('dialog')).toContainElement(focused());
+    pressEscape();
+    await settle();
+    expect(more).toHaveFocus();
+  });
+
+  it('goes back to the button of the menu a confirmation was opened from', async () => {
+    render(<Page />);
+    const more = await pick('Delete');
+    await settle();
+    expect(button('Cancel')).toHaveFocus();
+    pressEscape();
+    await settle();
+    expect(more).toHaveFocus();
+  });
+
+  it('stays in a second dialog’s autoFocus field when the first closes, then goes back', async () => {
+    render(<Chained autoFocus />);
+    const open = press('Open');
+    press('Next');
+    await settle();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+    pressEscape();
+    await settle();
+    expect(open).toHaveFocus();
+  });
+
+  it('goes back through dialogs opened over each other, one at a time', async () => {
+    render(<Nested />);
+    const open = press('Open');
+    await settle();
+    const name = press('Name');
+    await settle();
+    expect(screen.getByRole('dialog', { name: 'Name it' })).toContainElement(focused());
+    pressEscape();
+    await settle();
+    expect(name).toHaveFocus();
+    pressEscape();
+    await settle();
+    expect(open).toHaveFocus();
+  });
+
+  it('doesn’t go to what opened an earlier dialog, when nothing had it', async () => {
+    render(<Page />);
+    const open = press('Open');
+    await settle();
+    pressEscape();
+    await settle();
+    expect(open).toHaveFocus();
+    open.blur();
+    fireEvent.click(open);
+    await settle();
+    pressEscape();
+    await settle();
+    expect(open).not.toHaveFocus();
   });
 });

@@ -1,0 +1,6 @@
+{
+  "kind": "security",
+  "en": "With Git older than 2.38, such as Ubuntu 22.04’s, a folder inside someone else’s project could pass for a Git repository of its own and hide the warning that a .env file isn’t ignored by Git. Now the app doesn’t let Git take such a folder for one.",
+  "ru": "С Git старше 2.38, например из Ubuntu 22.04, папка внутри чужого проекта могла выдать себя за отдельный репозиторий Git и скрыть предупреждение, что Git не игнорирует файл .env. Теперь приложение не даёт Git принять такую папку за репозиторий.",
+  "uz": "2.38 dan eski Git bilan, masalan Ubuntu 22.04 dagisi bilan, birovning loyihasi ichidagi papka oʻzini alohida Git repozitoriysi qilib koʻrsatib, Git .env faylini eʼtiborsiz qoldirmasligi haqidagi ogohlantirishni yashirishi mumkin edi. Endi ilova Git’ga bunday papkani repozitoriy deb olishga yoʻl qoʻymaydi."
+}

@@ -60,7 +60,10 @@ pub fn command(program: &str) -> Command {
 /// make Git run a program. Git finds the repository as it always does, so
 /// its own check that the repository belongs to this user applies
 /// (`safe.directory`), but it never takes a folder laid out like a bare
-/// repository (files of the project, as a clone brings them) for one. It
+/// repository (files of the project, as a clone brings them) for one: asked
+/// from in there, it fails. Git does that itself from 2.38 on
+/// (`safe.bareRepository`); an older one, as Ubuntu 22.04 has, doesn't know
+/// the setting, so it is pointed at no repository at all. It
 /// runs no file system monitor and fetches nothing: no transport is allowed,
 /// whatever the repository's config says, so not even the objects a partial
 /// clone left out. And it gets none of the app's own `GIT_*` environment.
@@ -79,6 +82,9 @@ pub fn git(folder: &Path) -> Option<Command> {
             command.env_remove(name);
         }
     }
+    if in_embedded_repository(&folder) {
+        command.env("GIT_DIR", if cfg!(windows) { "NUL" } else { "/dev/null" });
+    }
     // A repository's own `protocol.<name>.allow` outweighs the
     // `protocol.allow` given here; this variable outweighs them all.
     command
@@ -95,6 +101,22 @@ pub fn git(folder: &Path) -> Option<Command> {
             "protocol.allow=never",
         ]);
     Some(command)
+}
+
+/// Whether Git, looking up from `folder` for its repository, would come to a
+/// folder laid out like a bare one before the working tree's `.git`.
+fn in_embedded_repository(folder: &Path) -> bool {
+    // Git goes up from where the folder really is.
+    let real = folder.canonicalize();
+    real.as_deref()
+        .unwrap_or(folder)
+        .ancestors()
+        .take_while(|ancestor| !ancestor.join(".git").exists())
+        .any(|ancestor| {
+            let has = |name: &str| ancestor.join(name).symlink_metadata().is_ok();
+            // `commondir` names another folder for the other two.
+            has("HEAD") && (has("commondir") || (has("objects") && has("refs")))
+        })
 }
 
 /// Runs `program args…`, killing it after `timeout`.
@@ -327,6 +349,41 @@ mod tests {
         std::fs::write(inner.join("info").join("exclude"), ".env\n").unwrap();
         std::fs::write(inner.join(".env"), "A=1\n").unwrap();
         assert!(!asked(&inner, &["check-ignore", "-q", "--", ".env"]));
+        // Nor by a Git too old to know `safe.bareRepository`, for which
+        // `all`, what Git does without the setting, stands in here; nor
+        // from below it, through a link, or where `commondir` names the
+        // folder its objects are in.
+        let old_git = |folder: &Path| {
+            let args = ["-c", "safe.bareRepository=all", "check-ignore", "-q", "--"];
+            asked(folder, &[&args[..], &[".env"]].concat())
+        };
+        let below = inner.join("below");
+        std::fs::create_dir(&below).unwrap();
+        assert!(!old_git(&inner));
+        assert!(!old_git(&below));
+        #[cfg(unix)]
+        {
+            let link = tree.join("link");
+            std::os::unix::fs::symlink(&below, &link).unwrap();
+            assert!(!old_git(&link));
+        }
+        let shared = tree.join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        for folder in ["objects", "refs"] {
+            std::fs::rename(inner.join(folder), shared.join(folder)).unwrap();
+        }
+        std::fs::write(inner.join("commondir"), "../shared\n").unwrap();
+        std::fs::create_dir(shared.join("info")).unwrap();
+        std::fs::write(shared.join("info").join("exclude"), ".env\n").unwrap();
+        std::fs::rename(inner.join("config"), shared.join("config")).unwrap();
+        assert!(!old_git(&inner));
+        // A working tree in a bare repository's folder, as `git worktree
+        // add` can make one there, is asked as any other.
+        let work = inner.join("work");
+        std::fs::create_dir(&work).unwrap();
+        plain_git(&work, &["init", "-q"], None);
+        std::fs::write(work.join(".gitignore"), ".env\n").unwrap();
+        assert!(old_git(&work));
     }
 
     #[cfg(unix)]

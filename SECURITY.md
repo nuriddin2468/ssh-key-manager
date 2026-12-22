@@ -265,7 +265,8 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
     repository's own settings can't make it run a program. Git finds the repository as
     it always does, so its own check that the repository belongs to you applies
     (`safe.directory`), but a folder in the project laid out like a bare repository is
-    never taken for one (`safe.bareRepository=explicit`). It runs no file system
+    never taken for one (`safe.bareRepository=explicit`, and a check of the app's own
+    for Git older than 2.38, which doesn't know that setting). It runs no file system
     monitor (`core.fsmonitor` off), may use no transport at all, whatever the
     repository's settings say (`GIT_ALLOW_PROTOCOL`), so it fetches nothing, not even
     the objects a partial clone left out, and it gets none of the app's `GIT_*`

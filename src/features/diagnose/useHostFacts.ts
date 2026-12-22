@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { HostEntry } from '@/bindings/HostEntry';
 import type { KeyView } from '@/bindings/KeyView';
 import { useKeyForFile } from '@/features/hosts/HostFields';
+import { blockOf } from '@/features/hosts/keyFor';
 import { formFromHost } from '@/features/hosts/model';
 import { useHostVault } from '@/features/hosts/vault';
 import { useVaultKey } from '@/features/keys/vaultKey';
@@ -18,7 +19,7 @@ export function useHostFacts(
   const vault = useHostVault(host);
   const passwordSaved = vault.vault === 'unlocked' && Boolean(vault.entry);
   const saved = useMemo(() => formFromHost(host, { passwordSaved }), [host, passwordSaved]);
-  const { key } = useKeyForFile(identityFile ?? saved.identityFile);
+  const { key } = useKeyForFile(identityFile ?? saved.identityFile, blockOf(host));
   const keyVault = useVaultKey(key?.fingerprint);
   const keyLocked = Boolean(
     key?.encrypted &&

@@ -4,7 +4,7 @@ import { type FormEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
-import { useAgent, useEnvironment, useKeys } from '@/api/queries';
+import { useAgent, useConfig, useEnvironment, useKeys } from '@/api/queries';
 import { errorMessage, useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import type { EcdsaCurve } from '@/bindings/EcdsaCurve';
@@ -19,6 +19,9 @@ import { PassphraseFields } from '@/components/ui/PassphraseFields';
 import { SwitchGroup, SwitchRow } from '@/components/ui/Switch';
 import { TextField } from '@/components/ui/TextField';
 import { Tile, type Tone } from '@/components/ui/Tile';
+import { joiningInto, useJoinMade } from '@/features/projects/actions';
+import { aliasOf } from '@/features/projects/model';
+import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
 import { cn } from '@/lib/cn';
 import { useSettings } from '@/lib/settings';
 import { FILE_NAME_PATTERN, suggestFileName } from './model';
@@ -37,18 +40,41 @@ const CURVE_BITS: Record<EcdsaCurve, number> = { p256: 256, p384: 384, p521: 521
 
 interface GenerateKeyDialogProps {
   onDone: () => void;
-  /** Gets the new key instead of opening it on the Keys page. */
-  /** Instead of opening the key: it, and the alias of the host added with it. */
-  onCreated?: (key: KeyView, hostAlias?: string) => void;
+  /**
+   * Instead of opening the key: it, the alias of the server added with it,
+   * and the project both went into.
+   */
+  onCreated?: (key: KeyView, hostAlias: string | undefined, project: string | null) => void;
+  /**
+   * Made for a server that exists (its editor, Install key): no server is
+   * added with it, and it has no Project field. It joins the server's
+   * projects once the server signs in with it.
+   */
+  forServer?: boolean;
+  /** The project the Project field starts at. */
+  project?: string;
 }
 
-export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps) {
+/**
+ * Generates a key, and a server that signs in with it if asked. The Project
+ * field starts at the project the user is in: the key and the server go in
+ * together.
+ */
+export function GenerateKeyDialog({
+  onDone,
+  onCreated,
+  forServer = false,
+  project: given,
+}: GenerateKeyDialogProps) {
   const { t } = useTranslation();
   const { navigate } = useRouter();
   const settings = useSettings();
   const environment = useEnvironment();
   const keys = useKeys();
   const agent = useAgent();
+  const hosts = useConfig().data?.view.hosts ?? [];
+  const { choice, choose, project, gone } = useProjectChoice(given);
+  const join = useJoinMade();
 
   const taken = useMemo(() => {
     const names = new Set<string>();
@@ -90,7 +116,29 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
       ? t('generate.fileNameTaken')
       : undefined;
   const mismatch = passphrase !== repeat;
-  const hostInvalid = addHost && alias.trim() === '';
+  // Written as the Add server dialog writes them: names apart, none in use.
+  const patterns = alias.trim().split(/\s+/).filter(Boolean);
+  const config = useConfig();
+  const aliasTaken = patterns.find((pattern) =>
+    hosts.some((host) => host.kind === 'host' && host.patterns.includes(pattern)),
+  );
+  // As the backend checks a pattern (`validate_patterns`): no comment mark,
+  // quotes, backslash or control characters.
+  const badPattern = patterns.some(
+    (pattern) => pattern.startsWith('#') || /["'\\\p{Cc}]/u.test(pattern),
+  );
+  const aliasError = !addHost
+    ? undefined
+    : badPattern
+      ? t('hosts.aliasInvalid')
+      : aliasTaken
+        ? t('hosts.aliasTaken', { alias: aliasTaken })
+        : undefined;
+  // Not before the config is read: a name in use couldn't be told.
+  const hostInvalid =
+    addHost && (patterns.length === 0 || aliasError !== undefined || !config.data);
+  // A project holds a server by a name, not a wildcard.
+  const serverName = aliasOf(patterns);
 
   const algorithm: GenerateAlgorithm =
     algo === 'rsa'
@@ -129,7 +177,26 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
       success: ({ key, saved }) =>
         t(saved ? 'generate.createdSaved' : 'generate.created', { name: key.name }),
       onSuccess: ({ key }, vars) => {
-        if (onCreated) onCreated(key, vars.request.host?.alias);
+        // A project holds a server by a name, not a pattern.
+        const server = vars.request.host
+          ? aliasOf(vars.request.host.alias.split(/\s+/))
+          : undefined;
+        const into = forServer ? undefined : project;
+        if (into) {
+          join.mutate(
+            joiningInto(
+              into,
+              [
+                ...(key.fingerprint
+                  ? [{ type: 'key' as const, fingerprint: key.fingerprint }]
+                  : []),
+                ...(server ? [{ type: 'host' as const, alias: server }] : []),
+              ],
+              key.name,
+            ),
+          );
+        }
+        if (onCreated) onCreated(key, server, into?.id ?? null);
         else navigate({ page: 'keys', keyId: key.id });
         onDone();
       },
@@ -144,9 +211,14 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
         key: { algorithm, fileName, comment: commentValue.trim(), passphrase: passphrase || null },
         addToAgent: addToAgent && agentAvailable,
         agentLifetimeSecs: settings.defaultLifetime,
-        host: addHost
-          ? { alias: alias.trim(), hostName: hostName.trim() || null, user: user.trim() || null }
-          : null,
+        host:
+          addHost && !forServer
+            ? {
+                alias: patterns.join(' '),
+                hostName: hostName.trim() || null,
+                user: user.trim() || null,
+              }
+            : null,
       },
       saveToVault: saveToVault && vault.vault === 'unlocked',
     });
@@ -270,13 +342,15 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
                 disabled={!agentAvailable}
                 onCheckedChange={setAddToAgent}
               />
-              <SwitchRow
-                label={t('generate.addHost')}
-                hint={t('generate.addHostHint')}
-                checked={addHost}
-                onCheckedChange={setAddHost}
-              />
-              {addHost ? (
+              {forServer ? null : (
+                <SwitchRow
+                  label={t('generate.addHost')}
+                  hint={t('generate.addHostHint')}
+                  checked={addHost}
+                  onCheckedChange={setAddHost}
+                />
+              )}
+              {addHost && !forServer ? (
                 <div className="grid grid-cols-3 gap-2.5 px-2.5 pb-2">
                   <TextField
                     label={t('generate.hostAlias')}
@@ -284,6 +358,7 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
                     value={alias}
                     onChange={(event) => setAlias(event.target.value)}
                     placeholder="github.com"
+                    error={aliasError}
                     autoFocus
                   />
                   <TextField
@@ -304,6 +379,19 @@ export function GenerateKeyDialog({ onDone, onCreated }: GenerateKeyDialogProps)
               ) : null}
             </SwitchGroup>
           </fieldset>
+
+          {forServer ? null : (
+            <ProjectField
+              value={choice}
+              onChange={choose}
+              gone={gone}
+              note={
+                addHost && project && serverName
+                  ? t('projects.attach.forKeyAndServer', { alias: serverName })
+                  : undefined
+              }
+            />
+          )}
 
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-semibold tracking-[0.02em] text-subtle">

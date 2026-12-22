@@ -144,7 +144,7 @@ const STYLE = `
 .status.info { color: var(--fg-2); }
 .banner:focus { outline: none; }
 .banner:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
-.status:empty { display: none; }
+.status:empty:not([data-text]) { display: none; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .btn {
   all: unset; box-sizing: border-box;
@@ -868,8 +868,13 @@ function bannerParts(root: ShadowRoot, title: string) {
 /** How a banner's line reads: done, waiting or what to do next, or why not. */
 type Tone = 'ok' | 'info' | 'problem';
 
-function say(status: HTMLElement, message: string, tone: Tone): void {
-  status.textContent = message;
+function say(status: HTMLElement, message: string, tone: Tone, fromVault = false): void {
+  // What names the vault's things (a project) is drawn, out of find's reach.
+  if (fromVault) drawText(status, message);
+  else {
+    status.removeAttribute('data-text');
+    status.textContent = message;
+  }
   status.classList.toggle('ok', tone === 'ok');
   status.classList.toggle('info', tone === 'info');
 }
@@ -931,6 +936,11 @@ export interface SaveOffer {
 export interface BannerResult {
   ok: boolean;
   message: string;
+  /**
+   * `message` names something of the vault's (the project a login went
+   * into): drawn as generated content, which find-in-page doesn't search.
+   */
+  fromVault?: boolean;
   /**
    * Not done yet: it waits for the user to unlock the vault in the app.
    * The action stays, to ask again (the app's window may have been closed).
@@ -1062,7 +1072,12 @@ export class SaveBanner extends Surface {
         this.show(result.ask);
         return;
       }
-      say(status, result.message, result.ok ? 'ok' : result.waiting ? 'info' : 'problem');
+      say(
+        status,
+        result.message,
+        result.ok ? 'ok' : result.waiting ? 'info' : 'problem',
+        result.fromVault,
+      );
       if (result.gone) end();
       if (result.ok) {
         end();

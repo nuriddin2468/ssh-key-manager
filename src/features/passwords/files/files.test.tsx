@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import type { VaultLocation } from '@/bindings/VaultLocation';
 import type { VaultStatus } from '@/bindings/VaultStatus';
 import { Dialog } from '@/components/ui/Dialog';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { stubPointer } from '@/features/envs/testing';
 import { ExportDialog } from './ExportDialog';
 import { ImportDialog } from './ImportDialog';
 import { OpenExistingVaultButton } from './OpenExistingVaultButton';
@@ -24,6 +25,7 @@ globalThis.ResizeObserver ??= class {
 
 const api = vi.hoisted(() => ({
   vaultStatus: vi.fn(),
+  projectsList: vi.fn(),
   environment: vi.fn(),
   vaultImportPreview: vi.fn(),
   vaultImportCompare: vi.fn(),
@@ -152,6 +154,7 @@ function renderWithProviders(ui: ReactNode, { inDialog = false } = {}) {
 beforeEach(() => {
   for (const fn of [...Object.values(api), ...Object.values(pickers)]) fn.mockReset();
   api.vaultStatus.mockResolvedValue(status('unlocked'));
+  api.projectsList.mockResolvedValue([]);
   api.environment.mockResolvedValue({ paths: { home: '/Users/me' } });
   api.browserStatus.mockResolvedValue({ browsers: [] });
   api.vaultBrowserProfiles.mockResolvedValue([]);
@@ -170,6 +173,42 @@ const FIREFOX_PROFILE: BrowserProfile = {
 };
 
 describe('ImportDialog', () => {
+  it('imports into the project chosen on the preview, and says where with Import', async () => {
+    stubPointer();
+    const user = userEvent.setup();
+    api.projectsList.mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Shop',
+        color: 'teal',
+        folders: [],
+        hosts: [],
+        keys: [],
+        environments: [],
+        logins: [],
+        hostsFile: [],
+        parts: [],
+        modified: '',
+      },
+    ]);
+    api.vaultImportPreview.mockResolvedValue({ path: CSV, preview: PREVIEW });
+    api.vaultImport.mockResolvedValue({ added: 2, updated: 0 });
+    renderWithProviders(<ImportDialog onDone={vi.fn()} />, { inDialog: true });
+    await user.click(await screen.findByRole('button', { name: /^Bitwarden/ }));
+    await user.click(await screen.findByRole('button', { name: 'Choose CSV file…' }));
+    const field = await screen.findByRole('combobox', { name: 'Project' });
+    expect(field).toHaveTextContent('Personal');
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Shop' }));
+    const importButton = screen.getByRole('button', { name: 'Import 2 entries' });
+    const summary = importButton.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(summary.split(' ')[0] ?? '')?.textContent).toContain(
+      'Into the Shop project.',
+    );
+    await user.click(importButton);
+    expect(api.vaultImport).toHaveBeenCalledWith([0, 3], 'p1');
+  });
+
   it('previews a file, skips duplicates, imports and moves the file to the Trash', async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();
@@ -210,7 +249,7 @@ describe('ImportDialog', () => {
     expect(screen.getByRole('checkbox', { name: 'Import Wi-Fi' })).toBeChecked();
 
     await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
-    expect(api.vaultImport).toHaveBeenCalledWith([0, 3]);
+    expect(api.vaultImport).toHaveBeenCalledWith([0, 3], null);
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.getByText(/bitwarden_export\.csv still holds these passwords/)).toBeVisible();
 
@@ -251,7 +290,7 @@ describe('ImportDialog', () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Import 2, update 1' }));
-    expect(api.vaultImport).toHaveBeenCalledWith([0, 3, 4]);
+    expect(api.vaultImport).toHaveBeenCalledWith([0, 3, 4], null);
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.getByText('1 entry updated')).toBeInTheDocument();
   });
@@ -419,7 +458,7 @@ describe('ImportDialog', () => {
     expect(screen.getByRole('table', { name: 'Logins in Work' })).toBeInTheDocument();
     expect(screen.getByText(/1 password wasn’t read: only Chrome can decrypt it/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
-    expect(api.vaultBrowserImport).toHaveBeenCalledWith([0, 3]);
+    expect(api.vaultBrowserImport).toHaveBeenCalledWith([0, 3], null);
     expect(api.vaultImport).not.toHaveBeenCalled();
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
@@ -459,7 +498,7 @@ describe('ImportDialog', () => {
     expect(await screen.findByText('from-chrome')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Update 1 entry' }));
-    expect(api.vaultBrowserImport).toHaveBeenCalledWith([1]);
+    expect(api.vaultBrowserImport).toHaveBeenCalledWith([1], null);
     expect(await screen.findByText('1 entry updated')).toBeInTheDocument();
   });
 

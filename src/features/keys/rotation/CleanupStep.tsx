@@ -15,6 +15,7 @@ import { DialogBody, DialogFooter } from '@/components/ui/Dialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { OkBox, Text } from '@/features/hosts/Feedback';
 import { useUnlockFix } from '@/features/hosts/useUnlockFix';
+import { useReplaceKey } from '@/features/projects/actions';
 import { cn } from '@/lib/cn';
 import { FailureView } from './MoveStep';
 import { moved, type OldKeyNeed, oldKeyNeeds, type RemovalBlock, removalBlock } from './plan';
@@ -68,6 +69,7 @@ export function CleanupStep({
   const [trash, setTrash] = useState(false);
   const allMoved = rotation.hosts.every(moved);
 
+  const replaceKey = useReplaceKey();
   const finish = useAppMutation(
     async (toTrash: boolean) => {
       if (toTrash) {
@@ -84,6 +86,15 @@ export function CleanupStep({
             ? t('rotation.cleanup.finished', { old: oldKey.name, key: newKey.name })
             : t('rotation.saved', { name: oldKey.name }),
       onSuccess: (toTrash) => {
+        // The new key has the old one's projects; gone, the old one leaves them.
+        if (oldKey.fingerprint && newKey.fingerprint) {
+          replaceKey.mutate({
+            old: { fingerprint: oldKey.fingerprint, name: oldKey.name },
+            next: { fingerprint: newKey.fingerprint, name: newKey.name },
+            removeOld: toTrash || gone,
+            announce: true,
+          });
+        }
         if (toTrash || allMoved || gone) forgetRotation(rotation.oldKeyId);
         void invalidateAll();
         onClose();

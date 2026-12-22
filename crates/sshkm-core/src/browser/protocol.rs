@@ -336,6 +336,10 @@ pub enum CheckReply {
 #[serde(rename_all = "camelCase")]
 pub struct SavedReply {
     pub entry_id: String,
+    /// The project a new login went into: the one holding the site's other
+    /// logins. Older extensions don't read it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// Answers [`Action::Rekey`].

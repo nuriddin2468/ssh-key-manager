@@ -113,13 +113,15 @@ pub async fn vault_import_preview(
 }
 
 /// Imports the rows at `indices` (from the preview) of the file picked for
-/// it: adds them, or sets their new password on the entries they match.
-/// Returns how many entries were added and updated.
+/// it: adds them, or sets their new password on the entries they match,
+/// and puts them all into `project` (by id) when one was chosen. Returns how
+/// many entries were added and updated.
 #[tauri::command]
 pub async fn vault_import(
     app: AppHandle,
     state: State<'_, Shared>,
     indices: Vec<u32>,
+    project: Option<String>,
 ) -> AppResult<ImportOutcome> {
     if indices.is_empty() {
         return Err(AppError::invalid("choose at least one row to import"));
@@ -129,7 +131,7 @@ pub async fn vault_import(
             .clone()
             .ok_or_else(|| AppError::invalid("choose the file to import again"))?;
         let count = state.vault.change(&app, &state.backup_dir, |vault| {
-            Ok(vault.import_csv(&path, &indices)?)
+            Ok(vault.import_csv_into(&path, &indices, project.as_deref())?)
         })?;
         *picked_import() = None;
         *last_import() = Some(path);

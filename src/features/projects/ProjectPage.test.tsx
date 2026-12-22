@@ -5,6 +5,7 @@ import { RouterProvider } from '@/app/router';
 import type { Project } from '@/bindings/Project';
 import type { UnmanagedEnvFile } from '@/bindings/UnmanagedEnvFile';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { detailOf, summary } from '@/features/envs/testing';
 import { ProjectPage } from './ProjectPage';
 
 const api = vi.hoisted(() => ({
@@ -25,6 +26,8 @@ const api = vi.hoisted(() => ({
   envsFilesStatus: vi.fn(),
   envsFilesRisks: vi.fn(),
   envsFilesOverview: vi.fn(),
+  vaultCopy: vi.fn(),
+  envsGet: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 vi.mock('@/app/dialogs', () => ({
@@ -190,5 +193,84 @@ describe('adding a folder', () => {
     await vi.waitFor(() => expect(api.envsFilesOverview).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(toast.info).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Servers card', () => {
+  const block = (id: number, patterns: string[], hostName: string | null) => ({
+    id,
+    kind: 'host',
+    patterns,
+    criteria: null,
+    options: [],
+    hostName,
+    user: null,
+    port: null,
+    identityFiles: [],
+    proxyJump: null,
+    isWildcard: false,
+    lineStart: id,
+    lineEnd: id,
+  });
+  const password = (id: string, host: string) => ({
+    id,
+    title: host,
+    username: 'deploy',
+    url: '',
+    group: '',
+    kind: 'host',
+    host,
+    keyFingerprint: null,
+    hasPassword: true,
+    hasOtp: false,
+    inTrash: false,
+    tags: [],
+    modified: null,
+    created: null,
+  });
+
+  it('copies the password saved for the row’s own server, not another name of its block', async () => {
+    // `web` has a block of its own first; a block shared with staging comes later.
+    api.config.mockResolvedValue({
+      view: {
+        hosts: [block(1, ['web'], '10.0.0.5'), block(2, ['staging', 'web', 'db'], null)],
+        includes: [],
+        revision: 'r',
+      },
+    });
+    api.vaultEntries.mockResolvedValue([password('e1', 'staging')]);
+    api.vaultCopy.mockResolvedValue({ clearsInSecs: 30 });
+    show({ ...shop, hosts: ['web', 'staging', 'db'] });
+    const copy = await screen.findByRole('button', { name: 'Copy password of staging' });
+    expect(screen.queryByRole('button', { name: 'Copy password of web' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy password of db' })).toBeNull();
+    fireEvent.click(copy);
+    await vi.waitFor(() => expect(api.vaultCopy).toHaveBeenCalledWith('e1', 'password'));
+  });
+});
+
+describe('an environment in Personal', () => {
+  it('moves to a project through Move to project, one project at a time', async () => {
+    const env = summary('e1', null, '', 'local');
+    api.envsList.mockResolvedValue([env]);
+    api.envsGet.mockResolvedValue(detailOf(env));
+    api.vaultStatus.mockResolvedValue({ state: 'unlocked' });
+    api.projectsList.mockResolvedValue([shop]);
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <RouterProvider initial={{ page: 'personal' }}>
+            <ProjectPage />
+          </RouterProvider>
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Move local to a project' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Move local to another project' }),
+    ).toBeInTheDocument();
+    expect(api.envsGet).toHaveBeenCalledWith('e1');
+    // Not the tick list Add to project shows for items that can be in several.
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
   });
 });

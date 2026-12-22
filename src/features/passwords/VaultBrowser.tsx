@@ -28,6 +28,7 @@ import { SearchField } from '@/components/ui/SearchField';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { BackToProject } from '@/features/projects/BackToProject';
+import { entryOwner } from '@/features/projects/model';
 import { ProjectDots, RowProjectButton } from '@/features/projects/ProjectMenu';
 import { cn } from '@/lib/cn';
 import { formatRelative, shortFingerprint } from '@/lib/format';
@@ -276,7 +277,7 @@ export function VaultBrowser({ entryId }: { entryId?: string }) {
                             selected={entry.id === selected?.id}
                             onSelect={() => select(entry)}
                           />
-                          {entry.inTrash ? null : (
+                          {entry.inTrash || entry.kind !== 'login' ? null : (
                             <RowProjectButton
                               member={{ type: 'login', id: entry.id }}
                               name={entry.title}
@@ -395,10 +396,7 @@ function EntryRow({ entry, selected, onSelect }: EntryRowProps) {
           <span className="truncate text-[12px] leading-[18px] text-subtle">
             {entry.username || '—'}
           </span>
-          <ProjectDots
-            member={entry.inTrash ? null : { type: 'login', id: entry.id }}
-            className="mt-0.5"
-          />
+          <ProjectDots member={entryOwner(entry)} className="mt-0.5" />
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1.5">

@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, type ReactNode, type Ref, useId } from 'react';
 import { cn } from '@/lib/cn';
+import { FIELD_LABEL } from './Select';
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
   label: ReactNode;
@@ -34,7 +35,7 @@ export function TextField({
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <label htmlFor={inputId} className="text-[12px] font-semibold text-fg-2">
+      <label htmlFor={inputId} className={FIELD_LABEL}>
         {label}
       </label>
       <div

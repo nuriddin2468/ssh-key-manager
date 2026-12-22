@@ -12,11 +12,13 @@ export function showFileError(
   t: TFunction,
   error: AppError,
   messages: Partial<Record<AppErrorCode, string>>,
+  /** How long the toast stays: longer for a message that says what to do. */
+  duration?: number,
 ): boolean {
   if (error.code === 'cancelled') return true;
   const message =
     messages[error.code] ?? (error.code === 'conflict' ? t('vaultFiles.conflict') : undefined);
   if (!message) return false;
-  toast.error(message);
+  toast.error(message, duration ? { duration } : undefined);
   return true;
 }

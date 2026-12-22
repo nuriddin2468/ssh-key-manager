@@ -6,7 +6,7 @@ import type { HostsChange } from '@/bindings/HostsChange';
 import type { HostsEntryEdit } from '@/bindings/HostsEntryEdit';
 import type { HostsFileEntry } from '@/bindings/HostsFileEntry';
 import type { HostsFileView } from '@/bindings/HostsFileView';
-import { MAX_GROUP_NAME } from './model';
+import { MAX_GROUP_NAME, normalizeName } from './model';
 
 export interface Draft {
   /** The file revision the draft was made against. */
@@ -14,7 +14,12 @@ export interface Draft {
   /** Wanted state of existing entries, by line. */
   sets: Record<number, HostsEntryEdit>;
   removes: number[];
-  adds: { id: number; entry: HostsEntryEdit }[];
+  /**
+   * New entries; `project`: the project chosen for one, whose names join it
+   * once the change is applied (it goes with the entry if that is edited or
+   * removed).
+   */
+  adds: { id: number; entry: HostsEntryEdit; project?: string }[];
   /**
    * New names of existing groups, by their name in the file. A map, as a group
    * may be called `__proto__`.
@@ -107,13 +112,14 @@ export function restoreEntry(draft: Draft, line: number): Draft {
   return { ...draft, removes: draft.removes.filter((l) => l !== line) };
 }
 
-export function addEntry(draft: Draft, entry: HostsEntryEdit): Draft {
+export function addEntry(draft: Draft, entry: HostsEntryEdit, project?: string): Draft {
   lastId += 1;
-  return { ...draft, adds: [...draft.adds, { id: lastId, entry }] };
+  const add = project ? { id: lastId, entry, project } : { id: lastId, entry };
+  return { ...draft, adds: [...draft.adds, add] };
 }
 
 export function updateAdded(draft: Draft, id: number, entry: HostsEntryEdit): Draft {
-  return { ...draft, adds: draft.adds.map((a) => (a.id === id ? { id, entry } : a)) };
+  return { ...draft, adds: draft.adds.map((a) => (a.id === id ? { ...a, entry } : a)) };
 }
 
 export function removeAdded(draft: Draft, id: number): Draft {
@@ -419,4 +425,24 @@ export function groupNames(view: HostsFileView, draft: Draft): string[] {
       names.push(group.name);
   }
   return names;
+}
+
+/**
+ * The project members a draft's new entries bring once it is applied: each
+ * name of an entry added with a project, in lower case as projects hold
+ * them, once per project.
+ */
+export function addedNames(draft: Draft): { project: string; name: string }[] {
+  const seen = new Set<string>();
+  const out: { project: string; name: string }[] = [];
+  for (const add of draft.adds) {
+    if (!add.project) continue;
+    for (const name of add.entry.names.map(normalizeName)) {
+      const key = `${add.project}\n${name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ project: add.project, name });
+    }
+  }
+  return out;
 }

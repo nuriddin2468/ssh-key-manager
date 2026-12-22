@@ -5,7 +5,10 @@
 // Suggestions: a few Git folders, one of them for the existing Shop, and
 // what a folder picked to look into finds.
 
+import type { EntryDetail } from '@/bindings/EntryDetail';
+import type { EntryInput } from '@/bindings/EntryInput';
 import type { FolderPlace } from '@/bindings/FolderPlace';
+import type { MemberChange } from '@/bindings/MemberChange';
 import type { PartPlace } from '@/bindings/PartPlace';
 import type { Project } from '@/bindings/Project';
 import type { ProjectColor } from '@/bindings/ProjectColor';
@@ -14,6 +17,7 @@ import type { ProjectInput } from '@/bindings/ProjectInput';
 import type { ProjectMember } from '@/bindings/ProjectMember';
 import type { ProjectSuggestion } from '@/bindings/ProjectSuggestion';
 import type { TerminalEvent } from '@/bindings/TerminalEvent';
+import { holds } from '@/features/projects/model';
 import {
   mockEnvOwner,
   mockEnvsInGroup,
@@ -27,7 +31,13 @@ import {
   withMockRename,
 } from './envs';
 import { findShell, openLocalShell } from './terminal';
-import { isMockEntry, isMockVaultUnlocked, mockEntryId } from './vault';
+import {
+  isMockEntry,
+  isMockSiteLogin,
+  isMockVaultUnlocked,
+  mockEntryId,
+  vaultHandlers,
+} from './vault';
 
 type Handler = (args: Record<string, unknown>) => unknown;
 
@@ -281,7 +291,8 @@ function view(p: MockProject, unlocked: boolean): Project {
   return {
     ...rest,
     environments: mockOwnedEnvs(p.id),
-    logins: unlocked ? [...p.logins] : [],
+    // A server's password or a key's passphrase shows with its server or key.
+    logins: unlocked ? p.logins.filter(isMockSiteLogin) : [],
     // A part's folder counts while the project holds the folder it's in.
     parts: p.parts.filter((part) => p.folders.includes(part.folder)),
   };
@@ -360,6 +371,12 @@ function setMember(
       break;
     case 'login':
       if (!isMockEntry(member.id)) return fail('not_found', `entry ${member.id}`);
+      if (included && !isMockSiteLogin(member.id)) {
+        return fail(
+          'invalid_input',
+          "a server's password or a key's passphrase goes where its server or key is",
+        );
+      }
       toggle(p.logins, member.id);
       break;
     case 'hostsFile':
@@ -610,6 +627,54 @@ export const projectsHandlers: Record<string, Handler> = {
       return fail('invalid_input', 'choose the folder in the folder dialog');
     }
     return setMember(p, m, Boolean(included)) ?? view(p, true);
+  },
+  // Several changes as one, all or none; says which changed something.
+  projects_set_members: ({ changes }) => {
+    const list = changes as MemberChange[];
+    const made: MemberChange[] = [];
+    for (const change of list) {
+      const p = editable(change.project);
+      const failed =
+        p instanceof Promise
+          ? p
+          : change.included &&
+              change.member.type === 'folder' &&
+              !p.heldFolders.has(change.member.path)
+            ? fail('invalid_input', 'choose the folder in the folder dialog')
+            : undefined;
+      const changed =
+        !(p instanceof Promise) && holds(view(p, true), change.member) !== change.included;
+      const error =
+        failed ?? (p instanceof Promise ? p : setMember(p, change.member, change.included));
+      if (error) {
+        for (const done of made.reverse()) {
+          const back = projects.find((x) => x.id === done.project);
+          if (back) setMember(back, done.member, !done.included);
+        }
+        return error;
+      }
+      if (changed) made.push(change);
+    }
+    return made;
+  },
+  // A new login made for a project goes into it in the same change.
+  vault_add: async (args) => {
+    const into = (args.project as string | null | undefined) ?? null;
+    const input = args.input as EntryInput;
+    if (into !== null) {
+      if (input.kind !== 'login') {
+        return fail(
+          'invalid_input',
+          "a server's password or a key's passphrase goes where its server or key is",
+        );
+      }
+      const p = editable(into);
+      if (p instanceof Promise) return p;
+    }
+    const detail = (await vaultHandlers.vault_add?.(args)) as EntryDetail;
+    const p = projects.find((x) => x.id === into);
+    if (p) setMember(p, { type: 'login', id: detail.id }, true);
+    return detail;
   },
   projects_suggestions: () => {
     if (!isMockVaultUnlocked()) return fail('vault_locked', 'the vault is locked');

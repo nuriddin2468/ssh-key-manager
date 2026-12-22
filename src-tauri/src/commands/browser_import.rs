@@ -152,6 +152,7 @@ pub async fn vault_browser_import(
     app: AppHandle,
     state: State<'_, Shared>,
     indices: Vec<u32>,
+    project: Option<String>,
 ) -> AppResult<ImportOutcome> {
     if indices.is_empty() {
         return Err(AppError::invalid("choose at least one login to import"));
@@ -160,7 +161,7 @@ pub async fn vault_browser_import(
         // Taken out, not held under the lock: locking the vault forgets them.
         let (read, epoch) = take_fresh()?;
         let result = state.vault.change(&app, &state.backup_dir, |vault| {
-            Ok(vault.import_browser(&read.logins, &indices)?)
+            Ok(vault.import_browser_into(&read.logins, &indices, project.as_deref())?)
         });
         if result.is_err() {
             // To try again, unless the vault locked meanwhile.

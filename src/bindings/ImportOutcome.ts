@@ -11,4 +11,9 @@ added: number,
 /**
  * Existing entries that got the row's password.
  */
-updated: number, };
+updated: number, 
+/**
+ * Logins the vault had as the rows are, only put into the project
+ * chosen for the import.
+ */
+joined: number, };

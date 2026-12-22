@@ -19,12 +19,18 @@ import { GenerateKeyDialog } from '@/features/keys/GenerateKeyDialog';
 import { PassphraseDialog } from '@/features/keys/PassphraseDialog';
 import { RotateKeyDialog } from '@/features/keys/rotation/RotateKeyDialog';
 import { UnlockVaultDialog } from '@/features/passwords/UnlockVaultDialog';
+import { useSetMember } from '@/features/projects/actions';
+import { startingProject } from '@/features/projects/ProjectField';
+import { useProjects } from '@/features/projects/queries';
 import { useSettings } from '@/lib/settings';
 import { useRouter } from './router';
 
+/** A new key, the server made with it, and the project they went into. */
+type Created = (key: KeyView, hostAlias: string | undefined, project: string | null) => void;
+
 type Open =
-  | { kind: 'generate'; onCreated?: (key: KeyView, hostAlias?: string) => void }
-  | { kind: 'addHost'; onSaved?: (alias: string) => void }
+  | { kind: 'generate'; onCreated?: Created; forServer?: boolean }
+  | { kind: 'addHost'; onSaved?: (alias: string, project: string | null) => void }
   | { kind: 'passphrase'; key: KeyView; suggest: boolean }
   | { kind: 'unlock'; key: KeyView; lifetime: number | null; onUnlocked?: () => void }
   | null;
@@ -38,12 +44,14 @@ interface DialogsValue {
   generateKey: () => void;
   /**
    * Generates a key and hands it to `onCreated`, staying on the current page;
-   * with the host the dialog can add too, its alias.
+   * with the server the dialog can add too, its alias, and the project they
+   * went into. `forServer`: made for a server that exists, which it joins
+   * the projects of once it signs in with it (no server, no Project field).
    */
-  generateKeyFor: (onCreated: (key: KeyView, hostAlias?: string) => void) => void;
+  generateKeyFor: (onCreated: Created, options?: { forServer?: boolean }) => void;
   addHost: () => void;
-  /** Adds a host and hands its name to `onSaved`, staying on the current page. */
-  addHostFor: (onSaved: (alias: string) => void) => void;
+  /** Adds a server and hands its name and project to `onSaved`, staying on the current page. */
+  addHostFor: (onSaved: (alias: string, project: string | null) => void) => void;
   /** `suggest` starts with a generated passphrase, to be saved in the vault. */
   editPassphrase: (key: KeyView, options?: { suggest?: boolean }) => void;
   /**
@@ -67,8 +75,12 @@ const DialogsContext = createContext<DialogsValue | null>(null);
 /** App-wide dialogs, so any page (or the menu bar) can open them. */
 export function DialogsProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const { navigate } = useRouter();
+  const { route, navigate } = useRouter();
   const settings = useSettings();
+  const projects = useProjects().data ?? [];
+  // Joins a project from inside the context (`useSetMember` asks to unlock
+  // through these dialogs): set by `MemberSetter` below.
+  const setMember = useRef<SetMember | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
   // Its own state, so it opens above another of these dialogs instead of
@@ -103,17 +115,30 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
     { success: (_, vars) => t('keys.unlocked', { name: vars.key.name }) },
   );
   // The backend opens the file dialog itself; `null` when it was cancelled.
-  const importMutation = useAppMutation(() => api.importKey(), {
+  // Imported from a project (its page, or "← Shop"), the key joins it.
+  const importMutation = useAppMutation((_into: string) => api.importKey(), {
     success: (key) => (key ? t('keys.imported', { name: key.name }) : undefined),
-    onSuccess: (key) => {
-      if (key) navigate({ page: 'keys', keyId: key.id });
+    onSuccess: (key, into) => {
+      if (!key) return;
+      const project = projects.find((p) => p.id === into);
+      if (project && key.fingerprint) {
+        setMember.current?.({
+          project,
+          member: { type: 'key', fingerprint: key.fingerprint },
+          included: true,
+          name: key.name,
+        });
+      }
+      navigate({ page: 'keys', keyId: key.id });
     },
   });
+  const here = startingProject(route, projects);
 
   const value = useMemo<DialogsValue>(
     () => ({
       generateKey: () => setOpen({ kind: 'generate' }),
-      generateKeyFor: (onCreated) => setOpen({ kind: 'generate', onCreated }),
+      generateKeyFor: (onCreated, options) =>
+        setOpen({ kind: 'generate', onCreated, forServer: options?.forServer }),
       addHost: () => setOpen({ kind: 'addHost' }),
       addHostFor: (onSaved) => setOpen({ kind: 'addHost', onSaved }),
       editPassphrase: (key, options) =>
@@ -124,17 +149,18 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
       },
       unlockVault: (options) => showVault(options ?? {}),
       rotateKey: (key) => setRotating(key),
-      importKey: async () => importMutation.mutate(undefined),
+      importKey: async () => importMutation.mutate(here),
     }),
-    [settings.defaultLifetime, addPlain, importMutation, showVault],
+    [settings.defaultLifetime, addPlain, importMutation, showVault, here],
   );
 
   return (
     <DialogsContext value={value}>
+      <MemberSetter into={setMember} />
       {children}
       <Dialog open={open !== null} onOpenChange={(next) => (next ? undefined : close())}>
         {open?.kind === 'generate' ? (
-          <GenerateKeyDialog onDone={close} onCreated={open.onCreated} />
+          <GenerateKeyDialog onDone={close} onCreated={open.onCreated} forServer={open.forServer} />
         ) : null}
         {open?.kind === 'addHost' ? <AddHostDialog onDone={close} onSaved={open.onSaved} /> : null}
         {open?.kind === 'passphrase' ? (
@@ -166,6 +192,15 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
       </Dialog>
     </DialogsContext>
   );
+}
+
+type SetMember = ReturnType<typeof useSetMember>['mutate'];
+
+/** Hands `useSetMember`, which needs these dialogs, to their provider. */
+function MemberSetter({ into }: { into: { current: SetMember | null } }) {
+  const setMember = useSetMember();
+  into.current = setMember.mutate;
+  return null;
 }
 
 export function useDialogs(): DialogsValue {

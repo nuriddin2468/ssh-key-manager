@@ -11,6 +11,7 @@ import type { ServerKeys } from '@/bindings/ServerKeys';
 import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
 import { explain } from '@/features/hosts/login';
 import { isConcrete } from '@/features/hosts/model';
+import { hostAliases } from '@/features/hosts/vault';
 import { displayPath } from '@/lib/format';
 import { AppError } from '@/lib/ipc';
 import { type HostProgress, namesKeyFile, nextStep, removalBlock, replaceKeyEdit } from './plan';
@@ -43,6 +44,13 @@ interface RunOptions {
   stillUsing: (file: ConfigFile) => ReadonlySet<string>;
   /** A failed command, in words. */
   describe: (cause: unknown) => string;
+  /**
+   * A server signs in with the new key now (its block saved), by every name
+   * it has: for the projects it is in, which the new key joins.
+   */
+  onMoved?: (aliases: string[]) => void;
+  /** A run (one server or all) ended: what `onMoved` gathered can go on. */
+  onRunEnd?: () => void;
 }
 
 export function useRotationRun({
@@ -52,6 +60,8 @@ export function useRotationRun({
   withVault,
   stillUsing,
   describe,
+  onMoved,
+  onRunEnd,
 }: RunOptions) {
   const [active, setActive] = useState<{ alias: string; step: HostStep } | null>(null);
   const [failures, setFailures] = useState<Record<string, Failure>>({});
@@ -144,6 +154,7 @@ export function useRotationRun({
         );
         if (changed) await api.saveHost(edit, file.view.revision);
         save(alias, { config: 'done' });
+        onMoved?.([alias, ...hostAliases(host).filter((name) => name !== alias)]);
         return true;
       } catch (cause) {
         if (AppError.from(cause).code === 'conflict' && attempt === 0) continue;
@@ -165,6 +176,7 @@ export function useRotationRun({
       busy.current = false;
       setActive(null);
       void invalidateAll();
+      onRunEnd?.();
     }
   }
 

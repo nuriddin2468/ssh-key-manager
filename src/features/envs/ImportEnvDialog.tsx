@@ -31,6 +31,8 @@ interface ImportEnvDialogProps {
   all: EnvSummary[];
   /** The environment it was opened from, which the import goes to. */
   into?: EnvSummary;
+  /** Where a new environment goes to start with, as New environment would put it; `null` for Personal. */
+  defaultProject?: string | null;
   /** Closes the dialog, with the environment the variables went to. */
   onDone: (id?: string) => void;
 }
@@ -49,7 +51,7 @@ interface Picked {
  * file, the page sees names and suggested secret flags, never values. The
  * user picks what to take, adjusts the flags and where it goes.
  */
-export function ImportEnvDialog({ all, into, onDone }: ImportEnvDialogProps) {
+export function ImportEnvDialog({ all, into, defaultProject, onDone }: ImportEnvDialogProps) {
   const { t } = useTranslation();
   const failure = useShowError();
   const envLabelOf = useEnvLabel();
@@ -60,7 +62,7 @@ export function ImportEnvDialog({ all, into, onDone }: ImportEnvDialogProps) {
   const [target, setTarget] = useState<Target>(into ? 'existing' : 'new');
   const [intoId, setIntoId] = useState(into?.id ?? existing[0]?.id ?? '');
   // Where a new one goes: a project (or Personal) and a part.
-  const [project, setProject] = useState(into?.project ?? PERSONAL);
+  const [project, setProject] = useState(into?.project ?? defaultProject ?? PERSONAL);
   const [part, setPart] = useState('');
   const [name, setName] = useState('');
   const [touched, setTouched] = useState(false);

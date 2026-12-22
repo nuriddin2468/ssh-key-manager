@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { SwitchRow } from '@/components/ui/Switch';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
+import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
 import {
   expiryIn,
   isIpAddress,
@@ -24,7 +25,8 @@ interface EntryDialogProps {
   groups: string[];
   /** The group a new entry starts in. */
   defaultGroup?: string | null;
-  onSave: (entry: HostsEntryEdit) => void;
+  /** With, for a new entry, the project its names join once the change is applied. */
+  onSave: (entry: HostsEntryEdit, project: string | null) => void;
   onDone: () => void;
 }
 
@@ -55,6 +57,8 @@ export function EntryDialog({ initial, groups, defaultGroup, onSave, onDone }: E
   const newGroupField = useRef<HTMLInputElement>(null);
   const [expiry, setExpiry] = useState<string>(initial?.expires ? KEEP : 'never');
   const [touched, setTouched] = useState(false);
+  // A new entry's names join a project once the change is applied.
+  const { choice, choose, project, gone } = useProjectChoice();
 
   const list = splitNames(names);
   const addressError = !isIpAddress(address.trim()) ? t('hostsFile.addressInvalid') : undefined;
@@ -86,14 +90,17 @@ export function EntryDialog({ initial, groups, defaultGroup, onSave, onDone }: E
         : Object.hasOwn(EXPIRY_SECONDS, expiry)
           ? expiryIn(EXPIRY_SECONDS[expiry as keyof typeof EXPIRY_SECONDS])
           : null;
-    onSave({
-      address: address.trim(),
-      names: list,
-      comment: comment.trim() || null,
-      enabled,
-      expires,
-      group: group === NEW ? newGroup.trim() : group === NONE ? null : group,
-    });
+    onSave(
+      {
+        address: address.trim(),
+        names: list,
+        comment: comment.trim() || null,
+        enabled,
+        expires,
+        group: group === NEW ? newGroup.trim() : group === NONE ? null : group,
+      },
+      initial ? null : (project?.id ?? null),
+    );
     onDone();
   };
 
@@ -191,6 +198,14 @@ export function EntryDialog({ initial, groups, defaultGroup, onSave, onDone }: E
             checked={enabled}
             onCheckedChange={setEnabled}
           />
+          {initial ? null : (
+            <ProjectField
+              value={choice}
+              onChange={choose}
+              gone={gone}
+              note={project ? t('projects.attach.hostsFileHint') : undefined}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={onDone}>

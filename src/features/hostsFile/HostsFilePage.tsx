@@ -54,13 +54,16 @@ import { Tile } from '@/components/ui/Tile';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import { SendDialog } from '@/features/nearby/SendDialog';
+import { useJoinMade } from '@/features/projects/actions';
 import { BackToProject } from '@/features/projects/BackToProject';
 import { ProjectDots, useProjectMenu } from '@/features/projects/ProjectMenu';
+import { useProjects } from '@/features/projects/queries';
 import { cn } from '@/lib/cn';
 import { fileManagerName } from '@/lib/platform';
 import { BackupsDialog } from './BackupsDialog';
 import {
   addEntry,
+  addedNames,
   addReceived,
   baseline,
   changeCount,
@@ -209,7 +212,28 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
   }, [revision]);
   const update = (change: (draft: Draft) => Draft) =>
     setDraftState((state) => change(current(state, revisionNow.current)));
+  // New entries' names join the project chosen for them once the change is
+  // applied, not before: each carries its project in the draft.
+  const join = useJoinMade();
   const discard = () => setDraftState(null);
+  const projects = useProjects().data ?? [];
+  const joinApplied = (applied: Draft) => {
+    const names = addedNames(applied);
+    if (names.length === 0) return;
+    const into = [...new Set(names.map(({ project }) => project))];
+    join.mutate({
+      changes: names.map(({ project, name }) => ({
+        project,
+        member: { type: 'hostsFile', name },
+        included: true,
+      })),
+      name: [...new Set(names.map(({ name }) => name))].join(' '),
+      projects: into.flatMap((id) => {
+        const name = projects.find((project) => project.id === id)?.name;
+        return name ? [{ id, name }] : [];
+      }),
+    });
+  };
   // Unsaved changes would be lost on another page, so leaving asks first.
   const guard = useLeaveGuard(pending > 0);
   const all = useMemo(() => draftSections(view, draft), [view, draft]);
@@ -764,13 +788,13 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
             initial={dialog.row?.entry ?? null}
             groups={groups}
             defaultGroup={dialog.group}
-            onSave={(edit) => {
+            onSave={(edit, project) => {
               // A group named here stays, like one made with the button, if its entry moves on.
               const made = (d: Draft) =>
                 edit.group !== null && !groups.includes(edit.group)
                   ? createGroup(d, edit.group)
                   : d;
-              if (!dialog.row) update((d) => addEntry(made(d), edit));
+              if (!dialog.row) update((d) => addEntry(made(d), edit, project ?? undefined));
               else if (dialog.row.base) {
                 const base = dialog.row.base;
                 update((d) => setEntry(made(d), base, edit));
@@ -806,6 +830,7 @@ export function HostsFilePage({ line, received }: { line?: number; received?: nu
             conflict={dialog.conflict}
             received={dialog.received}
             onApplied={() => {
+              joinApplied(dialog.draft);
               discard();
               setDialog(null);
             }}

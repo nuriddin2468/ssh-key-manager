@@ -84,6 +84,7 @@ import type { LeakRedaction } from '@/bindings/LeakRedaction';
 import type { LeakStatus } from '@/bindings/LeakStatus';
 import type { LineOptions } from '@/bindings/LineOptions';
 import type { LostPhone } from '@/bindings/LostPhone';
+import type { MemberChange } from '@/bindings/MemberChange';
 import type { MyDevice } from '@/bindings/MyDevice';
 import type { NameLookup } from '@/bindings/NameLookup';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
@@ -341,7 +342,9 @@ export const api = {
   /** Copies a recovery key being shown like a password: out of clipboard history, cleared. */
   vaultCopyRecoveryKey: (key: string) => call<CopyResult>('vault_copy_recovery_key', { key }),
   vaultOtp: (id: string) => call<OtpCode>('vault_otp', { id }),
-  vaultAdd: (input: EntryInput) => call<EntryDetail>('vault_add', { input }),
+  /** Adds an entry; a website login made for a project (`project`, its id) goes into it in the same change. */
+  vaultAdd: (input: EntryInput, project: string | null = null) =>
+    call<EntryDetail>('vault_add', { input, project }),
   vaultUpdate: (id: string, input: EntryInput) => call<EntryDetail>('vault_update', { id, input }),
   vaultTrash: (id: string) => call<void>('vault_trash', { id }),
   vaultRestore: (id: string) => call<void>('vault_restore', { id }),
@@ -544,7 +547,9 @@ export const api = {
    * Reads the picked file again and imports the rows at `indices`: rows whose entry has another
    * password update it (keeping the old one in its history), the others are added.
    */
-  vaultImport: (indices: number[]) => call<ImportOutcome>('vault_import', { indices }),
+  /** Imports the rows chosen; with `project`, they go into it too. */
+  vaultImport: (indices: number[], project: string | null = null) =>
+    call<ImportOutcome>('vault_import', { indices, project }),
   /**
    * Both passwords of a preview row whose entry has another one, to compare; refused for any other
    * row.
@@ -563,8 +568,8 @@ export const api = {
   vaultBrowserImportPreview: (profileId: string, primaryPassword: string | null) =>
     call<BrowserImport>('vault_browser_import_preview', { profileId, primaryPassword }),
   /** Adds the logins at `indices` of the last browser preview; returns how many were added. */
-  vaultBrowserImport: (indices: number[]) =>
-    call<ImportOutcome>('vault_browser_import', { indices }),
+  vaultBrowserImport: (indices: number[], project: string | null = null) =>
+    call<ImportOutcome>('vault_browser_import', { indices, project }),
   /** Both passwords of a login of the last browser preview whose entry has another one. */
   vaultBrowserImportCompare: (index: number) =>
     call<ImportPasswords>('vault_browser_import_compare', { index }),
@@ -733,6 +738,12 @@ export const api = {
   /** Adds or removes a member; a folder can only be removed here. */
   projectsSetMember: (id: string, member: ProjectMember, included: boolean) =>
     call<Project>('projects_set_member', { id, member, included }),
+  /**
+   * Several member changes as one change of the vault, all or none: an item
+   * with what it needs, and their Undo. Returns those that changed something.
+   */
+  projectsSetMembers: (changes: MemberChange[]) =>
+    call<MemberChange[]>('projects_set_members', { changes }),
   /** Asks for a folder in a system dialog; `null` if cancelled. */
   projectsAddFolder: (id: string) => call<Project | null>('projects_add_folder', { id }),
   /**

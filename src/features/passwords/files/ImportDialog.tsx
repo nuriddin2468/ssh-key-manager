@@ -17,7 +17,7 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
@@ -35,6 +35,8 @@ import { CheckboxControl } from '@/components/ui/Checkbox';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { Tile } from '@/components/ui/Tile';
 import { useBrowserStatus } from '@/features/browser/queries';
+import { ProjectField, useProjectChoice } from '@/features/projects/ProjectField';
+import { refreshSuggestions, useProjects } from '@/features/projects/queries';
 import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
@@ -70,6 +72,8 @@ type Step =
       path: string;
       outcome: ImportOutcome;
       browser?: BrowserRead;
+      /** The project they went into, by name. */
+      projectName?: string;
     };
 
 /**
@@ -140,23 +144,54 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
     },
   });
 
+  // The logins imported go into the project chosen on the preview step.
+  const { choice, choose: chooseProject, project, gone } = useProjectChoice();
+  const projects = useProjects().data ?? [];
   const importRows = useAppMutation(
-    (vars: { source: ImportSource; path: string; indices: number[]; browser?: BrowserRead }) =>
-      vars.browser ? api.vaultBrowserImport(vars.indices) : api.vaultImport(vars.indices),
+    (vars: {
+      source: ImportSource;
+      path: string;
+      indices: number[];
+      browser?: BrowserRead;
+      project: string | null;
+      /** Its name when chosen: said even if it is deleted meanwhile. */
+      projectName?: string;
+    }) =>
+      vars.browser
+        ? api.vaultBrowserImport(vars.indices, vars.project)
+        : api.vaultImport(vars.indices, vars.project),
     {
-      onSuccess: (outcome, vars) =>
+      onSuccess: (outcome, vars) => {
+        if (vars.project) void refreshSuggestions();
         setStep({
           kind: 'done',
           source: vars.source,
           path: vars.path,
           outcome,
           browser: vars.browser,
-        }),
-      onError: (appError) =>
-        showFileError(t, appError, {
+          projectName: vars.projectName,
+        });
+      },
+      onError: (appError, vars) => {
+        // Into a project: one deleted meanwhile, or one without room, told
+        // apart from a file that is gone or can't be read.
+        const project = vars.projectName ?? '';
+        const about = (marker: string) => appError.message.includes(marker);
+        const projectMessage =
+          vars.project && appError.code === 'not_found' && about('chosen project is gone')
+            ? t('projects.attach.importGone', { project })
+            : vars.project && appError.code === 'unsupported' && about('chosen project is full')
+              ? t('projects.attach.importFull', { project })
+              : undefined;
+        if (projectMessage) {
+          toast.error(projectMessage, { duration: 15_000 });
+          return true;
+        }
+        return showFileError(t, appError, {
           invalid_input: t('vaultFiles.import.changed'),
           vault_locked: t('vaultFiles.import.unlockFirst'),
-        }),
+        });
+      },
     },
   );
 
@@ -169,6 +204,19 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
     setError(null);
     preview.mutate(source);
   };
+  // Logins the vault had as they are, only put into the project chosen.
+  const joinedLine =
+    step.kind === 'done' && step.outcome.joined > 0 && step.projectName
+      ? t('projects.attach.importJoined', {
+          count: step.outcome.joined,
+          projects: t('projects.attach.projects', { count: 1, list: step.projectName }),
+        })
+      : null;
+  const onlyJoined =
+    step.kind === 'done' &&
+    joinedLine !== null &&
+    step.outcome.added === 0 &&
+    step.outcome.updated === 0;
   const lockedNote = locked ? (
     <Callout tone="info" icon={Lock}>
       {t('vaultFiles.import.unlockFirst')}
@@ -319,6 +367,14 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
           browser={step.browser}
           browserName={step.source.name}
           onSelect={(selected) => setStep({ ...step, selected })}
+          project={<ProjectField value={choice} onChange={chooseProject} gone={gone} />}
+          destination={
+            projects.length === 0
+              ? undefined
+              : project
+                ? t('projects.attach.importInto', { project: project.name })
+                : t('projects.attach.importIntoPersonal')
+          }
           busy={importRows.isPending}
           onChooseOther={() => {
             const profiles = profilesOf(step.source);
@@ -333,6 +389,8 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
               source: step.source,
               path: step.path,
               browser: step.browser,
+              project: project?.id ?? null,
+              projectName: project?.name,
               indices: step.preview.rows
                 .map((r) => r.index)
                 .filter((index) => step.selected.has(index)),
@@ -350,14 +408,19 @@ export function ImportDialog({ onDone }: ImportDialogProps) {
               </Tile>
               <div id={`${doneId}-count`} className="flex flex-col gap-1">
                 <p className="text-[17px] font-semibold tracking-[-0.01em]">
-                  {step.outcome.added > 0 || step.outcome.updated === 0
-                    ? t('vaultFiles.import.imported', { count: step.outcome.added })
-                    : t('vaultFiles.import.updated', { count: step.outcome.updated })}
+                  {onlyJoined
+                    ? joinedLine
+                    : step.outcome.added > 0 || step.outcome.updated === 0
+                      ? t('vaultFiles.import.imported', { count: step.outcome.added })
+                      : t('vaultFiles.import.updated', { count: step.outcome.updated })}
                 </p>
                 {step.outcome.added > 0 && step.outcome.updated > 0 ? (
                   <p className="text-[13px] text-muted">
                     {t('vaultFiles.import.updated', { count: step.outcome.updated })}
                   </p>
+                ) : null}
+                {joinedLine && !onlyJoined ? (
+                  <p className="text-[13px] text-muted">{joinedLine}</p>
                 ) : null}
               </div>
             </div>
@@ -427,6 +490,10 @@ interface PreviewStepProps {
   browserName?: string;
   selected: ReadonlySet<number>;
   onSelect: (selected: ReadonlySet<number>) => void;
+  /** The Project field: where the imported logins go. */
+  project: ReactNode;
+  /** Where they go, said with the summary the Import button points to. */
+  destination?: string;
   busy: boolean;
   onChooseOther: () => void;
   onCancel: () => void;
@@ -440,6 +507,8 @@ function PreviewStep({
   browserName,
   selected,
   onSelect,
+  project,
+  destination,
   busy,
   onChooseOther,
   onCancel,
@@ -509,6 +578,7 @@ function PreviewStep({
           )}
           <p id={summaryId} className="text-[12.5px] text-muted">
             {summary}
+            {destination ? <span className="sr-only"> {destination}</span> : null}
           </p>
         </div>
 
@@ -581,6 +651,7 @@ function PreviewStep({
             </table>
           </div>
         )}
+        {rows.length > 0 ? project : null}
       </DialogBody>
       <DialogFooter>
         <Button variant="ghost" size="lg" className="mr-auto" onClick={onChooseOther}>

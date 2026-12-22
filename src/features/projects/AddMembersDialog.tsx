@@ -2,6 +2,7 @@ import { KeyRound, Network, RectangleEllipsis, Search, Server, Variable } from '
 import { RadioGroup } from 'radix-ui';
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import type { PartRename } from '@/bindings/PartRename';
 import type { Project } from '@/bindings/Project';
@@ -14,7 +15,10 @@ import { secondPart } from '@/features/envs/model';
 import { isValidName, listsSystemName, normalizeName } from '@/features/hostsFile/model';
 import { useVaultMutation } from '@/features/passwords/vault';
 import { cn } from '@/lib/cn';
+import { plural, UNDO_TOAST, useServerNeeds, useUndoMade } from './actions';
+import { joins } from './follow';
 import { holds, memberKey as keyOf, type Library } from './model';
+import { needList, useListFormat } from './ProjectField';
 import { ProjectTile } from './ProjectTile';
 import { refreshSuggestions } from './queries';
 
@@ -53,8 +57,9 @@ function choices(kind: MemberKind, project: Project, library: Library): Choice[]
       out.push({ member, title: key.name, subtitle: key.comment || key.fingerprint, mono: true });
     }
   } else if (kind === 'logins') {
+    // Website logins: a server's password and a key's passphrase go where those are.
     for (const entry of library.entries ?? []) {
-      if (entry.inTrash) continue;
+      if (entry.inTrash || entry.kind !== 'login') continue;
       const member: ProjectMember = { type: 'login', id: entry.id };
       if (holds(project, member)) continue;
       out.push({
@@ -114,6 +119,7 @@ export function AddMembersDialog({
   onDone: () => void;
 }) {
   const { t } = useTranslation();
+  const list = useListFormat();
   const [kind, setKind] = useState(initial);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Map<string, ProjectMember>>(new Map());
@@ -142,17 +148,56 @@ export function AddMembersDialog({
         )
       : null;
 
-  // One call per member, as before; the part is named first.
+  // One change for all of them, with what the servers need to connect
+  // (their keys and jump servers); the part is named first.
+  const needsOf = useServerNeeds();
+  const undo = useUndoMade();
   const add = useVaultMutation(
     async ({ members, rename }: { members: ProjectMember[]; rename: PartRename | null }) => {
       if (rename) await api.envsSetPart(rename.ids, rename.part);
-      for (const member of members) await api.projectsSetMember(project.id, member, true);
-      return members.length;
+      const picked = new Set(members.map(keyOf));
+      const servers = members.flatMap((member) => (member.type === 'host' ? [member.alias] : []));
+      const along = [
+        ...new Map(
+          servers
+            .flatMap((alias) => needsOf(alias))
+            .filter((need) => !holds(project, need.member) && !picked.has(keyOf(need.member)))
+            .map((need) => [keyOf(need.member), need]),
+        ).values(),
+      ];
+      const made = await api.projectsSetMembers(
+        joins([project], [...members, ...along.map((need) => need.member)]),
+      );
+      const changed = new Set(made.map((change) => keyOf(change.member)));
+      return {
+        count: members.length,
+        made,
+        servers,
+        along: along.filter((need) => changed.has(keyOf(need.member))),
+      };
     },
     {
-      success: (count) => t('projects.addedMany', { count, name: project.name }),
-      onSuccess: () => {
+      onSuccess: ({ count, made, servers, along }) => {
         void refreshSuggestions();
+        const [only] = servers;
+        toast.success(t('projects.addedMany', { count, name: project.name }), {
+          ...UNDO_TOAST,
+          description:
+            along.length === 0
+              ? undefined
+              : servers.length === 1 && only
+                ? t('projects.attach.alsoAdded', {
+                    count: plural(along.length),
+                    what: needList(t, list, along, true),
+                    server: only,
+                  })
+                : t('projects.attach.alsoAddedServers', {
+                    count: plural(along.length),
+                    what: needList(t, list, along, true),
+                  }),
+          action:
+            made.length > 0 ? { label: t('projects.undo'), onClick: () => undo(made) } : undefined,
+        });
         onDone();
       },
     },

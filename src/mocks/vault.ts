@@ -152,6 +152,10 @@ export const mockEntryId = (title: string) =>
 /** Whether `id` is an entry of the mock vault. */
 export const isMockEntry = (id: string) => entries.some((e) => e.detail.id === id);
 
+/** Whether `id` is a website login: not a server's password or a key's passphrase. */
+export const isMockSiteLogin = (id: string) =>
+  entries.some((e) => e.detail.id === id && e.detail.kind === 'login');
+
 function requireUnlocked(): Promise<never> | undefined {
   if (!unlocked) return fail('vault_locked', 'the vault is locked');
   lastActivity = Date.now();

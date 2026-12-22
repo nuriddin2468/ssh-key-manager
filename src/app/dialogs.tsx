@@ -84,23 +84,10 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<Open>(null);
   const close = useCallback(() => setOpen(null), []);
   // Its own state, so it opens above another of these dialogs instead of
-  // replacing it. It opens from code, not a Radix trigger, so focus goes back
-  // by hand.
+  // replacing it.
   const [vault, setVault] = useState<VaultUnlock | null>(null);
   // Its own state too: the key and vault dialogs it opens go above it.
   const [rotating, setRotating] = useState<KeyView | null>(null);
-  const vaultOpener = useRef<HTMLElement | null>(null);
-  const showVault = useCallback((next: VaultUnlock) => {
-    const active = document.activeElement;
-    vaultOpener.current = active instanceof HTMLElement && active !== document.body ? active : null;
-    setVault(next);
-  }, []);
-  const closeVault = useCallback(() => {
-    const element = vaultOpener.current;
-    vaultOpener.current = null;
-    setVault(null);
-    requestAnimationFrame(() => setTimeout(() => element?.isConnected && element.focus(), 0));
-  }, []);
 
   // `pnpm dev` only: `?open=generate` or `?open=addHost` shows a dialog on load.
   useEffect(() => {
@@ -147,11 +134,11 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
         if (key.encrypted) setOpen({ kind: 'unlock', key, lifetime, onUnlocked });
         else addPlain.mutate({ key, lifetime }, { onSuccess: () => onUnlocked?.() });
       },
-      unlockVault: (options) => showVault(options ?? {}),
+      unlockVault: (options) => setVault(options ?? {}),
       rotateKey: (key) => setRotating(key),
       importKey: async () => importMutation.mutate(here),
     }),
-    [settings.defaultLifetime, addPlain, importMutation, showVault, here],
+    [settings.defaultLifetime, addPlain, importMutation, here],
   );
 
   return (
@@ -181,12 +168,12 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
       >
         {rotating ? <RotateKeyDialog keyView={rotating} onDone={() => setRotating(null)} /> : null}
       </Dialog>
-      <Dialog open={vault !== null} onOpenChange={(next) => (next ? undefined : closeVault())}>
+      <Dialog open={vault !== null} onOpenChange={(next) => (next ? undefined : setVault(null))}>
         {vault ? (
           <UnlockVaultDialog
             description={vault.description}
             onUnlocked={vault.onUnlocked}
-            onDone={closeVault}
+            onDone={() => setVault(null)}
           />
         ) : null}
       </Dialog>

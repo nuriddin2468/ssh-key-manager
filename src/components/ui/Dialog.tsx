@@ -5,8 +5,10 @@ import {
   createContext,
   type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -43,6 +45,8 @@ interface DialogInner {
   footer: () => () => void;
   /** The dialog's content, where fields with problems are looked for. */
   content: (element: HTMLElement | null) => void;
+  /** Gives the focus back on close ([`useReturnFocus`]). */
+  returnFocus: ReturnType<typeof useReturnFocus>;
 }
 
 const ErrorsContext = createContext<DialogErrors | null>(null);
@@ -70,6 +74,7 @@ export function Dialog({
   const [failure, setFailure] = useState<DialogFailure | null>(null);
   const footers = useRef(0);
   const content = useRef<HTMLElement | null>(null);
+  const returnFocus = useReturnFocus(open);
   useEffect(() => {
     if (open === false) setFailure(null);
   }, [open]);
@@ -96,8 +101,9 @@ export function Dialog({
       content: (element: HTMLElement | null) => {
         content.current = element;
       },
+      returnFocus,
     }),
-    [],
+    [returnFocus],
   );
   const inner = useMemo<DialogInner>(() => ({ failure, ...stable }), [failure, stable]);
   return (
@@ -177,7 +183,6 @@ export function DialogContent({
   const outside = (event: Event) => {
     if (!dismissible || fromToast(event)) event.preventDefault();
   };
-  const returnFocus = useReturnFocus(returnTo);
   const inner = useContext(InnerContext);
   const errors = useDialogErrors();
   return (
@@ -199,7 +204,6 @@ export function DialogContent({
           // radios and checkboxes add hidden inputs (tabindex -1) to forms;
           // skip those.
           onOpenAutoFocus={(event) => {
-            returnFocus.remember();
             const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
               'input:not([type=hidden]):not([disabled]):not([tabindex="-1"]), textarea, select',
             );
@@ -208,7 +212,7 @@ export function DialogContent({
               field.focus();
             }
           }}
-          onCloseAutoFocus={returnFocus.restore}
+          onCloseAutoFocus={(event) => inner?.returnFocus(event, returnTo)}
           // `overflow-clip`, not `overflow-hidden`: the glow is wider than the
           // dialog, and a scroll container could be scrolled sideways by a click.
           className={cn(
@@ -229,31 +233,51 @@ export function DialogContent({
 
 /**
  * Radix returns focus to a `Dialog.Trigger`; dialogs here open from plain
- * buttons, menus and shortcuts, so remember what had focus when one opened
- * (Radix calls `onOpenAutoFocus` before moving focus) and go back to it.
+ * buttons, menus and shortcuts, so remember what had focus when one opened,
+ * and go back to it with the returned `onCloseAutoFocus`: else to `fallback`.
  */
-export function useReturnFocus(fallback?: () => HTMLElement | null) {
+export function useReturnFocus(open: boolean | undefined) {
   const element = useRef<HTMLElement | null>(null);
   const outside = useRef<HTMLElement | null>(null);
-  return {
-    remember: () => {
-      const active = document.activeElement;
-      element.current = active instanceof HTMLElement && active !== document.body ? active : null;
-      // Opened from another dialog (which may be gone already): what had
-      // focus before that one opened is the place to fall back to.
-      const inPage = element.current && !element.current.closest(DIALOGS);
-      outside.current = inPage ? element.current : beforeDialogs;
-      beforeDialogs = outside.current;
-    },
-    restore: (event: Event) => {
-      const target = [element.current, fallback?.(), outside.current].find(
-        (candidate) => candidate?.isConnected,
-      );
-      if (!target) return;
+  // Not in Radix's `onOpenAutoFocus`: it isn't called when a field with
+  // `autoFocus` has the focus already. An insertion effect runs before React
+  // focuses that field, and before a menu the dialog was opened from goes.
+  useInsertionEffect(() => {
+    if (!open) return;
+    const active = document.activeElement;
+    element.current =
+      active instanceof HTMLElement && active !== document.body ? menuButton(active) : null;
+    // Opened from another dialog (which may be gone already): what had
+    // focus before that one opened is the place to fall back to.
+    const inPage = element.current && !element.current.closest(DIALOGS);
+    outside.current = inPage ? element.current : beforeDialogs;
+    beforeDialogs = outside.current;
+  }, [open]);
+  return useCallback((event: Event, fallback?: () => HTMLElement | null) => {
+    // Another dialog opened in this one's place has the focus: it stays there.
+    const now = document.activeElement?.closest(DIALOGS);
+    if (now && !now.contains(element.current)) {
       event.preventDefault();
-      target.focus();
-    },
-  };
+      return;
+    }
+    const target = [element.current, fallback?.(), outside.current].find(
+      (candidate) => candidate?.isConnected,
+    );
+    // Back on the page: a dialog opened later has its own place to go back to.
+    if (!target?.closest(DIALOGS)) beforeDialogs = null;
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  }, []);
+}
+
+/** The button of the menu `element` is an item of, which goes as it closes; else `element`. */
+function menuButton(element: HTMLElement): HTMLElement {
+  const menu = element.closest('[role="menu"]');
+  const button = document.getElementById(menu?.getAttribute('aria-labelledby') ?? '');
+  if (!button || menu?.contains(button)) return element;
+  // A submenu's button is an item of the menu around it.
+  return menuButton(button);
 }
 
 const DIALOGS = '[role="dialog"], [role="alertdialog"]';

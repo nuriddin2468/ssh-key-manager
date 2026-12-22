@@ -118,7 +118,6 @@ export function CheckHostKeyDialog({
               value={host}
               onChange={(event) => setHost(event.target.value)}
               placeholder="github.com"
-              autoFocus
             />
             <TextField
               label={t('known.checkPort')}

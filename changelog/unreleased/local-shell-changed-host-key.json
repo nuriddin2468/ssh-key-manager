@@ -1,6 +1,6 @@
 {
   "kind": "new",
-  "en": "When ssh in a Local shell stops with “REMOTE HOST IDENTIFICATION HAS CHANGED”, the tab names the server and offers Compare in Server keys: check the key the server offers now, then Remove the saved key, as ssh-keygen -R would.",
-  "ru": "Если ssh в «Локальной оболочке» останавливается с «REMOTE HOST IDENTIFICATION HAS CHANGED», вкладка называет сервер и предлагает «Сравнить в «Ключах серверов»»: проверьте ключ, который сервер предлагает сейчас, и нажмите «Удалить сохранённый ключ», как сделал бы ssh-keygen -R.",
-  "uz": "«Mahalliy shell»dagi ssh «REMOTE HOST IDENTIFICATION HAS CHANGED» bilan toʻxtasa, varaq serverni nomlaydi va «Server kalitlari»da solishtirishni taklif qiladi: server hozir taklif qilayotgan kalitni tekshiring va ssh-keygen -R kabi «Saqlangan kalitni oʻchirish»ni bosing."
+  "en": "When ssh in a Local shell stops with “REMOTE HOST IDENTIFICATION HAS CHANGED”, the tab names the server and offers Compare in Server keys: check the key the server offers now and, if you expected the change, remove the saved one, as ssh-keygen -R would.",
+  "ru": "Если ssh в «Локальной оболочке» останавливается с «REMOTE HOST IDENTIFICATION HAS CHANGED», вкладка называет сервер и предлагает «Сравнить в «Ключах серверов»»: проверьте ключ, который сервер предлагает сейчас, и, если вы ждали этой смены, удалите сохранённый, как сделал бы ssh-keygen -R.",
+  "uz": "«Mahalliy shell»dagi ssh «REMOTE HOST IDENTIFICATION HAS CHANGED» bilan toʻxtasa, varaq serverni nomlaydi va «Server kalitlari»da solishtirishni taklif qiladi: server hozir taklif qilayotgan kalitni tekshiring va bu oʻzgarishni kutgan boʻlsangiz, saqlanganini ssh-keygen -R kabi oʻchiring."
 }

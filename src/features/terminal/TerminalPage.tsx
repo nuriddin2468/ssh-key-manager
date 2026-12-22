@@ -133,11 +133,17 @@ export function TerminalPage({ connect, nonce }: { connect?: string; nonce?: num
             <LoginBanner tab={tab} onDismiss={() => terminals.dismissBanner(tab.key)} />
             <KeyChangedBanner
               tab={tab}
+              // Its buttons go with it: the shell gets the focus back, at once
+              // or when the check closes.
               onCompare={() => {
+                screen?.focus();
                 if (tab.keyWarning) setChecking(tab.keyWarning);
                 terminals.dismissKeyWarning(tab.key);
               }}
-              onDismiss={() => terminals.dismissKeyWarning(tab.key)}
+              onDismiss={() => {
+                screen?.focus();
+                terminals.dismissKeyWarning(tab.key);
+              }}
             />
             <div
               role="tabpanel"

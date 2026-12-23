@@ -232,6 +232,15 @@ impl Vault {
         if known { KeyStep::Renew } else { KeyStep::Take }
     }
 
+    /// Whether a device marked lost here may have the current key, as that
+    /// one wasn't made after its loss: a version before this marked it, the
+    /// vault's file was in a shared folder then, or an older file was put
+    /// back.
+    pub fn own_key_overdue(&self) -> bool {
+        self.own_key_told()
+            .is_some_and(|mine| !mine.after.is_superset(&self.lost_keys()))
+    }
+
     /// Makes a new key for own devices to share, after the losses this
     /// vault has: for a device marked lost, which knows the old one. That
     /// one stays among the earlier keys, for the devices still on it (`on`

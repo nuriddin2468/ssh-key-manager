@@ -32,6 +32,7 @@ const QUESTION: LossQuestion = {
     phone: false,
     since: '2026-10-02T08:00:00Z',
     from: null,
+    addedHere: true,
   },
   by: {
     key: 'ZGVzaw==',
@@ -40,6 +41,7 @@ const QUESTION: LossQuestion = {
     phone: false,
     since: '2026-12-01T08:00:00Z',
     from: 'iMac',
+    addedHere: false,
   },
   lost: '2026-12-22T19:00:00Z',
 };
@@ -86,6 +88,16 @@ describe('LossQuestions', () => {
     expect(api.nearbyAnswerLoss).toHaveBeenCalledWith('YWly', 'ZGVzaw==', 'by', null);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(toast.success).toHaveBeenCalledWith('Desktop is marked lost.');
+  });
+
+  it('says of a device that only came with the vault that it did', async () => {
+    api.nearbyLossQuestions.mockResolvedValue([
+      { ...QUESTION, device: { ...QUESTION.device, addedHere: false } },
+    ]);
+    const { dialog } = await open();
+    expect(
+      within(dialog).getByText('Computer · added to the vault on Oct 2, 2026'),
+    ).toBeInTheDocument();
   });
 
   it('keeps both without asking who the user is', async () => {

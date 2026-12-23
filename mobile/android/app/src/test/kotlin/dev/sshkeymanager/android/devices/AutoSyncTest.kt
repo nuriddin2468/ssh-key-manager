@@ -585,7 +585,7 @@ class AutoSyncTest {
     fun a_question_about_a_lost_device_is_told_of_once_until_the_vault_locks() =
         test {
             val world = World(this)
-            fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null)
+            fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null, false)
             val (mac, laptop, pc) = Triple(known("mac", "MacBook Pro"), known("laptop", "Laptop"), known("pc", "ThinkPad"))
             world.core.questions = listOf(LossQuestion(device = laptop, by = mac))
             world.core.sync = { SyncEnd.Failed("Laptop", Failure.LOSS_ASKED) }

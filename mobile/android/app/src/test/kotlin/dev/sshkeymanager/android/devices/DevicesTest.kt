@@ -593,7 +593,7 @@ class DevicesTest {
         assertEquals(listOf(true, true, false), said)
     }
 
-    private fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null)
+    private fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null, false)
 
     private val question = LossQuestion(device = known("laptop", "Laptop"), by = known("mac", "MacBook Pro"))
 

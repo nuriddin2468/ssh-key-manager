@@ -793,6 +793,7 @@ const en = {
       neitherHint: 'You have both.',
       computer: 'Computer',
       addedHere: '{{kind}} · added here on {{date}}',
+      inVault: '{{kind}} · added to the vault on {{date}}',
       cameFrom: '{{kind}} · added through {{from}} on {{date}}',
       firstName: '{{origin}} as “{{name}}”',
       effect:

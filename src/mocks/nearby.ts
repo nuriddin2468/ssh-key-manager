@@ -349,6 +349,7 @@ if (SWITCH === 'loss') {
         phone: false,
         since: '2026-10-02T08:10:00Z',
         from: 'iMac at home',
+        addedHere: false,
       },
       by: {
         key: IMAC,
@@ -357,6 +358,7 @@ if (SWITCH === 'loss') {
         phone: false,
         since: '2026-09-02T08:05:00Z',
         from: null,
+        addedHere: true,
       },
       lost: '2026-12-22T19:00:00Z',
     },

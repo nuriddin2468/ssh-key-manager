@@ -348,8 +348,13 @@ impl Device for PhoneSide<'_> {
 
     /// The vault file and its secret, for a new computer: from the open
     /// vault, not compressed, so the computer reads it within bounds. They
-    /// go from here to the session, never to the app.
+    /// go from here to the session, never to the app. The new computer gets
+    /// no shared key that a lost device may have.
     fn share_vault(&self) -> Result<(Zeroizing<Vec<u8>>, SecretText), PairingFailure> {
+        self.device
+            .vault
+            .change_when(|vault| Ok(((), self.device.here().renew_overdue(vault)?)))
+            .map_err(|_| PairingFailure::NotSaved)?;
         self.vault(|vault| {
             let secret = vault.share_secret();
             vault

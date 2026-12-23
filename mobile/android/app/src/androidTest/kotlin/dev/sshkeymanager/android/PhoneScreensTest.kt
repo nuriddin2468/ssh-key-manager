@@ -264,8 +264,8 @@ class PhoneScreensTest {
         val said = mutableListOf<String>()
         val question =
             LossQuestion(
-                device = DeviceKnown("k1", "Laptop", null, false, "2026-10-02T08:00:00Z", "Mac mini"),
-                by = DeviceKnown("k2", "iMac", "DESKTOP-4F2A", false, "2026-11-14T18:20:00Z", null),
+                device = DeviceKnown("k1", "Laptop", null, false, "2026-10-02T08:00:00Z", "Mac mini", false),
+                by = DeviceKnown("k2", "iMac", "DESKTOP-4F2A", false, "2026-11-14T18:20:00Z", null, false),
             )
         var loss by mutableStateOf(LossState(question))
         compose.setContent {

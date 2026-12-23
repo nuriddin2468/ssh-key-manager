@@ -26,9 +26,11 @@ pub struct DeviceKnown {
     pub phone: bool,
     /// When it became the user's here: RFC 3339, UTC.
     pub since: String,
-    /// The device a sync with which brought it; `None` when this phone's own
-    /// user added it, or it came with the vault.
+    /// The device a sync with which brought it, if one did.
     pub from: Option<String>,
+    /// This phone's own user added it, as noted then. Neither this nor
+    /// `from`: it came with the vault, or before that was noted.
+    pub added_here: bool,
 }
 
 impl From<losses::DeviceKnown> for DeviceKnown {
@@ -40,6 +42,7 @@ impl From<losses::DeviceKnown> for DeviceKnown {
             phone: device.phone,
             since: device.since,
             from: device.from,
+            added_here: device.added_here,
         }
     }
 }

@@ -4,9 +4,12 @@
 use std::sync::Arc;
 
 use sshkm_core::p2p::Identity;
+use sshkm_core::p2p::conversation::Device as _;
 use sshkm_core::p2p::conversation::losses::Here;
 
+use super::side::PhoneSide;
 use super::sync_tests::{MASTER, Pair, paired, report, sync};
+use super::tests::PhoneUser;
 use super::*;
 
 /// The computer marks `device` lost, as its app does.
@@ -51,6 +54,22 @@ fn password(password: &str) -> Authorization {
     Authorization::MasterPassword {
         password: password.into(),
     }
+}
+
+#[test]
+fn a_new_computer_gets_no_key_a_lost_device_may_have() {
+    let (pair, laptop) = with_laptop();
+    let first = pair.phone.own_keys()[0].name();
+    // As a version before this marked it: the key stays.
+    pair.phone
+        .vault
+        .change(|vault| vault.mark_lost(&laptop))
+        .unwrap();
+    assert_eq!(pair.phone.own_keys()[0].name(), first);
+    let user = PhoneUser::new(Answer::Matches);
+    let side = PhoneSide::adding(&pair.phone, &user);
+    let _given = side.share_vault().unwrap();
+    assert_ne!(pair.phone.own_keys()[0].name(), first);
 }
 
 /// The phone and the computer sync, the computer connecting: how it ended

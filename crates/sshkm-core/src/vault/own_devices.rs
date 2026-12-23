@@ -57,7 +57,7 @@ mod recovery_key;
 mod shared_key;
 pub use computer_keys::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, told_keys};
 pub use keys::{DeviceSshKey, LostDevice, ssh_key};
-pub use recovery_key::RecoveryTold;
+pub use recovery_key::{LostHere, RecoveryTold};
 pub use shared_key::{KeyStep, KeyTold};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";

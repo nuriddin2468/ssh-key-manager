@@ -111,7 +111,7 @@ class VaultSession(
     private val vaultThread: CoroutineDispatcher,
     /** Called whenever the vault locks: clears a copied secret. */
     private val onLock: () -> Unit = {},
-    /** Called after each change the user saved ([change]), not one a sync made. */
+    /** Called after each change the user saved ([change]), not one a sync made, and once a new recovery key went in. */
     private val onChange: () -> Unit = {},
     /**
      * Puts the open vault under a new recovery key from another of the
@@ -180,7 +180,8 @@ class VaultSession(
             fingerprint.tidy()
             // One that doesn't go through leaves the vault as it is, open: the
             // next unlock tries again.
-            val wentOff = runCatching { useRecoveryKey(master) && fingerprint.forgetGoneSlot() }.getOrDefault(false)
+            val switched = runCatching { useRecoveryKey(master) }.getOrDefault(false)
+            val wentOff = switched && runCatching { fingerprint.forgetGoneSlot() }.getOrDefault(false)
             opened(
                 offer =
                     when {
@@ -189,6 +190,8 @@ class VaultSession(
                         else -> FingerprintOffer.NEW
                     },
             )
+            // The user's other devices are to hear which key it is under.
+            if (switched) onChange()
         }
 
     /**

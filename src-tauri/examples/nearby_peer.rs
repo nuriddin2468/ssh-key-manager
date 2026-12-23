@@ -41,6 +41,7 @@ use sshkm_app_lib::nearby::{BASE_LABEL, OWN_SERVICE_TYPE, SERVICE_TYPE, VAULT_BA
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::conversation::losses::{Heard, Here, LossAnswer, LossQuestion, Told};
+use sshkm_core::p2p::conversation::recovery::{Switched, WAITING_LABEL};
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncLocal, SyncState, SyncStore,
     SyncWrite, User, VaultHere, VaultItems, Wrote, conversation, store,
@@ -54,7 +55,7 @@ use sshkm_core::sync::Hasher;
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{KeyTold, Vault, VaultPaths};
+use sshkm_core::vault::{KeyTold, RecoveryTold, Vault, VaultPaths};
 use sshkm_core::{ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
@@ -395,6 +396,31 @@ impl SyncStore for Terminal {
         .ok_or(PairingFailure::NotSaved)
     }
 
+    fn give_recovery_key(
+        &self,
+        peer: PeerKey,
+        on: &str,
+        id: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        self.with_here(|here, vault| here.give_recovery(vault, &peer, on, id))
+            .and_then(Result::ok)
+            .ok_or(PairingFailure::NotOwn)
+    }
+
+    fn take_recovery_key(
+        &self,
+        peer: PeerKey,
+        told: &RecoveryTold,
+        key: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        let seal = self.identity.derive_key(WAITING_LABEL);
+        self.with_here(|here, vault| here.take_recovery(vault, &peer, told, key, &seal))
+            .and_then(Result::ok)
+            .ok_or(PairingFailure::NotSaved)?;
+        println!("A new recovery key waits for the master password: start again to type it.");
+        Ok(())
+    }
+
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         let (config, known) = self.files().ok_or(PairingFailure::NotOwn)?;
         let dir = self.dir().ok_or(PairingFailure::NotOwn)?;
@@ -482,17 +508,22 @@ impl SyncStore for Terminal {
         self.counts("unattended.json")
     }
 
-    fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
-        self.with_vault(|vault| vault.sync_copy())
+    fn vault_copy(&self, key: Option<&SecretString>) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+        self.with_vault(|vault| vault.sync_copy_under(key))
             .ok_or(PairingFailure::NotOwn)?
             .map_err(|_| PairingFailure::NotSaved)
     }
 
-    fn vault_plan(&self, copy: &[u8], base: &VaultBase) -> Result<VaultPlan, PairingFailure> {
+    fn vault_plan(
+        &self,
+        copy: &[u8],
+        key: Option<&SecretString>,
+        base: &VaultBase,
+    ) -> Result<VaultPlan, PairingFailure> {
         let hasher = self.vault_hasher();
         let (plan, peer) = self
             .with_vault(|vault| {
-                let peer = vault.open_sync_copy(copy).ok()?;
+                let peer = vault.open_sync_copy_under(copy, key).ok()?;
                 Some((vault.plan_sync(&peer, base, &hasher), peer))
             })
             .flatten()
@@ -762,12 +793,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         io::stdout().flush()?;
         let mut master = String::new();
         io::stdin().lock().read_line(&mut master)?;
-        let vault = Vault::unlock(
-            &VaultPaths::new(dir.join("vault.kdbx")),
-            &SecretString::from(master.trim().to_owned()),
-        )?;
+        let master = SecretString::from(master.trim().to_owned());
+        let mut vault = Vault::unlock(&VaultPaths::new(dir.join("vault.kdbx")), &master)?;
+        let identity = identity_in(&dir)?;
+        let here = Here {
+            data_dir: &dir,
+            me: identity.public(),
+            renews: true,
+        };
+        let seal = identity.derive_key(WAITING_LABEL);
+        if let Switched::Taken(switch) =
+            here.switch(&mut vault, &master, &dir.join("backups"), &seal)?
+        {
+            println!("The vault uses the new recovery key from {}.", switch.from);
+        }
         (
-            identity_in(&dir)?,
+            identity,
             Mode::Own {
                 dir,
                 vault: Box::new(Mutex::new(vault)),

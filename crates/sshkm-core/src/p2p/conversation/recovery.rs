@@ -304,7 +304,7 @@ impl Here<'_> {
         };
         if waiting.told.id == vault.recovery_told().id {
             // Cut short after the vault went over.
-            return self.switched(vault, kept, &waiting, device_unlock);
+            return Ok(self.switched(vault, kept, &waiting, device_unlock));
         }
         if !waiting.holds(vault) {
             kept.save(self.data_dir)?;
@@ -323,7 +323,7 @@ impl Here<'_> {
         if !vault.take_recovery_key(&waiting.told, &key, master, copies)? {
             return Ok(otherwise);
         }
-        self.switched(vault, kept, &waiting, device_unlock)
+        Ok(self.switched(vault, kept, &waiting, device_unlock))
     }
 
     /// Notes that `vault` is under the key that waited, for the user to read.
@@ -333,7 +333,14 @@ impl Here<'_> {
         mut kept: Kept,
         waiting: &Waiting,
         device_unlock: bool,
-    ) -> Result<Switched> {
+    ) -> Switched {
+        // The device that gave it is under it, even if the sync that brought
+        // it broke before that was kept.
+        if let Ok(giver) = PeerKey::from_base64(&waiting.from) {
+            let mut state = store::load(self.data_dir, &giver);
+            state.recovery = Some(waiting.told.clone());
+            let _ = store::save(self.data_dir, &giver, &state);
+        }
         let from = vault
             .own_devices()
             .into_iter()
@@ -345,8 +352,9 @@ impl Here<'_> {
             device_unlock,
         };
         kept.switched = Some(switch.clone());
-        kept.save(self.data_dir)?;
-        Ok(Switched::Taken(switch))
+        // The vault went over either way: the next unlock notes it again.
+        let _ = kept.save(self.data_dir);
+        Switched::Taken(switch)
     }
 
     /// Replaces the recovery key with a new one, which the user's other

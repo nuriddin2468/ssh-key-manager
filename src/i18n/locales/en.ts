@@ -843,7 +843,7 @@ const en = {
       text: 'The old one will stop opening the vault on this computer.',
       submit: 'Use new key',
       switched: 'This computer uses the new recovery key',
-      switchedFrom: 'It was made on {{from}}.',
+      switchedFrom: 'It came from {{from}}.',
       switchedOld: 'The old one no longer opens this vault.',
       read: 'OK',
     },

@@ -91,8 +91,11 @@ pub async fn vault_unlock(
     blocking(&state, move |state| {
         let mut vault = Vault::unlock(&state.vault.paths(), &master)?;
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
-        nearby.after_master(state, &mut vault, &master);
+        let switched = nearby.after_master(state, &mut vault, &master);
         state.vault.set_unlocked(vault);
+        if switched {
+            nearby.recovery_renewed();
+        }
         Ok(())
     })
     .await
@@ -248,6 +251,8 @@ pub async fn vault_recover(
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
         nearby.after_master(state, &mut vault, &new_master);
         state.vault.set_unlocked(vault);
+        // The user's other devices may have waited for the key to be saved.
+        nearby.recovery_renewed();
         Ok(())
     })
     .await
@@ -547,8 +552,8 @@ pub async fn vault_new_recovery_key(
             state.vault.recovery_key_unsaved(vault);
             Ok(key)
         })?;
-        // So may have the key the user's devices share, and they are due to
-        // hear of this one.
+        // The key the user's devices share may be a new one too, and they are
+        // due to get it; this one follows once the user saved it.
         nearby.recovery_renewed();
         // Every device slot went with the old key.
         if let Some(link) = device_unlock::load_link(state.vault.data_dir()) {
@@ -613,10 +618,20 @@ pub async fn vault_unsaved_recovery_key(
     .await
 }
 
-/// The user confirmed the recovery key made last as saved.
+/// The user confirmed the recovery key made last as saved: their other
+/// devices get it now.
 #[tauri::command]
-pub async fn vault_recovery_key_saved(state: State<'_, Shared>) -> AppResult<()> {
-    blocking(&state, |state| state.vault.recovery_key_saved()).await
+pub async fn vault_recovery_key_saved(
+    state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
+) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
+    blocking(&state, move |state| {
+        state.vault.recovery_key_saved()?;
+        nearby.recovery_renewed();
+        Ok(())
+    })
+    .await
 }
 
 /// Saves the vault's preferences. A change that weakens its protection

@@ -367,7 +367,9 @@ class VaultSessionTest {
             assertEquals(emptyList<String>(), typed)
             f.session.lock()
 
+            val changes = f.changes
             f.session.unlock("master")
+            assertEquals("the other devices are to hear of it", changes + 1, f.changes)
             assertEquals(listOf("master"), typed)
             assertEquals(VaultState.Unlocked, f.session.vaultState.value)
             assertEquals(FingerprintOffer.NEW_KEY, f.session.fingerprintOffer.value)

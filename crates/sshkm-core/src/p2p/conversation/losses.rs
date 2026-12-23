@@ -10,9 +10,10 @@
 //! hears both, so the good one is always heard, and takes the removal of
 //! neither. The answer is one of three ([`LossAnswer`]).
 //!
-//! The key goes over only to a device that marked lost every device the key
-//! was made without ([`Vault::own_key_step`]). The session stays under the
-//! key it began with.
+//! The key goes over only to a device where none of the devices the key was
+//! made without is the user's any more ([`Vault::own_key_step`]). The session
+//! stays under the key it began with. The recovery key follows
+//! ([`super::recovery`]).
 //!
 //! A version before this takes no part in it: it hears of a loss from the
 //! records in the manifest, as this one does from its ([`heard_in`]), and
@@ -35,8 +36,8 @@ use crate::p2p::own::{SEED_LEN, Seed};
 use crate::p2p::protocol::SecretText;
 use crate::p2p::{Message, PeerKey, Session};
 use crate::vault::{
-    DeviceKind, DeviceRecord, KeyStep, KeyTold, LostDevice, MAX_RECORDS, OwnDevice, RecoveryTold,
-    UserAdded, Vault, check_records, lost_records, without_removals,
+    DeviceKind, DeviceRecord, KeyStep, KeyTold, LostDevice, LostHere, MAX_RECORDS, OwnDevice,
+    RecoveryTold, UserAdded, Vault, check_records, lost_records, without_removals,
 };
 use crate::{Error, Result};
 
@@ -376,8 +377,8 @@ pub enum LossAnswer {
     Neither,
 }
 
-/// Why one of the user's devices isn't on the key they share since one of
-/// them was marked lost.
+/// Why one of the user's devices isn't on the keys this one has: the one they
+/// share since one of them was marked lost, or the recovery key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, export_to = crate::TS_DIR))]
@@ -397,7 +398,7 @@ pub enum KeyNote {
 pub struct KeysHere {
     shared: Option<KeyTold>,
     recovery: RecoveryTold,
-    lost: BTreeSet<String>,
+    lost: LostHere,
 }
 
 impl KeysHere {
@@ -405,7 +406,7 @@ impl KeysHere {
         Self {
             shared: vault.own_key_told(),
             recovery: vault.recovery_told(),
-            lost: vault.confirmed_lost(),
+            lost: vault.lost_here(),
         }
     }
 

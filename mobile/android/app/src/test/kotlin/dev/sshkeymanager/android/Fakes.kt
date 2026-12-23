@@ -385,6 +385,9 @@ class SessionFixture(
 
     /** What puts the vault under a new recovery key, given the master password; none waits at first. */
     var useRecoveryKey: (String) -> Boolean = { false }
+
+    /** How many times the session said that something changed for the other devices. */
+    var changes = 0
     val session =
         VaultSession(
             vault = vault,
@@ -396,6 +399,7 @@ class SessionFixture(
             scope = scope,
             vaultThread = dispatcher,
             onLock = clipboard::clearSecret,
+            onChange = { changes += 1 },
             useRecoveryKey = { useRecoveryKey(it) },
         )
 }

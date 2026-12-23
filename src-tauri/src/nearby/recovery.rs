@@ -12,6 +12,7 @@ use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::recovery::{
     self, RecoverySwitch, Switched, WAITING_LABEL, last_switch,
 };
+use sshkm_core::p2p::protocol::SecretText;
 use sshkm_core::vault::{KeptCopies, RecoveryTold, Vault};
 
 use super::{Busy, Nearby};
@@ -34,18 +35,24 @@ impl Nearby {
     /// Right after `master` opened `vault`, before anything else has it: puts
     /// it under the recovery key that waits, if one does, and finishes a
     /// change of the key that was cut short. A failure leaves the vault as
-    /// it is, open, and the next unlock tries again.
-    pub fn after_master(&self, state: &AppState, vault: &mut Vault, master: &SecretString) {
+    /// it is, open, and the next unlock tries again. Returns whether the
+    /// vault is under another key: once it is unlocked, the user's devices
+    /// are to hear of it ([`Self::recovery_renewed`]).
+    pub fn after_master(&self, state: &AppState, vault: &mut Vault, master: &SecretString) -> bool {
         if !recovery::waits(&self.data_dir, vault) {
-            return;
+            return false;
         }
-        // As for a new key made here. A sync that hasn't ended yet goes
-        // first, and the key waits for the next unlock.
-        let Ok(_hold) = self.hold(Busy::RecoveryKey) else {
-            return;
+        // As for a new key made here, but the unlock doesn't wait for a sync
+        // that is still ending: the key waits for the next one.
+        let Ok(_hold) = self.hold_now(Busy::RecoveryKey) else {
+            return false;
         };
-        if let Err(error) = self.switch(state, vault, master) {
-            log::warn!("vault: not put under the new recovery key: {error}");
+        match self.switch(state, vault, master) {
+            Ok(switched) => switched != Switched::No,
+            Err(error) => {
+                log::warn!("vault: not put under the new recovery key: {error}");
+                false
+            }
         }
     }
 
@@ -68,8 +75,9 @@ impl Nearby {
         Ok(here.new_recovery_key(vault, master, &state.backup_dir)?)
     }
 
-    /// The vault is under a recovery key made here: the page hears of it, and
-    /// the user's devices are due for a sync, which brings it to them.
+    /// The vault is under another recovery key, or the user saved the one
+    /// made here: the page hears of it, and the user's devices are due for a
+    /// sync, which tells them, and brings them a key once it is saved.
     pub fn recovery_renewed(&self) {
         self.devices_changed();
         self.auto_changed();
@@ -121,7 +129,7 @@ impl Nearby {
             Switched::No => return Ok(switched),
             // Made here, and maybe never seen.
             Switched::Finished => state.vault.recovery_key_unsaved(vault),
-            // The user saved it where it was made.
+            // The user saved it where it was made: it isn't given before.
             Switched::Taken(_) => {
                 if let Err(error) = state.vault.recovery_key_saved() {
                     log::warn!("vault: the note of an unsaved recovery key stays: {error}");
@@ -136,6 +144,26 @@ impl Nearby {
             log::warn!("device unlock not forgotten: {error}");
         }
         Ok(switched)
+    }
+
+    /// The recovery key `id` of `vault`, for `peer`, which takes it and is
+    /// `on` that shared key ([`Here::give_recovery`]): `None` for one made
+    /// here until the user saved it, or they could be left with no key that
+    /// opens the other's vault. `me`, this computer's own key.
+    ///
+    /// [`Here::give_recovery`]: sshkm_core::p2p::conversation::losses::Here::give_recovery
+    pub(super) fn give_recovery(
+        &self,
+        state: &AppState,
+        vault: &Vault,
+        (me, peer): (PeerKey, PeerKey),
+        on: &str,
+        id: &str,
+    ) -> sshkm_core::Result<Option<SecretText>> {
+        if state.vault.is_recovery_key_unsaved(vault) {
+            return Ok(None);
+        }
+        self.here(me, vault).give_recovery(vault, &peer, on, id)
     }
 
     /// What goes with the recovery key `vault` is under, and with the one
@@ -179,11 +207,11 @@ mod tests {
     use std::sync::Arc;
 
     use sshkm_core::p2p::Identity;
-    use sshkm_core::p2p::protocol::SecretText;
     use sshkm_core::paths::SshPaths;
     use sshkm_core::vault::VaultPaths;
     use sshkm_core::{ErrorCode, ExposeSecret};
 
+    use super::super::ConversationKind;
     use super::*;
 
     fn master() -> SecretString {
@@ -290,23 +318,25 @@ mod tests {
     #[test]
     fn the_master_password_puts_the_vault_under_the_key_that_waits() {
         let mut here = here();
-        here.nearby
-            .after_master(&here.state, &mut here.vault, &master());
-        assert!(!here.is_under_the_new(), "nothing waits");
+        let unlock = |here: &mut Here| {
+            here.nearby
+                .after_master(&here.state, &mut here.vault, &master())
+        };
+        assert!(!unlock(&mut here), "nothing waits");
+        assert!(!here.is_under_the_new());
         here.given();
         // One made here before was never saved: it opens nothing now.
         here.state.vault.recovery_key_unsaved(&here.vault);
         assert!(here.reminds());
         // Something else holds syncs off: the next unlock does it.
-        let hold = here.nearby.hold(Busy::RecoveryKey).unwrap();
-        here.nearby
-            .after_master(&here.state, &mut here.vault, &master());
+        here.nearby.lock().busy = Some(Busy::RecoveryKey);
+        assert!(!unlock(&mut here));
         assert!(!here.is_under_the_new());
-        drop(hold);
+        here.nearby.lock().busy = None;
 
-        here.nearby
-            .after_master(&here.state, &mut here.vault, &master());
+        assert!(unlock(&mut here), "the others are to hear of it");
         assert!(here.is_under_the_new());
+        assert!(!unlock(&mut here), "once");
         assert!(!here.reminds());
         let told = last_switch(&here.nearby.data_dir).unwrap();
         assert_eq!(told.from, "Mini");
@@ -314,6 +344,47 @@ mod tests {
         assert_eq!(last_switch(&here.nearby.data_dir), None);
         // Nothing holds syncs off any more.
         assert!(here.nearby.hold(Busy::RecoveryKey).is_ok());
+    }
+
+    #[test]
+    fn an_unlock_doesnt_wait_for_an_automatic_sync_to_end() {
+        let mut here = here();
+        here.given();
+        let (_id, _answers, _cancelled) = here.nearby.claim(true, ConversationKind::Sync).unwrap();
+        here.nearby.lock().pairing.as_mut().unwrap().view.auto = true;
+        let started = std::time::Instant::now();
+        assert!(
+            !here
+                .nearby
+                .after_master(&here.state, &mut here.vault, &master())
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(30));
+        assert!(!here.is_under_the_new());
+        here.nearby.lock().pairing = None;
+        assert!(
+            here.nearby
+                .after_master(&here.state, &mut here.vault, &master())
+        );
+    }
+
+    #[test]
+    fn a_new_key_goes_to_the_others_once_the_user_saved_it() {
+        let mut here = here();
+        here.nearby
+            .new_recovery_key(&here.state, &mut here.vault, &master())
+            .unwrap();
+        here.state.vault.recovery_key_unsaved(&here.vault);
+        let on = here.vault.own_key_told().unwrap().name;
+        let id = here.vault.recovery_told().id;
+        let me = here.nearby.identity().unwrap().public();
+        let give = || {
+            here.nearby
+                .give_recovery(&here.state, &here.vault, (me, here.mini), &on, &id)
+                .unwrap()
+        };
+        assert!(give().is_none());
+        here.state.vault.recovery_key_saved().unwrap();
+        assert!(give().is_some());
     }
 
     #[test]

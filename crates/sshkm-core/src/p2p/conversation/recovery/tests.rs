@@ -1,6 +1,8 @@
 //! A new recovery key on its way to the user's other devices, each with a
 //! real vault file and data folder.
 
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::p2p::conversation::PairingPhase;
 use crate::p2p::conversation::losses::tests::{Device, devices, sync, sync_as_older_with, synced};
@@ -210,6 +212,34 @@ fn of_two_new_recovery_keys_one_stays() {
 }
 
 #[test]
+fn a_key_made_after_a_loss_reaches_a_device_that_only_hears_of_it() {
+    let [mut desktop, mut mini, laptop] = with_entries(["Desktop", "Mini", "Laptop"]);
+    // Mini's user removed the laptop, and made two keys since.
+    mini.vault().remove_own_device(&laptop.id()).unwrap();
+    renew(&mini);
+    renew(&mini);
+    desktop.mark_lost(&laptop);
+    let new = renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(!waits(&desktop.data_dir(), &desktop.vault()));
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+    assert!(opens(&mini, &new));
+}
+
+#[test]
+fn after_the_switch_the_giver_counts_as_under_the_same_key() {
+    let [mut desktop, mut mini] = with_entries(["Desktop", "Mini"]);
+    renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    // The sync that brought it broke before that was kept.
+    let mut state = store::load(&mini.data_dir(), &desktop.key);
+    state.recovery = None;
+    store::save(&mini.data_dir(), &desktop.key, &state).unwrap();
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+    assert_eq!(note(&mini, &desktop), None);
+}
+
+#[test]
 fn a_waiting_key_goes_with_the_device_that_gave_it() {
     let [mut desktop, mut mini, mut laptop] = with_entries(["Desktop", "Mini", "Laptop"]);
     let old = mini.vault().share_secret();
@@ -265,7 +295,8 @@ fn a_key_from_a_shared_folder_doesnt_count_as_made_after_a_loss() {
 
     // Laptop may have it: no better than Desktop's, but later.
     renew(&mini);
-    assert!(!mini.vault().recovery_overdue());
+    let marked = BTreeSet::from([laptop.key.to_string()]);
+    assert_eq!(mini.vault().recovery_told().after, marked);
     assert!(told(&mini).after.is_empty());
     assert!(takes(&told(&mini)));
 

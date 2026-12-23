@@ -207,6 +207,22 @@ impl KeySlots {
         Ok(())
     }
 
+    /// Replaces the password slots with one for `master` for each of
+    /// `secrets`, in their order.
+    pub(crate) fn set_passwords(
+        &mut self,
+        secrets: &[SecretString],
+        master: &SecretString,
+    ) -> Result<()> {
+        let slots = secrets
+            .iter()
+            .map(|secret| password_slot(KDF_COST, secret, master))
+            .collect::<Result<Vec<_>>>()?;
+        self.slots.retain(|s| !matches!(s, Slot::Password { .. }));
+        self.slots.extend(slots);
+        Ok(())
+    }
+
     /// Adds a password slot for `master` that holds `secret`, after the one
     /// there is: for a vault about to go over to that secret.
     pub(crate) fn add_password(

@@ -864,7 +864,7 @@ const uz = {
       text: 'Eskisi bu kompyuterdagi omborni endi ochmaydi.',
       submit: 'Oʻtish',
       switched: 'Bu kompyuter yangi tiklash kalitiga oʻtdi',
-      switchedFrom: 'U {{from}}da yaratilgan.',
+      switchedFrom: 'U {{from}}dan kelgan.',
       switchedOld: 'Eskisi bu omborni endi ochmaydi.',
       read: 'OK',
     },

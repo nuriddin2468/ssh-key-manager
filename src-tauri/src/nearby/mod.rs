@@ -701,7 +701,15 @@ impl Nearby {
     /// either side, until the hold is dropped. Refused while one runs, or
     /// while something else holds them off.
     pub fn hold(&self, busy: Busy) -> AppResult<Hold<'_>> {
-        let mut inner = self.after_auto()?;
+        self.hold_in(self.after_auto()?, busy)
+    }
+
+    /// [`Self::hold`], refused at once while an automatic sync goes on too.
+    fn hold_now(&self, busy: Busy) -> AppResult<Hold<'_>> {
+        self.hold_in(self.lock(), busy)
+    }
+
+    fn hold_in(&self, mut inner: MutexGuard<'_, Inner>, busy: Busy) -> AppResult<Hold<'_>> {
         if inner.pairing.as_ref().is_some_and(Slot::active) {
             return Err(AppError::new(
                 ErrorCode::Busy,
@@ -1342,13 +1350,19 @@ impl Nearby {
         let state = self.state()?;
         let me = self.identity()?.public().to_string();
         let found = self.status().own_found;
-        let (devices, lost, keys) = state.vault.with_quietly(self.app()?, |vault| {
+        let (devices, lost, keys, unsaved) = state.vault.with_quietly(self.app()?, |vault| {
             Ok((
                 vault.own_devices(),
                 vault.lost_devices(),
                 KeysHere::of(vault),
+                state.vault.is_recovery_key_unsaved(vault),
             ))
         })?;
+        // One not saved yet goes to none of them, so a sync wouldn't help.
+        let key_note = |sync: &SyncState| {
+            keys.note(sync)
+                .filter(|note| !unsaved || *note != KeyNote::Recovery)
+        };
         let known = store::known(&self.data_dir, &devices);
         let lost: BTreeSet<String> = lost.into_iter().map(|device| device.key).collect();
         let seen = self.phone_keys_seen();
@@ -1395,7 +1409,7 @@ impl Nearby {
                     ssh_keys: device.ssh_keys,
                     reachable,
                     learned,
-                    key_note: keys.note(&sync).filter(|_| !mine),
+                    key_note: key_note(&sync).filter(|_| !mine),
                     key: device.key,
                     name: device.name,
                     added: device.added,
@@ -2932,12 +2946,9 @@ impl SyncStore for AppSide<'_> {
         id: &str,
     ) -> Result<Option<SecretText>, PairingFailure> {
         let me = self.me()?;
-        self.read(|vault| {
-            self.nearby
-                .here(me, vault)
-                .give_recovery(vault, &peer, on, id)
-        })?
-        .map_err(|_| PairingFailure::NotOwn)
+        let (state, _) = self.context()?;
+        self.read(|vault| self.nearby.give_recovery(&state, vault, (me, peer), on, id))?
+            .map_err(|_| PairingFailure::NotOwn)
     }
 
     fn take_recovery_key(

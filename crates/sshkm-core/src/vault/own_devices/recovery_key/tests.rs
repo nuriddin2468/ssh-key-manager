@@ -118,21 +118,41 @@ fn a_lost_devices_word_moves_nobody_to_its_key() {
 }
 
 #[test]
-fn a_loss_makes_the_key_overdue_until_the_next() {
+fn a_loss_heard_of_decides_where_the_users_own_word_doesnt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (laptop, phone) = (device(), device());
+    let mut marked = vault(&dir, "marked");
+    lose(&mut marked, &laptop);
+    // Here the laptop was never known, or removed before: nothing to ask.
+    let mut heard = vault(&dir, "heard");
+    let records: Vec<DeviceRecord> = marked.device_records();
+    heard
+        .merge_own_devices(&records, &phone, &UserAdded::new())
+        .unwrap();
+    let lost = heard.lost_here();
+    assert!(lost.confirmed.is_empty());
+    assert_eq!(lost.heard, BTreeSet::from([laptop.to_string()]));
+
+    // Both end on the one the laptop doesn't have, though the other is later.
+    let without = told('1', &[&laptop], 1);
+    let later = told('2', &[], 9);
+    for vault in [&marked, &heard] {
+        assert!(vault.recovery_beats(&without, &later));
+        assert!(!vault.recovery_beats(&later, &without));
+    }
+}
+
+#[test]
+fn a_new_key_is_made_without_the_lost_until_they_are_found() {
     let dir = tempfile::tempdir().unwrap();
     let backups = dir.path().join("backups");
     let master = SecretString::from("master");
     let laptop = device();
     let mut here = vault(&dir, "here");
-    assert!(!here.recovery_overdue());
     lose(&mut here, &laptop);
-    assert!(here.recovery_overdue());
     here.new_recovery_key(&master, &backups).unwrap();
-    assert!(!here.recovery_overdue());
     assert!(here.recovery_told().after.contains(&laptop.to_string()));
     // Found and added again, it gets the vault with this key.
     here.add_own_device(&laptop, "Laptop").unwrap();
     assert!(here.recovery_told().after.is_empty());
-    here.mark_lost(&laptop.to_string()).unwrap().unwrap();
-    assert!(here.recovery_overdue());
 }

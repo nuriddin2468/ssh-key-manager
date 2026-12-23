@@ -71,8 +71,8 @@ pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
 pub use self::own_devices::{
     ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, KeyStep, KeyTold,
-    LostDevice, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryTold, UserAdded, check_records,
-    learned_devices, lost_records, ssh_key, told_keys, without_removals,
+    LostDevice, LostHere, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryTold, UserAdded,
+    check_records, learned_devices, lost_records, ssh_key, told_keys, without_removals,
 };
 use self::slots::KeySlots;
 pub(crate) use self::slots::{Sealed, open as open_sealed, seal};
@@ -542,6 +542,11 @@ impl Vault {
             keys_hash,
         };
         let mut slots = vault.slots.clone();
+        if slots.two_passwords() {
+            // A change of the recovery key was cut short: which of the two
+            // the device slots hold can't be told.
+            slots.remove_all_devices();
+        }
         slots.set_password(&vault.secret, new_master)?;
         vault.write_slots(slots)?;
         Ok(vault)
@@ -836,9 +841,14 @@ impl Vault {
         new: &SecretString,
     ) -> Result<()> {
         check_master(new)?;
-        self.verify_master_password(current)?;
+        let mut secrets = attempts::attempt(|| self.slots.open_passwords(current))?;
+        // Both of a change of the recovery key that was cut short: the next
+        // unlock finishes it ([`Self::settle_recovery_key`]).
+        if secrets.len() < 2 {
+            secrets = vec![duplicate(&self.secret)];
+        }
         let mut slots = self.slots.clone();
-        slots.set_password(&self.secret, new)?;
+        slots.set_passwords(&secrets, new)?;
         self.write_slots(slots)
     }
 
@@ -933,25 +943,38 @@ impl Vault {
         slots.add_password(secret, master)?;
         self.write_slots(slots)?;
         if let Err(error) = self.write_database(&bytes, kept.backup_dir, Backup::Rotating) {
-            // Still under the old one. If this fails too, the next unlock
-            // does it.
+            // Still under the old one, and so is the copy the error names. If
+            // the slots stay as they are, the vault opens all the same.
+            if let Error::Conflict(copy) = &error {
+                let secrets = (secret, &self.secret);
+                reencrypt_copy(Path::new(copy), true, secrets, &self.recovery_told());
+            }
             let _ = self.write_slots(one);
             return Err(error);
         }
         self.db = db;
         let old = std::mem::replace(&mut self.secret, duplicate(secret));
         self.reencrypt_kept(&old, kept);
-        // The database is under the new secret: not a reason to fail, and
-        // the next unlock does it.
-        let _ = self.only_this_secret(master);
+        self.drop_old_secret(master);
         Ok(())
+    }
+
+    /// The last step of [`Self::rekey`]. The database is under the new secret
+    /// by now: not a reason to fail, and the next unlock does it. But where
+    /// another computer uses the same files, its slots may have come in
+    /// between, without that secret: those are replaced.
+    fn drop_old_secret(&mut self, master: &SecretString) {
+        if self.only_this_secret(master).is_err() && !self.slots.two_passwords() {
+            let _ = self.only_this_secret(master);
+        }
     }
 
     /// Finishes a change of the recovery key that was cut short, right after
     /// `master` unlocked the vault. Returns whether the vault is under the
     /// new one: then its copies are too, and device unlock is off
-    /// ([`Self::new_recovery_key`]). If the database hadn't got to it, the
-    /// new one is dropped.
+    /// ([`Self::new_recovery_key`]). If the database isn't under it, both
+    /// stay: it opens nothing here, and in a folder that computers share the
+    /// database may still be on its way. The next change drops it.
     pub fn settle_recovery_key(
         &mut self,
         master: &SecretString,
@@ -970,9 +993,6 @@ impl Vault {
             self.only_this_secret(master)?;
             return Ok(true);
         }
-        let mut slots = self.slots.clone();
-        slots.set_password(&self.secret, master)?;
-        self.write_slots(slots)?;
         Ok(false)
     }
 
@@ -994,10 +1014,12 @@ impl Vault {
     /// Re-encrypts what the app keeps of the vault under `old`
     /// ([`KeptCopies`]).
     fn reencrypt_kept(&self, old: &SecretString, kept: KeptCopies<'_>) {
-        reencrypt_copies(&self.paths, kept.backup_dir, old, &self.secret);
+        let secrets = (old, &self.secret);
+        let told = self.recovery_told();
+        reencrypt_copies(&self.paths, kept.backup_dir, secrets, &told);
         if let Some(data_dir) = kept.data_dir {
             crate::sync::history::reencrypt(data_dir, |copy| {
-                reencrypt_copy(copy, false, old, &self.secret)
+                reencrypt_copy(copy, false, secrets, &told)
             });
         }
     }
@@ -1523,8 +1545,8 @@ fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
 fn reencrypt_copies(
     paths: &VaultPaths,
     backup_dir: &Path,
-    old: &SecretString,
-    new: &SecretString,
+    secrets: (&SecretString, &SecretString),
+    told: &RecoveryTold,
 ) -> usize {
     let Some(name) = paths.database.file_name().and_then(|n| n.to_str()) else {
         return 0;
@@ -1552,14 +1574,20 @@ fn reencrypt_copies(
     }
     copies
         .iter()
-        .filter(|(copy, conflict)| reencrypt_copy(copy, *conflict, old, new))
+        .filter(|(copy, conflict)| reencrypt_copy(copy, *conflict, secrets, told))
         .count()
 }
 
 /// Re-encrypts with `new` the copy of the database at `copy` if `old`
 /// opens it; one that can't be rewritten is deleted, unless it is a
-/// `conflict` copy. Whether it was rewritten or deleted.
-fn reencrypt_copy(copy: &Path, conflict: bool, old: &SecretString, new: &SecretString) -> bool {
+/// `conflict` copy. Whether it was rewritten or deleted. It says what is
+/// `told` of its new key then, for a backup put back later.
+fn reencrypt_copy(
+    copy: &Path,
+    conflict: bool,
+    (old, new): (&SecretString, &SecretString),
+    told: &RecoveryTold,
+) -> bool {
     let Ok(bytes) = read_database(copy) else {
         return false;
     };
@@ -1569,7 +1597,10 @@ fn reencrypt_copy(copy: &Path, conflict: bool, old: &SecretString, new: &SecretS
     if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
         db.config = new_config();
     }
-    let written = serialize(&db, new).and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
+    let written = told
+        .write(&mut db)
+        .and_then(|()| serialize(&db, new))
+        .and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
     if written.is_err() {
         if conflict {
             return false;

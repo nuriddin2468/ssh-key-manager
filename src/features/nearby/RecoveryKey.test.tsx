@@ -91,7 +91,7 @@ describe('a recovery key from another device in use', () => {
     const [title, options] = toast.mock.lastCall ?? [];
     expect(title).toBe('This computer uses the new recovery key');
     expect(options.description).toBe(
-      'It was made on Mac mini. The old one no longer opens this vault. Touch ID is off.',
+      'It came from Mac mini. The old one no longer opens this vault. Touch ID is off.',
     );
     expect(options.duration).toBe(Number.POSITIVE_INFINITY);
     const shown = toast.mock.calls.length;

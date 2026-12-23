@@ -576,7 +576,9 @@ fn a_new_recovery_key_re_encrypts_backups_and_conflict_copies() {
     for copy in copies {
         let bytes = std::fs::read(&copy).unwrap();
         assert!(Database::parse(&bytes, key(&old_key)).is_err(), "{copy:?}");
-        assert!(Database::parse(&bytes, key(&new_key)).is_ok(), "{copy:?}");
+        // Put back, it is known to be under this key.
+        let copy = parse_database(&bytes, &new_key).unwrap();
+        assert_eq!(RecoveryTold::read(&copy), vault.recovery_told());
     }
     assert_eq!(std::fs::read(&stranger).unwrap(), bytes);
 }
@@ -619,7 +621,8 @@ fn a_new_recovery_key_cut_short_leaves_a_vault_that_opens() {
         std::fs::write(&fx.paths.database, database).unwrap();
     };
 
-    // Before the database: the new key is dropped, and device unlock stays.
+    // Before the database: the vault stays under its key, and device unlock
+    // on.
     put((&both, &before.1));
     assert!(Vault::unlock_with_device(&fx.paths, &device.slot_id, &device.key).is_ok());
     let mut vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
@@ -629,9 +632,31 @@ fn a_new_recovery_key_cut_short_leaves_a_vault_that_opens() {
         old_key.expose_secret()
     );
     assert_eq!(vault.device_slots(), std::slice::from_ref(&device.slot_id));
+    // Another computer may be changing it in a folder both have, and the
+    // database comes after the slots: the password opens it then too, a new
+    // one as well.
+    vault
+        .change_master_password(&s("master"), &s("another"))
+        .unwrap();
+    assert!(Vault::unlock(&fx.paths, &s("another")).is_ok());
+    std::fs::write(&fx.paths.database, &after.1).unwrap();
+    let mut vault = Vault::unlock(&fx.paths, &s("another")).unwrap();
+    assert!(vault.settle_recovery_key(&s("another"), kept).unwrap());
+    // Otherwise the next key made takes the place of that one.
+    put((&both, &before.1));
+    let mut vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    vault.new_recovery_key(&s("master"), &backups).unwrap();
     let slots = KeySlots::load(&fx.paths.keys).unwrap().unwrap();
     assert!(!slots.two_passwords());
     assert!(Vault::unlock(&fx.paths, &s("master")).is_ok());
+    // The recovery key opens it either way, and sets a password for it.
+    for (database, key) in [(&before.1, &old_key), (&after.1, &new_key)] {
+        put((&both, database));
+        Vault::recover(&fx.paths, key, &s("next")).unwrap();
+        let vault = Vault::unlock(&fx.paths, &s("next")).unwrap();
+        assert!(!vault.recovery_cut_short());
+        assert_eq!(vault.device_slots(), Vec::<String>::new());
+    }
 
     // After it: the change is finished, copies made under the old key too.
     put((&both, &after.1));
@@ -656,6 +681,51 @@ fn a_new_recovery_key_cut_short_leaves_a_vault_that_opens() {
     let copy = std::fs::read(&backup).unwrap();
     assert!(Database::parse(&copy, key(&new_key)).is_ok());
     let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    assert_eq!(vault.entries().len(), 1);
+}
+
+#[test]
+fn a_new_recovery_key_stays_with_the_password_when_older_slots_come_in_between() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let before = files(&fx);
+    vault.new_recovery_key(&s("master"), &fx.backups()).unwrap();
+    // The folder's other computer put back the slots it had.
+    std::fs::write(&fx.paths.keys, &before.0).unwrap();
+    assert!(Vault::unlock(&fx.paths, &s("master")).is_err());
+    vault.drop_old_secret(&s("master"));
+    let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    assert!(!vault.recovery_cut_short());
+}
+
+#[test]
+fn a_recovery_key_change_that_meets_another_change_leaves_a_copy_that_opens() {
+    let fx = Fixture::new();
+    let backups = fx.backups();
+    let kept = KeptCopies {
+        backup_dir: &backups,
+        data_dir: None,
+    };
+    let (mut vault, old_key) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.save(&backups).unwrap();
+    let mut elsewhere = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    elsewhere.add_entry(&login("A", "x")).unwrap();
+    let new_key = recovery::generate();
+    let told = vault.next_recovery(None);
+    let error = vault
+        .rekey(&new_key, &told, &s("master"), kept, |_| {
+            elsewhere.save(&backups)
+        })
+        .unwrap_err();
+    let Error::Conflict(copy) = error else {
+        panic!("{error}");
+    };
+    let bytes = std::fs::read(copy).unwrap();
+    let copy = parse_database(&bytes, &old_key).unwrap();
+    assert_eq!(RecoveryTold::read(&copy), RecoveryTold::default());
+    let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    assert!(!vault.recovery_cut_short());
     assert_eq!(vault.entries().len(), 1);
 }
 

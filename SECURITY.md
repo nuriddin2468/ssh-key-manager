@@ -1339,19 +1339,24 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     encrypted with XChaCha20-Poly1305 under a key derived from the device's own key, bound to the device
     that gave it, to the vault and to what was told of it. It is used once the master password
     is typed on that device, at an unlock or from My devices: the vault's file and the copies
-    the app keeps are then re-encrypted, and Touch ID / Windows Hello or the fingerprint is
-    off until turned on again. A computer then says which device the key came from.
+    the app keeps are then re-encrypted. Touch ID / Windows Hello or the fingerprint goes off
+    with the old key; a computer turns it on again itself when the password was typed in My
+    devices. A computer then says which device the key came from.
+  - A computer gives a key it made only once the user confirmed it as saved: until then the
+    others stay under the one the user has.
   - What goes before the key says only a random id, how many were made before it, and which
     devices were marked lost by then (`sshkm.recovery.key` in the vault's custom data), never
-    anything made from the key. A device takes no key made without a device that is the user's there.
-    Of two keys, the one made without more of the devices this device's own user marked or confirmed
-    lost stays, then the later one. While a question about the device that gave it waits for an
-    answer, the key isn't used; once that device is removed or lost, it is dropped. It is passed
-    on only by a device whose own vault is under it.
+    anything made from the key. A device takes no key made without a device that is the user's
+    there. Of two keys, the one made without more of the devices this device's own user marked
+    or confirmed lost stays, then of those it only heard are lost, then the later one. Two keys
+    each made after a loss the other side only heard of both stay, until the user makes one
+    more. While a question about the device that gave it waits for an answer, the key isn't
+    used; once that device is removed or lost, it is dropped. It is passed on only by a device
+    whose own vault is under it.
   - The copies of the vault a sync exchanges are encrypted for that session, so devices under
     different recovery keys still sync. With a version before this they are encrypted with the
-    recovery key, as before, and entries sync only between devices under the same one; the sync
-    then says to update the app there.
+    recovery key, as before: between devices under different ones a sync with entries ends
+    before anything changes, and says to update the app there.
   - A vault in a synced folder takes no key this way, as its file would change for every
     computer with the folder. One made there goes to the others, but never counts as made after
     a loss: the lost computer may have the same folder.

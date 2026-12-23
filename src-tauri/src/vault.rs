@@ -579,6 +579,13 @@ impl VaultRuntime {
         core_vault::canonical_recovery_key(&vault.share_secret())
     }
 
+    /// Whether the recovery key `vault` is under was made here and isn't
+    /// confirmed as saved yet: the user's other devices don't get it until
+    /// then, or nothing the user wrote down would open theirs.
+    pub fn is_recovery_key_unsaved(&self, vault: &Vault) -> bool {
+        self.unsaved_recovery_key(vault).is_some()
+    }
+
     /// Keeps the copy of the vault's projects without secrets that shows
     /// while it is locked ([`projects::save_copy`]). A copy that can't be
     /// written is logged: it only makes the locked view out of date.

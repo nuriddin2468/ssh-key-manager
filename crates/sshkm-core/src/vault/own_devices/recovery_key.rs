@@ -5,9 +5,12 @@
 //! key made anew ([`RecoveryTold`]), never the key itself. A vault without it
 //! is still under the key it was made with.
 //!
-//! Of two keys, all devices end on one ([`Vault::takes_recovery`]). Any of
-//! the devices can write what it likes there, so only the devices this
-//! device's own user says are lost count, whatever else a key names.
+//! Of two keys, devices that know the same losses end on one
+//! ([`Vault::takes_recovery`]). Any of the devices can write what it likes
+//! there, so the devices this device's own user says are lost count first,
+//! whatever else a key names. Two keys each made without a device that the
+//! other's side only heard is lost both stay, until the user makes one more:
+//! either may be known to the device the other was made without.
 
 use std::collections::BTreeSet;
 
@@ -71,10 +74,17 @@ impl RecoveryTold {
     }
 
     /// Whether it stays where there is `other` too: the one made without more
-    /// of the devices `lost`, then the one made later, then the one whose id
-    /// sorts last. The same key never beats itself, whatever is told of it.
-    pub fn beats(&self, other: &Self, lost: &BTreeSet<String>) -> bool {
-        let rank = |key: &Self| (key.after.intersection(lost).count(), key.made);
+    /// of the devices this device's user says are `lost`, then of those it
+    /// heard are, then the one made later, then the one whose id sorts last.
+    /// The same key never beats itself, whatever is told of it.
+    pub fn beats(&self, other: &Self, lost: &LostHere) -> bool {
+        let rank = |key: &Self| {
+            (
+                key.after.intersection(&lost.confirmed).count(),
+                key.after.intersection(&lost.heard).count(),
+                key.made,
+            )
+        };
         self.id != other.id && (rank(self), &self.id) > (rank(other), &other.id)
     }
 
@@ -90,6 +100,16 @@ impl RecoveryTold {
             && self.after.len() <= MAX_RECORDS
             && self.made <= mine.made.saturating_add(MAX_AHEAD)
     }
+}
+
+/// The lost devices, as this device knows them, by device key.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LostHere {
+    /// This device's user marked or confirmed them lost.
+    pub confirmed: BTreeSet<String>,
+    /// Another device said so, of one that isn't the user's here: there was
+    /// nothing to ask.
+    pub heard: BTreeSet<String>,
 }
 
 impl Vault {
@@ -114,16 +134,7 @@ impl Vault {
     /// Whether the key `one` stays where there is `other` too, by what this
     /// device's user knows is lost ([`RecoveryTold::beats`]).
     pub fn recovery_beats(&self, one: &RecoveryTold, other: &RecoveryTold) -> bool {
-        one.beats(other, &self.confirmed_lost())
-    }
-
-    /// Whether a device marked lost here may have the recovery key: it
-    /// wasn't made after that loss.
-    pub fn recovery_overdue(&self) -> bool {
-        !self
-            .recovery_told()
-            .after
-            .is_superset(&self.confirmed_lost())
+        one.beats(other, &self.lost_here())
     }
 
     /// What goes with a recovery key made now, in the place of this vault's
@@ -147,12 +158,13 @@ impl Vault {
         Ok(())
     }
 
-    /// The devices this device's user marked or confirmed lost, by device
-    /// key.
-    pub fn confirmed_lost(&self) -> BTreeSet<String> {
-        let mut lost = self.lost_keys();
-        lost.retain(|key| self.record(key).is_some_and(|stored| !stored.only_heard()));
-        lost
+    /// The lost devices, as this one knows them.
+    pub fn lost_here(&self) -> LostHere {
+        let (heard, confirmed) = self
+            .lost_keys()
+            .into_iter()
+            .partition(|key| self.record(key).is_none_or(|stored| stored.only_heard()));
+        LostHere { confirmed, heard }
     }
 }
 

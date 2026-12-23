@@ -330,13 +330,13 @@ function start(): void {
         if (setup?.key !== saving.key) return { done: 'failed', message: t('changeFailed') };
         const other = now?.key !== saving.key;
         if (!now || (other && answeredSetups.has(now.key))) return { done: 'gone' };
-        // Or it says only now whose the key is: the login suggested may be another's.
-        if (other || (!login && saysMore(now, saving))) {
+        if (other || saysMore(now, saving)) {
           setup = now;
           saving = now;
-          const offer = await offerNow();
-          if (!offer) return { done: 'failed', message: t('changeFailed') };
-          if (other || offer.chosen !== chosen) {
+          // Only now it says whose the key is: the login suggested may be another's.
+          const offer = other || !login ? await offerNow() : null;
+          if (!offer && (other || !login)) return { done: 'failed', message: t('changeFailed') };
+          if (offer && (other || offer.chosen !== chosen)) {
             return { done: 'show', offer, message: t('setupChanged') };
           }
         }

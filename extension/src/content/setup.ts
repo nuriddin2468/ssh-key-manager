@@ -178,7 +178,6 @@ function shownKey(doc: Document): Found {
 }
 
 /**
-/**
  * What the page sets 2FA up with. A link says more than a bare key (whose it
  * is, how long the codes are), and so does a QR code, which `qr` finds: they
  * go first. With several of a kind it isn't clear which one is meant: then

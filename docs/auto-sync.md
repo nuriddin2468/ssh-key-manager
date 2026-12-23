@@ -218,7 +218,7 @@ desktop's in PR 2, the phone's in PR 3.
   "it stopped answering", "the connection broke", "its app needs updating", "its vault is
   locked" or "something went wrong". Not a toast each time: it retries on its own. A device
   that hangs up at once is taken for busy three times, then counts as failing: a device whose
-  vault key differs (left behind by a new recovery key) hangs up the same way, before the
+  shared key is none this one knows hangs up the same way, before the
   handshake, so only an auto sync takes a hang-up for busy; a sync by hand or pairing says
   the connection broke, as before. The note goes
   when the device leaves: the page reads the rows again whenever a device comes or goes.

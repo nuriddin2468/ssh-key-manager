@@ -220,8 +220,9 @@ Done in the phone key pull request (design agreed on 2026-12-02):
   kept comes off each ticked host, signing in by this computer's own key alone, so a host
   this computer wouldn't get into by itself is left as it is and named. The dialog then
   tells the user to change the passwords the phone carried and offers "Create a new
-  recovery key" (which renews the own-device key, so the other devices stop syncing with
-  this computer until they get the vault again; that dialog says so). Other computers learn
+  recovery key", which the user's other devices get in their next sync and go over to once
+  their master password is typed (on the phone, at the next unlock with it; fingerprint
+  unlock is then offered again). Other computers learn
   of the loss at their next sync (a loss replaces a plain removal there, since it carries the
   key; one of a phone that is still the user's there is a question first) and offer the same
   removal for the servers they reach. A plain removal keeps the name, kind and key too, so a

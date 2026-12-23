@@ -130,10 +130,11 @@ changes them.
 - **Files that don't verify count apart**, at most 1,000 of them: newer files planted in the
   folder don't push a real record out. A record or copy is read only up to its size limit,
   and a copy only under a record's own id.
-- **The phone after a new recovery key on the computer.** The phone's copies stay under the
-  old secret and no longer open there. Those records still undo the hosts, the server keys
-  and the vault items the sync added; what it changed or removed in the vault stays, and
-  the preview says why (`NoCopy`, only when the record has such items).
+- **A new recovery key made on another device.** This device's copies are re-encrypted when it
+  goes over to that key, at the unlock with its master password. One that can't be rewritten
+  is deleted, as above: its record still undoes the hosts, the server keys and the vault
+  items the sync added; what it changed or removed in the vault stays, and the preview says
+  why (`NoCopy`, only when the record has such items).
 
 ## Where the earlier values come from
 
@@ -326,9 +327,8 @@ owner-only, like the rest of `sync/`.
   revision that changed since the preview leaves that part to undo (`hostsLeft`,
   `keysLeft`). It takes one task at a time: a sync or another Undo is refused while one
   runs (`Busy`).
-- **After a new recovery key** a record's copy no longer opens: what the sync changed or
-  removed in the vault stays, and the preview says why (`noCopy`); what it added still
-  goes, and so do the hosts and server keys.
+- **After a new recovery key** the records' copies are re-encrypted with the vault, as on the
+  computer; where one couldn't be, the preview says why the vault's changes stay (`noCopy`).
 - **Its screen**: My devices → "Sync history" (and Undo in a sync's summary, until the
   sync is undone): the list, a record, the Undo preview with the choices, the result. The
   texts are the desktop's in the phone's terms ("this phone", Servers, Passwords). The

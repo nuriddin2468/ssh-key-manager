@@ -231,7 +231,8 @@ jobs:
           library=app/build/rust/release/jniLibs/arm64-v8a/libsshkm_mobile.so
           [ -f "$bindings" ] || { echo "::error::No $bindings."; exit 1; }
           [ -f "$library" ] || { echo "::error::No $library."; exit 1; }
-          for name in receiveTestVault:receive_test_vault seedTestHosts:seed_test_hosts \
+          for name in receiveTestVault:receive_test_vault \
+            testVaultRecoveryKey:test_vault_recovery_key seedTestHosts:seed_test_hosts \
             seedTestServer:seed_test_server TestSshServer:testsshserver; do
             if grep -q "${name%%:*}" "$bindings" || grep -aq "${name##*:}" "$library"; then
               echo "::error::The release build has the debug-only ${name##*:}."

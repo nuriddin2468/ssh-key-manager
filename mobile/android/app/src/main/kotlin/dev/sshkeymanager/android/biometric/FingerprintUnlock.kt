@@ -68,7 +68,8 @@ class FingerprintException(val reason: Reason) : Exception(reason.name) {
  * after a fingerprint and hands it to the core, which opens the slot.
  *
  * It turns itself off only when what opens the slot is gone for good: the
- * Keystore key invalidated or missing, or the slot no longer in the vault.
+ * Keystore key invalidated or missing, or the slot no longer in the vault or
+ * holding another recovery key than the one it is under.
  * Any other failure (Keystore busy, the vault's files unreadable) is an
  * error, and fingerprint unlock stays on.
  *
@@ -222,30 +223,32 @@ class FingerprintUnlock(
     }
 
     /**
-     * After the open vault went over to another recovery key, which leaves no
-     * device slots: forgets this phone's if it is gone, to be offered again.
-     * Says whether it was. Blocking; called on `io`.
+     * After the vault was opened another way: forgets this phone's slot if the
+     * vault has it no more, to be offered again. A change to another recovery
+     * key leaves none, nor does a new key slots file in place of a lost one.
+     * Says whether it was gone. Blocking; called on `io`.
      */
     fun forgetGoneSlot(): Boolean {
         val link = links.link() ?: return false
         val info = vault.info()
-        if (info.vaultId != link.vaultId || link.slotId in info.deviceSlots) return false
+        if (info.vaultId == link.vaultId && link.slotId in info.deviceSlots) return false
         keys.delete(alias(link.vaultId))
         links.clearLink()
         links.offer = true
         return true
     }
 
-    /** The slot doesn't open with the key the app kept, or is no longer in the vault's key slots. */
+    /**
+     * The slot doesn't open with the key the app kept, or opens the vault no
+     * more: it is no longer in the key slots, or holds another recovery key
+     * than the vault is under.
+     */
     private fun slotGone(link: DeviceLink, error: CoreException): Boolean =
         when ((error as? CoreException.Failed)?.code) {
             ErrorCode.WRONG_PASSPHRASE -> true
-            ErrorCode.NOT_FOUND -> {
-                // Also what a missing key slots file says: then it's the vault's
-                // trouble, not the fingerprint's.
-                val info = runCatching { vault.info() }.getOrNull()
-                info?.vaultId != null && link.slotId !in info.deviceSlots
-            }
+            // Also what a missing key slots file says: then it's the vault's
+            // trouble, not the fingerprint's.
+            ErrorCode.NOT_FOUND -> runCatching { vault.info() }.getOrNull()?.vaultId != null
             else -> false
         }
 

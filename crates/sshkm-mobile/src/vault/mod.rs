@@ -1,6 +1,6 @@
 //! The vault on the phone: one vault in the app's private folder, opened
-//! with this phone's master password or with the fingerprint, and its
-//! logins.
+//! with this phone's master password, with the fingerprint, or with its
+//! recovery key and a new master password, and its logins.
 //!
 //! The phone never makes a vault of its own, so two vaults never have to be
 //! merged: it gets the one the user's computers share — the database file
@@ -87,6 +87,10 @@ pub struct VaultInfo {
     /// own); names the Keystore key of fingerprint unlock. `None` until the
     /// vault is here.
     pub vault_id: Option<String>,
+    /// Whether a master password opens the vault. `false` with a vault here
+    /// means that its key slots file is gone or damaged: only the recovery
+    /// key opens it then ([`PhoneVault::recover`]).
+    pub has_master_password: bool,
     /// Ids of the vault's device slots: on the phone, at most its own.
     pub device_slots: Vec<String>,
 }
@@ -198,6 +202,7 @@ impl PhoneVault {
         Ok(VaultInfo {
             status,
             vault_id: files.exists.then_some(files.vault_id).flatten(),
+            has_master_password: files.exists && files.has_master_password,
             device_slots: if files.exists {
                 files.device_slots
             } else {
@@ -246,6 +251,21 @@ impl PhoneVault {
         Ok(())
     }
 
+    /// Opens the vault with its recovery key and makes `new_master` this
+    /// phone's master password ([`Vault::recover`]): where the master
+    /// password is forgotten, or the vault's files don't go together
+    /// (`KeysMismatch`; `new_master` may then be the one it has). The same
+    /// wait after wrong keys as after wrong passwords. Line breaks, which a
+    /// paste may bring, aren't part of a key.
+    pub fn recover(&self, recovery_key: String, new_master: String) -> Result<(), CoreError> {
+        let recovery_key = Zeroizing::new(recovery_key);
+        let key = SecretString::from(recovery_key.replace(['\r', '\n'], ""));
+        let new_master = SecretString::from(new_master);
+        let vault = Vault::recover(&self.paths, &key, &new_master)?;
+        *lock(&self.open) = Some(vault);
+        Ok(())
+    }
+
     /// Opens the vault with the key of its fingerprint slot, which Keystore
     /// released after the fingerprint. The key is wiped here when done.
     pub fn unlock_with_device(&self, slot_id: &str, key: Vec<u8>) -> Result<(), CoreError> {
@@ -271,6 +291,13 @@ impl PhoneVault {
         lock(&self.open)
             .as_ref()
             .is_some_and(|vault| recovery::waits(Path::new(folder), vault))
+    }
+
+    /// Whether a newer recovery key waits in `folder` (as in
+    /// [`Self::recovery_waits`]), also while the vault is locked: it then
+    /// opens only with the one before.
+    pub fn newer_recovery_key_waits(&self, folder: &str) -> bool {
+        recovery::newer_waits(Path::new(folder))
     }
 
     /// Locks the vault: the open database and its secret are dropped from

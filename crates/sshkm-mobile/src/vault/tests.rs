@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use sshkm_core::vault::{EntryInput, EntryKind, Vault, VaultPaths};
-use sshkm_core::{ErrorCode, SecretString};
+use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use tempfile::TempDir;
 
 use super::*;
@@ -144,6 +144,107 @@ fn the_computers_master_password_doesnt_open_the_phone() {
     phone.lock();
     let error = phone.unlock("computer".into());
     assert_eq!(code(error), ErrorCode::WrongPassphrase);
+}
+
+/// The recovery key the open vault is under.
+fn recovery_key(phone: &PhoneVault) -> String {
+    let secret = phone.read(|vault| Ok(vault.share_secret())).unwrap();
+    secret.expose_secret().to_owned()
+}
+
+#[test]
+fn the_recovery_key_opens_the_vault_and_sets_a_new_master_password() {
+    let (_dir, phone) = unlocked_phone();
+    let key = recovery_key(&phone);
+    let slot = phone.enable_device_unlock().unwrap();
+    phone.lock();
+
+    let wrong = "0000-".repeat(12) + "0000";
+    let error = phone.recover(wrong, "new master".into());
+    assert_eq!(code(error), ErrorCode::WrongPassphrase);
+    let error = phone.recover(key.clone(), String::new());
+    assert_eq!(code(error), ErrorCode::InvalidInput);
+    assert_eq!(status(&phone), VaultStatus::Locked);
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    phone.lock();
+
+    // As a paste over two lines, or typed in small letters without dashes.
+    let (start, end) = key.split_at(30);
+    phone
+        .recover(format!("{start}\r\n{end}\n"), "new master".into())
+        .unwrap();
+    assert_eq!(phone.logins().unwrap().len(), 1);
+    phone.lock();
+    phone
+        .recover(key.replace('-', "").to_lowercase(), "new master".into())
+        .unwrap();
+    phone.lock();
+
+    let error = phone.unlock(PHONE_MASTER.into());
+    assert_eq!(code(error), ErrorCode::WrongPassphrase);
+    phone.unlock("new master".into()).unwrap();
+    phone.lock();
+    // The fingerprint goes on opening it.
+    phone.unlock_with_device(&slot.slot_id, slot.key).unwrap();
+}
+
+#[test]
+fn a_vault_without_its_key_slots_opens_with_the_recovery_key_alone() {
+    let (dir, phone) = unlocked_phone();
+    assert!(phone.info().unwrap().has_master_password);
+    let key = recovery_key(&phone);
+    let keys = dir.path().join("vault/vault.keys");
+    for damaged in [true, false] {
+        phone.lock();
+        if damaged {
+            std::fs::write(&keys, "cut sho").unwrap();
+        } else {
+            std::fs::remove_file(&keys).unwrap();
+        }
+        let info = phone.info().unwrap();
+        assert_eq!(info.status, VaultStatus::Locked);
+        assert!(!info.has_master_password);
+        assert!(phone.unlock(PHONE_MASTER.into()).is_err());
+
+        phone.recover(key.clone(), PHONE_MASTER.into()).unwrap();
+        assert!(phone.info().unwrap().has_master_password);
+        phone.lock();
+        phone.unlock(PHONE_MASTER.into()).unwrap();
+        assert_eq!(phone.logins().unwrap().len(), 1);
+    }
+}
+
+#[test]
+fn files_that_dont_go_together_open_with_the_recovery_key() {
+    let (dir, phone) = unlocked_phone();
+    let slot = phone.enable_device_unlock().unwrap();
+    let database = dir.path().join("vault/vault.kdbx");
+    let under_old = std::fs::read(&database).unwrap();
+    let old = recovery_key(&phone);
+    // Two changes later the slots know nothing of the first key.
+    for _ in 0..2 {
+        let master = SecretString::from(PHONE_MASTER);
+        phone
+            .rekey(|vault, backups| vault.new_recovery_key(&master, backups))
+            .unwrap();
+    }
+    let late = phone.enable_device_unlock().unwrap();
+    phone.lock();
+    std::fs::write(&database, under_old).unwrap();
+
+    assert_eq!(
+        code(phone.unlock(PHONE_MASTER.into())),
+        ErrorCode::KeysMismatch
+    );
+    for slot in [slot, late] {
+        let error = phone.unlock_with_device(&slot.slot_id, slot.key);
+        assert_eq!(code(error), ErrorCode::NotFound);
+    }
+    // The master password it has already stays.
+    phone.recover(old, PHONE_MASTER.into()).unwrap();
+    phone.lock();
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    assert_eq!(phone.logins().unwrap().len(), 1);
 }
 
 #[test]

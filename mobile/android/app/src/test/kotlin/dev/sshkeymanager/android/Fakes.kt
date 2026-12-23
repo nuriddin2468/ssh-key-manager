@@ -52,6 +52,14 @@ fun failed(code: ErrorCode) = CoreException.Failed(code, "test")
 /** The core's vault, in memory: one master password, slots, logins. */
 class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     var master = "master"
+    var recoveryKey = "recovery-key"
+
+    /** Set while the vault's files don't go together: only the recovery key opens it. */
+    var mismatch = false
+
+    /** Cleared when the key slots file is gone: only the recovery key opens it, and makes a new one. */
+    var hasMasterPassword = true
+    private var id = 1
     val slots = mutableMapOf<String, ByteArray>()
     val logins = linkedMapOf<String, Login>()
     val notes = mutableMapOf<String, String>()
@@ -72,7 +80,15 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
         if (status != VaultStatus.UNLOCKED) throw failed(ErrorCode.VAULT_LOCKED)
     }
 
-    override fun info() = VaultInfo(status, if (status == VaultStatus.MISSING || status == VaultStatus.RECEIVED) null else "vault-1", slots.keys.toList())
+    override fun info(): VaultInfo {
+        val here = status != VaultStatus.MISSING && status != VaultStatus.RECEIVED
+        return VaultInfo(
+            status = status,
+            vaultId = if (here && hasMasterPassword) "vault-$id" else null,
+            hasMasterPassword = here && hasMasterPassword,
+            deviceSlots = if (hasMasterPassword) slots.keys.toList() else emptyList(),
+        )
+    }
 
     var receivedVault: ReceivedVault? = null
 
@@ -91,12 +107,27 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     }
 
     override fun unlock(master: String) {
+        if (!hasMasterPassword) throw failed(ErrorCode.NOT_FOUND)
         if (master != this.master) throw failed(ErrorCode.WRONG_PASSPHRASE)
+        if (mismatch) throw failed(ErrorCode.KEYS_MISMATCH)
+        status = VaultStatus.UNLOCKED
+    }
+
+    override fun recover(recoveryKey: String, newMaster: String) {
+        if (recoveryKey != this.recoveryKey) throw failed(ErrorCode.WRONG_PASSPHRASE)
+        if (!hasMasterPassword) {
+            slots.clear()
+            id++
+        }
+        master = newMaster
+        mismatch = false
+        hasMasterPassword = true
         status = VaultStatus.UNLOCKED
     }
 
     override fun unlockWithDevice(slotId: String, key: ByteArray) {
         deviceFailure?.let { throw failed(it) }
+        if (!hasMasterPassword) throw failed(ErrorCode.NOT_FOUND)
         val expected = slots[slotId] ?: throw failed(ErrorCode.NOT_FOUND)
         if (!expected.contentEquals(key)) throw failed(ErrorCode.WRONG_PASSPHRASE)
         unlockedWithKey = key.copyOf()
@@ -386,6 +417,9 @@ class SessionFixture(
     /** What puts the vault under a new recovery key, given the master password; none waits at first. */
     var useRecoveryKey: (String) -> Boolean = { false }
 
+    /** Whether a newer recovery key waits, which the vault isn't under yet. */
+    var newerKeyWaits = false
+
     /** How many times the session said that something changed for the other devices. */
     var changes = 0
     val session =
@@ -401,5 +435,6 @@ class SessionFixture(
             onLock = clipboard::clearSecret,
             onChange = { changes += 1 },
             useRecoveryKey = { useRecoveryKey(it) },
+            newerKeyWaits = { newerKeyWaits },
         )
 }

@@ -5,8 +5,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.generator.PasswordTools
+import dev.sshkeymanager.android.ui.components.newMasterProblem
 import dev.sshkeymanager.android.ui.messageFor
 import dev.sshkeymanager.android.vault.VaultSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,17 +36,11 @@ class SetupViewModel(private val session: VaultSession, private val tools: Passw
 
     fun submit() {
         if (state.value.busy) return
-        val password = master.text.toString()
-        val error =
-            when {
-                password.isEmpty() -> R.string.setup_empty
-                password != repeat.text.toString() -> R.string.setup_mismatch
-                else -> null
-            }
-        if (error != null) {
-            state.value = SetupState(error = error)
+        newMasterProblem(master, repeat)?.let {
+            state.value = SetupState(error = it)
             return
         }
+        val password = master.text.toString()
         state.value = SetupState(busy = true)
         viewModelScope.launch {
             try {

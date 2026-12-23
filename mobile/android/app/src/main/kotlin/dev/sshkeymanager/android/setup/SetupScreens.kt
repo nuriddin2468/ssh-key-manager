@@ -11,7 +11,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,19 +25,17 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.ReceivedVault
 import dev.sshkeymanager.android.ui.components.AppTile
+import dev.sshkeymanager.android.ui.components.BusyButton
 import dev.sshkeymanager.android.ui.components.ErrorText
 import dev.sshkeymanager.android.ui.components.Heading
+import dev.sshkeymanager.android.ui.components.NewMasterFields
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
-import dev.sshkeymanager.android.ui.components.SecretField
-import dev.sshkeymanager.android.ui.components.StrengthMeter
-import dev.sshkeymanager.android.ui.components.strengthLabel
 import dev.sshkeymanager.android.ui.toCount
 
 /** The debug build's way to a vault without a computer, on the first screen. */
@@ -128,47 +125,15 @@ fun SetupScreen(viewModel: SetupViewModel) {
         ScreenColumn(Modifier.padding(padding), spacing = 20) {
             AppTile()
             Heading(stringResource(R.string.setup_title), stringResource(R.string.setup_body))
-            SecretField(
-                state = viewModel.master,
-                label = stringResource(R.string.field_master),
+            NewMasterFields(
+                master = viewModel.master,
+                repeat = viewModel.repeat,
+                strength = viewModel::strength,
                 enabled = !state.busy,
-                imeAction = ImeAction.Next,
-            )
-            val text = viewModel.master.text
-            val score = remember(text) { viewModel.strength(text) }
-            if (text.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StrengthMeter(score)
-                    Text(
-                        text =
-                            if (score < 3) {
-                                stringResource(R.string.setup_weak)
-                            } else {
-                                stringResource(R.string.generator_strength, stringResource(strengthLabel(score)))
-                            },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            SecretField(
-                state = viewModel.repeat,
-                label = stringResource(R.string.field_master_repeat),
-                enabled = !state.busy,
-                onImeAction = { viewModel.submit() },
+                onDone = viewModel::submit,
             )
             state.error?.let { ErrorText(stringResource(it)) }
-            Button(
-                onClick = viewModel::submit,
-                enabled = !state.busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) {
-                if (state.busy) {
-                    CircularProgressIndicator(Modifier.padding(4.dp).heightIn(max = 20.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(stringResource(R.string.setup_action))
-                }
-            }
+            BusyButton(stringResource(R.string.setup_action), onClick = viewModel::submit, busy = state.busy)
         }
     }
 }

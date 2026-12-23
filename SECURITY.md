@@ -1437,7 +1437,8 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   - Nothing changes there yet. The key waits in the app's data folder (`sync/recovery.json`),
     encrypted with XChaCha20-Poly1305 under a key derived from the device's own key, bound to the device
     that gave it, to the vault and to what was told of it. It is used once the master password
-    is typed on that device, at an unlock or from My devices: the vault's file and the copies
+    is typed on that device, at an unlock or from My devices, or a new one is set with the
+    recovery key before: the vault's file and the copies
     the app keeps are then re-encrypted. Touch ID / Windows Hello or the fingerprint goes off
     with the old key; a computer turns it on again itself when the password was typed in My
     devices. A computer then says which device the key came from.

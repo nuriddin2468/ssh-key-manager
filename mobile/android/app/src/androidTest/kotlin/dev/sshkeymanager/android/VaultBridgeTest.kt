@@ -71,6 +71,18 @@ class VaultBridgeTest {
     }
 
     @Test
+    fun theRecoveryKeyOpensItUnderANewMasterPassword() {
+        val key = vault.testVaultRecoveryKey()
+        vault.lock()
+        expect(ErrorCode.WRONG_PASSPHRASE) { vault.recover(MASTER, "new master password") }
+        vault.recover(key, "new master password")
+        vault.lock()
+        expect(ErrorCode.WRONG_PASSPHRASE) { vault.unlock(MASTER) }
+        vault.unlock("new master password")
+        assertTrue(vault.isUnlocked())
+    }
+
+    @Test
     fun aLoginRoundTrip() {
         val id = vault.addLogin(LoginInput(title = "Bank", username = "me", password = "s3cret!", otp = "JBSWY3DPEHPK3PXP"))
         assertEquals("s3cret!", vault.password(id))

@@ -108,6 +108,7 @@ class AppGraph(private val app: Application) {
             useRecoveryKey = { master ->
                 phoneVault.recoveryWaits(deviceFolder(app).path) && device.useRecoveryKey(master)
             },
+            newerKeyWaits = { phoneVault.newerRecoveryKeyWaits(deviceFolder(app).path) },
         )
 
     /** The phone's own SSH key, in Keystore. */

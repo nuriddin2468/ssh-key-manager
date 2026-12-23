@@ -24,7 +24,7 @@ use sshkm_core::{ErrorCode, SecretString};
 
 use super::computer_keys::{ComputerKeysSeen, LossKept};
 use super::phone_keys::remember;
-use super::{Nearby, VaultFolder};
+use super::{Nearby, Settings, VaultFolder};
 use crate::error::{AppError, AppResult};
 
 /// One of the user's devices that was marked lost, here or on another
@@ -280,6 +280,18 @@ fn not_me(peer: &PeerKey, me: &PeerKey) -> AppResult<()> {
     }
 }
 
+/// The computers, by device key, that said they have the SSH key of
+/// `fingerprint`, but those marked lost here.
+fn having(settings: &Settings, fingerprint: &str) -> Vec<String> {
+    settings
+        .computer_keys
+        .iter()
+        .filter(|kept| kept.says_it_has(fingerprint))
+        .map(|kept| kept.device().to_owned())
+        .filter(|device| !settings.lost.iter().any(|lost| lost.device == *device))
+        .collect()
+}
+
 /// Whether a lost device leaves the user something to do here: this computer
 /// marked it, or it had SSH keys, or never said which. `keys` are its own,
 /// `marked` the losses marked here, `handled` those dealt with.
@@ -321,11 +333,14 @@ impl Nearby {
 
     /// The devices removed from the user's that can still be marked lost.
     pub fn removed_devices(&self) -> AppResult<Vec<RemovedDevice>> {
-        let me = self.identity()?.public().to_string();
         let removed = self
             .state()?
             .vault
             .with_quietly(self.app()?, |vault| Ok(vault.removed_devices()))?;
+        if removed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let me = self.identity()?.public().to_string();
         Ok(removed
             .into_iter()
             .filter(|device| device.key != me)
@@ -340,11 +355,14 @@ impl Nearby {
     /// The devices marked lost that this computer isn't done with yet
     /// ([`Self::lost_handled`]): the latest first.
     pub fn lost_devices(&self) -> AppResult<Vec<MyLostDevice>> {
-        let me = self.identity()?.public().to_string();
-        let settings = self.lock().settings.clone();
         let (devices, lost) = self.state()?.vault.with_quietly(self.app()?, |vault| {
             Ok((vault.own_devices(), vault.lost_devices()))
         })?;
+        if lost.is_empty() {
+            return Ok(Vec::new());
+        }
+        let me = self.identity()?.public().to_string();
+        let settings = self.lock().settings.clone();
         Ok(lost
             .iter()
             .filter(|device| {
@@ -432,20 +450,21 @@ impl Nearby {
 
     /// The user's other computers that said they have the SSH key of
     /// `fingerprint`, by name: it stays on servers while they do.
+    ///
+    /// Fails with `VaultLocked` only when one that may still be the user's
+    /// has it: without the vault it can't be told.
     pub fn key_also_on(&self, fingerprint: &str) -> AppResult<Vec<String>> {
-        let me = self.identity()?.public().to_string();
-        let seen = self.lock().settings.computer_keys.clone();
+        let having = having(&self.lock().settings, fingerprint);
+        if having.is_empty() {
+            return Ok(Vec::new());
+        }
         let devices = self
             .state()?
             .vault
             .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
         Ok(devices
             .into_iter()
-            .filter(|device| device.kind == DeviceKind::Computer && device.key != me)
-            .filter(|device| {
-                seen.iter()
-                    .any(|kept| kept.device() == device.key && kept.says_it_has(fingerprint))
-            })
+            .filter(|device| having.contains(&device.key))
             .map(|device| device.name)
             .collect())
     }
@@ -652,6 +671,26 @@ mod tests {
 
         let phone = lost(DeviceKind::Phone, None);
         assert!(!left_to_do(&phone, &told_none, &[], &[]));
+    }
+
+    #[test]
+    fn a_key_is_on_the_computers_that_say_so_and_are_not_lost() {
+        let mut settings = Settings::default();
+        see(
+            &mut settings.computer_keys,
+            "me",
+            &[computer("seen", Some(keys(&[(OLD, "id_old")], false)))],
+        );
+        for device in ["laptop", "desktop"] {
+            let told = keys(&[(OLD, "id_old")], false);
+            hear(&mut settings.computer_keys, device, &told);
+        }
+        settings.lost.push(LossKept {
+            device: "laptop".to_owned(),
+            lost: String::new(),
+        });
+        assert_eq!(having(&settings, &fingerprint(OLD)), ["desktop"]);
+        assert_eq!(having(&settings, &fingerprint(WORK)).len(), 0);
     }
 
     #[test]

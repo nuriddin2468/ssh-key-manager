@@ -64,10 +64,7 @@ pub async fn vault_install_public_key(
 }
 
 /// [`server_keys`](super::remote::server_keys), signing in with the saved
-/// password and 2FA code; with `key_only`, by a key of this computer's alone
-/// (password and keyboard-interactive logins off, saved key passphrases
-/// offered), so the change happens only where this computer gets in by its
-/// own key.
+/// password and 2FA code.
 ///
 /// A phone's key (`AddPhoneKey`) is read from the phone's device record,
 /// never taken from the page.
@@ -78,15 +75,11 @@ pub async fn vault_server_keys(
     nearby: State<'_, SharedNearby>,
     alias: String,
     action: ServerKeysAction,
-    key_only: Option<bool>,
 ) -> AppResult<ServerKeys> {
     let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         check_alias(&alias)?;
-        let secrets = login_secrets(
-            saved_secrets(state, &app, &alias)?,
-            key_only.unwrap_or(false),
-        );
+        let secrets = saved_secrets(state, &app, &alias)?;
         match &action {
             ServerKeysAction::AddPhoneKey {
                 device,
@@ -105,17 +98,6 @@ pub async fn vault_server_keys(
         }
     })
     .await
-}
-
-/// What a run signs in with: everything saved for the host, or with
-/// `key_only` its key passphrases alone, so `ssh` gets in by a key of this
-/// computer's or not at all.
-fn login_secrets(secrets: Secrets, key_only: bool) -> Secrets {
-    if key_only {
-        secrets.without_login_secrets()
-    } else {
-        secrets
-    }
 }
 
 /// Tests that `alias` lets the user in with a key alone: password and
@@ -224,14 +206,14 @@ mod tests {
                 .windows(2)
                 .any(|pair| pair == ["-o", option])
         };
-        let only = login_secrets(saved(), true);
+        let only = saved().without_login_secrets();
         assert!(only.password.is_none() && only.one_time_code.is_none());
         // Its own keys' saved passphrases still go with it.
         assert_eq!(only.passphrases.len(), 1);
         assert!(off(&only, "PasswordAuthentication=no"));
         assert!(off(&only, "KbdInteractiveAuthentication=no"));
 
-        let all = login_secrets(saved(), false);
+        let all = saved();
         assert!(all.password.is_some() && all.one_time_code.is_some());
         assert!(!off(&all, "PasswordAuthentication=no"));
     }

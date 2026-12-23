@@ -1,10 +1,10 @@
-// The hosts a phone's key goes onto or comes off, ticked, and how each one
-// went: shared by "Put its key on servers" and "Phone lost".
+// The hosts a device's key goes onto or comes off, ticked, and how each one
+// went: shared by "Put its key on servers" and "Phone lost" or "Computer lost".
 
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '@/api/commands';
+import { useConfig } from '@/api/queries';
 import type { DeviceSshKey } from '@/bindings/DeviceSshKey';
 import { Badge } from '@/components/ui/Badge';
 import { CheckboxControl } from '@/components/ui/Checkbox';
@@ -13,7 +13,13 @@ import { loginMessage } from '@/features/hosts/login';
 import { keyTypeBadge } from '@/features/keys/model';
 import { cn } from '@/lib/cn';
 import { AppError } from '@/lib/ipc';
-import { type Change, type HostOutcome, outcomeOf, type ServerChoice, settled } from './phoneKeys';
+import {
+  type HostOutcome,
+  type ServerChoice,
+  serverChoices,
+  settled,
+  suggested,
+} from './phoneKeys';
 
 /**
  * The key a dialog is about: its type and fingerprint; `compare` adds where
@@ -24,7 +30,7 @@ export function KeyCard({
   compare = false,
   changed,
 }: {
-  sshKey: DeviceSshKey;
+  sshKey: Pick<DeviceSshKey, 'publicKey' | 'fingerprint'>;
   compare?: boolean;
   /** The phone's name, when this isn't the key this computer saw for it before. */
   changed?: string;
@@ -61,6 +67,28 @@ export function KeyCard({
   );
 }
 
+/**
+ * The hosts to choose from, and the choice: for a `phone`, the ones it can
+ * connect to are ticked at first, else all.
+ */
+export function useServerChoices(phone: boolean) {
+  const config = useConfig();
+  const choices = useMemo(() => {
+    const all = serverChoices(config.data?.view.hosts ?? []);
+    return phone ? all : all.map((choice) => ({ ...choice, phoneCannot: null }));
+  }, [config.data, phone]);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const selected = picked ?? suggested(choices);
+  const toggle = (alias: string, on: boolean) => {
+    const next = new Set(selected);
+    if (on) next.add(alias);
+    else next.delete(alias);
+    setPicked(next);
+  };
+  const chosen = choices.filter((choice) => selected.has(choice.alias)).map(({ alias }) => alias);
+  return { loading: config.isPending, choices, selected, chosen, toggle };
+}
+
 interface ChecklistProps {
   labelledBy: string;
   choices: readonly ServerChoice[];
@@ -87,7 +115,7 @@ export function ServerChecklist({
       className="glass flex max-h-[300px] flex-col gap-0.5 overflow-y-auto rounded-[14px] p-1.5"
     >
       {shown.map((choice) => {
-        const id = `phone-key-host-${choice.alias}`;
+        const id = `key-host-${choice.alias}`;
         const outcome = outcomes?.[choice.alias];
         const describedBy = [
           choice.phoneCannot ? `${id}-badge` : '',
@@ -143,6 +171,14 @@ export function ServerChecklist({
   );
 }
 
+/** Nothing went wrong: the app left the host as it was, for the user's sake. */
+const LEFT_AS_IT_WAS = new Set<HostOutcome['kind']>([
+  'notOwnKey',
+  'lostKey',
+  'unknownKey',
+  'shared',
+]);
+
 function OutcomeLine({ id, outcome }: { id: string; outcome: HostOutcome }) {
   const { t } = useTranslation();
   if (outcome.kind === 'running') {
@@ -161,7 +197,7 @@ function OutcomeLine({ id, outcome }: { id: string; outcome: HostOutcome }) {
       </span>
     );
   }
-  const warning = outcome.kind === 'notOwnKey';
+  const warning = LEFT_AS_IT_WAS.has(outcome.kind);
   const Icon = warning ? AlertTriangle : XCircle;
   return (
     <span
@@ -180,7 +216,7 @@ function OutcomeLine({ id, outcome }: { id: string; outcome: HostOutcome }) {
 }
 
 /** A host that didn't change, in words. */
-function FailureText({ outcome }: { outcome: HostOutcome }) {
+export function FailureText({ outcome }: { outcome: HostOutcome }) {
   const { t } = useTranslation();
   switch (outcome.kind) {
     case 'notOwnKey':
@@ -204,6 +240,12 @@ function FailureText({ outcome }: { outcome: HostOutcome }) {
       return <>{t('nearby.phoneKey.outcome.server', { output: lastLine(outcome.output) })}</>;
     case 'keyChanged':
       return <>{t('nearby.phoneKey.outcome.keyChanged')}</>;
+    case 'lostKey':
+      return <>{t('nearby.phoneKey.outcome.lostKey', { host: outcome.host })}</>;
+    case 'unknownKey':
+      return <>{t('nearby.phoneKey.outcome.unknownKey', { host: outcome.host })}</>;
+    case 'shared':
+      return <>{t('nearby.phoneKey.outcome.shared')}</>;
     case 'error':
       return <>{outcome.message}</>;
     default:
@@ -218,28 +260,19 @@ const lastLine = (text: string) =>
     .filter(Boolean)
     .at(-1) ?? '';
 
-/** The key a run puts on servers or takes off them. */
-export interface RunKey {
-  /** The phone's device key: a phone's key goes on as its record carries it. */
-  device: string;
-  sshKey: DeviceSshKey;
-  /** The user compared it with the phone (a changed key needs that). */
-  compared?: boolean;
-}
-
 /**
- * Adds the key to, or takes it off, each host in turn. Adding signs in as
- * the host does with the vault's saved password and code, and the backend
- * reads the key from the phone's record; taking off signs in by this
- * computer's own key alone, so a host it would only get into some other way
- * is left as it is.
+ * Changes each host in turn with `perform`, and keeps how each went. A
+ * `conflict` it fails with means that what the user saw has changed.
  */
-export function useServerKeyRun(change: Change) {
+export function useServerRun(conflict: HostOutcome) {
   const [outcomes, setOutcomes] = useState<Record<string, HostOutcome> | null>(null);
   const [running, setRunning] = useState(false);
   const busy = useRef(false);
 
-  const run = async (aliases: readonly string[], key: RunKey) => {
+  const run = async (
+    aliases: readonly string[],
+    perform: (alias: string) => Promise<HostOutcome>,
+  ) => {
     if (busy.current) return;
     busy.current = true;
     setRunning(true);
@@ -247,41 +280,34 @@ export function useServerKeyRun(change: Change) {
       ...before,
       ...Object.fromEntries(aliases.map((alias) => [alias, { kind: 'running' } as const])),
     }));
-    const results: Record<string, HostOutcome> = {};
     try {
       for (const alias of aliases) {
         let outcome: HostOutcome;
         try {
-          const result =
-            change === 'add'
-              ? await api.vaultServerKeys(alias, {
-                  type: 'addPhoneKey',
-                  device: key.device,
-                  fingerprint: key.sshKey.fingerprint,
-                  compared: key.compared ?? false,
-                })
-              : await api.vaultServerKeys(
-                  alias,
-                  { type: 'remove', publicKey: key.sshKey.publicKey },
-                  true,
-                );
-          outcome = outcomeOf(change, result);
+          outcome = await perform(alias);
         } catch (cause) {
           const error = AppError.from(cause);
           outcome =
-            error.code === 'conflict'
-              ? { kind: 'keyChanged' }
-              : { kind: 'error', message: error.message };
+            error.code === 'conflict' ? conflict : { kind: 'error', message: error.message };
         }
-        results[alias] = outcome;
         setOutcomes((before) => ({ ...before, [alias]: outcome }));
       }
     } finally {
       busy.current = false;
       setRunning(false);
     }
-    return results;
   };
 
-  return { outcomes, running, run };
+  return { outcomes, running, run, reset: () => setOutcomes(null) };
+}
+
+/** How a run went, for the footer: how many hosts are done, of how many. */
+export function RunSummary({ outcomes }: { outcomes: Readonly<Record<string, HostOutcome>> }) {
+  const { t } = useTranslation();
+  const all = Object.values(outcomes);
+  return (
+    <span aria-live="polite" className="mr-auto text-[12px] text-subtle">
+      {t('nearby.phoneKey.summary', { done: all.filter(settled).length, count: all.length })}
+    </span>
+  );
 }

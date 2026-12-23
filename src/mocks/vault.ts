@@ -419,6 +419,9 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
   },
   vault_entries: () =>
     requireUnlocked() ?? entries.map(summary).sort((a, b) => a.title.localeCompare(b.title)),
+  // The mock doesn't know when a password was changed: two of them were.
+  vault_unchanged_since: () =>
+    requireUnlocked() ?? entries.slice(2).map((entry) => entry.detail.id),
   vault_entry: ({ id }) =>
     requireUnlocked() ?? find(id)?.detail ?? fail('not_found', `entry ${id}`),
   vault_reveal: ({ id, field }) => {

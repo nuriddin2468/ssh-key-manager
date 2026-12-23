@@ -16,6 +16,7 @@ import { KeysPage } from '@/features/keys/KeysPage';
 import { KnownHostsPage } from '@/features/known/KnownHostsPage';
 import { useChatEvents } from '@/features/nearby/chat/queries';
 import { LossQuestionDialog } from '@/features/nearby/LossQuestions';
+import { LostDeviceDialog } from '@/features/nearby/LostDeviceDialog';
 import { NearbyPage } from '@/features/nearby/NearbyPage';
 import { PairingDialog } from '@/features/nearby/PairingDialog';
 import { useNearbyEvents } from '@/features/nearby/queries';
@@ -116,7 +117,9 @@ function Shell() {
           <HostsFilePage line={route.line} received={route.received} />
         ) : null}
         {route.page === 'audit' ? <AuditPage /> : null}
-        {route.page === 'passwords' ? <PasswordsPage entryId={route.entryId} /> : null}
+        {route.page === 'passwords' ? (
+          <PasswordsPage entryId={route.entryId} since={route.since} />
+        ) : null}
         {route.page === 'envs' ? (
           <EnvsPage envId={route.envId} view={route.view} project={route.project} />
         ) : null}
@@ -132,6 +135,7 @@ function Shell() {
       <SyncDialog />
       <SyncHistoryDialog />
       <LossQuestionDialog />
+      <LostDeviceDialog />
       <CommandPalette />
       <ReleaseNotesDialog />
     </div>

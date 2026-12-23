@@ -17,6 +17,7 @@ import { OkBox, Text } from '@/features/hosts/Feedback';
 import { useUnlockFix } from '@/features/hosts/useUnlockFix';
 import { useReplaceKey } from '@/features/projects/actions';
 import { cn } from '@/lib/cn';
+import { useKeyElsewhere } from './elsewhere';
 import { FailureView } from './MoveStep';
 import { moved, type OldKeyNeed, oldKeyNeeds, type RemovalBlock, removalBlock } from './plan';
 import type { StepProps } from './RotateKeyDialog';
@@ -53,11 +54,12 @@ export function CleanupStep({
   const { t } = useTranslation();
   const listId = useId();
   const working = run.active !== null;
+  const elsewhere = useKeyElsewhere(rotation.oldFingerprint);
   const movedHosts = rotation.hosts.filter(moved);
   const blocks = new Map(
     movedHosts.map((host) => [
       host.alias,
-      removalBlock(host.alias, { progress: rotation.hosts, hosts, stillUsing }),
+      removalBlock(host.alias, { progress: rotation.hosts, hosts, stillUsing, elsewhere }),
     ]),
   );
   const removable = movedHosts.filter(
@@ -300,6 +302,10 @@ function blockText(t: TFunction, block: RemovalBlock): string {
       return t('rotation.cleanup.blockNotOnServer');
     case 'sharedAccount':
       return t('rotation.cleanup.blockShared', { alias: block.alias });
+    case 'otherComputers':
+      return t('rotation.cleanup.blockOther', { names: block.names.join(', ') });
+    case 'vaultLocked':
+      return t('rotation.cleanup.blockLocked');
   }
 }
 

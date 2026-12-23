@@ -37,6 +37,16 @@ export function useVaultEntry(id: string | undefined) {
   });
 }
 
+/** The entries whose password is the one they had at `since`; idle without one. */
+export function useUnchangedSince(since: string | null) {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: ['vault', 'unchanged', since],
+    queryFn: () => api.vaultUnchangedSince(since ?? ''),
+    enabled: unlocked && since !== null,
+  });
+}
+
 /**
  * Switches the UI to the lock screen at once, before the status is fetched
  * again: entries and details leave the cache, finished commands leave

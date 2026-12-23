@@ -33,7 +33,8 @@ export type Route =
   /** `received` shows the hosts file group that came with that pairing as a change. */
   | { page: 'hostsFile'; line?: number; received?: number; back?: string }
   | { page: 'audit' }
-  | { page: 'passwords'; entryId?: string; back?: string }
+  /** `since` lists the entries whose password hasn't changed since then (a device was lost). */
+  | { page: 'passwords'; entryId?: string; since?: string; back?: string }
   /** `view: 'files'`: the files environments are written to, of every project or `project`. */
   | { page: 'envs'; envId?: string; view?: 'files'; project?: string; back?: string }
   /** `connect` starts a session to that alias; `nonce` makes each request a new one. */

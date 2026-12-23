@@ -2,7 +2,7 @@
 // Windows Hello where there is one, else the master password (Linux's system
 // dialog only unlocks: `confirms` is false).
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useVaultStatus } from '@/api/queries';
 import { toastError } from '@/api/useAppMutation';
@@ -75,16 +75,24 @@ export function useIdentity(): Identity {
  */
 export function IdentityField({ identity }: { identity: Identity }) {
   const { t } = useTranslation();
+  const field = useRef<HTMLDivElement>(null);
+  const { wrong } = identity;
+  // In a long dialog what is said under the field is below the fold.
+  useEffect(() => {
+    if (wrong) field.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [wrong]);
   if (identity.kind && !identity.refused) return null;
   return (
-    <TextField
-      label={identity.kind ? t('nearby.own.orMaster') : t('passwords.masterPassword')}
-      type="password"
-      autoComplete="current-password"
-      value={identity.master}
-      error={identity.wrong ? t('nearby.own.wrongMaster') : undefined}
-      onChange={(event) => identity.setMaster(event.target.value)}
-    />
+    <div ref={field} className="scroll-mb-8">
+      <TextField
+        label={identity.kind ? t('nearby.own.orMaster') : t('passwords.masterPassword')}
+        type="password"
+        autoComplete="current-password"
+        value={identity.master}
+        error={wrong ? t('nearby.own.wrongMaster') : undefined}
+        onChange={(event) => identity.setMaster(event.target.value)}
+      />
+    </div>
   );
 }
 

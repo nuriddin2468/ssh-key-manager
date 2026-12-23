@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "“Computer lost…” in “My devices” (Nearby) stops a lost or stolen computer from syncing and takes its SSH keys off the servers you tick. Then it shows what’s left: git services, passwords, a new recovery key. A key that another of your computers has stays until you replace it there.",
+  "ru": "«Компьютер потерян…» в «Моих устройствах» («Рядом») останавливает синхронизацию потерянного или украденного компьютера и удаляет его SSH-ключи с отмеченных вами серверов. Затем показывает, что осталось: git-сервисы, пароли, новый ключ восстановления. Ключ, который есть и на другом вашем компьютере, останется, пока вы не замените его там.",
+  "uz": "«Mening qurilmalarim»dagi («Yaqin atrofda») «Kompyuter yoʻqoldi…» yoʻqolgan yoki oʻgʻirlangan kompyuterni sinxronlashdan toʻxtatadi va SSH kalitlarini siz belgilagan serverlardan olib tashlaydi. Soʻng qolgan ishlarni koʻrsatadi: git xizmatlari, parollar, yangi tiklash kaliti. Boshqa kompyuteringizda ham bor kalit uni oʻsha yerda almashtirmaguningizcha qoladi."
+}

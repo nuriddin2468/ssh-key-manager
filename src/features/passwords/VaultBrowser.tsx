@@ -31,7 +31,7 @@ import { BackToProject } from '@/features/projects/BackToProject';
 import { entryOwner } from '@/features/projects/model';
 import { ProjectDots, RowProjectButton } from '@/features/projects/ProjectMenu';
 import { cn } from '@/lib/cn';
-import { formatRelative, shortFingerprint } from '@/lib/format';
+import { formatDate, formatRelative, shortFingerprint } from '@/lib/format';
 import { EntryEditor } from './EntryEditor';
 import { EntryPane } from './EntryPane';
 import { ExportDialog, ImportDialog } from './files';
@@ -46,7 +46,7 @@ import {
   matchesQuery,
   urlLabel,
 } from './model';
-import { takeSearchFocusRequest, useVaultMutation } from './vault';
+import { takeSearchFocusRequest, useUnchangedSince, useVaultMutation } from './vault';
 
 const GRID =
   'grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)] gap-3.5';
@@ -67,11 +67,15 @@ const KIND_LABEL = {
 } as const;
 
 /** The unlocked vault: search, filters, the entry list and the selected entry. */
-export function VaultBrowser({ entryId }: { entryId?: string }) {
-  const { t } = useTranslation();
+export function VaultBrowser({ entryId, since }: { entryId?: string; since?: string }) {
+  const { t, i18n } = useTranslation();
   const { navigate } = useRouter();
   const entries = useVaultEntries();
-  const [filter, setFilter] = useState<EntryFilter>('all');
+  const [filter, setFilter] = useState<EntryFilter | 'unchanged'>(since ? 'unchanged' : 'all');
+  // Kept once the page is left for an entry of it: a device was lost then,
+  // and these passwords are still to be changed.
+  const [lostAt, setLostAt] = useState(since ?? null);
+  const unchanged = useUnchangedSince(lostAt);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ entry: EntryDetail | null } | null>(null);
   const [fileDialog, setFileDialog] = useState<'import' | 'export' | null>(null);
@@ -86,8 +90,22 @@ export function VaultBrowser({ entryId }: { entryId?: string }) {
 
   const all = entries.data ?? [];
   const counts = useMemo(() => filterCounts(all), [all]);
-  const visible = useMemo(() => filterEntries(all, filter, query), [all, filter, query]);
+  const old = useMemo(() => {
+    const ids = new Set(unchanged.data);
+    return all.filter((entry) => ids.has(entry.id) && !entry.inTrash);
+  }, [all, unchanged.data]);
+  const visible = useMemo(
+    () =>
+      filter === 'unchanged' ? filterEntries(old, 'all', query) : filterEntries(all, filter, query),
+    [all, old, filter, query],
+  );
   const selected = visible.find((entry) => entry.id === entryId) ?? visible[0];
+
+  useEffect(() => {
+    if (!since) return;
+    setLostAt(since);
+    setFilter('unchanged');
+  }, [since]);
 
   // An entry chosen from elsewhere (a link, a new entry, Undo) must be listed.
   const handled = useRef<string | undefined>(undefined);
@@ -96,9 +114,11 @@ export function VaultBrowser({ entryId }: { entryId?: string }) {
     const target = entries.data.find((entry) => entry.id === entryId);
     if (!target) return;
     handled.current = entryId;
-    if (!matchesFilter(target, filter)) setFilter(filterShowing(target, filter));
+    if (filter === 'unchanged') {
+      if (!old.includes(target)) setFilter(filterShowing(target, 'all'));
+    } else if (!matchesFilter(target, filter)) setFilter(filterShowing(target, filter));
     if (!matchesQuery(target, query)) setQuery('');
-  }, [entryId, entries.data, filter, query]);
+  }, [entryId, entries.data, filter, query, old]);
 
   const lock = useVaultMutation(api.vaultLock);
   const emptyTrash = useVaultMutation(api.vaultEmptyTrash, {
@@ -236,6 +256,16 @@ export function VaultBrowser({ entryId }: { entryId?: string }) {
                     onClick={() => setFilter(id)}
                   />
                 ))}
+                {lostAt ? (
+                  <Chip
+                    label={t('passwords.filterUnchanged', {
+                      date: formatDate(lostAt, i18n.language),
+                    })}
+                    count={old.length}
+                    pressed={filter === 'unchanged'}
+                    onClick={() => setFilter('unchanged')}
+                  />
+                ) : null}
               </fieldset>
               {filter === 'trash' && counts.trash > 0 ? (
                 <Button

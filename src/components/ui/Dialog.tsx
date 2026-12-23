@@ -187,7 +187,8 @@ export function DialogContent({
   const errors = useDialogErrors();
   return (
     <RDialog.Portal>
-      <RDialog.Overlay className="fixed inset-0 z-40 bg-scrim backdrop-blur-[6px] data-[state=open]:animate-fade-in" />
+      {/* On the dialogs' own layer: one opened over another dims that one too. */}
+      <RDialog.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[6px] data-[state=open]:animate-fade-in" />
       <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4">
         <RDialog.Content
           data-section={section}
@@ -200,13 +201,16 @@ export function DialogContent({
             errors?.clear();
             errors?.revealInvalid();
           }}
-          // Start in the first field rather than on the close button. Radix
-          // radios and checkboxes add hidden inputs (tabindex -1) to forms;
-          // skip those.
+          // Start at what is marked `data-first-focus`, or in the first field,
+          // rather than on the close button. Radix radios and checkboxes add
+          // hidden inputs (tabindex -1) to forms; skip those.
           onOpenAutoFocus={(event) => {
-            const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
-              'input:not([type=hidden]):not([disabled]):not([tabindex="-1"]), textarea, select',
-            );
+            const dialog = event.currentTarget as HTMLElement;
+            const field =
+              dialog.querySelector<HTMLElement>('[data-first-focus]') ??
+              dialog.querySelector<HTMLElement>(
+                'input:not([type=hidden]):not([disabled]):not([tabindex="-1"]), textarea, select',
+              );
             if (field) {
               event.preventDefault();
               field.focus();

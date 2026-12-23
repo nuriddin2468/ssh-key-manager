@@ -750,10 +750,14 @@ const uz = {
       outcome: {
         added: 'Kalit qoʻshildi',
         present: 'Kalit allaqachon bor edi',
-        removed: 'Kalit olib tashlandi',
-        absent: 'Kalit yoʻq edi',
+        removed: 'Olib tashlandi',
+        absent: 'Kalitlari u yerda yoʻq edi',
         notOwnKey:
-          'Oʻzgartirilmadi: bu kompyuter bu yerga oʻz kaliti bilan kirmaydi. Telefon kalitini serverda oʻzingiz olib tashlang.',
+          'Oʻzgartirilmadi: bu kompyuterning u yerda oʻz kaliti yoʻq. Boshqa kompyuteringizdan urinib koʻring.',
+        lostKey:
+          'Oʻzgartirilmadi: bu kompyuter {{host}}ga aynan shu kalit bilan kiradi. Avval uni oʻsha yerda almashtiring.',
+        unknownKey: 'Oʻzgartirilmadi: bu kompyuter {{host}}ga qaysi kalit bilan kirgani aniq emas.',
+        shared: 'Oʻzgartirilmadi: bu kalit boshqa kompyuteringizga kerak boʻlishi mumkin.',
         keyChanged:
           'Oʻzgartirilmadi: bu oyna ochiq turganida telefon kaliti oʻzgardi. Yopib, qaytadan qarang.',
         server: 'Kirildi, lekin authorized_keys oʻzgarmadi: {{output}}',
@@ -761,12 +765,8 @@ const uz = {
       addTitle: '{{name}} kalitini serverlaringizga qoʻshish',
       addText:
         'Shunda {{name}} ularga oʻz kaliti bilan kiradi. Kalitni qoʻshmaguningizcha serverda hech narsa oʻzgarmaydi.',
-      removeTitle: '{{name}} kalitini serverlaringizdan olib tashlash',
-      removeText:
-        '{{name}} yoʻqolgan deb belgilandi. Uning kaliti belgilangan serverlardan olib tashlanadi.',
       addHosts:
         'Bu kompyuterning ~/.ssh/config faylidagi serverlar. Telefon ulana oladiganlari belgilangan.',
-      removeHosts: 'Server faqat bu kompyuter unga oʻz kaliti bilan kirsa oʻzgaradi.',
       noHosts: 'Bu kompyuterning ~/.ssh/config faylida serverlar yoʻq.',
       add_one: '{{count}} ta serverga qoʻshish',
       add_other: '{{count}} ta serverga qoʻshish',
@@ -780,25 +780,78 @@ const uz = {
       notNow: 'Hozir emas',
       done: 'Tayyor',
     },
-    phoneLost: {
-      menu: 'Telefon yoʻqoldi…',
+    lost: {
+      menuPhone: 'Telefon yoʻqoldi…',
+      menuComputer: 'Kompyuter yoʻqoldi…',
       title: '{{name}} yoʻqolgan deb belgilansinmi?',
       text: 'U darhol sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Boshqa qurilmalaringizning har biri u haqda bir marta soʻraydi.',
+      doneTitle: '{{name}} yoʻqolgan deb belgilandi',
+      keys: 'Serverlardan olib tashlanadigan kalitlar',
+      agentKey: 'Boshqa kompyuterda ham boʻlishi mumkin.',
+      hardwareKey: 'Oʻz xavfsizlik kalitisiz foydasiz.',
+      staysHere: 'Bu kompyuterda ham bor, shuning uchun hozircha qoladi.',
+      stays: '{{names}}da ham bor, shuning uchun hozircha qoladi.',
+      sharedHere: 'Bu kompyuterda ham bor: avval uni almashtiring.',
+      shared: '{{names}}da ham bor: avval uni oʻsha yerda almashtiring.',
+      replace: 'Almashtirish…',
+      noKey:
+        '{{name}}da SSH kaliti yoʻq, shuning uchun serverlardan olib tashlanadigan narsa yoʻq.',
+      noKeys: '{{name}}da SSH kalitlari yoʻq edi.',
+      unknown: '{{name}} oʻzida qaysi SSH kalitlar borligini bildirmagan.',
+      unknownLater: 'Avval uni belgilang, keyin ularni serverdan toping.',
+      more: 'Unda boshqa kalitlar ham boʻlgan boʻlishi mumkin.',
+      find: 'Kalitni topish…',
+      untold: 'Bu kompyuterlar boshqa kalitlar bilan kiradimi?',
+      untoldHint:
+        'Ular oʻzida qaysi kalitlar borligini bildirmagan. Yuqoridagi kalit bilan kiradigani serverga kira olmay qoladi.',
+      untoldOther: '{{name}} boshqa kalitlar bilan kiradi',
+      hosts: 'Server faqat bu kompyuter unga boshqa kalit bilan kirsa oʻzgaradi.',
       brought: 'Bu qurilmalar siznikimi?',
       broughtHint:
         'Ular sinxronlashda kelgan. Belgisini olib tashlaganlaringiz ham yoʻqolgan deb belgilanadi.',
-      others: 'Endi boshqa qurilmalaringiz bilan sinxronlang: {{names}}.',
-      noKey:
-        '{{name}}da hali SSH kaliti yoʻq, shuning uchun serverlardan olib tashlanadigan narsa yoʻq.',
+      folder: 'Bu ombor papkasi {{name}}da ham bor',
+      folderHint: 'Masalan, Syncthing yoki tarmoq diski orqali.',
       confirm: 'Yoʻqolgan deb belgilash',
-      confirmKey_one: 'Belgilash va kalitini {{count}} ta serverdan olib tashlash',
-      confirmKey_other: 'Belgilash va kalitini {{count}} ta serverdan olib tashlash',
-      doneTitle: '{{name}} yoʻqolgan deb belgilandi',
+      confirmKeys_one: 'Belgilash va kalitlarini {{count}} ta serverdan olib tashlash',
+      confirmKeys_other: 'Belgilash va kalitlarini {{count}} ta serverdan olib tashlash',
+      others: 'Endi boshqa qurilmalaringiz bilan sinxronlang: {{names}}.',
+      leaveCloud:
+        '{{name}}ni {{service}}dan chiqaring: ombor uning papkasida, barcha oʻzgarishlar unga ham yetib boradi.',
+      leaveFolder:
+        'Ombor papkasini {{name}} bilan ulashishni toʻxtating: barcha oʻzgarishlar unga ham yetib boradi.',
+      git: 'Uning kalitlarini bu saytlardan ham olib tashlang',
+      gitOpen: 'Kalitlar sahifasini ochish',
+      gitOpenOn: '{{service}}dagi kalitlar sahifasini ochish',
+      gitDone: '{{service}}dan olib tashlandi',
+      gitNone:
+        'Kalitlari GitHub yoki boshqa git xizmatida boʻlsa, ularni u yerdan ham olib tashlang.',
       nextTitle: '{{name}}da omboringiz bor edi',
-      passwords:
-        'Ombordagi barcha parollar unda edi. Ularni eng muhimlaridan boshlab almashtiring.',
+      passwords: 'Undagi parollarni eng muhimlaridan boshlab almashtiring.',
+      showPasswords: 'Ularni koʻrsatish',
+      accounts:
+        'Hisoblaringizda ham uning seanslarini tugating: unda brauzer seanslari, tokenlar va .env fayllari bor edi.',
       recovery:
-        'Soʻng yangi tiklash kalitini yarating, shunda telefondagisi omborni ochmaydi. Shundan keyin boshqa qurilmalaringiz omborni qaytadan olishi kerak boʻladi.',
+        'Soʻng yangi tiklash kalitini yarating: eskisi omborni hali ham ochadi. Shundan keyin boshqa qurilmalaringiz omborni qaytadan olishi kerak boʻladi.',
+      people:
+        'Siz almashgan odamlar unga hali ham ishonadi: uni ulangan kompyuterlaridan oʻchirishni soʻrang.',
+      noticeText: 'Nima qolganini koʻring: serverlardagi kalitlari, parollaringiz.',
+      continue: 'Davom etish…',
+      skip: 'Oʻtkazib yuborish',
+      findTitle: '{{name}} kalitini topish',
+      findText: 'U kirgan serverdan qarang yoki ochiq kalitini joylang.',
+      server: 'Server',
+      look: 'Qarash',
+      lookNone: '{{alias}}da boshqa kalitlar yoʻq.',
+      itsKey: 'Bu uning kaliti',
+      add: 'Qoʻshish',
+      itsKeyNamed: '{{key}}: bu {{name}} kaliti',
+      taken: 'Qoʻshildi',
+      paste: 'Ochiq kalit',
+      pasteBad: 'Bu ochiq kalit emas. U shunday boshlanadi: «ssh-ed25519 AAAA…».',
+      removed: 'Olib tashlangan qurilmalar',
+      removedItem: '{{name}} yoʻqoldi…',
+      insteadOfRemoving:
+        'U yoʻqolganmi? «{{menu}}»ni tanlang: shunda kalitlarini serverlardan ham olib tashlash mumkin.',
     },
     loss: {
       notice: '{{by}} xabari: {{name}} yoʻqolgan',
@@ -830,12 +883,6 @@ const uz = {
       changedText:
         'Bu kompyuter avval koʻrgan kalit bu emas. U biror serverga qoʻshilishidan oldin barmoq izini telefondagisi bilan solishtiring.',
       compare: 'Solishtirish…',
-    },
-    lostNotice: {
-      title: '{{name}} yoʻqolgan deb belgilandi',
-      text: 'Uning kaliti hali bu kompyuter kira oladigan serverlarda. Uni ulardan olib tashlang.',
-      action: 'Kalitini olib tashlash…',
-      dismiss: 'Oʻtkazib yuborish',
     },
     phone: {
       add: 'Telefon qoʻshish',
@@ -1483,6 +1530,9 @@ const uz = {
       blockManual: 'Yangi kalitni qoʻlda qoʻshgansiz. Eskisini ham shunday oʻchiring.',
       blockNotOnServer: 'Bu serverda eski kalit yoʻq.',
       blockShared: '{{alias}} xuddi shu hisobga kiradi va hali eski kalitdan foydalanadi.',
+      blockOther: 'Eski kalit hali {{names}}da bor. Avval uni oʻsha yerda almashtiring.',
+      blockLocked:
+        'Eski kalit boshqa kompyuteringizda ham boʻlishi mumkin. Tekshirish uchun omborni oching.',
       fileTitle: 'Eski kalit fayli',
       gone: '{{name}} endi ~/.ssh da yoʻq.',
       keep: '{{name}} ni qoldirish',
@@ -2980,6 +3030,7 @@ const uz = {
     filterKey: 'SSH kalitlar',
     filterOtp: '2FA',
     filterTrash: 'Savat',
+    filterUnchanged: '{{date}} dan beri oʻzgarmagan',
     listLabel: 'Yozuvlar',
     colName: 'Nomi',
     colKind: 'Turi',

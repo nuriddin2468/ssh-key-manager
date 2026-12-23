@@ -444,6 +444,7 @@ describe('removalBlock', () => {
     progress: [],
     hosts,
     stillUsing: new Set(),
+    elsewhere: [],
     ...partial,
   });
 
@@ -497,5 +498,18 @@ describe('removalBlock', () => {
       ),
     ).toEqual({ kind: 'sharedAccount', alias: 'backup-root' });
     expect(removalBlock('backup', input({ progress: [done('backup')] }))).toBeNull();
+  });
+
+  it('keeps the old key while another of the user’s computers has it, or may', () => {
+    const progress = [done('media')];
+    expect(removalBlock('media', input({ progress, elsewhere: ['iMac'] }))).toEqual({
+      kind: 'otherComputers',
+      names: ['iMac'],
+    });
+    expect(removalBlock('media', input({ progress, elsewhere: 'locked' }))).toEqual({
+      kind: 'vaultLocked',
+    });
+    // What is wrong with the host itself is said first.
+    expect(removalBlock('media', input({ elsewhere: ['iMac'] }))).toEqual({ kind: 'notMoved' });
   });
 });

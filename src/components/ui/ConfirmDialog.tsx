@@ -40,7 +40,7 @@ export function ConfirmDialog({
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-scrim backdrop-blur-[6px] data-[state=open]:animate-fade-in" />
+        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[6px] data-[state=open]:animate-fade-in" />
         <AlertDialog.Content
           onCloseAutoFocus={(event) => returnFocus(event)}
           className={cn(

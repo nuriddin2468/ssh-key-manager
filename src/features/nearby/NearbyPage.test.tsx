@@ -16,7 +16,8 @@ const api = vi.hoisted(() => ({
   nearbyDevices: vi.fn(),
   nearbyVaultCloud: vi.fn(),
   nearbyHistory: vi.fn(),
-  nearbyLostPhones: vi.fn(),
+  nearbyLostDevices: vi.fn(),
+  nearbyRemovedDevices: vi.fn(),
   nearbyPair: vi.fn(),
   nearbyAddDevice: vi.fn(),
   chatList: vi.fn(),
@@ -55,7 +56,8 @@ beforeEach(() => {
   api.nearbyDevices.mockResolvedValue([]);
   api.nearbyVaultCloud.mockResolvedValue(null);
   api.nearbyHistory.mockResolvedValue([]);
-  api.nearbyLostPhones.mockResolvedValue([]);
+  api.nearbyLostDevices.mockResolvedValue([]);
+  api.nearbyRemovedDevices.mockResolvedValue([]);
   api.chatList.mockResolvedValue({ chats: [] });
   api.chatSetOpen.mockResolvedValue(undefined);
   // What the user pressed waits for the other computer.

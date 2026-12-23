@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import {
   Check,
+  ChevronDown,
   CircleAlert,
   CirclePause,
   Cloud,
@@ -37,11 +38,19 @@ import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
 import { AddPhoneDialog } from './AddPhoneDialog';
 import { ComputerKeys } from './ComputerKeys';
+import { DeviceNotices } from './DeviceNotices';
 import { LossQuestions } from './LossQuestions';
+import { openLostDevice } from './lostDevice';
 import { autoFailure, blocksUser } from './model';
-import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
-import { PhoneNotices } from './PhoneNotices';
-import { nearbyKeys, setStatus, useMyDevices, useSyncHistory, useVaultCloud } from './queries';
+import { type PhoneOfMine, PhoneServersDialog } from './PhoneServersDialog';
+import {
+  nearbyKeys,
+  setStatus,
+  useMyDevices,
+  useRemovedDevices,
+  useSyncHistory,
+  useVaultCloud,
+} from './queries';
 import { openSyncHistory } from './syncHistory';
 
 /**
@@ -59,7 +68,6 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const [deleteChat, setDeleteChat] = useState(true);
   const [addingPhone, setAddingPhone] = useState(false);
   const [keyFor, setKeyFor] = useState<PhoneOfMine | null>(null);
-  const [lostFor, setLostFor] = useState<PhoneOfMine | null>(null);
   const { navigate } = useRouter();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
   const offered = (phone: PhoneOfMine) => {
@@ -138,7 +146,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       </div>
 
       <LossQuestions />
-      <PhoneNotices
+      <DeviceNotices
         phones={others.filter(
           (device) => device.keyState === 'new' || device.keyState === 'changed',
         )}
@@ -292,18 +300,21 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             {t('nearby.devices.mine')}
                           </MenuItem>
                         ) : null}
-                        {device.phone ? (
-                          <>
-                            <MenuItem
-                              destructive
-                              icon={<ShieldAlert className="size-4" strokeWidth={2} />}
-                              onSelect={() => setLostFor(device)}
-                            >
-                              {t('nearby.phoneLost.menu')}
-                            </MenuItem>
-                            <MenuSeparator />
-                          </>
-                        ) : null}
+                        <MenuItem
+                          destructive
+                          icon={<ShieldAlert className="size-4" strokeWidth={2} />}
+                          onSelect={() =>
+                            openLostDevice({
+                              key: device.key,
+                              name: device.name,
+                              phone: device.phone,
+                              lost: null,
+                            })
+                          }
+                        >
+                          {t(lostMenu(device))}
+                        </MenuItem>
+                        <MenuSeparator />
                         <MenuItem
                           destructive
                           icon={<Trash2 className="size-4" strokeWidth={2} />}
@@ -322,6 +333,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       ) : (
         <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.empty')}</p>
       )}
+
+      <RemovedDevices />
 
       {others.length > 0 && cloud ? (
         <p className="flex gap-2 text-[12.5px] leading-[18px] text-subtle">
@@ -357,18 +370,9 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       <AddPhoneDialog open={addingPhone} onClose={() => setAddingPhone(false)} />
       <PhoneServersDialog
         phone={keyFor}
-        change="add"
         onClose={() => {
           if (keyFor) offered(keyFor);
           setKeyFor(null);
-        }}
-      />
-      <PhoneLostDialog
-        phone={lostFor}
-        others={others}
-        onClose={() => {
-          setLostFor(null);
-          refresh();
         }}
       />
 
@@ -387,8 +391,46 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           onCheckedChange={setDeleteChat}
           label={t('nearby.chat.removeChat')}
         />
+        {toRemove ? (
+          <p className="text-[12.5px] leading-[18px] text-subtle">
+            {t('nearby.lost.insteadOfRemoving', { menu: t(lostMenu(toRemove)) })}
+          </p>
+        ) : null}
       </ConfirmDialog>
     </section>
+  );
+}
+
+/** The menu item that marks `device` lost. */
+const lostMenu = (device: { phone: boolean }) =>
+  device.phone ? ('nearby.lost.menuPhone' as const) : ('nearby.lost.menuComputer' as const);
+
+/** Devices the user removed: one that is lost after all can still be marked so. */
+function RemovedDevices() {
+  const { t } = useTranslation();
+  const removed = useRemovedDevices().data ?? [];
+  if (!removed.length) return null;
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button size="sm" variant="ghost" className="-ml-3 self-start">
+          {t('nearby.lost.removed')}
+          <ChevronDown aria-hidden="true" className="size-3.5" strokeWidth={2} />
+        </Button>
+      </MenuTrigger>
+      <MenuContent align="start">
+        {removed.map((device) => (
+          <MenuItem
+            key={device.key}
+            destructive
+            icon={<ShieldAlert className="size-4" strokeWidth={2} />}
+            onSelect={() => openLostDevice({ ...device, lost: null })}
+          >
+            {t('nearby.lost.removedItem', { name: device.name })}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }
 

@@ -690,7 +690,8 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     prompts: [],
   }),
   read_known_hosts: knownHostsFile,
-  find_known_hosts: ({ host }) => (host === 'example.org' ? [14] : []),
+  find_known_hosts: ({ host }) =>
+    host === 'example.org' ? [14] : host === 'codeberg.org' ? [15] : [],
   remove_known_hosts: ({ lines, revision }) => {
     if (revision !== revisionOf(known)) return fail('conflict', 'known_hosts changed');
     known = known.filter((e) => !(lines as number[]).includes(e.line));

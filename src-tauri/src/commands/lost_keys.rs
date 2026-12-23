@@ -36,7 +36,7 @@ use crate::state::AppState;
 use crate::types::ServerKeys;
 
 /// Most other names of one account that are looked at.
-const MAX_SAME: usize = 8;
+const MAX_SAME: usize = 32;
 
 /// A connection of its own, by keys alone, whose log names each key by its
 /// SHA-256 fingerprint.

@@ -10,7 +10,8 @@ import { UNLOCK_KEEP_AWAKE, UNLOCK_PORT, type UnlockReply } from '../shared/mess
  * Asks the background to have the app unlock the vault, and waits for it to
  * open. `answer` is called once: `true` when it opened; `false` when the
  * background gave up (after `UNLOCK_WAIT`), the app couldn't be asked, or
- * `within` milliseconds passed first. Never after the returned `stop`.
+ * `within` milliseconds passed first, and only then with `timeUp`. Never after
+ * the returned `stop`.
  * Null when the background can't be reached: the extension was updated or
  * removed, and this script is cut off.
  *
@@ -19,7 +20,7 @@ import { UNLOCK_KEEP_AWAKE, UNLOCK_PORT, type UnlockReply } from '../shared/mess
  * seconds, and the wait with it).
  */
 export function waitForUnlock(
-  answer: (unlocked: boolean) => void,
+  answer: (unlocked: boolean, timeUp: boolean) => void,
   within?: number,
 ): (() => void) | null {
   let port: WebExt.Port;
@@ -36,7 +37,7 @@ export function waitForUnlock(
       // Gone: `onDisconnect` stops this.
     }
   }, UNLOCK_KEEP_AWAKE);
-  const timer = within === undefined ? undefined : setTimeout(() => finish(false), within);
+  const timer = within === undefined ? undefined : setTimeout(() => finish(false, true), within);
   const end = () => {
     done = true;
     clearInterval(awake);
@@ -52,10 +53,10 @@ export function waitForUnlock(
     }
   };
   // Once, and never after `stop`: whatever a browser's port still delivers.
-  function finish(unlocked: boolean): void {
+  function finish(unlocked: boolean, timeUp = false): void {
     if (done) return;
     stop();
-    answer(unlocked);
+    answer(unlocked, timeUp);
   }
   port.onMessage.addListener((message) =>
     finish((message as UnlockReply | null)?.unlocked === true),
@@ -64,7 +65,7 @@ export function waitForUnlock(
   port.onDisconnect.addListener(() => {
     if (done) return;
     end();
-    answer(false);
+    answer(false, false);
   });
   return stop;
 }

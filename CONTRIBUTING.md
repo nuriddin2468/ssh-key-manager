@@ -74,7 +74,13 @@ node scripts/changelog.mjs check --since origin/main
 
 A change to the Android app also runs `./gradlew lint test assembleDebug assembleRelease` in
 `mobile/android`. To run CI on a branch before merging (say, a change that may behave
-differently on Windows): `gh workflow run CI --ref <branch>`.
+differently on Windows): `gh workflow run CI --ref <branch>`, and
+`gh workflow run "CI macOS" --ref <branch>` for macOS.
+
+Every job of `ci.yml` should end within 5 minutes; split one that grows past that. macOS has
+its own workflow, which can take longer: GitHub is short of Macs. Tests open their
+vaults with next to no key derivation (the `cheap-kdf` feature of `sshkm-core`, on only for
+tests), so `cargo test --release` doesn't compile.
 
 ## Project layout
 

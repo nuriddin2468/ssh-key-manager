@@ -36,6 +36,30 @@ fn login(title: &str, password: &str) -> EntryInput {
     }
 }
 
+/// Every other test makes its databases cheaply.
+#[test]
+fn a_database_at_the_apps_own_cost_opens() {
+    let config = app_config();
+    assert!(matches!(
+        config.kdf_config,
+        KdfConfig::Argon2id {
+            iterations: 2,
+            memory: 33_554_432,
+            parallelism: 2,
+            ..
+        }
+    ));
+    let mut db = Database::with_config(config);
+    db.meta.database_name = Some("At the app's cost".into());
+    let bytes = serialize(&db, &s("secret")).unwrap();
+    let opened = parse_database(&bytes, &s("secret")).unwrap();
+    assert_eq!(
+        opened.meta.database_name.as_deref(),
+        Some("At the app's cost")
+    );
+    assert_eq!(opened.config.kdf_config, db.config.kdf_config);
+}
+
 #[test]
 fn create_writes_two_files_and_unlocks_with_the_master_password() {
     let fx = Fixture::new();

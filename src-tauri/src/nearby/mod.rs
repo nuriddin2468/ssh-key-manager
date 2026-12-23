@@ -3883,10 +3883,10 @@ mod tests {
         Ok(session)
     }
 
-    /// The automatic sync in `nearby`'s slot, once one comes within a
-    /// second: with whom.
+    /// The automatic sync in `nearby`'s slot, once one comes: with whom.
     fn auto_in_slot(nearby: &Nearby) -> Option<PeerKey> {
-        let until = Instant::now() + Duration::from_secs(1);
+        // Long enough for a slow machine; one second wasn't on Windows CI.
+        let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
             if let Some(slot) = nearby.lock().pairing.as_ref().filter(|slot| slot.view.auto) {
                 return slot.peer_key;

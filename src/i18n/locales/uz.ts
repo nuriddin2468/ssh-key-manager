@@ -788,8 +788,7 @@ const uz = {
       nextTitle: '{{name}}da omboringiz bor edi',
       passwords:
         'Ombordagi barcha parollar unda edi. Ularni eng muhimlaridan boshlab almashtiring.',
-      recovery:
-        'Soʻng yangi tiklash kalitini yarating, shunda telefondagisi omborni ochmaydi. Shundan keyin boshqa qurilmalaringiz omborni qaytadan olishi kerak boʻladi.',
+      recovery: 'Soʻng yangi tiklash kalitini yarating, shunda telefondagisi omborni ochmaydi.',
     },
     keyNotice: {
       title: '{{name}}ning oʻz SSH kaliti bor',
@@ -3104,6 +3103,11 @@ const uz = {
     newRecoveryText:
       'Joriy tiklash kaliti bu omborni va ilova saqlaydigan zaxira nusxalarni endi ochmaydi. Boshqa joylardagi nusxalar, masalan eksport, bulutdagi versiyalar yoki Time Machine, u bilan ochilaveradi. Davom etish uchun asosiy parolni kiriting.',
     newRecoveryDevice: 'Agar omborni {{method}} bilan ochsangiz, uni qayta yoqing.',
+    newRecoveryDevicesTitle: 'Boshqa qurilmalaringiz bu kompyuter bilan sinxronlanmay qoʻyadi',
+    newRecoveryDevices:
+      'Ilovaning bu versiyasi ularga yangi kalitni bera olmaydi. Ularda omborning eski nusxasi turar ekan, ularni qaytadan qoʻshib ham boʻlmaydi.',
+    newRecoveryDevicesCloud:
+      'Shu faylning oʻzini {{service}}da ochadigan kompyuterlarda faqat asosiy parolni qayta kiritish kerak boʻladi.',
     newRecoverySubmit: 'Kalit yaratish',
     newRecoveryDone: 'Tayyor',
     newRecoveryBusy:

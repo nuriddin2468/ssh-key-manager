@@ -1,0 +1,18 @@
+[package]
+name = "sshkm-bindgen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "UniFFI's bindings generator for the phone app of SSH Key Manager; runs only on the machine that builds it"
+publish = false
+
+# A crate of its own, so that running it doesn't build the core and the bridge
+# for the building machine first. The version `sshkm-mobile` uses: the
+# generator must be the runtime's.
+[dependencies]
+uniffi = { version = "0.32.2", default-features = false, features = ["cargo-metadata", "cli"] }
+
+[lints]
+workspace = true

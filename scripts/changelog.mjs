@@ -44,6 +44,7 @@ export const VERSION_FILES = [
   { path: 'Cargo.toml', pattern: /^(\[workspace\.package\]\nversion = ")([^"]+)(")/m },
   ...[
     'sshkm-app',
+    'sshkm-bindgen',
     'sshkm-core',
     'sshkm-mobile',
     'sshkm-os',

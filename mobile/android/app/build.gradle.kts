@@ -308,8 +308,7 @@ abstract class UniffiBindings : DefaultTask() {
         exec.exec {
             workingDir = workspace.get().asFile
             commandLine(
-                cargo.get(), "run", "--locked", "-q", "-p", "sshkm-mobile", "--features", "bindgen",
-                "--bin", "uniffi-bindgen", "--",
+                cargo.get(), "run", "--locked", "-q", "-p", "sshkm-bindgen", "--",
                 "generate", "--library", library.get().asFile.path,
                 "--language", "kotlin", "--no-format", "--out-dir", out.path,
             )

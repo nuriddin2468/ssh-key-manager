@@ -781,6 +781,14 @@ describe('the save banner on a locked vault', () => {
     expect(world.ports).toEqual([]);
   });
 
+  it('says the time is up even when the clock is a moment behind the timer', async () => {
+    const banner = await saveBanner([{ ...LOCKED, left: 30 }]);
+    const stopped = vi.spyOn(SaveBanner.prototype, 'stopWaiting');
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    await banner.onSave(OFFER, 'alice');
+    await vi.waitFor(() => expect(stopped).toHaveBeenCalledWith(t('saveExpired'), true));
+  });
+
   it('stops waiting once the user closes it, or chooses Save again', async () => {
     const banner = await saveBanner([LOCKED, LOCKED, LOCKED]);
     await banner.onSave(OFFER, 'alice');

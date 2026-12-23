@@ -97,7 +97,7 @@ rfd = { version = "0.17", default-features = false }
 gtk = "0.18"
 
 [dev-dependencies]
-sshkm-core = { path = "../crates/sshkm-core", features = ["ts"] }
+sshkm-core = { path = "../crates/sshkm-core", features = ["cheap-kdf", "ts"] }
 # The mock runtime, to check what each window's capability allows.
 tauri = { version = "2", features = ["test"] }
 tempfile = "3"

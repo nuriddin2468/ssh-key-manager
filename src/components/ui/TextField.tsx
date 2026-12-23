@@ -27,11 +27,14 @@ export function TextField({
   className,
   id,
   ref,
+  'aria-describedby': alsoDescribedBy,
   ...props
 }: TextFieldProps) {
   const autoId = useId();
   const inputId = id ?? autoId;
-  const describedBy = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
+  const own = error ? `${inputId}-error` : hint ? `${inputId}-hint` : undefined;
+  // What the caller adds, such as a warning above the field, comes with the field's own.
+  const describedBy = [alsoDescribedBy, own].filter(Boolean).join(' ') || undefined;
 
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>

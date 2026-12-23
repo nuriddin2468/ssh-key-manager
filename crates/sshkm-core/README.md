@@ -50,6 +50,7 @@ way, for `aarch64-linux-android` and `x86_64-linux-android` too.
 | `env-files` | The disk side of `vault::envs::files`: finding, reading and writing `.env` files, named pipes, AI agents' files, put-away on lock. The bindings, levels and kinds stay: they are vault data and sync. Needs `leaks`. |
 | `tunnels` | `tunnels`: saved port forwards and their `ssh` processes. |
 | `ts` | TypeScript declarations (below); off by default. |
+| `cheap-kdf` | Vaults with next to no key derivation, for the tests of the crates that use this one; off by default. A release build doesn't compile with it. |
 
 `cargo test -p sshkm-core --no-default-features` runs the tests that hold
 without them.

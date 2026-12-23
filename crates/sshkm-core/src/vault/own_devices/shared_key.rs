@@ -32,6 +32,10 @@ const EARLIER_KEPT: usize = 8;
 /// Most keys tried for one that sorts before another
 /// ([`Vault::renew_own_key_over`]).
 const MAX_TRIES: u32 = 1 << 16;
+/// Of how many that do, the last is taken. The first one found would halve
+/// the room before it, or worse, each time a device is found and lost again,
+/// and after some ten times none would be found.
+const CANDIDATES: usize = 32;
 
 /// A key own devices share, as one of them tells another of it: never the
 /// key itself.
@@ -140,6 +144,28 @@ impl Kept {
                 })
         });
     }
+}
+
+/// A new key whose name sorts before `name`, though not by much
+/// ([`CANDIDATES`]); `None` when none is found.
+fn new_seed_before(name: &str) -> Option<Seed> {
+    let mut last: Option<(String, Seed)> = None;
+    let mut found = 0;
+    for _ in 0..MAX_TRIES {
+        let seed = new_seed();
+        let this = OwnKey::from_seed(&seed).name();
+        if this.as_str() >= name {
+            continue;
+        }
+        if last.as_ref().is_none_or(|(last, _)| *last < this) {
+            last = Some((this, seed));
+        }
+        found += 1;
+        if found == CANDIDATES {
+            break;
+        }
+    }
+    last.map(|(_, seed)| seed)
 }
 
 fn encode(seed: &Seed) -> String {
@@ -257,18 +283,14 @@ impl Vault {
     /// doesn't would only be replaced again at the next sync.
     pub fn renew_own_key_over(&mut self, theirs: &KeyTold, on: &[Option<String>]) -> Result<bool> {
         let after = self.lost_keys();
-        let mut seed = new_seed();
-        if after == theirs.after {
-            let first = |seed: &Seed| OwnKey::from_seed(seed).name() < theirs.name;
-            let mut tries = 1;
-            while !first(&seed) {
-                if tries == MAX_TRIES {
-                    return Ok(false);
-                }
-                tries += 1;
-                seed = new_seed();
-            }
-        }
+        let seed = if after == theirs.after {
+            let Some(seed) = new_seed_before(&theirs.name) else {
+                return Ok(false);
+            };
+            seed
+        } else {
+            new_seed()
+        };
         self.replace_own_key(&seed, after, on)
     }
 

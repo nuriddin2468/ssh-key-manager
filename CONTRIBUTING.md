@@ -122,13 +122,14 @@ request links to it.
 
 ## Builds and releases
 
-There are three workflows:
+There are four workflows:
 
-| Workflow      | Runs on                          | What it does                                                                                             |
-| ------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | a push to `main`, or by hand     | runs the checks above on Windows and Linux, unless these files already passed (`ci-macos.yml`: on macOS) |
-| `build.yml`   | by hand                          | builds test installers and keeps them as artifacts for 30 days                                           |
-| `release.yml` | a `v*` tag                       | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
+| Workflow       | Runs on                      | What it does                                                                                             |
+| -------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ci.yml`       | a push to `main`, or by hand | runs the checks above on Windows and Linux, unless these files already passed                            |
+| `ci-macos.yml` | the same                     | runs the Rust checks on macOS                                                                            |
+| `build.yml`    | by hand                      | builds test installers and keeps them as artifacts for 30 days                                           |
+| `release.yml`  | a `v*` tag                   | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
 
 To publish a release:
 

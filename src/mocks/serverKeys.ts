@@ -223,7 +223,10 @@ export function serverKeysHandlers({
       const lost = lostKeysOf(device);
       const going = lost.keys.filter((key) => fingerprints.includes(key.fingerprint));
       if (
-        going.some((key) => key.here || key.also.length) ||
+        going.some(
+          (key) =>
+            key.here || key.also.length || key.maybe.some((device) => !sure.includes(device.key)),
+        ) ||
         lost.untold.some((other) => !sure.includes(other.key))
       ) {
         return Promise.reject({ code: 'conflict', message: 'another computer has that key' });
@@ -244,7 +247,8 @@ export function serverKeysHandlers({
         }
         server = { ...server, changed };
       }
-      return { by, host: alias, server } satisfies KeysTakenOff;
+      const key = by === 'lostKey' ? (going[0]?.fingerprint ?? null) : null;
+      return { by, host: alias, key, left: false, server } satisfies KeysTakenOff;
     },
   };
 }

@@ -6,8 +6,13 @@
 //! anything changes the app signs in and reads from `ssh`'s own log which
 //! keys the server accepted (as `key_rotation` does for one). With a lost
 //! one among them, or when the log doesn't say, the server stays as it is.
-//! The same goes for the other names of the account in the config: they may
-//! sign in by another key.
+//! The other names of the account in the config are looked at too, as they
+//! may sign in by another key; one that can't sign in now, such as a way in
+//! through another network, doesn't hold the key unless the server accepted
+//! a lost one for it.
+//!
+//! A phone's key gets the same look: what a device's record says can be any
+//! other device's word.
 //!
 //! Both runs sign in by keys alone, over a connection of their own: over one
 //! that is open already `ssh` shows no key.
@@ -17,7 +22,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use sshkm_core::authorized_keys::AuthorizedKeys;
+use sshkm_core::authorized_keys::{AuthorizedKey, AuthorizedKeys};
 use sshkm_core::keys;
 use tauri::{AppHandle, State};
 
@@ -76,6 +81,10 @@ pub struct KeysTakenOff {
     pub by: SignedInBy,
     /// The host `by` is about: the one named, or another name of its account.
     pub host: String,
+    /// For [`SignedInBy::LostKey`], the fingerprint of that key.
+    pub key: Option<String>,
+    /// A lost key is still in the file read back after the change.
+    pub left: bool,
     /// The run on the server; not read when nothing was to change.
     pub server: ServerKeys,
 }
@@ -118,27 +127,29 @@ pub async fn nearby_take_keys_off(
             fingerprints,
             sure,
         } = &keys;
-        let (public_keys, computer) = nearby.lost_keys_to_take_off(device, fingerprints, sure)?;
+        let public_keys = nearby.lost_keys_to_take_off(device, fingerprints, sure)?;
         let blobs = public_keys
             .iter()
             .map(|key| key_blob(key))
             .collect::<AppResult<Vec<_>>>()?;
         let secrets =
             |host: &str| saved_secrets(state, &app, host).map(Secrets::without_login_secrets);
-        // A phone's key is on the phone alone.
-        if computer {
-            for host in std::iter::once(&alias).chain(&same) {
-                let (run, log) = sign_in(state, host, secrets(host)?)?;
-                let by = signed_in_by(&run, &log, fingerprints, &fingerprint_at);
-                if by == Some(SignedInBy::Other) || (by.is_none() && host != &alias) {
-                    continue;
-                }
-                return Ok(KeysTakenOff {
-                    by: by.unwrap_or(SignedInBy::Other),
-                    host: host.clone(),
-                    server: not_read(run, &log),
-                });
-            }
+        for host in std::iter::once(&alias).chain(&same) {
+            let (run, log) = sign_in(state, host, secrets(host)?)?;
+            let (by, key) = match signed_in_by(&run, &log, fingerprints, &fingerprint_at) {
+                By::Others => continue,
+                By::Nothing if host != &alias => continue,
+                By::Nothing => (SignedInBy::Other, None),
+                By::Lost(key) => (SignedInBy::LostKey, Some(key)),
+                By::Unknown => (SignedInBy::Unknown, None),
+            };
+            return Ok(KeysTakenOff {
+                by,
+                host: host.clone(),
+                key,
+                left: false,
+                server: not_read(run, &log),
+            });
         }
         let server = change_server_keys_with(
             state,
@@ -150,6 +161,8 @@ pub async fn nearby_take_keys_off(
         Ok(KeysTakenOff {
             by: SignedInBy::Other,
             host: alias.clone(),
+            key: None,
+            left: still_in(&server, fingerprints),
             server,
         })
     })
@@ -177,32 +190,94 @@ fn sign_in(state: &AppState, alias: &str, secrets: Secrets) -> AppResult<(SshRun
     Ok((run, log))
 }
 
-/// By which key a run signed in, as far as the `lost` ones (fingerprints) go;
-/// `None` when it didn't sign in.
+/// The change went well, but the file read back after it has a lost key all
+/// the same, in a line the server's `awk` reads another way.
+fn still_in(server: &ServerKeys, lost: &[String]) -> bool {
+    let left = |key: &AuthorizedKey| lost.contains(&key.fingerprint);
+    server.ok && server.file.keys.iter().any(left)
+}
+
+/// How a run signed in, as far as lost keys go.
+#[derive(Debug, PartialEq, Eq)]
+enum By {
+    /// By keys that stay.
+    Others,
+    /// The server accepted this lost one (its fingerprint), whether that was
+    /// enough or not.
+    Lost(String),
+    /// The log doesn't say.
+    Unknown,
+    /// It didn't sign in, nor would it with a lost key, as far as is known.
+    Nothing,
+}
+
+/// By which key a run signed in; `lost` are fingerprints.
 fn signed_in_by(
     run: &SshRun,
     log: &str,
     lost: &[String],
     fingerprint_at: &dyn Fn(&str) -> Option<String>,
-) -> Option<SignedInBy> {
+) -> By {
     // As `key_rotation`: 255 is `ssh`'s own failure, any other code the
     // remote command's.
-    if run.output.code.is_none_or(|code| code == 255) {
-        return None;
+    let signed_in = run.output.code.is_some_and(|code| code != 255);
+    // A key the server accepted and whose passphrase wasn't there fails too:
+    // the user signs in with it all the same.
+    let accepted = accepted_keys(log, signed_in, fingerprint_at);
+    let lost = accepted
+        .iter()
+        .flatten()
+        .find(|key| lost.contains(key))
+        .cloned();
+    match (lost, accepted) {
+        (Some(key), _) => By::Lost(key),
+        _ if !signed_in => By::Nothing,
+        (None, Some(accepted)) if !accepted.is_empty() => By::Others,
+        _ => By::Unknown,
     }
-    Some(match accepted_keys(log, fingerprint_at) {
-        Some(accepted) if accepted.iter().any(|key| lost.contains(key)) => SignedInBy::LostKey,
-        Some(accepted) if !accepted.is_empty() => SignedInBy::Other,
-        _ => SignedInBy::Unknown,
-    })
+}
+
+/// The path `ssh` names as `path` in its log, if there is a file: other than
+/// ASCII is written there as `\ooo`, each byte in octal.
+fn logged_file(path: &str) -> Option<String> {
+    if Path::new(path).exists() {
+        return Some(path.to_owned());
+    }
+    let mut bytes = Vec::with_capacity(path.len());
+    let mut rest = path.as_bytes();
+    while let [first, after @ ..] = rest {
+        // A backslash itself is written twice.
+        if *first == b'\\' && after.first() == Some(first) {
+            bytes.push(*first);
+            rest = after.get(1..).unwrap_or_default();
+            continue;
+        }
+        let octal = after
+            .get(..3)
+            .filter(|_| *first == b'\\')
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
+        if let Some(byte) = octal {
+            bytes.push(byte);
+            rest = after.get(3..).unwrap_or_default();
+        } else {
+            bytes.push(*first);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes)
+        .ok()
+        .filter(|path| Path::new(path).exists())
 }
 
 /// The fingerprints of the keys the server accepted, by `ssh -v`'s log: each
 /// it said yes to, and a key file `ssh` signed with without asking first (one
-/// with no `.pub` beside it), when that ended the sign-in or a step of it;
-/// `fingerprint_at` reads the one of a file. `None` when one can't be told.
+/// with no `.pub` beside it), when that ended the sign-in (`signed_in`) or a
+/// step of it; `fingerprint_at` reads the one of a file. `None` when one
+/// can't be told.
 fn accepted_keys(
     log: &str,
+    signed_in: bool,
     fingerprint_at: &dyn Fn(&str) -> Option<String>,
 ) -> Option<Vec<String>> {
     /// The fingerprints a line names; more than one if a file is named so.
@@ -215,11 +290,11 @@ fn accepted_keys(
     let mut accepted = Vec::new();
     let mut offered = None;
     // A key file signed with whose answer isn't known yet.
-    let mut tried: Option<&str> = None;
+    let mut tried: Option<String> = None;
     let mut told = true;
-    let mut settle = |tried: Option<&str>, accepted: &mut Vec<String>| {
+    let mut settle = |tried: Option<String>, accepted: &mut Vec<String>| {
         if let Some(path) = tried {
-            match fingerprint_at(path) {
+            match fingerprint_at(&path) {
                 Some(fingerprint) => accepted.push(fingerprint),
                 None => told = false,
             }
@@ -252,12 +327,14 @@ fn accepted_keys(
             accepted.extend(named);
         } else if let Some(path) = message.strip_prefix("Trying private key: ") {
             // `ssh` names its default files whether they are there or not.
-            if Path::new(path).exists() {
+            if let Some(path) = logged_file(path) {
                 tried = Some(path);
             }
         }
     }
-    settle(tried, &mut accepted);
+    if signed_in {
+        settle(tried, &mut accepted);
+    }
     told.then_some(accepted)
 }
 
@@ -310,10 +387,18 @@ mod tests {
     }
 
     /// What a sign-in with `log` was by, with [`LOST`] the lost key.
-    fn by(log: &str) -> Option<SignedInBy> {
-        signed_in_by(&run(Some(0)), log, &[LOST.to_owned()], &|path| {
+    fn by(log: &str) -> By {
+        with_code(Some(0), log)
+    }
+
+    fn with_code(code: Option<i32>, log: &str) -> By {
+        signed_in_by(&run(code), log, &[LOST.to_owned()], &|path| {
             path.ends_with("lost").then(|| LOST.to_owned())
         })
+    }
+
+    fn lost_key() -> By {
+        By::Lost(LOST.to_owned())
     }
 
     #[test]
@@ -325,27 +410,27 @@ mod tests {
                  Authenticated to h ([10.0.0.1]:22) using \"publickey\".\n"
             )
         };
-        assert_eq!(by(&accepted(OTHER)), Some(SignedInBy::Other));
-        assert_eq!(by(&accepted(LOST)), Some(SignedInBy::LostKey));
+        assert_eq!(by(&accepted(OTHER)), By::Others);
+        assert_eq!(by(&accepted(LOST)), lost_key());
         // Offered and refused, then another accepted.
         let log = format!(
             "debug1: Offering public key: /h/.ssh/a ED25519 {LOST} explicit\n{}",
             accepted(OTHER)
         );
-        assert_eq!(by(&log), Some(SignedInBy::Other));
+        assert_eq!(by(&log), By::Others);
         // Accepted, though its passphrase wasn't there and another signed.
         let log = format!("{}{}", accepted(LOST), accepted(OTHER));
-        assert_eq!(by(&log), Some(SignedInBy::LostKey));
+        assert_eq!(by(&log), lost_key());
         // OpenSSH 7 names the key only as it offers it.
         let log = format!(
             "debug1: Offering public key: ED25519 {LOST} /h/.ssh/k\r\n\
              debug1: Server accepts key: pkalg ssh-ed25519 blen 51\r\n"
         );
-        assert_eq!(by(&log), Some(SignedInBy::LostKey));
+        assert_eq!(by(&log), lost_key());
         // No fingerprint at all.
         let log = "debug1: Offering public key: /h/.ssh/k\n\
                    debug1: Server accepts key: pkalg ssh-ed25519 blen 51\n";
-        assert_eq!(by(log), Some(SignedInBy::Unknown));
+        assert_eq!(by(log), By::Unknown);
     }
 
     #[test]
@@ -360,7 +445,7 @@ mod tests {
                  debug1: Server accepts key: b ED25519 {second} explicit\n\
                  Authenticated to h ([10.0.0.1]:22) using \"publickey\".\n"
             );
-            assert_eq!(by(&log), Some(SignedInBy::LostKey));
+            assert_eq!(by(&log), lost_key());
         }
     }
 
@@ -375,30 +460,93 @@ mod tests {
         let trying = |path: &Path| format!("debug1: Trying private key: {}\n", path.display());
         let (lost, unknown) = (trying(&file("lost")), trying(&file("unknown")));
         let missing = trying(&dir.path().join("id_rsa"));
-        assert_eq!(by(&lost), Some(SignedInBy::LostKey));
-        assert_eq!(by(&unknown), Some(SignedInBy::Unknown));
+        assert_eq!(by(&lost), lost_key());
+        assert_eq!(by(&unknown), By::Unknown);
         // Default files that aren't there are named after it too.
-        assert_eq!(by(&format!("{lost}{missing}")), Some(SignedInBy::LostKey));
+        assert_eq!(by(&format!("{lost}{missing}")), lost_key());
         // It was refused: the next one was tried.
         let other = format!(
             "debug1: Offering public key: b ED25519 {OTHER} explicit\n\
              debug1: Server accepts key: b ED25519 {OTHER} explicit\n"
         );
         for refused in [&lost, &unknown] {
-            assert_eq!(by(&format!("{refused}{other}")), Some(SignedInBy::Other));
+            assert_eq!(by(&format!("{refused}{other}")), By::Others);
         }
         // Taken as the first of two.
         let two = format!("{lost}Authenticated with partial success.\n{other}");
-        assert_eq!(by(&two), Some(SignedInBy::LostKey));
+        assert_eq!(by(&two), lost_key());
         // Nothing accepted, and in all the same: no key it knows of.
-        assert_eq!(by(&missing), Some(SignedInBy::Unknown));
+        assert_eq!(by(&missing), By::Unknown);
     }
 
     #[test]
-    fn a_failed_sign_in_is_by_no_key() {
+    fn a_failed_sign_in_counts_only_for_a_lost_key_the_server_accepted() {
+        let accepted = |key: &str| {
+            format!(
+                "debug1: Offering public key: /h/.ssh/k ED25519 {key} explicit\n\
+                 debug1: Server accepts key: /h/.ssh/k ED25519 {key} explicit\n"
+            )
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lost");
+        std::fs::write(&path, "key").unwrap();
         for code in [Some(255), None] {
-            assert_eq!(signed_in_by(&run(code), "", &[], &|_| None), None);
+            assert_eq!(with_code(code, ""), By::Nothing);
+            assert_eq!(with_code(code, &accepted(OTHER)), By::Nothing);
+            // Its passphrase wasn't there; the user has it.
+            assert_eq!(with_code(code, &accepted(LOST)), lost_key());
+            // Signed with and turned down.
+            let tried = format!("debug1: Trying private key: {}\n", path.display());
+            assert_eq!(with_code(code, &tried), By::Nothing);
         }
+    }
+
+    #[test]
+    fn a_logged_path_is_read_with_its_other_letters() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Ключи");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("lost"), "key").unwrap();
+        #[cfg(unix)]
+        {
+            let odd = dir.path().join("a\\101");
+            std::fs::write(&odd, "key").unwrap();
+            let path = format!("{}/a\\\\101", dir.path().display());
+            assert_eq!(logged_file(&path).map(PathBuf::from), Some(odd));
+        }
+        let escaped = "\\320\\232\\320\\273\\321\\216\\321\\207\\320\\270";
+        let path = format!("{}/{escaped}/lost", dir.path().display());
+        assert_eq!(
+            logged_file(&path).map(PathBuf::from),
+            Some(folder.join("lost"))
+        );
+        assert_eq!(
+            by(&format!("debug1: Trying private key: {path}\n")),
+            lost_key()
+        );
+        assert_eq!(logged_file(&format!("{path}er")), None);
+        assert_eq!(logged_file("/h/\\9"), None);
+    }
+
+    #[test]
+    fn a_key_that_is_still_in_the_file_is_not_gone() {
+        const KEY: &str =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJCszOHaI9X/yGLtjn22f0hO6VPMQDVtctkym6FJH1W";
+        let file = sshkm_core::authorized_keys::parse(&format!("{KEY} dev\n"));
+        let fingerprint = file.keys[0].fingerprint.clone();
+        let read = |ok| ServerKeys {
+            ok,
+            changed: false,
+            read: true,
+            file: file.clone(),
+            output: String::new(),
+            prompts: Vec::new(),
+        };
+        assert!(!still_in(&read(true), &[LOST.to_owned()]));
+        let both = [LOST.to_owned(), fingerprint];
+        assert!(still_in(&read(true), &both));
+        // It failed otherwise: the server says why.
+        assert!(!still_in(&read(false), &both));
     }
 
     #[test]

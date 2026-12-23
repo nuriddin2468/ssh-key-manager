@@ -10,11 +10,13 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient, useConfig, useKeys, useVaultStatus } from '@/api/queries';
+import { errorMessage } from '@/api/useAppMutation';
 import { useDialogs } from '@/app/dialogs';
 import { useRouter } from '@/app/router';
 import type { LostKey } from '@/bindings/LostKey';
 import type { MyDevice } from '@/bindings/MyDevice';
 import { Button } from '@/components/ui/Button';
+import { Callout } from '@/components/ui/Callout';
 import { Checkbox } from '@/components/ui/Checkbox';
 import {
   Dialog,
@@ -41,6 +43,9 @@ import {
   isShared,
   mayHaveOthers,
   otherNames,
+  type Picked,
+  pickOf,
+  startTicked,
   takenOff,
 } from './lostKeys';
 import { failedHosts } from './phoneKeys';
@@ -60,6 +65,8 @@ import {
   useServerRun,
 } from './ServerChecklist';
 import { VaultFolderCheckbox, WithHint } from './VaultFolderCheckbox';
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** The lost device being dealt with; mounted once in the shell. */
 export function LostDeviceDialog() {
@@ -91,11 +98,12 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
   const known = useLostKeys(device.key);
   const keys = known.data?.keys ?? [];
   const untold = known.data?.untold ?? [];
-  const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [picked, setPicked] = useState<ReadonlyMap<string, Picked>>(new Map());
   const [sure, setSure] = useState<ReadonlySet<string>>(new Set());
   const chosen = chosenKeys(keys, picked);
   /** Every computer that may use one of the keys is one the user is sure of. */
   const cleared = untold.every((computer) => sure.has(computer.key));
+  const folder = useVaultFolder();
 
   const config = useConfig();
   const hosts = useServerChoices(device.phone);
@@ -105,9 +113,12 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
   // A key ticked since the last run: the servers are chosen again, for all of them.
   const due = chosen.some((key) => !ran.has(key.fingerprint));
   const toRun = due && cleared ? hosts.chosen : [];
-  const failed = due ? [] : failedHosts(outcomes);
+  const unfinished = failedHosts(outcomes);
+  const failed = due ? [] : unfinished;
   // A computer that turned out to need the key may be why it failed.
   const retry = cleared && chosen.length ? failed : [];
+  /** Once all went well the keys are gone; until then one that is in the way can be unticked. */
+  const gone = running || !unfinished.length ? ran : NONE;
   const servers = useRef<HTMLElement>(null);
   // How each server goes stays in view: the list may be below the fold. The
   // button that started it is gone, and the focus with it.
@@ -125,26 +136,36 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
     ? []
     : others.filter((other) => other.learned !== null && !other.learned.mine);
   const [unknown, setUnknown] = useState<ReadonlySet<string>>(new Set());
-  const askFolder = useVaultFolder().data === 'elsewhere' && !device.phone && !marked;
+  const askFolder = folder.data === 'elsewhere' && !device.phone && !marked;
   const [shared, setShared] = useState(false);
 
   /** The git services the user has dealt with, kept while the dialog is open. */
   const [gitDone, setGitDone] = useState<ReadonlySet<string>>(new Set());
-  const loading = known.isPending || hosts.loading;
+  const loading =
+    known.isPending || hosts.loading || (folder.isPending && !device.phone && !marked);
+  /** Its keys or the servers can't be read: what is left to do isn't known. */
+  const unread = known.isLoadingError || hosts.failed;
+  const readAgain = () => {
+    if (known.isLoadingError) void known.refetch();
+    if (hosts.failed) void config.refetch();
+  };
   const busy = identity.pending || running;
 
   const takeOff = async (aliases: readonly string[]) => {
     const fingerprints = chosen.map((key) => key.fingerprint);
     setRan(new Set(fingerprints));
-    // For other keys than last time, only what is ticked now counts.
+    // Ticking one that another device may have is the user's word that it doesn't need it.
+    const others = chosen.flatMap((key) => key.maybe.map((other) => other.key));
+    // For other keys than last time, the servers done then are to do again.
     if (due) reset();
     await run(aliases, async (alias) =>
       takenOff(
         await api.nearbyTakeKeysOff(alias, otherNames(alias, config.data?.view.hosts ?? []), {
           device: device.key,
           fingerprints,
-          sure: [...sure],
+          sure: [...sure, ...others],
         }),
+        chosen,
       ),
     );
     // Who else needs a key may have changed since it was shown.
@@ -178,9 +199,15 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
     return file ? () => dialogs.rotateKey(file) : null;
   };
 
-  const [phoneKey] = device.phone ? keys : [];
+  // A phone has one key; anything else to say of its keys needs the list.
+  const phoneKey =
+    device.phone && keys.length === 1 && !known.data?.more ? keys.find(startTicked) : undefined;
   /** Something is left that the user can still do here, or has to come back for. */
-  const open = (due && (!cleared || toRun.length > 0)) || failed.length > 0 || keys.some(isShared);
+  const open =
+    unread ||
+    (due && (!cleared || toRun.length > 0)) ||
+    unfinished.length > 0 ||
+    keys.some(isShared);
 
   const back = () => setFinding(false);
   if (finding) {
@@ -215,7 +242,17 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
             </div>
           ) : (
             <>
-              {phoneKey ? (
+              {unread ? (
+                <div className="flex flex-col items-start gap-2">
+                  <Callout tone="critical" role="alert" className="self-stretch">
+                    {errorMessage(t, known.isLoadingError ? known.error : config.error)}
+                  </Callout>
+                  <Button size="sm" onClick={readAgain}>
+                    {t('common.retry')}
+                  </Button>
+                </div>
+              ) : null}
+              {known.isLoadingError ? null : phoneKey ? (
                 <KeyCard sshKey={phoneKey} />
               ) : (
                 <section aria-labelledby={`${id}-keys`} className="flex flex-col gap-2">
@@ -228,10 +265,10 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
                         labelledBy={`${id}-keys`}
                         keys={keys}
                         chosen={new Set(chosen.map((key) => key.fingerprint))}
-                        fixed={ran}
+                        fixed={gone}
                         marked={marked}
-                        onToggle={(fingerprint, on) =>
-                          setPicked(new Map(picked).set(fingerprint, on))
+                        onToggle={(key, on) =>
+                          setPicked(new Map(picked).set(key.fingerprint, pickOf(key, on)))
                         }
                         replace={replace}
                       />
@@ -250,7 +287,7 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
               {(due || failed.length) && untold.length ? (
                 <UntoldComputers computers={untold} sure={sure} onChange={setSure} />
               ) : null}
-              {(due && cleared) || (!due && outcomes) ? (
+              {hosts.failed ? null : (due && cleared) || (!due && outcomes) ? (
                 hosts.choices.length ? (
                   <section
                     ref={servers}
@@ -397,8 +434,10 @@ function KeysUnknown({
 }) {
   const { t } = useTranslation();
   const name = device.name;
-  if (device.phone) return <Text id={id}>{t('nearby.lost.noKey', { name })}</Text>;
-  if (told && !more) return some ? null : <Text id={id}>{t('nearby.lost.noKeys', { name })}</Text>;
+  if (told && !more) {
+    const none = device.phone ? 'nearby.lost.noKey' : 'nearby.lost.noKeys';
+    return some ? null : <Text id={id}>{t(none, { name })}</Text>;
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
       <Text id={id}>
@@ -493,11 +532,11 @@ function GitKeys({
 /** Who hasn't heard of the loss, and the folder that still brings it the vault. */
 function StillReached({ device, others }: { device: DeviceToLose; others: readonly MyDevice[] }) {
   const { t } = useTranslation();
-  // Those that haven't heard lack the new key, but a vault in a cloud
-  // folder gets none, so there it is all of them.
+  // Those that haven't heard lack the new key, but a vault in a folder the
+  // lost one has too gets none, so there it is all of them.
   const cloud = useVaultCloud().data ?? null;
-  const folder = useVaultFolder().data;
-  const unheard = others.filter((other) => cloud !== null || other.keyNote !== null);
+  const shared = useVaultFolder().data === 'shared';
+  const unheard = others.filter((other) => cloud !== null || shared || other.keyNote !== null);
   const name = device.name;
   return (
     <>
@@ -508,7 +547,7 @@ function StillReached({ device, others }: { device: DeviceToLose; others: readon
       ) : null}
       {device.phone ? null : cloud ? (
         <Text>{t('nearby.lost.leaveCloud', { name, service: cloudName(t, cloud) })}</Text>
-      ) : folder === 'shared' ? (
+      ) : shared ? (
         <Text>{t('nearby.lost.leaveFolder', { name })}</Text>
       ) : null}
     </>

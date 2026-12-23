@@ -755,9 +755,10 @@ const uz = {
         notOwnKey:
           'Oʻzgartirilmadi: bu kompyuterning u yerda oʻz kaliti yoʻq. Boshqa kompyuteringizdan urinib koʻring.',
         lostKey:
-          'Oʻzgartirilmadi: bu kompyuter {{host}}ga aynan shu kalit bilan kiradi. Avval uni oʻsha yerda almashtiring.',
+          'Oʻzgartirilmadi: bu kompyuterning oʻzi {{host}}ga {{key}} kaliti bilan kiradi. Avval uni oʻsha yerda almashtiring.',
         unknownKey: 'Oʻzgartirilmadi: bu kompyuter {{host}}ga qaysi kalit bilan kirgani aniq emas.',
-        shared: 'Oʻzgartirilmadi: bu kalit boshqa kompyuteringizga kerak boʻlishi mumkin.',
+        shared: 'Oʻzgartirilmadi: bu kalit boshqa qurilmangizga kerak boʻlishi mumkin.',
+        left: 'Kalitlardan biri authorized_keys faylida qoldi: uni oʻsha yerda qoʻlda olib tashlang.',
         keyChanged:
           'Oʻzgartirilmadi: bu oyna ochiq turganida telefon kaliti oʻzgardi. Yopib, qaytadan qarang.',
         server: 'Kirildi, lekin authorized_keys oʻzgarmadi: {{output}}',
@@ -788,6 +789,8 @@ const uz = {
       doneTitle: '{{name}} yoʻqolgan deb belgilandi',
       keys: 'Serverlardan olib tashlanadigan kalitlar',
       agentKey: 'Boshqa kompyuterda ham boʻlishi mumkin.',
+      maybe: '{{names}}da ham boʻlishi mumkin. Shunday boʻlsa, avval oʻsha yerda almashtiring.',
+      unnamed: 'avval olib tashlangan qurilma',
       hardwareKey: 'Oʻz xavfsizlik kalitisiz foydasiz.',
       staysHere: 'Bu kompyuterda ham bor, shuning uchun hozircha qoladi.',
       stays: '{{names}}da ham bor, shuning uchun hozircha qoladi.',

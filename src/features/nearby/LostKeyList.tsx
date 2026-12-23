@@ -1,4 +1,4 @@
-// A lost computer's SSH keys in its dialog: which to take off servers, whose
+// A lost device's SSH keys in its dialog: which to take off servers, whose
 // computers may still use one, and the git services to take them off by hand.
 
 import { isTauri } from '@tauri-apps/api/core';
@@ -8,7 +8,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { LostKey } from '@/bindings/LostKey';
-import type { UntoldComputer } from '@/bindings/UntoldComputer';
+import type { OtherDevice } from '@/bindings/OtherDevice';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, CheckboxControl } from '@/components/ui/Checkbox';
@@ -29,8 +29,7 @@ function useNames() {
 
 /**
  * The keys, a box for each that can go. One that another computer of the
- * user's has stays, with why; `onReplace` says how, for one of this
- * computer's.
+ * user's has stays, with why; `replace` says how, for one of this computer's.
  */
 export function LostKeyList({
   labelledBy,
@@ -47,7 +46,7 @@ export function LostKeyList({
   /** Keys a run took, or is taking, off servers: no box, it is done. */
   fixed: ReadonlySet<string>;
   marked: boolean;
-  onToggle: (fingerprint: string, on: boolean) => void;
+  onToggle: (key: LostKey, on: boolean) => void;
   /** Starts replacing a key of this computer's; `null` when the app can't. */
   replace: (key: LostKey) => (() => void) | null;
 }) {
@@ -57,6 +56,12 @@ export function LostKeyList({
     if (key.here) return t(marked ? 'nearby.lost.sharedHere' : 'nearby.lost.staysHere');
     if (key.also.length) {
       return t(marked ? 'nearby.lost.shared' : 'nearby.lost.stays', { names: names(key.also) });
+    }
+    if (key.maybe.length) {
+      const unnamed = t('nearby.lost.unnamed');
+      return t('nearby.lost.maybe', {
+        names: names(key.maybe.map((other) => other.name || unnamed)),
+      });
     }
     if (key.agent) return t('nearby.lost.agentKey');
     return key.hardware ? t('nearby.lost.hardwareKey') : null;
@@ -68,6 +73,7 @@ export function LostKeyList({
     >
       {keys.map((key) => {
         const id = `${labelledBy}-${key.fingerprint}`;
+        const type = keyTypeBadge(key.publicKey.split(' ')[0] ?? '');
         const box = !isShared(key) && !fixed.has(key.fingerprint);
         const why = fixed.has(key.fingerprint) ? null : reason(key);
         const onReplace = marked && key.here ? replace(key) : null;
@@ -75,7 +81,7 @@ export function LostKeyList({
           <span
             className={cn(
               'text-[12px] leading-[17px]',
-              isShared(key) ? 'text-warning' : 'text-subtle',
+              isShared(key) || key.maybe.length ? 'text-warning' : 'text-subtle',
             )}
           >
             {why}
@@ -90,7 +96,7 @@ export function LostKeyList({
               <CheckboxControl
                 id={id}
                 checked={chosen.has(key.fingerprint)}
-                onCheckedChange={(next) => onToggle(key.fingerprint, next === true)}
+                onCheckedChange={(next) => onToggle(key, next === true)}
                 aria-labelledby={`${id}-name`}
                 aria-describedby={`${id}-about`}
                 className="mt-[3px]"
@@ -108,9 +114,12 @@ export function LostKeyList({
                     id={`${id}-name`}
                     className={cn('truncate text-[13px] font-medium', key.name && 'font-mono')}
                   >
-                    {key.name ?? t('nearby.computerKeys.agent')}
+                    {key.name ??
+                      (key.agent
+                        ? t('nearby.computerKeys.agent')
+                        : t('nearby.phoneKey.key', { type }))}
                   </span>
-                  <Badge>{keyTypeBadge(key.publicKey.split(' ')[0] ?? '')}</Badge>
+                  {key.name || key.agent ? <Badge>{type}</Badge> : null}
                 </span>
                 <span id={`${id}-about`} className="flex flex-col gap-0.5">
                   <span className="selectable font-mono text-[11.5px] leading-[16px] break-all text-subtle">
@@ -149,7 +158,7 @@ export function UntoldComputers({
   sure,
   onChange,
 }: {
-  computers: readonly UntoldComputer[];
+  computers: readonly OtherDevice[];
   sure: ReadonlySet<string>;
   onChange: (sure: ReadonlySet<string>) => void;
 }) {

@@ -7,6 +7,7 @@ import type { LostKey } from '@/bindings/LostKey';
 import type { LostKeys } from '@/bindings/LostKeys';
 import { gitService, isConcrete } from '@/features/hosts/model';
 import { sameAccount, serverAccount } from '@/features/keys/rotation/plan';
+import { shortFingerprint } from '@/lib/format';
 import { type HostOutcome, outcomeOf } from './phoneKeys';
 
 /** Another of the user's computers still signs in with it: it is replaced there first. */
@@ -14,16 +15,35 @@ export const isShared = (key: LostKey) => key.here || key.also.length > 0;
 
 /**
  * Ticked at first: a key only the lost device had. One an agent held may be
- * on other computers, and a security key's is no use without it.
+ * on other computers, one another device's record tells may be its too, and a
+ * security key's is no use without it.
  */
-export const startTicked = (key: LostKey) => !isShared(key) && !key.agent && !key.hardware;
+export const startTicked = (key: LostKey) =>
+  !isShared(key) && !key.maybe.length && !key.agent && !key.hardware;
 
-/** The keys to take off: those that can go and are ticked, by `picked` where the user chose. */
+/**
+ * What the user chose for a key: `null` when it was unticked; else the devices
+ * the dialog said may have it, which the tick is the user's word on.
+ */
+export type Picked = readonly string[] | null;
+
+export const pickOf = (key: LostKey, on: boolean): Picked =>
+  on ? key.maybe.map((device) => device.key) : null;
+
+/**
+ * The keys to take off: those that can go and are ticked, by `picked` where
+ * the user chose. A tick doesn't count for a device that came up after it.
+ */
 export function chosenKeys(
   keys: readonly LostKey[],
-  picked: ReadonlyMap<string, boolean>,
+  picked: ReadonlyMap<string, Picked>,
 ): LostKey[] {
-  return keys.filter((key) => !isShared(key) && (picked.get(key.fingerprint) ?? startTicked(key)));
+  return keys.filter((key) => {
+    if (isShared(key)) return false;
+    const pick = picked.get(key.fingerprint);
+    if (pick === undefined) return startTicked(key);
+    return pick !== null && key.maybe.every((device) => pick.includes(device.key));
+  });
 }
 
 /** It has, or may have, keys nobody told: they can be found on a server. */
@@ -44,10 +64,15 @@ export function otherNames(alias: string, hosts: readonly HostEntry[]): string[]
   return [...new Set(names)].filter((name) => name !== alias);
 }
 
-/** What taking the keys off a host did, with whose key let this computer in. */
-export function takenOff(result: KeysTakenOff): HostOutcome {
-  if (result.by === 'lostKey') return { kind: 'lostKey', host: result.host };
+/** What taking `keys` off a host did, with whose key let this computer in. */
+export function takenOff(result: KeysTakenOff, keys: readonly LostKey[]): HostOutcome {
+  if (result.by === 'lostKey') {
+    const fingerprint = result.key ?? '';
+    const name = keys.find((key) => key.fingerprint === fingerprint)?.name;
+    return { kind: 'lostKey', host: result.host, key: name ?? shortFingerprint(fingerprint) };
+  }
   if (result.by === 'unknown') return { kind: 'unknownKey', host: result.host };
+  if (result.left) return { kind: 'left' };
   return outcomeOf('remove', result.server);
 }
 

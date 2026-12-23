@@ -68,11 +68,13 @@ export type HostOutcome =
   | { kind: 'server'; output: string }
   /** The phone's record has another key than the one shown: nothing changed. */
   | { kind: 'keyChanged' }
-  /** Taking keys off: this computer signs in to `host`, the same account, with one of them. */
-  | { kind: 'lostKey'; host: string }
+  /** Taking keys off: this computer signs in to `host`, the same account, with one of them, named `key`. */
+  | { kind: 'lostKey'; host: string; key: string }
   /** `ssh` didn't say which key let this computer in to `host`. */
   | { kind: 'unknownKey'; host: string }
-  /** Another of the user's computers turned out to have the key meanwhile. */
+  /** Taking keys off: one is still in the file read back after it. */
+  | { kind: 'left' }
+  /** Another of the user's devices turned out to have the key, or may have it. */
   | { kind: 'shared' }
   /** The command failed outright. */
   | { kind: 'error'; message: string };

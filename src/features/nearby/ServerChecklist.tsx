@@ -14,6 +14,7 @@ import { keyTypeBadge } from '@/features/keys/model';
 import { cn } from '@/lib/cn';
 import { AppError } from '@/lib/ipc';
 import {
+  failedHosts,
   type HostOutcome,
   type ServerChoice,
   serverChoices,
@@ -86,7 +87,14 @@ export function useServerChoices(phone: boolean) {
     setPicked(next);
   };
   const chosen = choices.filter((choice) => selected.has(choice.alias)).map(({ alias }) => alias);
-  return { loading: config.isPending, choices, selected, chosen, toggle };
+  return {
+    loading: config.isPending,
+    failed: config.isLoadingError,
+    choices,
+    selected,
+    chosen,
+    toggle,
+  };
 }
 
 interface ChecklistProps {
@@ -107,7 +115,8 @@ export function ServerChecklist({
   outcomes,
 }: ChecklistProps) {
   const { t } = useTranslation();
-  const shown = outcomes ? choices.filter((choice) => selected.has(choice.alias)) : choices;
+  // One of an earlier run that isn't chosen any more is there too: it isn't done.
+  const shown = outcomes ? choices.filter((choice) => outcomes[choice.alias]) : choices;
   return (
     <ul
       aria-labelledby={labelledBy}
@@ -117,6 +126,7 @@ export function ServerChecklist({
       {shown.map((choice) => {
         const id = `key-host-${choice.alias}`;
         const outcome = outcomes?.[choice.alias];
+        const checked = outcomes !== null || selected.has(choice.alias);
         const describedBy = [
           choice.phoneCannot ? `${id}-badge` : '',
           choice.via ? `${id}-via` : '',
@@ -131,12 +141,12 @@ export function ServerChecklist({
               className={cn(
                 'flex w-full items-start gap-[11px] rounded-[10px] px-2.5 py-2',
                 outcomes ? 'cursor-default' : 'cursor-pointer',
-                selected.has(choice.alias) ? 'bg-ink/[0.04]' : 'hover:bg-fill-subtle',
+                checked ? 'bg-ink/[0.04]' : 'hover:bg-fill-subtle',
               )}
             >
               <CheckboxControl
                 id={id}
-                checked={selected.has(choice.alias)}
+                checked={checked}
                 disabled={outcomes !== null}
                 onCheckedChange={(next) => onToggle(choice.alias, next === true)}
                 aria-labelledby={`${id}-name`}
@@ -241,9 +251,11 @@ export function FailureText({ outcome }: { outcome: HostOutcome }) {
     case 'keyChanged':
       return <>{t('nearby.phoneKey.outcome.keyChanged')}</>;
     case 'lostKey':
-      return <>{t('nearby.phoneKey.outcome.lostKey', { host: outcome.host })}</>;
+      return <>{t('nearby.phoneKey.outcome.lostKey', { host: outcome.host, key: outcome.key })}</>;
     case 'unknownKey':
       return <>{t('nearby.phoneKey.outcome.unknownKey', { host: outcome.host })}</>;
+    case 'left':
+      return <>{t('nearby.phoneKey.outcome.left')}</>;
     case 'shared':
       return <>{t('nearby.phoneKey.outcome.shared')}</>;
     case 'error':
@@ -298,7 +310,16 @@ export function useServerRun(conflict: HostOutcome) {
     }
   };
 
-  return { outcomes, running, run, reset: () => setOutcomes(null) };
+  /** Forgets how the hosts went, but not those with something left to do. */
+  const reset = () =>
+    setOutcomes((before) => {
+      const left = failedHosts(before);
+      return left.length
+        ? Object.fromEntries(Object.entries(before ?? {}).filter(([alias]) => left.includes(alias)))
+        : null;
+    });
+
+  return { outcomes, running, run, reset };
 }
 
 /** How a run went, for the footer: how many hosts are done, of how many. */

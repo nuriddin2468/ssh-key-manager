@@ -8,6 +8,7 @@ import {
   mayHaveOthers,
   otherNames,
   parsePublicKey,
+  pickOf,
   takenOff,
 } from './lostKeys';
 
@@ -19,6 +20,7 @@ const key = (fingerprint: string, rest: Partial<LostKey> = {}): LostKey => ({
   hardware: false,
   here: false,
   also: [],
+  maybe: [],
   ...rest,
 });
 
@@ -50,8 +52,8 @@ describe('chosenKeys', () => {
       chosenKeys(
         keys,
         new Map([
-          ['own', false],
-          ['agent', true],
+          ['own', null],
+          ['agent', []],
         ]),
       ).map((one) => one.fingerprint),
     ).toEqual(['agent']);
@@ -60,10 +62,22 @@ describe('chosenKeys', () => {
   it('never takes one that another of the user’s computers has, even ticked before', () => {
     const keys = [key('here', { here: true }), key('imac', { also: ['iMac'] })];
     const picked = new Map([
-      ['here', true],
-      ['imac', true],
+      ['here', []],
+      ['imac', []],
     ]);
     expect(chosenKeys(keys, picked)).toEqual([]);
+  });
+
+  it('asks again about a ticked key once another device may have it', () => {
+    const pixel = { key: 'cA==', name: 'Pixel 7' };
+    const before = key('work', { maybe: [pixel] });
+    expect(chosenKeys([before], new Map())).toEqual([]);
+    const picked = new Map([['work', pickOf(before, true)]]);
+    expect(chosenKeys([before], picked)).toEqual([before]);
+    const now = key('work', { maybe: [pixel, { key: 'aQ==', name: 'iMac' }] });
+    expect(chosenKeys([now], picked)).toEqual([]);
+    // Unticked, it stays so.
+    expect(chosenKeys([key('work')], new Map([['work', pickOf(now, false)]]))).toEqual([]);
   });
 });
 
@@ -106,18 +120,30 @@ describe('takenOff', () => {
   const result = (partial: Partial<KeysTakenOff>): KeysTakenOff => ({
     by: 'other',
     host: 'web',
+    key: null,
+    left: false,
     server,
     ...partial,
   });
 
   it('says whose key let this computer in before what changed', () => {
-    expect(takenOff(result({}))).toEqual({ kind: 'removed' });
-    expect(takenOff(result({ server: { ...server, changed: false } }))).toEqual({ kind: 'absent' });
-    expect(takenOff(result({ by: 'lostKey', host: 'web-root' }))).toEqual({
+    const keys = [key('work'), key('SHA256:0123456789abcdefghijklmnop', { name: null })];
+    const took = (partial: Partial<KeysTakenOff>) => takenOff(result(partial), keys);
+    expect(took({})).toEqual({ kind: 'removed' });
+    expect(took({ server: { ...server, changed: false } })).toEqual({ kind: 'absent' });
+    expect(took({ by: 'lostKey', host: 'web-root', key: 'work' })).toEqual({
       kind: 'lostKey',
       host: 'web-root',
+      key: 'work',
     });
-    expect(takenOff(result({ by: 'unknown' }))).toEqual({ kind: 'unknownKey', host: 'web' });
+    // One without a name goes by its fingerprint.
+    expect(took({ by: 'lostKey', key: keys[1]?.fingerprint })).toEqual({
+      kind: 'lostKey',
+      host: 'web',
+      key: 'SHA256:012345678…klmnop',
+    });
+    expect(took({ left: true })).toEqual({ kind: 'left' });
+    expect(took({ by: 'unknown' })).toEqual({ kind: 'unknownKey', host: 'web' });
   });
 });
 

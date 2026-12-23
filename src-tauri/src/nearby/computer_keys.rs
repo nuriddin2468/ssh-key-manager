@@ -7,7 +7,7 @@
 //!   when a file in `~/.ssh` changes, and before each sync. The vault is
 //!   saved only when the list changed.
 //! - **Remembered** in `nearby.json`, never synced: the keys seen in each
-//!   other computer's record, since a key deleted there may still be on
+//!   other device's record, a phone's too, since a key deleted there may still be on
 //!   servers and whoever holds a lost computer could empty its list; and
 //!   what each computer told in a sync with it, as any other device could
 //!   have written its record. When there is no more room, nothing another
@@ -31,7 +31,9 @@ use sshkm_core::keys::{self, KeyFile};
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::{Identity, PeerKey};
 use sshkm_core::paths::{SshPaths, expand_tilde_in};
-use sshkm_core::vault::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, OwnDevice, Vault};
+use sshkm_core::vault::{
+    ComputerKey, ComputerKeys, DeviceKind, MAX_COMPUTER_KEYS, OwnDevice, Vault,
+};
 
 use super::Nearby;
 use super::items::included;
@@ -51,9 +53,9 @@ const HELD_FOR: u64 = 30 * 24 * 60 * 60;
 /// Most keys remembered for a computer, and of an agent.
 const KEYS_KEPT: usize = 64;
 /// Most computers whose keys are remembered.
-const COMPUTERS_KEPT: usize = 64;
+pub(super) const COMPUTERS_KEPT: usize = 64;
 
-/// The SSH keys this computer saw for another of the user's.
+/// The SSH keys this computer saw for another of the user's devices.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ComputerKeysSeen {
@@ -105,6 +107,18 @@ impl ComputerKeysSeen {
         self.told
             .as_ref()
             .is_some_and(|told| told.keys.iter().any(|key| key == fingerprint))
+    }
+
+    /// It may have the key of `fingerprint`: it said so last, or its record
+    /// told it at some time and the device itself never did.
+    pub(super) fn may_have(&self, fingerprint: &str) -> bool {
+        self.says_it_has(fingerprint)
+            || self
+                .keys
+                .iter()
+                .filter(|key| !key.said)
+                .filter_map(|key| ComputerKey::of_agent(&key.key))
+                .any(|key| key.fingerprint == fingerprint)
     }
 
     /// It said itself which keys it has, and that there are no others.
@@ -167,6 +181,9 @@ pub(super) struct Records {
     keys: AtomicBool,
     /// When this computer's own keys were looked at last.
     looked: Mutex<Option<Instant>>,
+    /// The fingerprints of all found, however many, and when: a record tells
+    /// only so many.
+    mine: Mutex<Option<(Instant, BTreeSet<String>)>>,
 }
 
 /// What [`tend`] did to the vault.
@@ -238,15 +255,21 @@ fn tend_saved(
     Ok(done)
 }
 
-/// Adds the keys the records of the user's other computers tell to those
-/// `seen`; returns whether anything changed.
+/// Adds the keys the records of the user's other devices tell to those
+/// `seen`; returns whether anything changed. A phone's one key too: it
+/// changes with the app made anew, and any device can write another's record.
 pub(super) fn see(seen: &mut Vec<ComputerKeysSeen>, me: &str, devices: &[OwnDevice]) -> bool {
     let mut changed = false;
     for device in devices.iter().filter(|device| device.key != me) {
-        let told = device.ssh_keys.iter().flat_map(|told| &told.keys);
-        for key in told {
+        let told = device.ssh_keys.iter().flat_map(|told| told.keys.clone());
+        let phone = device
+            .ssh_key
+            .as_ref()
+            .filter(|_| device.kind == DeviceKind::Phone)
+            .and_then(|key| ComputerKey::of_file(&key.public_key, ""));
+        for key in told.chain(phone) {
             if let Some(entry) = entry(seen, &device.key, false) {
-                changed |= remember_key(entry, key, false);
+                changed |= remember_key(entry, &key, false);
             }
         }
     }
@@ -354,14 +377,15 @@ fn remember_key(entry: &mut ComputerKeysSeen, key: &ComputerKey, itself: bool) -
 /// not all may fit, those of backup copies and in folders of `~/.ssh`.
 /// `session` is the agent of the user's session. An agent that can't be
 /// asked counts for a while as holding what it `held`, which is then what
-/// each holds at `now` (seconds since 1970). `None` when `~/.ssh` can't be
-/// read: what was told before then stays.
+/// each holds at `now` (seconds since 1970). With whether it has, or may
+/// have, others that can't be told. `None` when `~/.ssh` can't be read: what
+/// was told before then stays.
 fn own_keys(
     paths: &SshPaths,
     session: Option<&AgentClient>,
     held: &mut Vec<AgentKeys>,
     now: u64,
-) -> Option<ComputerKeys> {
+) -> Option<(Vec<ComputerKey>, bool)> {
     let scanned = keys::scan(&paths.dir).ok()?;
     let mut more = scanned.skipped.iter().any(|file| file.reason.may_be_key());
     let (configs, config_read) = match SshConfig::load(&paths.config) {
@@ -452,7 +476,7 @@ fn own_keys(
     let unlisted = keys::unlisted(&paths.dir);
     more |= unlisted.more;
     found.extend(keys_of(&unlisted.keys, &mut more));
-    Some(ComputerKeys::new(found, more))
+    Some((found, more))
 }
 
 /// The keys of `files`; `more` is set when one can't be told: an old
@@ -671,10 +695,53 @@ impl Nearby {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         let keys = own_keys(paths, session.as_ref(), &mut held, now);
+        if let Some((keys, _)) = &keys {
+            let mine = keys.iter().map(|key| key.fingerprint.clone()).collect();
+            *self
+                .records
+                .mine
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), mine));
+        }
         if held != before {
             self.change_settings(|settings| settings.agent_keys = held)?;
         }
-        Ok(keys)
+        Ok(keys.map(|(keys, more)| ComputerKeys::new(keys, more)))
+    }
+
+    /// Looks at this computer's own keys, unless it did a moment ago. Best
+    /// effort: before a key comes off a server, how this computer signs in
+    /// there is looked at too.
+    pub(super) fn know_my_keys(&self) {
+        self.tend_for_sync();
+        let looked = self
+            .records
+            .mine
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|(at, _)| *at);
+        if looked.is_some_and(|at| at.elapsed() < FRESH) {
+            return;
+        }
+        // The records gave no reason to: this computer isn't in them.
+        let looked = self
+            .state()
+            .and_then(|state| self.look_at_keys(&state.paths));
+        if let Err(error) = looked {
+            log::warn!("nearby: this computer's keys were not looked at: {error}");
+        }
+    }
+
+    /// The fingerprints of all this computer's keys, as it looked last.
+    pub(super) fn my_keys(&self) -> BTreeSet<String> {
+        self.records
+            .mine
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|(_, mine)| mine.clone())
+            .unwrap_or_default()
     }
 
     /// Remembers what the computer `peer` itself told of its keys in a sync.
@@ -740,7 +807,7 @@ impl Nearby {
 #[cfg(test)]
 mod tests {
     use sshkm_core::keys::{GenerateAlgorithm, GenerateRequest};
-    use sshkm_core::vault::VaultPaths;
+    use sshkm_core::vault::{DeviceSshKey, VaultPaths};
 
     use super::*;
 
@@ -762,7 +829,7 @@ mod tests {
             key: key.to_owned(),
             name: "MacBook".to_owned(),
             added: String::new(),
-            kind: sshkm_core::vault::DeviceKind::Computer,
+            kind: DeviceKind::Computer,
             ssh_key: None,
             ssh_keys: keys,
         }
@@ -788,6 +855,16 @@ mod tests {
         .unwrap()
         .fingerprint
         .unwrap()
+    }
+
+    /// What this computer tells of its keys.
+    fn own_keys(
+        paths: &SshPaths,
+        session: Option<&AgentClient>,
+        held: &mut Vec<AgentKeys>,
+        now: u64,
+    ) -> Option<ComputerKeys> {
+        super::own_keys(paths, session, held, now).map(|(keys, more)| ComputerKeys::new(keys, more))
     }
 
     /// The names of the keys told.
@@ -843,6 +920,10 @@ mod tests {
         assert_eq!((keys.keys.len(), keys.more), (MAX_COMPUTER_KEYS, true));
         let main = |key: &ComputerKey| key.name.as_deref() == Some("id_ed25519");
         assert!(keys.keys.iter().any(main));
+        // This computer itself knows them all: which it still needs.
+        let (all, more) = super::own_keys(&paths, None, &mut Vec::new(), 0).unwrap();
+        let all: BTreeSet<_> = all.into_iter().map(|key| key.fingerprint).collect();
+        assert_eq!((all.len(), more), (MAX_COMPUTER_KEYS + 1, false));
     }
 
     #[cfg(unix)]
@@ -1049,6 +1130,27 @@ mod tests {
         let names: Vec<_> = seen[0].keys.iter().map(|key| key.name.as_deref()).collect();
         assert_eq!(names, [Some("id_ed25519"), Some("work")]);
         assert_eq!(seen[0].told, None, "nothing it said here itself");
+    }
+
+    #[test]
+    fn a_phones_earlier_key_is_remembered() {
+        let phone = |line: &str| OwnDevice {
+            kind: DeviceKind::Phone,
+            ssh_key: Some(DeviceSshKey {
+                line: format!("{line} Pixel"),
+                public_key: line.to_owned(),
+                fingerprint: ComputerKey::of_agent(line).unwrap().fingerprint,
+            }),
+            ..computer("pixel", None)
+        };
+        let mut seen = Vec::new();
+        assert!(see(&mut seen, "me", &[phone(KEY)]));
+        assert!(!see(&mut seen, "me", &[phone(KEY)]));
+        assert!(see(&mut seen, "me", &[phone(OTHER)]));
+        let keys: Vec<_> = seen[0].keys().collect();
+        let lines: Vec<_> = keys.iter().map(|key| key.public_key.as_str()).collect();
+        assert_eq!(lines, [KEY, OTHER]);
+        assert!(keys.iter().all(|key| key.name.is_none() && !key.agent));
     }
 
     #[test]

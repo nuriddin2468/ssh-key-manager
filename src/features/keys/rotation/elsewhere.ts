@@ -3,16 +3,15 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/commands';
-import { isVaultLocked } from '@/features/passwords/vault';
 import type { KeyElsewhere } from './plan';
 
-/** Asked anew before each removal. When it can't be told for another reason, nothing holds the key. */
+/** Asked anew before each removal. When it can't be told, for whatever reason, one may have it. */
 export async function keyElsewhere(fingerprint: string | null): Promise<KeyElsewhere> {
   if (!fingerprint) return [];
   try {
     return await api.nearbyKeyAlsoOn(fingerprint);
-  } catch (error) {
-    return isVaultLocked(error) ? 'locked' : [];
+  } catch {
+    return 'locked';
   }
 }
 

@@ -105,7 +105,9 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
   const identity = useIdentity();
   const [answer, setAnswer] = useState<LossAnswer | ''>('');
   const lost = answer === 'device' ? device : answer === 'by' ? by : null;
-  const askFolder = useVaultFolder().data === 'elsewhere' && lost !== null && !lost.phone;
+  const folder = useVaultFolder();
+  const computer = lost !== null && !lost.phone;
+  const askFolder = folder.data === 'elsewhere' && computer;
   const [shared, setShared] = useState(false);
 
   const send = async (master: string | null) => {
@@ -197,7 +199,12 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
             className={lost ? 'field border-critical-solid/40' : undefined}
             aria-describedby={lost ? effectId : undefined}
             loading={identity.pending}
-            disabled={!answer || identity.pending || (lost !== null && !canConfirm(identity))}
+            disabled={
+              !answer ||
+              identity.pending ||
+              (computer && folder.isPending) ||
+              (lost !== null && !canConfirm(identity))
+            }
           >
             {lost
               ? t('nearby.loss.mark', { name: lost.name })

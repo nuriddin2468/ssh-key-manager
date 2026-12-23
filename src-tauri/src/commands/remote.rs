@@ -528,7 +528,7 @@ const MAX_REMOVED: usize = 96 * 1024;
 /// spaces between them; one line as [`INSTALL_SCRIPT`] is.
 ///
 /// It removes every line that has one of them as a field, so with any options
-/// or comment, and keeps commented-out lines. The new file is written next
+/// or comment, or a Windows line end, and keeps commented-out lines. The new file is written next
 /// to the old one with its mode (`cp -p`) and renamed over it; behind a
 /// symbolic link it is written in place, so the link stays.
 const REMOVE_SCRIPT: &str = concat!(
@@ -537,13 +537,13 @@ const REMOVE_SCRIPT: &str = concat!(
     "cd || exit 1; ",
     "f=.ssh/authorized_keys; ",
     "[ -f \"$f\" ] || { echo sshkm:absent; exit 0; }; ",
-    "awk -v b=\"$b\" ",
+    "awk -F \"[ \\t\\r]+\" -v b=\"$b\" ",
     "\"BEGIN { n = split(b, k); for (i = 1; i <= n; i++) g[k[i]] = 1; n = 0 } ",
     "/^[ \\t]*#/ { next } { for (i = 1; i <= NF; i++) if (\\$i in g) n++ } END { exit (n ? 0 : 1) }\" ",
     "\"$f\"; ",
     "s=$?; [ $s -ne 1 ] || { echo sshkm:absent; exit 0; }; [ $s -eq 0 ] || exit 1; ",
     "t=\"$f.sshkm-$$\"; ",
-    "cp -p \"$f\" \"$t\" && awk -v b=\"$b\" ",
+    "cp -p \"$f\" \"$t\" && awk -F \"[ \\t\\r]+\" -v b=\"$b\" ",
     "\"BEGIN { n = split(b, k); for (i = 1; i <= n; i++) g[k[i]] = 1 } ",
     "/^[ \\t]*#/ { print; next } { for (i = 1; i <= NF; i++) if (\\$i in g) next; print }\" ",
     "\"$f\" > \"$t\" && ",
@@ -913,6 +913,19 @@ mod tests {
             // No temporary file is left behind.
             assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 
+            assert_eq!(remove(home.path(), blob()), (true, "sshkm:absent".into()));
+        }
+
+        #[test]
+        fn removes_a_key_at_a_windows_line_end() {
+            let home = tempfile::tempdir().unwrap();
+            let dir = home.path().join(".ssh");
+            fs::create_dir(&dir).unwrap();
+            let file = dir.join("authorized_keys");
+            let kept = format!("# {KEY}\r\nssh-ed25519 {}AAAA bob\r\n", blob());
+            fs::write(&file, format!("{KEY}\r\n{kept}\t{KEY}\t\r\n")).unwrap();
+            assert_eq!(remove(home.path(), blob()), (true, "sshkm:removed".into()));
+            assert_eq!(fs::read_to_string(&file).unwrap(), kept);
             assert_eq!(remove(home.path(), blob()), (true, "sshkm:absent".into()));
         }
 

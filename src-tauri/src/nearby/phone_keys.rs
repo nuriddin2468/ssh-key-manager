@@ -54,6 +54,9 @@ pub struct PhoneKeySeen {
     /// It replaced another key and wasn't compared with the phone yet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub compare: bool,
+    /// The user compared it with the phone, or put it on a server here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sure: bool,
 }
 
 /// Where the key of `fingerprint` of the phone `device` stands, by what this
@@ -69,18 +72,24 @@ pub fn key_state(seen: &[PhoneKeySeen], device: &str, fingerprint: &str) -> Phon
 
 /// `seen` once the key of `fingerprint` was offered for `device`: a first
 /// key is taken as the phone's; another one has to be compared first.
-/// `compared`: the user compared it with the phone, which settles it.
+/// `compared`: the user compared it with the phone, or puts it on a server,
+/// which settles it.
 fn saw(seen: &mut Vec<PhoneKeySeen>, device: &str, fingerprint: &str, compared: bool) {
     let compare = !compared
         && match key_state(seen, device, fingerprint) {
             PhoneKeyState::New | PhoneKeyState::Known => false,
             PhoneKeyState::Changed | PhoneKeyState::Unchecked => true,
         };
+    let sure = compared
+        || seen
+            .iter()
+            .any(|entry| entry.device == device && entry.fingerprint == fingerprint && entry.sure);
     seen.retain(|entry| entry.device != device);
     seen.push(PhoneKeySeen {
         device: device.to_owned(),
         fingerprint: fingerprint.to_owned(),
         compare,
+        sure,
     });
     keep_latest(seen);
 }

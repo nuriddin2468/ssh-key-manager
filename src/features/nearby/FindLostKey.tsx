@@ -190,7 +190,7 @@ export function FindLostKey({ device, known, hosts, onBack }: FindLostKeyProps) 
                   </span>
                   {isKnown(entry.fingerprint) ? (
                     <Badge>{t('nearby.lost.taken')}</Badge>
-                  ) : other?.phone ? null : (
+                  ) : (
                     <Button
                       size="sm"
                       variant="soft"

@@ -3216,9 +3216,6 @@ fn default_name() -> String {
     }
 }
 
-/// The address this computer uses on the local network. Connecting a UDP
-/// socket sends nothing; it only picks the route.
-/// The cloud service whose folder holds the vault at `paths`, if one does.
 /// Where the vault's file is, as far as who else may have it goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3242,10 +3239,13 @@ impl VaultFolder {
     }
 }
 
+/// The cloud service whose folder holds the vault at `paths`, if one does.
 fn vault_cloud(paths: &vault::VaultPaths) -> Option<CloudService> {
     vault::cloud_service(paths, &CloudRoots::detect(home_dir().as_deref()))
 }
 
+/// The address this computer uses on the local network. Connecting a UDP
+/// socket sends nothing; it only picks the route.
 fn local_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;

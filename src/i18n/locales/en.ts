@@ -739,9 +739,10 @@ const en = {
         notOwnKey:
           'Not changed: this computer has no key of its own there. Try from another of your computers.',
         lostKey:
-          'Not changed: this computer signs in to {{host}} with that very key. Replace it there first.',
+          'Not changed: this computer signs in to {{host}} with {{key}} itself. Replace it there first.',
         unknownKey: 'Not changed: it isn’t clear which key let this computer in to {{host}}.',
-        shared: 'Not changed: another of your computers may need this key.',
+        shared: 'Not changed: another of your devices may need this key.',
+        left: 'One of the keys is still in authorized_keys: remove it there by hand.',
         keyChanged:
           'Not changed: the phone’s key changed while this was open. Close and look again.',
         server: 'Signed in, but authorized_keys didn’t change: {{output}}',
@@ -772,6 +773,8 @@ const en = {
       doneTitle: '{{name}} is marked lost',
       keys: 'Keys to take off servers',
       agentKey: 'Another computer may have it too.',
+      maybe: 'May also be on {{names}}. If so, replace it there first.',
+      unnamed: 'a device you removed',
       hardwareKey: 'No use without its security key.',
       staysHere: 'Also on this computer, so it stays for now.',
       stays: 'Also on {{names}}, so it stays for now.',
@@ -829,7 +832,8 @@ const en = {
       pasteBad: 'That isn’t a public key. One starts like “ssh-ed25519 AAAA…”.',
       removed: 'Removed devices',
       removedItem: '{{name}} is lost…',
-      insteadOfRemoving: 'Lost it? Choose “{{menu}}” instead: its keys come off your servers too.',
+      insteadOfRemoving:
+        'Lost it? Choose “{{menu}}” instead: then its keys can come off your servers too.',
     },
     loss: {
       notice: '{{by}} says {{name}} is lost',

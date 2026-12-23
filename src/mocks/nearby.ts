@@ -539,7 +539,15 @@ if (SWITCH === 'phone-key') {
   const key = 'bW9jay1nYWxheHk=';
   lostDevices = [{ key, name: 'Galaxy S21', phone: true, lost: '2026-11-28T19:40:00Z' }];
   setLostKeys(key, {
-    keys: [lostKey({ publicKey: LOST_PHONE_KEY, fingerprint: LOST_PHONE_FINGERPRINT })],
+    // With one its record had before, which the other phone's has too.
+    keys: [
+      lostKey({ publicKey: LOST_PHONE_KEY, fingerprint: LOST_PHONE_FINGERPRINT }),
+      lostKey({
+        publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockEEEE',
+        fingerprint: 'SHA256:EEEEq2Zr0T1mWk7hYv3nXo9sLd5cEuG8bJf4iPaRtMw6',
+        maybe: [{ key: PIXEL, name: 'Pixel 9' }],
+      }),
+    ],
   });
 }
 

@@ -11,6 +11,14 @@ export type KeysTakenOff = { by: SignedInBy,
  */
 host: string, 
 /**
+ * For [`SignedInBy::LostKey`], the fingerprint of that key.
+ */
+key: string | null, 
+/**
+ * A lost key is still in the file read back after the change.
+ */
+left: boolean, 
+/**
  * The run on the server; not read when nothing was to change.
  */
 server: ServerKeys, };

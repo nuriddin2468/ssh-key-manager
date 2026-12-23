@@ -14,10 +14,12 @@ describe('keyElsewhere', () => {
     expect(api.nearbyKeyAlsoOn).toHaveBeenCalledWith('SHA256:a');
   });
 
-  it('tells a locked vault, where one may have it, from none', async () => {
+  it('says that one may have it while that can’t be told, for whatever reason', async () => {
     api.nearbyKeyAlsoOn.mockRejectedValue(new AppError('vault_locked', 'locked'));
     expect(await keyElsewhere('SHA256:a')).toBe('locked');
-    api.nearbyKeyAlsoOn.mockRejectedValue(new AppError('not_found', ''));
+    api.nearbyKeyAlsoOn.mockRejectedValue(new AppError('io', ''));
+    expect(await keyElsewhere('SHA256:a')).toBe('locked');
+    api.nearbyKeyAlsoOn.mockResolvedValue([]);
     expect(await keyElsewhere('SHA256:a')).toEqual([]);
   });
 

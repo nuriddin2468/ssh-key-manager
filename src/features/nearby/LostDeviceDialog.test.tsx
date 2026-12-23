@@ -54,6 +54,7 @@ function key(name: string, rest: Partial<LostKey> = {}): LostKey {
     hardware: false,
     here: false,
     also: [],
+    maybe: [],
     ...rest,
   };
 }
@@ -116,6 +117,8 @@ const server = (partial: Partial<ServerKeys> = {}): ServerKeys => ({
 const took = (alias: string, partial: Partial<KeysTakenOff> = {}): KeysTakenOff => ({
   by: 'other',
   host: alias,
+  key: null,
+  left: false,
   server: server(),
   ...partial,
 });
@@ -245,7 +248,9 @@ describe('LostDeviceDialog', () => {
       usage: [],
     });
     api.nearbyTakeKeysOff.mockImplementation(async (alias: string) => {
-      if (alias === 'web-1') return took('web-root', { by: 'lostKey' });
+      if (alias === 'web-1') {
+        return took('web-root', { by: 'lostKey', key: 'SHA256:id_ed25519' });
+      }
       if (alias === 'web-root') return took(alias, { server: server({ changed: false }) });
       if (alias === 'db') return took(alias, { server: DENIED });
       if (alias === 'nas') return took(alias, { by: 'unknown' });
@@ -256,13 +261,13 @@ describe('LostDeviceDialog', () => {
     // Both names of one account are looked at, whichever of them is ticked.
     expect(api.nearbyTakeKeysOff).toHaveBeenCalledWith('web-1', ['web-root'], expect.anything());
     const dialog = await lostDialog('MacBook Air');
-    await within(dialog).findByText(/signs in to web-root with that very key/);
+    await within(dialog).findByText(/signs in to web-root with id_ed25519 itself/);
     // The button that had the focus is gone; it goes to the list of servers.
     expect(within(dialog).getByRole('region', { name: 'Servers' })).toHaveFocus();
     await within(dialog).findByText('Its keys weren’t there');
     await within(dialog).findByText(/this computer has no key of its own there/);
     await within(dialog).findByText(/isn’t clear which key let this computer in to nas/);
-    await within(dialog).findByText(/another of your computers may need this key/);
+    await within(dialog).findByText(/another of your devices may need this key/);
     expect(within(dialog).getByText('1 of 5 done')).toBeInTheDocument();
 
     api.nearbyTakeKeysOff.mockClear();
@@ -295,6 +300,134 @@ describe('LostDeviceDialog', () => {
       [],
       expect.objectContaining({ sure: ['bWluaQ=='] }),
     );
+  });
+
+  it('lets a key that is in the way be unticked, and says why another one stays', async () => {
+    api.nearbyLostKeys.mockResolvedValue(told([key('work'), key('ci'), key('old')]));
+    api.nearbyTakeKeysOff.mockImplementation(async (alias: string) =>
+      took(alias, { by: 'lostKey', key: 'SHA256:work' }),
+    );
+    const user = show({ ...AIR, lost: LOST });
+    const remove = await screen.findByRole('button', { name: 'Remove from 2 servers' });
+    // Another computer told meanwhile that it has one of them.
+    api.nearbyLostKeys.mockResolvedValue(
+      told([key('work'), key('ci', { also: ['iMac'] }), key('old')]),
+    );
+    await user.click(remove);
+    expect(await screen.findAllByText(/with work itself/)).toHaveLength(2);
+    expect(await screen.findByText('Also on iMac: replace it there first.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'work' }));
+    api.nearbyTakeKeysOff.mockClear();
+    api.nearbyTakeKeysOff.mockImplementation(async (alias: string) => took(alias));
+    await user.click(screen.getByRole('button', { name: 'Try 2 again' }));
+    expect(await screen.findByText('2 of 2 done')).toBeInTheDocument();
+    expect(api.nearbyTakeKeysOff).toHaveBeenCalledWith(
+      'db',
+      [],
+      expect.objectContaining({ fingerprints: ['SHA256:old'] }),
+    );
+    // What came off has no box any more; what was left on can go still.
+    expect(screen.queryByRole('checkbox', { name: 'old' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'work' })).not.toBeChecked();
+  });
+
+  it('isn’t done with a key that stayed on a server once another is ticked', async () => {
+    api.nearbyLostKeys.mockResolvedValue(told([key('work'), key('agent', { agent: true })]));
+    api.nearbyTakeKeysOff.mockImplementation(async (alias: string) =>
+      took(alias, alias === 'db' ? { left: true } : {}),
+    );
+    const user = show({ ...AIR, lost: LOST });
+    await user.click(await screen.findByRole('button', { name: 'Remove from 2 servers' }));
+    expect(await screen.findByText(/still in authorized_keys/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'work' }));
+    await user.click(screen.getByRole('checkbox', { name: 'agent' }));
+    for (const alias of ['web-1', 'db']) {
+      await user.click(screen.getByRole('checkbox', { name: alias }));
+    }
+    expect(screen.getByRole('checkbox', { name: 'work' })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Later' })).toBeInTheDocument();
+  });
+
+  it('keeps a server that failed in view when the next run leaves it out', async () => {
+    api.nearbyLostKeys.mockResolvedValue(told([key('work'), key('agent', { agent: true })]));
+    api.nearbyTakeKeysOff.mockImplementation(async (alias: string) =>
+      took(alias, alias === 'db' ? { left: true } : {}),
+    );
+    const user = show({ ...AIR, lost: LOST });
+    await user.click(await screen.findByRole('button', { name: 'Remove from 2 servers' }));
+    await screen.findByText(/still in authorized_keys/);
+    await user.click(screen.getByRole('checkbox', { name: 'agent' }));
+    await user.click(screen.getByRole('checkbox', { name: 'db' }));
+    await user.click(screen.getByRole('button', { name: 'Remove from 1 server' }));
+    await screen.findByText('1 of 2 done');
+    expect(screen.getByText(/still in authorized_keys/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'work' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  });
+
+  it('leaves a key that another device may have to the user', async () => {
+    api.nearbyLostKeys.mockResolvedValue(
+      told([key('work', { maybe: [{ key: 'cGl4ZWw=', name: 'Pixel 7' }] })]),
+    );
+    const user = show({ ...AIR, lost: LOST });
+    await screen.findByText('May also be on Pixel 7. If so, replace it there first.');
+    const box = screen.getByRole('checkbox', { name: 'work' });
+    expect(box).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    await user.click(box);
+    await user.click(screen.getByRole('button', { name: 'Remove from 2 servers' }));
+    await screen.findByText('2 of 2 done');
+    expect(api.nearbyTakeKeysOff).toHaveBeenLastCalledWith(
+      'db',
+      [],
+      expect.objectContaining({ sure: ['cGl4ZWw='] }),
+    );
+  });
+
+  it('says so of a removed device that kept no name', async () => {
+    api.nearbyLostKeys.mockResolvedValue(
+      told([key('work', { maybe: [{ key: 'b2xk', name: '' }] })]),
+    );
+    show({ ...AIR, lost: LOST });
+    await screen.findByText('May also be on a device you removed. If so, replace it there first.');
+  });
+
+  it('lists all the keys a lost phone ever had', async () => {
+    api.nearbyLostKeys.mockResolvedValue(
+      told([key('new', { name: null }), key('before', { name: null })], { more: true }),
+    );
+    show({ ...PHONE, lost: LOST });
+    const dialog = await lostDialog('Pixel 9');
+    await within(dialog).findByText('SHA256:before');
+    expect(within(dialog).getAllByRole('checkbox', { name: 'ED25519 key' })).toHaveLength(2);
+    expect(within(dialog).getByText('It may have had other keys too.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Find a key…' })).toBeInTheDocument();
+  });
+
+  it('says that the keys can’t be read, and isn’t done until they are', async () => {
+    api.nearbyLostKeys.mockRejectedValue({ code: 'io', message: 'disk error' });
+    const user = show({ ...AIR, lost: LOST });
+    const dialog = await lostDialog('MacBook Air');
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/never said which SSH keys/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Later' })).toBeInTheDocument();
+
+    api.nearbyLostKeys.mockResolvedValue(told([key('id_ed25519')]));
+    await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
+    await within(dialog).findByRole('button', { name: 'Remove from 2 servers' });
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says that the servers can’t be read, not that there are none', async () => {
+    api.config.mockRejectedValue({ code: 'io', message: 'disk error' });
+    show({ ...AIR, lost: LOST });
+    const dialog = await lostDialog('MacBook Air');
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: 'id_ed25519' })).toBeChecked();
+    expect(within(dialog).queryByText(/has no servers/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
   });
 
   it('leaves a key another computer has, and offers to replace this computer’s', async () => {
@@ -380,6 +513,17 @@ describe('LostDeviceDialog', () => {
     expect(within(marked).queryByText(/browser sessions/)).not.toBeInTheDocument();
   });
 
+  it('a phone whose key a computer has too: it stays, with why', async () => {
+    api.nearbyLostKeys.mockResolvedValue(told([key('phone', { name: null, also: ['iMac'] })]));
+    show({ ...PHONE, lost: LOST });
+    const dialog = await lostDialog('Pixel 9');
+    await within(dialog).findByText('Also on iMac: replace it there first.');
+    expect(within(dialog).getByText('ED25519 key')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Done' })).not.toBeInTheDocument();
+  });
+
   it('a device without a key is only marked', async () => {
     api.nearbyLostKeys.mockResolvedValue(told([]));
     const user = show(PHONE);
@@ -421,8 +565,19 @@ describe('LostDeviceDialog, the vault and the other devices', () => {
 
   it('asks about the vault’s folder only when others may have it, and only for a computer', async () => {
     const name = /MacBook Air has this vault’s folder too/;
-    api.nearbyVaultFolder.mockResolvedValue('elsewhere');
+    let answer: (folder: string) => void = () => undefined;
+    api.nearbyVaultFolder.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    // Heard of the loss, but it gets no new key in a folder shared so.
+    api.nearbyDevices.mockResolvedValue([other('aW1hYw==', 'iMac')]);
     const user = show(AIR);
+    // Not before it is known whether there is something to ask.
+    const mark = await screen.findByRole('button', { name: /^Mark as lost/ });
+    expect(mark).toBeDisabled();
+    act(() => answer('elsewhere'));
     await user.click(await screen.findByRole('checkbox', { name }));
     api.nearbyVaultFolder.mockResolvedValue('shared');
     await user.click(await screen.findByRole('button', { name: /^Mark as lost/ }));
@@ -431,6 +586,7 @@ describe('LostDeviceDialog, the vault and the other devices', () => {
     expect(
       await within(marked).findByText(/Stop sharing the vault’s folder with MacBook Air/),
     ).toBeInTheDocument();
+    expect(within(marked).getByText('Now sync with your other devices: iMac.')).toBeInTheDocument();
 
     act(() => openLostDevice(PHONE));
     await askDialog('Pixel 9');
@@ -574,10 +730,10 @@ describe('LostDeviceDialog, finding a key', () => {
     await user.click(within(find).getByRole('button', { name: 'Look' }));
     expect(api.vaultServerKeys).toHaveBeenCalledWith('web-1', { type: 'list' });
     const list = await within(find).findByRole('list');
-    // Neither this computer's own key nor one that signs certificates; and
-    // another device's phone key isn't the lost computer's.
+    // Neither this computer's own key nor one that signs certificates. One that
+    // another device's record tells may be the lost one's all the same.
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    expect(within(list).getAllByRole('button')).toHaveLength(2);
     await user.click(within(list).getByRole('button', { name: 'air is a key of MacBook Air' }));
     expect(api.nearbyLostKeyFound).toHaveBeenCalledWith(AIR.key, 'ssh-ed25519 AAAAair', 'air');
     await within(find).findByText('Added');

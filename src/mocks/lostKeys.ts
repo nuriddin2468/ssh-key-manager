@@ -21,6 +21,7 @@ export const lostKey = (
   hardware: false,
   here: false,
   also: [],
+  maybe: [],
   ...partial,
 });
 

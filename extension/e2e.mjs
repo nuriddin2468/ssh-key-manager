@@ -2,7 +2,10 @@
 // native messaging host, against the test bridge
 // (src-tauri/examples/autofill_bridge.rs) over a throwaway vault. Nothing
 // touches your browser profile or your vault: the browser runs with a
-// temporary profile, and finds the host manifest in a temporary folder.
+// temporary profile, and finds the host manifest in a temporary folder. It,
+// the host and the bridge run with a temporary home folder, so an SSH Key
+// Manager running on this machine keeps its endpoint file. Not on Windows,
+// which has no such home: quit the app there first.
 //
 //   cargo build -p sshkm-app --example autofill_bridge && pnpm extension:build
 //   node extension/e2e.mjs [path to Chrome] [folder for screenshots]
@@ -11,14 +14,13 @@
 // The Firefox run is for macOS: Firefox reads host manifests only from the
 // user's folders, and the test moves those with CFFIXED_USER_HOME.
 //
-// Quit SSH Key Manager first: the bridge takes over its endpoint file while
-// the test runs.
-//
 // On macOS the host is copied to the temporary profile first: macOS keeps
 // browsers out of ~/Documents, ~/Desktop and ~/Downloads, and a host started
 // from there hangs before its first instruction.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -82,7 +84,38 @@ const SIGN_UP = `<!doctype html><title>Create account</title>
   <input id="new" name="password" type="password" autocomplete="new-password" placeholder="Password">
   <button>Create account</button>
 </form>`;
+// The second step of a sign-in: a 2FA code in one field, or a digit a field.
+// The split one keeps its digits as a page's framework does: by the field
+// that has the focus, and a moment after each key.
+const CODE_STEP = `<!doctype html><title>Two-factor</title>
+<form action="/welcome" method="post" style="display:grid;gap:8px;width:280px;margin:40px">
+  <label for="code">Authentication code</label>
+  <input id="code" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+  <button>Verify</button>
+</form>`;
+const SPLIT_STEP = `<!doctype html><title>Two-factor</title>
+<form style="width:280px;margin:40px">
+  <p>Enter the 6-digit code</p>
+  <div id="digits" style="display:flex;gap:8px">
+    ${'<input inputmode="numeric" style="width:32px;height:40px;text-align:center">'.repeat(6)}
+  </div>
+  <output></output>
+</form>
+<script>
+  const fields = [...document.querySelectorAll('#digits input')];
+  const digits = [];
+  let active = -1;
+  fields.forEach((field, at) => {
+    field.addEventListener('focus', () => setTimeout(() => { active = at; }));
+    field.addEventListener('input', () => {
+      digits[active] = field.value;
+      document.querySelector('output').textContent = digits.join('');
+    });
+  });
+</script>`;
 const PAGES = {
+  '/two-factor': CODE_STEP,
+  '/two-factor-split': SPLIT_STEP,
   '/welcome': '<!doctype html><h1>Welcome</h1>',
   '/signup': SIGN_UP,
   '/email': EMAIL_STEP,
@@ -98,12 +131,52 @@ const server = createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
 const site = `http://127.0.0.1:${port}`;
+// Another site, whose two logins have 2FA.
+const otpSite = `http://two-factor.localhost:${port}`;
+const OTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+/** The codes of `secret` (base32) around now: this one, the one before and the next. */
+function codesNow(secret) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secret].map((c) => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const step = Math.floor(Date.now() / 30_000);
+  return [step, step - 1, step + 1].map((counter) => {
+    const message = Buffer.alloc(8);
+    message.writeBigUInt64BE(BigInt(counter));
+    const mac = createHmac('sha1', key).update(message).digest();
+    const at = mac[19] & 15;
+    return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+  });
+}
+
+const profile = await mkdtemp(join(tmpdir(), 'sshkm-e2e-'));
+// A home folder of the test's own, for the bridge, the browser and the host
+// it starts: the app's data folder, with the endpoint file, is in it.
+const home = join(profile, 'home');
+await mkdir(home);
+const env = {
+  ...process.env,
+  HOME: home,
+  XDG_DATA_HOME: join(home, '.local/share'),
+};
 
 // The bridge, with one saved login for the site.
 const bridge = spawn(
   join(root, `target/debug/examples/autofill_bridge${exe}`),
-  ['--login', site, 'alice', 's3cret'],
-  { stdio: ['pipe', 'pipe', 'inherit'] },
+  [
+    ...['--login', site, 'alice', 's3cret'],
+    ...['--otp-entry', 'Corp', otpSite, 'zoe', 'zoe-pass', OTP_SECRET],
+    ...[
+      '--otp-entry',
+      'Corp admin',
+      otpSite,
+      'adam',
+      'adam-pass',
+      'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    ],
+  ],
+  { stdio: ['pipe', 'pipe', 'inherit'], env },
 );
 const events = [];
 const waiters = [];
@@ -136,12 +209,17 @@ async function bridgeSays(command, answer) {
   return next(answer);
 }
 await next('ready');
+if (process.platform !== 'win32') {
+  const data =
+    process.platform === 'darwin' ? join(home, 'Library/Application Support') : env.XDG_DATA_HOME;
+  if (!existsSync(join(data, 'dev.sshkeymanager.desktop/browser-endpoint'))) {
+    bridge.stdin.end('quit\n');
+    throw new Error('the bridge didn’t use the temporary home folder');
+  }
+}
 
-const profile = await mkdtemp(join(tmpdir(), 'sshkm-e2e-'));
 // Chrome reads host manifests from its profile too. Firefox only from the
-// user's folders, so on macOS it gets a home of its own (CFFIXED_USER_HOME),
-// which the host, a Rust program, ignores.
-const home = join(profile, 'home');
+// user's folders, which on macOS it finds by CFFIXED_USER_HOME.
 const manifests = firefox
   ? join(home, 'Library/Application Support/Mozilla/NativeMessagingHosts')
   : join(profile, 'NativeMessagingHosts');
@@ -172,13 +250,14 @@ const browser = firefox
         'extensions.webextensions.uuids': JSON.stringify({ [FIREFOX_ID]: FIREFOX_UUID }),
       },
       // MOZ_REMOTE_ALLOW_SYSTEM_ACCESS lets the test open moz-extension:// pages.
-      env: { ...process.env, CFFIXED_USER_HOME: home, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+      env: { ...env, CFFIXED_USER_HOME: home, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
       defaultViewport: viewport,
     })
   : await puppeteer.launch({
       executablePath: browserPath,
       headless: true,
       pipe: true,
+      env,
       userDataDir: profile,
       enableExtensions: [join(root, 'extension/dist/chromium')],
       defaultViewport: viewport,
@@ -264,6 +343,20 @@ async function surface(page, timeout = 10_000) {
   } catch {
     return false;
   }
+}
+
+/**
+ * The popup as the toolbar button opens it over `page`, so that it sees the
+ * page's address (`activeTab`). Only Chrome lets a test press that button.
+ */
+async function popupOver(page) {
+  const extension = (await browser.extensions()).get(EXTENSION_ID);
+  await page.bringToFront();
+  await page.triggerExtensionAction(extension);
+  const target = await browser.waitForTarget((t) => t.url() === `${EXTENSION_URL}/popup.html`, {
+    timeout: 10_000,
+  });
+  return target.asPage();
 }
 
 async function signIn(page, username, password) {
@@ -380,6 +473,109 @@ try {
     !events.some((e) => e.event === 'fill' && !e.seen),
   );
 
+  // A sign-in with 2FA. The menu lists the site's logins; the second is picked.
+  const second = await browser.newPage();
+  await second.goto(`${otpSite}/login`);
+  await second.click('#password');
+  await surface(second);
+  await second.keyboard.press('ArrowDown');
+  await second.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await second.keyboard.press('Enter');
+  await second.waitForFunction(() => document.querySelector('#password').value !== '', {
+    timeout: 10_000,
+  });
+  const chosen = await second.$eval('#username', (input) => input.value);
+  const secret = chosen === 'zoe' ? OTP_SECRET : 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+  const both = await next('fill');
+  check('the question says that a yes covers the 2FA code', both.otp === true, chosen);
+  await second.waitForSelector(SURFACE, { hidden: true });
+  await Promise.all([second.waitForNavigation(), second.click('#submit')]);
+
+  // Its next page asks for the code: that login first, and no second question.
+  await second.goto(`${otpSite}/two-factor`);
+  await second.focus('#code');
+  check("the page's own focus opens no menu for a code", !(await surface(second, 1500)));
+  await second.click('#code');
+  check('the menu opens on a field for a 2FA code', await surface(second));
+  await shot(second, 'menu-code');
+  check(
+    'nothing is filled before a choice, and the page finds no login in the menu',
+    await second.evaluate(
+      (name) => document.querySelector('#code').value === '' && !window.find(name),
+      chosen,
+    ),
+  );
+  await second.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await second.keyboard.press('Enter');
+  await second.waitForFunction(() => document.querySelector('#code').value !== '', {
+    timeout: 10_000,
+  });
+  const code = await second.$eval('#code', (input) => input.value);
+  check('the login filled before is first, and its code fills', codesNow(secret).includes(code));
+  check('the code needs no second question', !events.some((e) => e.event === 'fill' && !e.seen));
+  check('the form isn’t sent by itself', second.url() === `${otpSite}/two-factor`);
+
+  // One field for each digit.
+  await second.goto(`${otpSite}/two-factor-split`);
+  await second.click('#digits input');
+  await surface(second);
+  await shot(second, 'menu-code-split');
+  await second.keyboard.press('ArrowDown');
+  await sleep(SETTLE);
+  await second.keyboard.press('Enter');
+  await second
+    .waitForFunction(() => document.querySelector('output').textContent.length === 6, {
+      timeout: 5000,
+    })
+    .catch(() => undefined);
+  const split = await second.evaluate(() => [
+    [...document.querySelectorAll('#digits input')].map((field) => field.value).join(''),
+    document.querySelector('output').textContent,
+  ]);
+  check(
+    'a code split over fields fills each, and the page keeps every digit',
+    codesNow(secret).includes(split[0]) && split[0] === split[1],
+    split.join('/'),
+  );
+
+  // The popup over that page: the code of the login allowed there, and a
+  // button for the other one's.
+  if (!firefox) {
+    const popup = await popupOver(second);
+    await popup.waitForSelector('.login-code .btn', { timeout: 10_000 });
+    await popup.waitForFunction(() => document.querySelectorAll('.login-code .btn').length === 2);
+    await shot(popup, 'popup-codes');
+    const rows = await popup.$$eval('.login', (all) =>
+      all.map((row) => ({
+        name: row.querySelector('.login-main').textContent,
+        code: row.querySelector('.digits')?.textContent.replace(' ', '') ?? null,
+      })),
+    );
+    check(
+      'the popup shows the code allowed already, and only that one',
+      codesNow(secret).includes(rows.find((row) => row.name === chosen)?.code) &&
+        rows.filter((row) => row.code).length === 1,
+      JSON.stringify(rows.map((row) => row.name)),
+    );
+    // The button asks in the app; then the code shows there too.
+    await popup.evaluate(() => {
+      const ask = [...document.querySelectorAll('.login-code')].find(
+        (line) => !line.querySelector('.digits'),
+      );
+      ask.querySelector('button').click();
+    });
+    const asked = await next('fill');
+    check('Show 2FA code asks in the app', asked.otp === true && asked.username !== chosen);
+    await popup.waitForFunction(() => document.querySelectorAll('.digits').length === 2, {
+      timeout: 10_000,
+    });
+    await shot(popup, 'popup-codes-both');
+    await popup.close().catch(() => undefined);
+  }
+  await second.close();
+
   // Saving a new login after the form is sent.
   await signIn(page, 'bob', 'newpass1');
   check('the save banner shows after signing in', await surface(page));
@@ -405,7 +601,7 @@ try {
     'the password is updated',
     entries.find((e) => e.username === 'alice')?.password === 'changed2',
   );
-  check('nothing else was added', entries.length === 2, String(entries.length));
+  check('nothing else was added', entries.length === 4, String(entries.length));
 
   // The same login again: no banner.
   await signIn(page, 'alice', 'changed2');

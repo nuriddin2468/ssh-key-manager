@@ -10,6 +10,10 @@ export type ToBackground =
   | { kind: 'logins' }
   /** The username and password of a login the user picked. */
   | { kind: 'fill'; entryId: string }
+  /** The logins with 2FA for the sending frame's page, the one last filled in the tab first. */
+  | { kind: 'codeLogins' }
+  /** The 2FA code of a login the user picked. */
+  | { kind: 'code'; entryId: string }
   /** Bring the app forward to unlock the vault. */
   | { kind: 'unlock' }
   /** Open the page that connects this browser to the app again. */
@@ -68,6 +72,8 @@ export type LoginsReply =
    * leave the first vault's connection behind).
    */
   | { state: 'otherVault' }
+  /** To `codeLogins`: the app is from before it made codes for the browser. */
+  | { state: 'outdatedApp' }
   /** Never connected, or disconnected here, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 
@@ -97,6 +103,8 @@ export type UnlockReply = { unlocked: boolean };
 export type FillReply =
   | { ok: true; username: string; password: string }
   | { ok: false; problem: Problem };
+
+export type CodeReply = { ok: true; code: string } | { ok: false; problem: Problem };
 
 export type SaveReply =
   /**

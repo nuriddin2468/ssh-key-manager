@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "The browser extension fills 2FA codes: click a site’s code field and pick the login. The extension’s popup shows the code too, with a Copy button. Your one yes in the app covers the login’s password and its code; with “Never” under Ask before filling, neither is asked about.",
+  "ru": "Расширение для браузера подставляет коды 2FA: нажмите на поле для кода на сайте и выберите логин. Код виден и в окне расширения, с кнопкой «Копировать». Одно ваше «да» в приложении разрешает и пароль, и код этого логина; если выбрано «Никогда», приложение не спросит и о коде.",
+  "uz": "Brauzer kengaytmasi 2FA kodlarini toʻldiradi: saytdagi kod maydonini bosing va loginni tanlang. Kod kengaytma oynasida ham «Nusxalash» tugmasi bilan koʻrinadi. Ilovadagi bitta «ha» loginning paroliga ham, kodiga ham ruxsat beradi; «Hech qachon» tanlangan boʻlsa, kod haqida ham soʻralmaydi."
+}

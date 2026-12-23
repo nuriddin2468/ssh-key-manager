@@ -133,6 +133,21 @@ pub enum Action {
         #[serde(rename = "entryId")]
         entry_id: String,
     },
+    /// The current 2FA code of one login of the page: the one the user
+    /// picked in a code field's menu, or whose code the popup shows. Only the
+    /// code leaves, never the secret it is made from. The user's yes to
+    /// filling the login there covers it. Unknown to older apps, which answer
+    /// `invalid`.
+    Code {
+        origin: String,
+        #[serde(rename = "entryId")]
+        entry_id: String,
+        /// Whether to ask the user if they haven't allowed it yet. The popup
+        /// first asks without: it shows at once only the codes the user
+        /// allowed already ([`ReplyError::NotAllowed`] for the others).
+        #[serde(default = "yes")]
+        ask: bool,
+    },
     /// Whether a login typed into the page is new, changed or already saved.
     Check {
         origin: String,
@@ -183,6 +198,10 @@ pub enum Action {
         #[serde(rename = "publicKey")]
         public_key: String,
     },
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Names a vault to the extension without giving its id: the start of a
@@ -290,6 +309,9 @@ pub enum ReplyError {
     /// The extension pairs the way versions before protocol 2 did: it needs
     /// an update.
     OutdatedExtension,
+    /// The user hasn't allowed this login on this page yet, and the request
+    /// said not to ask them ([`Action::Code`]).
+    NotAllowed,
 }
 
 /// The sealed payload of [`Reply::Paired`].
@@ -308,6 +330,21 @@ pub struct LoginOffer {
     pub username: String,
     /// Saved for this very host, not just the same site.
     pub exact: bool,
+    /// It has a 2FA secret the app can make codes from. Older extensions
+    /// don't read it.
+    pub otp: bool,
+}
+
+/// Answers [`Action::Code`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeReply {
+    /// The digits.
+    pub code: String,
+    /// Seconds the code stays valid, whole ones.
+    pub valid_for: u64,
+    /// Seconds from one code to the next.
+    pub period: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -459,6 +496,21 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(opened.action, Action::Remove { entry_id, .. } if entry_id == "x"));
+        // A code is asked about unless the request says otherwise.
+        for (json, asks) in [
+            (r#"{"origin":"https://a.com","entryId":"x"}"#, true),
+            (
+                r#"{"origin":"https://a.com","entryId":"x","ask":false}"#,
+                false,
+            ),
+        ] {
+            let opened: Opened =
+                serde_json::from_str(&format!(r#"{{"sentAt":1,"action":{{"code":{json}}}}}"#))
+                    .unwrap();
+            assert!(
+                matches!(opened.action, Action::Code { entry_id, ask, .. } if entry_id == "x" && ask == asks)
+            );
+        }
         // An action this app doesn't know is refused, as an older app
         // refuses these.
         assert!(

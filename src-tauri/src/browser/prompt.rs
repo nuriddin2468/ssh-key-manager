@@ -58,21 +58,31 @@ fn fill_question(prompt: &FillPrompt) -> (Localized, Localized, Localized) {
             ),
             Localized::new(
                 format!(
-                    "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, {browser} will then fill your logins without asking, each on its own site.",
+                    "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, {browser} will then fill your logins and 2FA codes without asking, each on its own site.",
                     login.en
                 ),
                 format!(
-                    "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, {browser} будет заполнять ваши логины без вопроса, каждый на своём сайте.",
+                    "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, {browser} будет заполнять ваши логины и коды 2FA без вопроса, каждый на своём сайте.",
                     login.ru
                 ),
                 format!(
-                    "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, {browser} loginlaringizni soʻramasdan, har birini oʻz saytida toʻldiradi.",
+                    "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, {browser} loginlaringiz va 2FA kodlaringizni soʻramasdan, har birini oʻz saytida toʻldiradi.",
                     login.uz
                 ),
             ),
             Localized::new("Allow", "Разрешить", "Ruxsat berish"),
         );
     }
+    // One yes covers the login's 2FA codes too: say so where it has them.
+    let codes = if prompt.otp {
+        Localized::new(
+            ", its 2FA code too",
+            ", вместе с кодом 2FA",
+            "2FA kodi bilan birga ",
+        )
+    } else {
+        Localized::new("", "", "")
+    };
     (
         Localized::new(
             format!("Fill a login in {browser}?"),
@@ -81,16 +91,16 @@ fn fill_question(prompt: &FillPrompt) -> (Localized, Localized, Localized) {
         ),
         Localized::new(
             format!(
-                "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, it then fills there without asking.",
-                login.en
+                "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, it then fills there without asking{}.",
+                login.en, codes.en
             ),
             format!(
-                "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, он будет заполняться там без вопроса.",
-                login.ru
+                "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, он будет заполняться там без вопроса{}.",
+                login.ru, codes.ru
             ),
             format!(
-                "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, u yerda soʻramasdan toʻldiriladi.",
-                login.uz
+                "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, u yerda {}soʻramasdan toʻldiriladi.",
+                login.uz, codes.uz
             ),
         ),
         Localized::new("Fill", "Заполнить", "Toʻldirish"),
@@ -106,15 +116,25 @@ fn fill_reason(prompt: &FillPrompt) -> Localized {
     if prompt.whole_browser {
         return Localized::new(
             format!(
-                "let {browser} fill {} on {site} and your other logins until you lock the vault or the screen",
+                "let {browser} fill {} on {site} and your other logins and 2FA codes until you lock the vault or the screen",
                 login.en
             ),
             format!(
-                "разрешить {browser} заполнять {} на {site} и другие ваши логины, пока вы не заблокируете хранилище или экран",
+                "разрешить {browser} заполнять {} на {site} и другие ваши логины и коды 2FA, пока вы не заблокируете хранилище или экран",
                 login.ru
             ),
             format!(
-                "{browser} brauzeriga {site} saytida {} loginini va boshqa loginlaringizni ombor yoki ekran qulflanguncha toʻldirishga ruxsat berish",
+                "{browser} brauzeriga {site} saytida {} loginini va boshqa loginlaringiz hamda 2FA kodlaringizni ombor yoki ekran qulflanguncha toʻldirishga ruxsat berish",
+                login.uz
+            ),
+        );
+    }
+    if prompt.otp {
+        return Localized::new(
+            format!("fill {} and its 2FA code on {site} in {browser}", login.en),
+            format!("заполнить {} и его код 2FA на {site} в {browser}", login.ru),
+            format!(
+                "{browser} brauzerida {site} saytiga {} loginini 2FA kodi bilan toʻldirish",
                 login.uz
             ),
         );
@@ -184,6 +204,7 @@ mod tests {
             title: "GitHub".into(),
             username: username.into(),
             site: "github.com".into(),
+            otp: false,
             whole_browser: false,
         }
     }
@@ -206,13 +227,18 @@ mod tests {
         }
         let (_, body, approve) = fill_question(&whole);
         assert!(
-            body.en.contains("fill your logins without asking"),
+            body.en
+                .contains("fill your logins and 2FA codes without asking"),
             "{}",
             body.en
         );
-        assert!(body.ru.contains("ваши логины без вопроса"), "{}", body.ru);
         assert!(
-            body.uz.contains("loginlaringizni soʻramasdan"),
+            body.ru.contains("ваши логины и коды 2FA без вопроса"),
+            "{}",
+            body.ru
+        );
+        assert!(
+            body.uz.contains("2FA kodlaringizni soʻramasdan"),
             "{}",
             body.uz
         );
@@ -222,8 +248,8 @@ mod tests {
         let reason = fill_reason(&whole);
         assert_eq!(
             reason.en,
-            "let Chrome fill “GitHub” (octo) on github.com and your other logins until you lock \
-             the vault or the screen"
+            "let Chrome fill “GitHub” (octo) on github.com and your other logins and 2FA codes \
+             until you lock the vault or the screen"
         );
         for text in [&reason.ru, &reason.uz] {
             assert!(
@@ -231,6 +257,29 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_question_about_a_login_with_2fa_says_a_yes_covers_its_code() {
+        let with = FillPrompt {
+            otp: true,
+            ..prompt("octo")
+        };
+        let (_, body, _) = fill_question(&with);
+        let reason = fill_reason(&with);
+        for text in [
+            &body.en, &body.ru, &body.uz, &reason.en, &reason.ru, &reason.uz,
+        ] {
+            assert!(text.contains("2FA"), "{text}");
+        }
+        assert_eq!(
+            reason.en,
+            "fill “GitHub” (octo) and its 2FA code on github.com in Chrome"
+        );
+        // A login without 2FA: nothing about codes.
+        let without = prompt("octo");
+        assert!(!fill_question(&without).1.en.contains("2FA"));
+        assert!(!fill_reason(&without).en.contains("2FA"));
     }
 
     #[test]

@@ -23,10 +23,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::projects::ProjectMember;
-use super::{EntryKind, Vault, check_field, parse_id, rfc3339};
+use super::{EntryKind, Vault, check_field, parse_id, parse_totp, rfc3339};
 use crate::browser::channel::{ChannelKeys, MessageNonce};
 use crate::browser::origin::{Fit, Origin};
-use crate::browser::protocol::{CheckReply, LoginOffer};
+use crate::browser::protocol::{CheckReply, CodeReply, LoginOffer};
 use crate::{Error, Result};
 
 const BROWSER_PREFIX: &str = "sshkm.browser.";
@@ -427,6 +427,7 @@ impl Vault {
             .filter_map(|e| {
                 let fit = page.fit(&e.url)?;
                 Some(LoginOffer {
+                    otp: e.has_otp && self.makes_codes(&e.id),
                     id: e.id,
                     title: e.title,
                     username: e.username,
@@ -448,10 +449,20 @@ impl Vault {
         let summary = self.summary(&entry);
         let fit = fit_of(page, &summary)?;
         Ok(LoginOffer {
+            otp: summary.has_otp && self.makes_codes(&summary.id),
             id: summary.id,
             title: summary.title,
             username: summary.username,
             exact: fit == Fit::Host,
+        })
+    }
+
+    /// Whether a login has a 2FA secret this app can make codes from.
+    fn makes_codes(&self, id: &str) -> bool {
+        self.find(id).is_ok_and(|entry| {
+            entry
+                .get(fields::OTP)
+                .is_some_and(|uri| parse_totp(uri).is_some())
         })
     }
 
@@ -463,6 +474,26 @@ impl Vault {
         fit_of(page, &summary)?;
         let password = SecretString::from(entry.get(fields::PASSWORD).unwrap_or_default());
         Ok((summary.username, password))
+    }
+
+    /// The current 2FA code of a login of a page. Fails with `NotFound` if
+    /// the login does not belong to the page or has no 2FA secret codes can be
+    /// made from.
+    pub fn code_for(&self, page: &Origin, id: &str) -> Result<CodeReply> {
+        let entry = self.find(id)?;
+        fit_of(page, &self.summary(&entry))?;
+        let totp = entry
+            .get(fields::OTP)
+            .and_then(parse_totp)
+            .ok_or_else(|| Error::NotFound("2FA secret".into()))?;
+        let code = totp
+            .value_now()
+            .map_err(|_| Error::invalid("the system clock is before 1970"))?;
+        Ok(CodeReply {
+            code: code.code,
+            valid_for: code.valid_for.as_secs(),
+            period: totp.period,
+        })
     }
 
     /// Whether a login typed into a page is new, has a new password, or is
@@ -1034,6 +1065,61 @@ mod tests {
                 .fill_for(&page("https://bank.example"), "not-an-id")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_code_is_given_only_on_its_own_site() {
+        let (_dir, mut vault) = vault();
+        let github = page("https://github.com");
+        let with = vault
+            .add_entry(&EntryInput {
+                otp: Some(s(
+                    "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&period=60&digits=8",
+                )),
+                ..login("GitHub", "octo", "https://github.com", "hunter2")
+            })
+            .unwrap();
+        let without = vault
+            .add_entry(&login("Plain", "octo", "https://github.com", "pw"))
+            .unwrap();
+
+        let code = vault.code_for(&github, &with).unwrap();
+        assert_eq!((code.code.len(), code.period), (8, 60));
+        assert!(code.valid_for <= 60);
+        assert!(vault.offer_for(&github, &with).unwrap().otp);
+        assert!(!vault.offer_for(&github, &without).unwrap().otp);
+        for (page, id) in [
+            (&github, &without),
+            (&page("https://evil.example"), &with),
+            (&page("http://github.com"), &with),
+        ] {
+            assert!(matches!(vault.code_for(page, id), Err(Error::NotFound(_))));
+        }
+        vault.remove_login(&github, &with).unwrap();
+        assert!(matches!(
+            vault.code_for(&github, &with),
+            Err(Error::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_2fa_secret_no_code_can_be_made_from_is_not_offered() {
+        let (_dir, mut vault) = vault();
+        let id = vault
+            .add_entry(&login("Bank", "x", "https://bank.example", "pw"))
+            .unwrap();
+        // As a KeePass file made elsewhere may hold it.
+        vault
+            .db
+            .entry_mut(parse_id(&id).unwrap())
+            .unwrap()
+            .set_protected(fields::OTP, "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP");
+        let bank = page("https://bank.example");
+        assert!(!vault.logins_for(&bank)[0].otp);
+        assert!(matches!(
+            vault.code_for(&bank, &id),
+            Err(Error::NotFound(_))
+        ));
     }
 
     #[test]

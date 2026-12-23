@@ -114,8 +114,8 @@ required, the same two categories the Chrome Web Store's
   local browser", with no exception for the user's own computer.
 - The add-on policies say that their consent rules apply to data sent to a native
   application too.
-- Logins go between the page and the app: the username and password of the login you
-  pick, and a login you typed, to be saved. Usernames are often email addresses.
+- Logins go between the page and the app: the username, password and 2FA code of the
+  login you pick, and a login you typed, to be saved. Usernames are often email addresses.
 
 Firefox shows this list itself from Firefox 140 (Firefox for Android from 142), so the
 manifest asks for Firefox 140 or later (`gecko.strict_min_version`) and Firefox for
@@ -146,11 +146,12 @@ The description takes some Markdown: lists, bold and links. Check the preview af
 saving.
 
 ```markdown
-SSH Key Manager fills your saved logins into sign-in forms and offers to save new ones. Your logins stay in the password vault of the SSH Key Manager app, on your computer.
+SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and offers to save new ones. Your logins stay in the password vault of the SSH Key Manager app, on your computer.
 
 **How it works**
 
 - Click a login field to see the logins saved for that site, and pick one to fill it.
+- Asked for a 2FA code? Pick the login under the code field to fill it in, or copy the code from the extension's button.
 - Signed in with a new or changed password? Choose Save or Update in the banner that appears.
 - If the vault is locked, the menu offers to unlock it in the app.
 - The extension's button shows whether this browser is connected and whether the vault is unlocked.
@@ -164,14 +165,14 @@ SSH Key Manager fills your saved logins into sign-in forms and offers to save ne
 **Private by design**
 
 - The extension talks only to the SSH Key Manager app on your computer, through Firefox's native messaging. Nothing goes over the internet. No accounts, analytics or ads.
-- Firefox lists authentication and personally identifying information when you install it: these are the usernames and passwords the extension passes between web pages and the app. They stay on your computer.
+- Firefox lists authentication and personally identifying information when you install it: these are the usernames, passwords and 2FA codes the extension passes between web pages and the app. They stay on your computer.
 - You connect each browser once, after checking that the browser and the app show the same 6-digit code. Every message after that is encrypted.
-- The vault is an encrypted KeePass (KDBX 4) file. Of your passwords, the extension only ever receives the one for the login you pick.
+- The vault is an encrypted KeePass (KDBX 4) file. Of your passwords and 2FA codes, the extension only ever receives those of the logins you pick.
 - Disconnect a browser at any time, from the extension or from the app's Settings.
 
 **What you need**
 
-- The free SSH Key Manager app, version 0.4.0 or later, for macOS, Windows or Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager)
+- The free SSH Key Manager app, version 0.4.0 or later, for macOS, Windows or Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (keep it up to date for 2FA codes)
 - In the app, open Settings and turn on Browser autofill. Then click the extension's button and choose Connect.
 
 SSH Key Manager is open source (AGPL-3.0 license).
@@ -180,11 +181,12 @@ SSH Key Manager is open source (AGPL-3.0 license).
 ### Russian description
 
 ```markdown
-SSH Key Manager подставляет сохранённые логины в формы входа и предлагает сохранить новые. Логины остаются в хранилище паролей приложения SSH Key Manager на вашем компьютере.
+SSH Key Manager подставляет сохранённые логины и коды 2FA в формы входа и предлагает сохранить новые. Логины остаются в хранилище паролей приложения SSH Key Manager на вашем компьютере.
 
 **Как это работает**
 
 - Нажмите на поле входа — появятся логины, сохранённые для этого сайта. Выберите нужный, и он заполнится.
+- Сайт просит код 2FA? Выберите логин под полем для кода или скопируйте код в окне расширения.
 - Вошли с новым или изменённым паролем? Нажмите «Сохранить» или «Обновить» в появившемся окне.
 - Если хранилище заблокировано, меню предложит разблокировать его в приложении.
 - Кнопка расширения показывает, подключён ли браузер и разблокировано ли хранилище.
@@ -198,14 +200,14 @@ SSH Key Manager подставляет сохранённые логины в ф
 **Конфиденциальность**
 
 - Расширение общается только с приложением SSH Key Manager на вашем компьютере, через механизм native messaging Firefox. Ничего не уходит в интернет. Без аккаунтов, аналитики и рекламы.
-- При установке Firefox сообщает, что расширение работает с данными для входа и личными данными: это логины и пароли, которые оно передаёт между сайтами и приложением. Они не покидают ваш компьютер.
+- При установке Firefox сообщает, что расширение работает с данными для входа и личными данными: это логины, пароли и коды 2FA, которые оно передаёт между сайтами и приложением. Они не покидают ваш компьютер.
 - Каждый браузер подключается один раз: браузер и приложение показывают шестизначный код, и вы подтверждаете, что он совпадает. Все сообщения после этого зашифрованы.
-- Хранилище — зашифрованный файл KeePass (KDBX 4). Из всех ваших паролей расширение получает только пароль выбранного логина.
+- Хранилище — зашифрованный файл KeePass (KDBX 4). Из всех ваших паролей и кодов 2FA расширение получает только те, что относятся к выбранным логинам.
 - Отключить браузер можно в любой момент — в расширении или в настройках приложения.
 
 **Что нужно**
 
-- Бесплатное приложение SSH Key Manager версии 0.4.0 или новее для macOS, Windows или Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager)
+- Бесплатное приложение SSH Key Manager версии 0.4.0 или новее для macOS, Windows или Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (для кодов 2FA обновите его до последней версии)
 - В приложении откройте «Настройки» и включите «Автозаполнение в браузере». Затем нажмите кнопку расширения и выберите «Подключить».
 
 SSH Key Manager — программа с открытым исходным кодом (лицензия AGPL-3.0).

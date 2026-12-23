@@ -8,7 +8,10 @@
 // field starts empty. The app keeps the old version in the entry's history,
 // and a removed login stays in the recycle bin, where the app restores it;
 // the popup asks before it removes one all the same.
+//
+// A login with 2FA has its code under it (popupCode.ts).
 
+import { type CodeLine, codeLine } from './popupCode';
 import { changeLogin, type LoginOffer, request } from './shared/client';
 import { button, h } from './shared/dom';
 import { ext } from './shared/ext';
@@ -17,6 +20,8 @@ import type { FromPage } from './shared/messages';
 
 /** Longest username the app takes from a browser. */
 const MAX_USERNAME = 256;
+/** Codes looked up as the popup opens, one after another; more wait for their button. */
+const MAX_CODES = 10;
 
 /** The web origin of the tab the popup was opened on, or `null` for any other page. */
 export async function tabOrigin(): Promise<string | null> {
@@ -85,6 +90,14 @@ function field(
   return { box: h('div', { className: 'field' }, ...children), input };
 }
 
+/** Looks the codes up one after another: each request starts the app's native messaging host. */
+async function startAll(codes: CodeLine[]): Promise<void> {
+  for (const [at, code] of codes.entries()) {
+    if (at < MAX_CODES) await code.start();
+    else code.offer();
+  }
+}
+
 /**
  * The section listing the logins of `origin`'s site. `onChanged` runs after
  * a change, so the rest of the extension stops offering what it had cached.
@@ -129,7 +142,17 @@ export function siteLogins(origin: string): HTMLElement {
     if (reply.value.logins.length === 0) {
       list.append(h('li', { className: 'empty' }, t('siteLoginsNone')));
     }
-    for (const login of reply.value.logins) list.append(row(login));
+    const codes: CodeLine[] = [];
+    for (const login of reply.value.logins) {
+      const code = login.otp ? codeLine(origin, login) : null;
+      if (code) codes.push(code);
+      list.append(row(login, code));
+    }
+    // An app from before codes doesn't say which logins have 2FA.
+    if (reply.value.logins.some((login) => login.otp === undefined)) {
+      list.append(h('li', { className: 'empty' }, t('codesOutdatedApp')));
+    }
+    void startAll(codes);
     if (focusId !== undefined) {
       const edit = list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(focusId)}"]`);
       (edit ?? section.querySelector<HTMLElement>('h2'))?.focus();
@@ -138,9 +161,10 @@ export function siteLogins(origin: string): HTMLElement {
 
   /**
    * One login: its username, which tells two logins for the site apart, over
-   * its title (else the title over a word that there's no username), and Edit.
+   * its title (else the title over a word that there's no username), and Edit;
+   * under them its 2FA code, if it has one.
    */
-  const row = (login: LoginOffer): HTMLElement => {
+  const row = (login: LoginOffer, code: CodeLine | null): HTMLElement => {
     const item = h('li', { className: 'login' });
     const show = () => {
       const edit = h(
@@ -155,7 +179,11 @@ export function siteLogins(origin: string): HTMLElement {
       );
       edit.addEventListener('click', () => {
         status.textContent = '';
-        editor(login, item, show);
+        editor(login, item, () => {
+          // Its countdown stopped while the form was in its place.
+          void code?.start();
+          return show();
+        });
       });
       item.replaceChildren(
         h(
@@ -169,6 +197,7 @@ export function siteLogins(origin: string): HTMLElement {
           ),
         ),
         edit,
+        ...(code ? [code.node] : []),
       );
       return edit;
     };

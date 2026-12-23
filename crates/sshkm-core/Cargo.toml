@@ -140,6 +140,11 @@ trash = ["dep:trash"]
 # Saved port forwards and the `ssh` that holds each open (`tunnels`).
 tunnels = []
 ts = ["dep:ts-rs"]
+# Vaults with next to no key derivation, for the tests of the crates that use
+# this one: at the app's cost, deriving keys was most of the time they took.
+# Only ever a feature of their `[dev-dependencies]`; a build without debug
+# assertions, so any release build, refuses to compile with it (lib.rs).
+cheap-kdf = []
 
 [dev-dependencies]
 tempfile = "3.27.0"

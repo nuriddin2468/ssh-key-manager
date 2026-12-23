@@ -57,6 +57,10 @@
 //! `Serialize` nor a revealing `Debug`, and is zeroized on drop. Passphrases are
 //! passed as [`SecretString`].
 
+// A vault made with it would be quick to guess the master password of.
+#[cfg(all(feature = "cheap-kdf", not(debug_assertions)))]
+compile_error!("the `cheap-kdf` feature is for tests only, never for a release build");
+
 #[cfg(feature = "ssh-agent")]
 pub mod agent;
 #[cfg(feature = "ssh-audit")]

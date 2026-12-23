@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.sshkeymanager.android.R
@@ -218,6 +221,22 @@ fun strengthLabel(score: Int): Int =
         score == 3 -> R.string.strength_3
         else -> R.string.strength_4
     }
+
+/** A form's main button: full width, with a spinner in place of its text while `busy`. */
+@Composable
+fun BusyButton(text: String, onClick: () -> Unit, busy: Boolean) {
+    Button(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Text(text, textAlign = TextAlign.Center)
+        }
+    }
+}
 
 /**
  * The secondary action of a screen: an outlined button whose edge is the

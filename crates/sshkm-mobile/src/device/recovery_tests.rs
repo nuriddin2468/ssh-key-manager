@@ -95,6 +95,37 @@ fn the_phone_goes_over_to_a_new_recovery_key_with_its_master_password() {
 }
 
 #[test]
+fn a_forgotten_master_password_doesnt_keep_the_phone_from_a_new_recovery_key() {
+    let pair = paired();
+    sync_both(&pair);
+    let old = pair
+        .phone
+        .vault
+        .read(|vault| Ok(vault.share_secret()))
+        .unwrap();
+    let new = renew(&pair.computer);
+    sync_both(&pair);
+    assert!(waits(&pair.phone));
+    pair.phone.vault.lock();
+
+    // Its vault is still under the one before.
+    let open = |key: &SecretString| {
+        pair.phone
+            .vault
+            .recover(key.expose_secret().into(), "new master".into())
+    };
+    assert!(open(&new).is_err());
+    open(&old).unwrap();
+    assert!(waits(&pair.phone));
+    assert!(pair.phone.use_recovery_key("new master".into()).unwrap());
+    assert!(is_under(&pair.phone, &new));
+
+    pair.phone.vault.lock();
+    assert!(open(&old).is_err());
+    pair.phone.vault.unlock("new master".into()).unwrap();
+}
+
+#[test]
 fn a_phone_added_later_has_the_key_already() {
     // The computer's vault was given under its first key: as told by both.
     let pair = paired();

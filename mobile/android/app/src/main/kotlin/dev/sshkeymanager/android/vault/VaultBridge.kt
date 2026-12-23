@@ -37,6 +37,9 @@ interface VaultBridge {
 
     fun unlock(master: String)
 
+    /** Opens the vault with its recovery key; `newMaster` is this phone's master password from then on. */
+    fun recover(recoveryKey: String, newMaster: String)
+
     fun unlockWithDevice(slotId: String, key: ByteArray)
 
     fun lock()
@@ -89,6 +92,8 @@ class RustVaultBridge(private val vault: PhoneVault) : VaultBridge {
     override fun discardReceived() = vault.discardReceived()
 
     override fun unlock(master: String) = vault.unlock(master)
+
+    override fun recover(recoveryKey: String, newMaster: String) = vault.recover(recoveryKey, newMaster)
 
     override fun unlockWithDevice(slotId: String, key: ByteArray) = vault.unlockWithDevice(slotId, key)
 

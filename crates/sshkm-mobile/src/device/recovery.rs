@@ -29,8 +29,8 @@ impl PhoneDevice {
         let switched = self
             .vault
             .rekey(|vault, backups| self.here().switch(vault, &master, backups, &seal))?;
-        // Nothing opens the phone's vault with the recovery key: there is
-        // nothing to tell its user.
+        // The computer that made the key showed it to the user; the phone
+        // says that it went over when it offers its fingerprint slot again.
         let _ = forget_switch(&self.folder);
         Ok(switched != Switched::No)
     }

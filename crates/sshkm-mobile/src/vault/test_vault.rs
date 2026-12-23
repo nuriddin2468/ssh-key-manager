@@ -8,10 +8,10 @@
 //! setting the phone's master password, unlocking and fingerprint unlock are
 //! the real ones.
 
-use sshkm_core::SecretString;
 use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
 use sshkm_core::vault::projects::{ProjectColor, ProjectInput, ProjectMember};
 use sshkm_core::vault::{EntryInput, EntryKind, GenerateOptions, Vault, VaultPaths, generate};
+use sshkm_core::{ExposeSecret, SecretString};
 
 use super::PhoneVault;
 use crate::CoreError;
@@ -29,6 +29,12 @@ impl PhoneVault {
     pub fn receive_test_vault(&self, scratch: &str) -> Result<(), CoreError> {
         let (database, secret) = make(scratch)?;
         self.receive(database, secret)
+    }
+
+    /// Debug builds only: the recovery key the open vault is under, for
+    /// tests to open it with. A computer shows it when it makes the vault.
+    pub fn test_vault_recovery_key(&self) -> Result<String, CoreError> {
+        self.read(|vault| Ok(vault.share_secret().expose_secret().to_owned()))
     }
 }
 

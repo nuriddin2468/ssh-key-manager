@@ -9,7 +9,11 @@ import dev.sshkeymanager.android.biometric.FingerprintException
 import dev.sshkeymanager.android.biometric.PromptException
 import dev.sshkeymanager.android.biometric.PromptText
 import dev.sshkeymanager.android.biometric.Prompter
+import dev.sshkeymanager.android.core.ErrorCode
+import dev.sshkeymanager.android.generator.PasswordTools
 import dev.sshkeymanager.android.ui.UiText
+import dev.sshkeymanager.android.ui.components.newMasterProblem
+import dev.sshkeymanager.android.ui.coreCode
 import dev.sshkeymanager.android.ui.messageFor
 import dev.sshkeymanager.android.vault.VaultSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,33 +21,59 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+/** What the lock screen asks for in place of the master password: the recovery key. */
+enum class Recovery {
+    /** And a new master password. */
+    NEW_MASTER,
+
+    /** Alone: the master password typed was right, and stays. */
+    SAME_MASTER,
+}
+
 data class UnlockState(
     val busy: Boolean = false,
     val error: UiText? = null,
+    /** The master password was right, but the vault's files don't go together: its recovery key opens it. */
+    val mismatch: Boolean = false,
+    /** Set while the screen asks for the recovery key. */
+    val recovery: Recovery? = null,
+    /** The recovery key typed is what's wrong. */
+    val wrongKey: Boolean = false,
 )
 
 /**
  * The lock screen: the master password, or the fingerprint when fingerprint
- * unlock may open the vault. The typed password lives here only until the
- * vault opens or the screen goes.
+ * unlock may open the vault, or the recovery key. What is typed lives here
+ * only until the vault opens or the screen goes.
  */
-class UnlockViewModel(private val session: VaultSession) : ViewModel() {
+class UnlockViewModel(private val session: VaultSession, private val tools: PasswordTools) : ViewModel() {
     val password = TextFieldState()
+    val recoveryKey = TextFieldState()
+    val newMaster = TextFieldState()
+    val repeat = TextFieldState()
+
+    /** The master password that was right when the vault's files didn't go together. */
+    private var right: String? = null
 
     private val state = MutableStateFlow(UnlockState())
     val uiState: StateFlow<UnlockState> = state.asStateFlow()
 
+    /** zxcvbn's score of what is typed, 0 to 4. */
+    fun strength(password: CharSequence): Int = if (password.isEmpty()) 0 else tools.strength(password.toString())
+
     fun unlock() {
         val typed = password.text.toString()
         if (typed.isEmpty() || state.value.busy) return
+        right = null
         state.value = UnlockState(busy = true)
         viewModelScope.launch {
             try {
                 session.unlock(typed)
-                password.clearText()
-                state.value = UnlockState()
+                opened()
             } catch (failure: Exception) {
-                state.value = UnlockState(error = UiText.Res(messageFor(failure)))
+                val mismatch = failure.coreCode == ErrorCode.KEYS_MISMATCH
+                if (mismatch) right = typed
+                state.value = UnlockState(error = UiText.Res(messageFor(failure)), mismatch = mismatch)
             }
         }
     }
@@ -55,7 +85,7 @@ class UnlockViewModel(private val session: VaultSession) : ViewModel() {
             state.value =
                 try {
                     session.unlockWithFingerprint(prompter, text)
-                    password.clearText()
+                    wipe()
                     UnlockState()
                 } catch (failure: PromptException) {
                     when (failure.reason) {
@@ -73,5 +103,61 @@ class UnlockViewModel(private val session: VaultSession) : ViewModel() {
         }
     }
 
-    override fun onCleared() = password.clearText()
+    /**
+     * Asks for the recovery key instead: alone, if the master password still
+     * in its field was right, otherwise with a new one.
+     */
+    fun useRecoveryKey() {
+        if (state.value.busy) return
+        val known = right?.contentEquals(password.text) == true
+        state.value = UnlockState(recovery = if (known) Recovery.SAME_MASTER else Recovery.NEW_MASTER)
+    }
+
+    /** Back to the master password; what was typed goes. */
+    fun useMasterPassword() {
+        if (state.value.busy) return
+        wipe()
+        state.value = UnlockState()
+    }
+
+    /** Opens the vault with the recovery key typed, as `recovery` asked for it. */
+    fun recover(recovery: Recovery) {
+        if (state.value.busy) return
+        val known = right.takeIf { recovery == Recovery.SAME_MASTER }
+        val problem =
+            when {
+                recoveryKey.text.isBlank() -> R.string.recover_empty
+                known == null -> newMasterProblem(newMaster, repeat)
+                else -> null
+            }
+        if (problem != null) {
+            state.value = UnlockState(recovery = recovery, error = UiText.Res(problem))
+            return
+        }
+        val key = recoveryKey.text.toString()
+        val master = known ?: newMaster.text.toString()
+        state.value = UnlockState(busy = true, recovery = recovery)
+        viewModelScope.launch {
+            try {
+                session.recover(key, master)
+                opened()
+            } catch (failure: Exception) {
+                val wrong = failure.coreCode == ErrorCode.WRONG_PASSPHRASE
+                val text = if (wrong) R.string.error_wrong_recovery else messageFor(failure)
+                state.value = UnlockState(recovery = recovery, error = UiText.Res(text), wrongKey = wrong)
+            }
+        }
+    }
+
+    private fun opened() {
+        wipe()
+        state.value = UnlockState()
+    }
+
+    private fun wipe() {
+        right = null
+        listOf(password, recoveryKey, newMaster, repeat).forEach { it.clearText() }
+    }
+
+    override fun onCleared() = wipe()
 }

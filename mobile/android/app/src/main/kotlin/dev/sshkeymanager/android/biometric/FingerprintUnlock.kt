@@ -236,16 +236,17 @@ class FingerprintUnlock(
         return true
     }
 
-    /** The slot doesn't open with the key the app kept, or is no longer in the vault's key slots. */
+    /**
+     * The slot doesn't open with the key the app kept, or opens the vault no
+     * more: it is no longer in the key slots, or holds another recovery key
+     * than the vault is under.
+     */
     private fun slotGone(link: DeviceLink, error: CoreException): Boolean =
         when ((error as? CoreException.Failed)?.code) {
             ErrorCode.WRONG_PASSPHRASE -> true
-            ErrorCode.NOT_FOUND -> {
-                // Also what a missing key slots file says: then it's the vault's
-                // trouble, not the fingerprint's.
-                val info = runCatching { vault.info() }.getOrNull()
-                info?.vaultId != null && link.slotId !in info.deviceSlots
-            }
+            // Also what a missing key slots file says: then it's the vault's
+            // trouble, not the fingerprint's.
+            ErrorCode.NOT_FOUND -> runCatching { vault.info() }.getOrNull()?.vaultId != null
             else -> false
         }
 

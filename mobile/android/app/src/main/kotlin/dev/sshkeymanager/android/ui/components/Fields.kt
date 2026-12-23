@@ -5,6 +5,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
@@ -13,6 +16,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,9 +38,12 @@ import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.unit.dp
 import dev.sshkeymanager.android.R
 
 /**
@@ -177,6 +185,101 @@ fun SecretField(
 }
 
 private const val MASK = "\u2022"
+
+/**
+ * A new master password, typed twice, with how strong it is; `onDone` on the
+ * keyboard's last action. What is wrong with it: [newMasterProblem].
+ */
+@Composable
+fun NewMasterFields(
+    master: TextFieldState,
+    repeat: TextFieldState,
+    /** zxcvbn's score of what is typed, 0 to 4. */
+    strength: (CharSequence) -> Int,
+    enabled: Boolean,
+    onDone: () -> Unit,
+    /** Whether it takes the place of another one. */
+    replacing: Boolean = false,
+) {
+    SecretField(
+        state = master,
+        label = stringResource(if (replacing) R.string.field_master_new else R.string.field_master),
+        enabled = enabled,
+        imeAction = ImeAction.Next,
+    )
+    val text = master.text
+    val score = remember(text) { strength(text) }
+    if (text.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            StrengthMeter(score)
+            Text(
+                text =
+                    if (score < 3) {
+                        stringResource(R.string.setup_weak)
+                    } else {
+                        stringResource(R.string.generator_strength, stringResource(strengthLabel(score)))
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    SecretField(
+        state = repeat,
+        label = stringResource(R.string.field_master_repeat),
+        enabled = enabled,
+        onImeAction = { onDone() },
+    )
+}
+
+/** What keeps the new master password in [NewMasterFields] from being set, if anything. */
+@StringRes
+fun newMasterProblem(master: TextFieldState, repeat: TextFieldState): Int? =
+    when {
+        master.text.isEmpty() -> R.string.setup_empty
+        !master.text.contentEquals(repeat.text) -> R.string.setup_mismatch
+        else -> null
+    }
+
+/**
+ * The vault's recovery key: shown while it is typed, over as many lines as
+ * it takes, to be compared with the copy the user kept. Otherwise as
+ * [SecretField]: a password keyboard, no suggestions, dots for
+ * accessibility services. The keyboard is asked for Latin letters, which a
+ * key is made of: Cyrillic ones that look the same don't open the vault.
+ */
+@Composable
+fun RecoveryKeyField(
+    state: TextFieldState,
+    isError: Boolean,
+    enabled: Boolean,
+    imeAction: ImeAction,
+    onImeAction: KeyboardActionHandler? = null,
+) {
+    val style = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace)
+    OutlinedTextField(
+        state = state,
+        modifier =
+            Modifier.fillMaxWidth().semantics {
+                editableText = AnnotatedString(MASK.repeat(state.text.length))
+            },
+        enabled = enabled,
+        textStyle = style,
+        label = { Text(stringResource(R.string.field_recovery_key)) },
+        placeholder = { Text(stringResource(R.string.recovery_key_placeholder), style = style) },
+        isError = isError,
+        keyboardOptions =
+            KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false,
+                imeAction = imeAction,
+                hintLocales = LocaleList("en"),
+            ),
+        onKeyboardAction = onImeAction,
+        lineLimits = TextFieldLineLimits.MultiLine(),
+    )
+}
 
 /** A plain field of an entry: title, user name, website, notes. */
 @Composable

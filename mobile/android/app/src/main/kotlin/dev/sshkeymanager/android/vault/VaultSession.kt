@@ -65,7 +65,12 @@ sealed interface VaultState {
     /** A vault came from a computer; the phone's master password is next. */
     data object Received : VaultState
 
-    data class Locked(val reason: LockReason, val fingerprint: FingerprintState) : VaultState
+    /** `recoveryOnly`: no master password opens the vault, its key slots file being gone or damaged. */
+    data class Locked(
+        val reason: LockReason,
+        val fingerprint: FingerprintState,
+        val recoveryOnly: Boolean = false,
+    ) : VaultState
 
     data object Unlocked : VaultState
 
@@ -172,10 +177,20 @@ class VaultSession(
         }
 
     /** Opens the vault with the master password; throws `CoreException`. */
-    suspend fun unlock(master: String) =
+    suspend fun unlock(master: String) = openWith(master) { vault.unlock(master) }
+
+    /**
+     * Opens the vault with its recovery key and makes `newMaster` this
+     * phone's master password (it may be the one it has); throws
+     * `CoreException`.
+     */
+    suspend fun recover(recoveryKey: String, newMaster: String) = openWith(newMaster) { vault.recover(recoveryKey, newMaster) }
+
+    /** Runs `open`, after which `master` is the vault's master password, and what follows an unlock with it. */
+    private suspend fun openWith(master: String, open: () -> Unit) =
         withContext(vaultThread) {
             val changed = (state.value as? VaultState.Locked)?.fingerprint == FingerprintState.CHANGED
-            vault.unlock(master)
+            open()
             policy.passwordTyped()
             fingerprint.tidy()
             // One that doesn't go through leaves the vault as it is, open: the
@@ -351,7 +366,8 @@ class VaultSession(
             VaultStatus.MISSING -> VaultState.Missing
             VaultStatus.RECEIVED -> VaultState.Received
             VaultStatus.UNLOCKED -> VaultState.Unlocked
-            VaultStatus.LOCKED -> VaultState.Locked(reason, fingerprintState(info.vaultId))
+            VaultStatus.LOCKED ->
+                VaultState.Locked(reason, fingerprintState(info.vaultId), recoveryOnly = !info.hasMasterPassword)
         }
     }
 

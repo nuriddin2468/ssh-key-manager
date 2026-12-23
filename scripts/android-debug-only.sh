@@ -4,11 +4,12 @@
 #   scripts/android-debug-only.sh debug     everything below is there
 #   scripts/android-debug-only.sh release   none of it is
 #
-# Debug builds can load a made-up vault and made-up hosts and run an SSH
-# server for their own tests (the Rust features `test-vault`, `test-hosts` and
-# `test-server`, and their Kotlin bindings), and check for updates on a test
-# server. The debug check keeps the release one honest: a name that changed
-# would otherwise never be found in a release build either.
+# Debug builds can load a made-up vault (and tell a test its recovery key) and
+# made-up hosts, run an SSH server for their own tests (the Rust features
+# `test-vault`, `test-hosts` and `test-server`, and their Kotlin bindings), and
+# check for updates on a test server. The debug check keeps the release one
+# honest: a name that changed would otherwise never be found in a release build
+# either.
 #
 # Run it after `./gradlew assembleDebug` or `assembleRelease`; one ABI,
 # arm64-v8a, is enough to tell.
@@ -46,10 +47,10 @@ look() {
   fi
 }
 
-for name in receiveTestVault seedTestHosts seedTestServer TestSshServer; do
+for name in receiveTestVault testVaultRecoveryKey seedTestHosts seedTestServer TestSshServer; do
   look "$name" "$bindings"
 done
-for name in receive_test_vault seed_test_hosts seed_test_server testsshserver; do
+for name in receive_test_vault test_vault_recovery_key seed_test_hosts seed_test_server testsshserver; do
   look "$name" "$library"
 done
 # The debug build's test source for the app's own updates

@@ -243,6 +243,7 @@
     <string name="setup_title">Bu telefon uchun asosiy parol qoʻying</string>
     <string name="setup_body">Telefonda omborni ochish uchun uni kiritasiz. U kompyuterlardagi asosiy paroldan farq qilishi mumkin.</string>
     <string name="field_master">Asosiy parol</string>
+    <string name="field_master_new">Yangi asosiy parol</string>
     <string name="field_master_repeat">Asosiy parolni takrorlang</string>
     <string name="setup_mismatch">Parollar mos kelmadi.</string>
     <string name="setup_empty">Asosiy parolni kiriting.</string>
@@ -260,9 +261,19 @@
     <string name="unlock_gone">Barmoq izi bilan ochish bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.</string>
     <string name="error_wrong_master">Asosiy parol notoʻgʻri.</string>
     <string name="error_too_many">Notoʻgʻri parollar juda koʻp. Bir necha soniya kuting va qayta urinib koʻring.</string>
+    <string name="unlock_forgot">Unutdingizmi? Tiklash kalitidan foydalaning</string>
+    <string name="unlock_use_recovery">Tiklash kalitini kiritish</string>
+    <string name="recover_title">Tiklash kaliti bilan kirish</string>
+    <string name="recover_body">Uni kiriting va bu telefon uchun yangi asosiy parol qoʻying.</string>
+    <string name="recover_body_known">Yangi yoki eski kalitni kiriting. Asosiy parol oʻzgarmaydi.</string>
+    <string name="recover_body_only">Bu telefonda omborning asosiy paroli yoʻqoldi. Tiklash kalitini kiriting va yangisini qoʻying.</string>
+    <string name="field_recovery_key">Tiklash kaliti</string>
+    <string name="recover_empty">Tiklash kalitini kiriting.</string>
+    <string name="error_wrong_recovery">Bu tiklash kaliti omborni ochmaydi.</string>
+    <string name="recover_action">Ochish va parolni qoʻyish</string>
     <string name="error_fingerprint_lockout">Barmoq izi bilan urinishlar juda koʻp. Asosiy parolni kiriting.</string>
     <string name="prompt_unlock_title">Omborni ochish</string>
-    <string name="prompt_unlock_cancel">Asosiy parolni kiritish</string>
+    <string name="unlock_use_master">Asosiy parolni kiritish</string>
     <string name="prompt_enable_title">Barmoq izi bilan ochishni yoqish</string>
     <string name="prompt_enable_subtitle">Barmoq izingiz bilan tasdiqlang.</string>
 
@@ -445,7 +456,7 @@
     <!-- Errors -->
     <string name="error_conflict">Ombor shu orada oʻzgardi, shuning uchun bu saqlanmadi. Qayta urinib koʻring.</string>
     <string name="error_storage">Telefon xotirasiga yozib boʻlmadi. Joy boʻshating va qayta urinib koʻring.</string>
-    <string name="error_keys_mismatch">Ombor fayllari bir-biriga mos emas. Ombor kompyuterda ham boʻlsa, ilovani qayta oʻrnating va telefonni yana qoʻshing.</string>
+    <string name="error_keys_mismatch">Ombor fayllari bir-biriga mos emas. Uni tiklash kaliti bilan oching.</string>
     <string name="error_other">Nimadir xato ketdi. Qayta urinib koʻring.</string>
     <string name="pair_again_title">Bu telefonni qayta qoʻshing</string>
     <string name="pair_again_body">Qurilmalaringizdan biri boʻlgan kompyuterda telefon uchun kod koʻrsating va uni shu yerda skanerlang. Telefondagi ombor saqlanib qoladi.</string>

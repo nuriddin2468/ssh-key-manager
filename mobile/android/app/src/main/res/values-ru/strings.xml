@@ -261,6 +261,7 @@
     <string name="setup_title">Задайте мастер-пароль для этого телефона</string>
     <string name="setup_body">Его вы вводите, чтобы открыть хранилище на телефоне. Он может отличаться от мастер-паролей на компьютерах.</string>
     <string name="field_master">Мастер-пароль</string>
+    <string name="field_master_new">Новый мастер-пароль</string>
     <string name="field_master_repeat">Повторите мастер-пароль</string>
     <string name="setup_mismatch">Пароли не совпадают.</string>
     <string name="setup_empty">Введите мастер-пароль.</string>
@@ -278,9 +279,19 @@
     <string name="unlock_gone">Разблокировка отпечатком больше не настроена для этого хранилища. Введите мастер-пароль и снова включите её в настройках.</string>
     <string name="error_wrong_master">Неверный мастер-пароль.</string>
     <string name="error_too_many">Слишком много неверных паролей. Подождите несколько секунд и попробуйте снова.</string>
+    <string name="unlock_forgot">Забыли? Используйте ключ восстановления</string>
+    <string name="unlock_use_recovery">Ввести ключ восстановления</string>
+    <string name="recover_title">Вход по ключу восстановления</string>
+    <string name="recover_body">Введите его и задайте новый мастер-пароль для этого телефона.</string>
+    <string name="recover_body_known">Подойдёт новый или старый. Мастер-пароль тот же.</string>
+    <string name="recover_body_only">На этом телефоне пропал мастер-пароль хранилища. Введите ключ восстановления и задайте новый.</string>
+    <string name="field_recovery_key">Ключ восстановления</string>
+    <string name="recover_empty">Введите ключ восстановления.</string>
+    <string name="error_wrong_recovery">Этот ключ восстановления не подходит.</string>
+    <string name="recover_action">Разблокировать и задать пароль</string>
     <string name="error_fingerprint_lockout">Слишком много попыток с отпечатком. Введите мастер-пароль.</string>
     <string name="prompt_unlock_title">Разблокировать хранилище</string>
-    <string name="prompt_unlock_cancel">Ввести мастер-пароль</string>
+    <string name="unlock_use_master">Ввести мастер-пароль</string>
     <string name="prompt_enable_title">Включить разблокировку отпечатком</string>
     <string name="prompt_enable_subtitle">Подтвердите отпечатком пальца.</string>
 
@@ -465,7 +476,7 @@
     <!-- Errors -->
     <string name="error_conflict">Хранилище тем временем изменилось, поэтому изменения не сохранены. Попробуйте снова.</string>
     <string name="error_storage">Не удалось записать в память телефона. Освободите место и попробуйте снова.</string>
-    <string name="error_keys_mismatch">Файлы хранилища не подходят друг к другу. Если хранилище есть и на компьютере, переустановите приложение и снова добавьте телефон.</string>
+    <string name="error_keys_mismatch">Файлы хранилища не подходят друг к другу. Откройте его ключом восстановления.</string>
     <string name="error_other">Что-то пошло не так. Попробуйте снова.</string>
     <string name="pair_again_title">Добавьте телефон снова</string>
     <string name="pair_again_body">На компьютере, который входит в ваши устройства, покажите код для телефона и отсканируйте его здесь. Хранилище на телефоне останется.</string>

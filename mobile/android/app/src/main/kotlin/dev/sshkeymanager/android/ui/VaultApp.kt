@@ -133,7 +133,7 @@ fun VaultApp(graph: AppGraph) {
                     )
                 }
                 VaultState.Received -> ReceivedThenSetup(graph)
-                is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session) }, prompter)
+                is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session, RustPasswordTools) }, prompter)
                 VaultState.Unlocked -> UnlockedApp(graph, navigator, prompter, keyPrompter)
                 is VaultState.Unreadable -> UnreadableScreen(onRetry = { scope.launch { session.load() } })
             }

@@ -389,6 +389,69 @@ class VaultSessionTest {
         }
 
     @Test
+    fun `the recovery key opens the vault as the master password does`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            f.clock.now += PasswordPolicy.WEEK
+            f.session.appForeground()
+            assertEquals(FingerprintState.WEEKLY, f.fingerprintState())
+            expectCode(ErrorCode.WRONG_PASSPHRASE) { f.session.recover("another key", "new master") }
+            assertEquals(FingerprintState.WEEKLY, f.fingerprintState())
+
+            f.session.recover("recovery-key", "new master")
+            assertEquals(VaultState.Unlocked, f.session.vaultState.value)
+            assertNotNull("the fingerprint stays on", f.links.stored)
+            f.session.lock().join()
+            assertEquals(FingerprintState.READY, f.fingerprintState())
+            expectCode(ErrorCode.WRONG_PASSPHRASE) { f.session.unlock("master") }
+            f.session.unlock("new master")
+        }
+
+    @Test
+    fun `a new recovery key that waits goes in after the one before opened the vault`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            val changes = f.changes
+            f.useRecoveryKey = { master ->
+                assertEquals("new master", master)
+                f.vault.slots.clear()
+                true
+            }
+            f.session.recover("recovery-key", "new master")
+            assertEquals(FingerprintOffer.NEW_KEY, f.session.fingerprintOffer.value)
+            assertNull(f.links.stored)
+            assertEquals(changes + 1, f.changes)
+        }
+
+    @Test
+    fun `a vault without a master password says that only the recovery key opens it`() =
+        scope.runTest {
+            val f = fixture()
+            f.vault.hasMasterPassword = false
+            f.session.load()
+            assertEquals(VaultState.Locked(LockReason.OTHER, FingerprintState.OFF, recoveryOnly = true), f.session.vaultState.value)
+            f.session.recover("recovery-key", "master")
+            f.session.lock().join()
+            f.session.load()
+            assertEquals(VaultState.Locked(LockReason.OTHER, FingerprintState.OFF), f.session.vaultState.value)
+        }
+
+    @Test
+    fun `a slot under another recovery key than the vault turns itself off`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            f.vault.deviceFailure = ErrorCode.NOT_FOUND
+            expectFingerprint(FingerprintException.Reason.GONE, f)
+            assertEquals(FingerprintState.GONE, f.fingerprintState())
+            assertNull(f.links.stored)
+            assertEquals("still in the vault", 1, f.vault.slots.size)
+            // It leaves the vault with the next unlock, and is offered again.
+            f.session.unlock("master")
+            assertEquals(0, f.vault.slots.size)
+            assertEquals(FingerprintOffer.NEW, f.session.fingerprintOffer.value)
+        }
+
+    @Test
     fun `other failures are errors and leave fingerprint unlock on`() =
         scope.runTest {
             val f = fingerprintOn()

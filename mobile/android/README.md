@@ -178,6 +178,10 @@ master password.
   invalidated (or its key or slot is gone), the app says so, removes the
   slot once the master password opened the vault, and offers to turn it on
   again. Any other failure is an error, and fingerprint unlock stays on.
+- **The recovery key** opens the vault too, from "Forgot it?" on the lock
+  screen, and sets a new master password for this phone. Where the master
+  password was right but the vault's files don't go together, the key is all
+  it asks for; where `vault.keys` is gone or damaged, it is the only way in.
 - **The master password stays required** after the phone restarts and once
   a week, even with fingerprint unlock on; fingerprint unlock itself checks
   this, and the lock screen says it again when the app comes back.

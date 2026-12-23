@@ -10,6 +10,8 @@ import android.security.keystore.KeyProperties
 import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,10 +22,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.input.ImeAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.SecretClipboard
+import dev.sshkeymanager.android.ui.components.NoKeyboardLearning
+import dev.sshkeymanager.android.ui.components.RecoveryKeyField
 import dev.sshkeymanager.android.vault.Deadline
 import dev.sshkeymanager.android.vault.VaultState
 import java.security.GeneralSecurityException
@@ -100,6 +105,31 @@ class SecurityTest {
         field.performTextInput("hunter2")
         val text = field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
         assertEquals("•".repeat(7), text)
+    }
+
+    @Test
+    fun theRecoveryKeysFieldIsASecretOneToo() {
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                val key = rememberTextFieldState()
+                NoKeyboardLearning(onInput = {}) {
+                    RecoveryKeyField(key, isError = false, enabled = true, imeAction = ImeAction.Next)
+                }
+            }
+        }
+        val field = compose.onNode(hasSetTextAction())
+        field.performClick()
+        compose.waitForIdle()
+        val info = focusedEditorInfo()
+        assertEquals(InputType.TYPE_TEXT_VARIATION_PASSWORD, info.inputType and InputType.TYPE_MASK_VARIATION)
+        assertTrue(info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
+        assertTrue(info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT == 0)
+        assertEquals(EditorInfo.IME_ACTION_NEXT, info.imeOptions and EditorInfo.IME_MASK_ACTION)
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0)
+        assertEquals("en", info.hintLocales?.get(0)?.language)
+        field.performTextInput("ABCD-EFGH")
+        val text = field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals("•".repeat(9), text)
     }
 
     @Test

@@ -248,6 +248,7 @@
     <string name="setup_title">Set a master password for this phone</string>
     <string name="setup_body">You enter it to open the vault on this phone. It can differ from your computers’ master passwords.</string>
     <string name="field_master">Master password</string>
+    <string name="field_master_new">New master password</string>
     <string name="field_master_repeat">Repeat master password</string>
     <string name="setup_mismatch">The passwords don’t match.</string>
     <string name="setup_empty">Enter a master password.</string>
@@ -265,9 +266,20 @@
     <string name="unlock_gone">Fingerprint unlock is no longer set up for this vault. Enter your master password, then turn it on again in Settings.</string>
     <string name="error_wrong_master">Wrong master password.</string>
     <string name="error_too_many">Too many wrong passwords. Wait a few seconds, then try again.</string>
+    <string name="unlock_forgot">Forgot it? Use the recovery key</string>
+    <string name="unlock_use_recovery">Use recovery key</string>
+    <string name="recover_title">Use your recovery key</string>
+    <string name="recover_body">Enter it and set a new master password for this phone.</string>
+    <string name="recover_body_known">Enter the new or the old one. The master password stays the same.</string>
+    <string name="recover_body_only">The vault lost its master password on this phone. Enter the recovery key and set a new one.</string>
+    <string name="field_recovery_key">Recovery key</string>
+    <string name="recovery_key_placeholder" translatable="false">XXXX-XXXX-XXXX-…</string>
+    <string name="recover_empty">Enter the recovery key.</string>
+    <string name="error_wrong_recovery">This recovery key doesn’t open the vault.</string>
+    <string name="recover_action">Unlock and set password</string>
     <string name="error_fingerprint_lockout">Too many tries with the fingerprint. Use your master password.</string>
     <string name="prompt_unlock_title">Unlock the vault</string>
-    <string name="prompt_unlock_cancel">Use master password</string>
+    <string name="unlock_use_master">Use master password</string>
     <string name="prompt_enable_title">Turn on fingerprint unlock</string>
     <string name="prompt_enable_subtitle">Confirm with your fingerprint.</string>
 
@@ -450,7 +462,7 @@
     <!-- Errors -->
     <string name="error_conflict">The vault changed meanwhile, so this wasn’t saved. Try again.</string>
     <string name="error_storage">Couldn’t write to the phone’s storage. Free up some space and try again.</string>
-    <string name="error_keys_mismatch">This vault’s files don’t go together. If a computer has the vault too, reinstall the app and add this phone again.</string>
+    <string name="error_keys_mismatch">This vault’s files don’t go together. Open it with your recovery key.</string>
     <string name="error_other">Something went wrong. Try again.</string>
     <string name="pair_again_title">Add this phone again</string>
     <string name="pair_again_body">On a computer that’s one of your devices, show a code for a phone, then scan it here. This phone keeps its vault.</string>

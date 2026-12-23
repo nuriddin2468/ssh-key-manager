@@ -74,6 +74,35 @@ class VaultFlowTest {
     }
 
     @Test
+    fun unlockWithTheRecoveryKey() {
+        openWithTestVault()
+        val key = fresh.app.graph.phoneVault.testVaultRecoveryKey()
+        compose.onNodeWithContentDescription(string(R.string.action_lock)).performClick()
+        waitFor(string(R.string.unlock_title))
+        compose.waitUntil(5_000) { !fresh.app.graph.vault.isUnlocked() }
+
+        // Back goes to the master password, not out of the app.
+        compose.onNodeWithText(string(R.string.unlock_forgot)).performScrollTo().performClick()
+        waitFor(string(R.string.recover_title))
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor(string(R.string.unlock_title))
+        compose.onNodeWithText(string(R.string.unlock_forgot)).performScrollTo().performClick()
+
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextInput("0000-0000")
+        fields[1].performTextInput("another master password")
+        fields[2].performTextInput("another master password")
+        compose.onNodeWithText(string(R.string.recover_action)).performScrollTo().performClick()
+        waitFor(string(R.string.error_wrong_recovery))
+
+        // As pasted, with the line break after it.
+        fields[0].performTextReplacement(key + "\n")
+        compose.onNodeWithText(string(R.string.recover_action)).performScrollTo().performClick()
+        waitFor("GitHub")
+        fresh.app.graph.phoneVault.verifyMasterPassword("another master password")
+    }
+
+    @Test
     fun anEntrysPasswordIsShownOnlyWhenAsked() {
         openWithTestVault()
         compose.onNodeWithText("GitHub").performClick()

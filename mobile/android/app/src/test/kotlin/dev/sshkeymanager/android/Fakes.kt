@@ -52,6 +52,13 @@ fun failed(code: ErrorCode) = CoreException.Failed(code, "test")
 /** The core's vault, in memory: one master password, slots, logins. */
 class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     var master = "master"
+    var recoveryKey = "recovery-key"
+
+    /** Set while the vault's files don't go together: only the recovery key opens it. */
+    var mismatch = false
+
+    /** Cleared when the key slots file is gone: only the recovery key opens it. */
+    var hasMasterPassword = true
     val slots = mutableMapOf<String, ByteArray>()
     val logins = linkedMapOf<String, Login>()
     val notes = mutableMapOf<String, String>()
@@ -72,7 +79,15 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
         if (status != VaultStatus.UNLOCKED) throw failed(ErrorCode.VAULT_LOCKED)
     }
 
-    override fun info() = VaultInfo(status, if (status == VaultStatus.MISSING || status == VaultStatus.RECEIVED) null else "vault-1", slots.keys.toList())
+    override fun info(): VaultInfo {
+        val here = status != VaultStatus.MISSING && status != VaultStatus.RECEIVED
+        return VaultInfo(
+            status = status,
+            vaultId = if (here && hasMasterPassword) "vault-1" else null,
+            hasMasterPassword = here && hasMasterPassword,
+            deviceSlots = slots.keys.toList(),
+        )
+    }
 
     var receivedVault: ReceivedVault? = null
 
@@ -91,7 +106,17 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     }
 
     override fun unlock(master: String) {
+        if (!hasMasterPassword) throw failed(ErrorCode.NOT_FOUND)
         if (master != this.master) throw failed(ErrorCode.WRONG_PASSPHRASE)
+        if (mismatch) throw failed(ErrorCode.KEYS_MISMATCH)
+        status = VaultStatus.UNLOCKED
+    }
+
+    override fun recover(recoveryKey: String, newMaster: String) {
+        if (recoveryKey != this.recoveryKey) throw failed(ErrorCode.WRONG_PASSPHRASE)
+        master = newMaster
+        mismatch = false
+        hasMasterPassword = true
         status = VaultStatus.UNLOCKED
     }
 

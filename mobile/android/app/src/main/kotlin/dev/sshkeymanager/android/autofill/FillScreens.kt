@@ -53,6 +53,7 @@ import dev.sshkeymanager.android.biometric.SystemPrompter
 import dev.sshkeymanager.android.core.FillRefusal
 import dev.sshkeymanager.android.core.FillOffer
 import dev.sshkeymanager.android.core.Login
+import dev.sshkeymanager.android.generator.RustPasswordTools
 import dev.sshkeymanager.android.logins.Monogram
 import dev.sshkeymanager.android.ui.components.ContentMaxWidth
 import dev.sshkeymanager.android.ui.components.EmptyState
@@ -91,7 +92,7 @@ fun FillApp(graph: AppGraph, viewModel: FillViewModel, onFilled: (Filled) -> Boo
                 VaultState.Loading -> Unit
                 VaultState.Missing, VaultState.Received, is VaultState.Unreadable ->
                     Message(stringResource(R.string.autofill_no_vault_title), stringResource(R.string.autofill_no_vault_body), onCancel)
-                is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session) }, prompter)
+                is VaultState.Locked -> UnlockScreen(current, viewModel { UnlockViewModel(session, RustPasswordTools) }, prompter)
                 VaultState.Unlocked ->
                     if (empty) {
                         Message(null, stringResource(R.string.autofill_nothing_to_fill), onCancel)

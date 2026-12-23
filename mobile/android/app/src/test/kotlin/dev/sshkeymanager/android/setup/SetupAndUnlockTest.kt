@@ -11,6 +11,8 @@ import dev.sshkeymanager.android.generator.PasswordTools
 import dev.sshkeymanager.android.core.PasswordOptions
 import dev.sshkeymanager.android.promptText
 import dev.sshkeymanager.android.ui.UiText
+import dev.sshkeymanager.android.unlock.Recovery
+import dev.sshkeymanager.android.unlock.UnlockState
 import dev.sshkeymanager.android.unlock.UnlockViewModel
 import dev.sshkeymanager.android.vault.VaultState
 import kotlinx.coroutines.CoroutineScope
@@ -61,7 +63,7 @@ class SetupAndUnlockTest {
         runTest(main.dispatcher) {
             val f = fixture(VaultStatus.LOCKED)
             f.session.load()
-            val model = UnlockViewModel(f.session)
+            val model = UnlockViewModel(f.session, Tools)
             model.password.setTextAndPlaceCursorAtEnd("wrong")
             model.unlock()
             assertEquals(UiText.Res(R.string.error_wrong_master), model.uiState.value.error)
@@ -74,6 +76,73 @@ class SetupAndUnlockTest {
             assertNull(model.uiState.value.error)
         }
 
+    private fun UnlockViewModel.typed() = listOf(password, recoveryKey, newMaster, repeat).map { it.text.toString() }
+
+    @Test
+    fun `the recovery key comes with a new master password`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            val model = UnlockViewModel(f.session, Tools)
+            model.password.setTextAndPlaceCursorAtEnd("forgotten")
+            model.unlock()
+            assertEquals(false, model.uiState.value.mismatch)
+            model.useRecoveryKey()
+            assertEquals(UnlockState(recovery = Recovery.NEW_MASTER), model.uiState.value)
+
+            fun error() = model.uiState.value.error
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(UiText.Res(R.string.recover_empty), error())
+            model.recoveryKey.setTextAndPlaceCursorAtEnd("another key")
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(UiText.Res(R.string.setup_empty), error())
+            model.newMaster.setTextAndPlaceCursorAtEnd("new")
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(UiText.Res(R.string.setup_mismatch), error())
+            assertEquals(false, model.uiState.value.wrongKey)
+            model.repeat.setTextAndPlaceCursorAtEnd("new")
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(UiText.Res(R.string.error_wrong_recovery), error())
+            assertEquals(true, model.uiState.value.wrongKey)
+            assertEquals(Recovery.NEW_MASTER, model.uiState.value.recovery)
+
+            model.recoveryKey.setTextAndPlaceCursorAtEnd("recovery-key")
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(VaultState.Unlocked, f.session.vaultState.value)
+            assertEquals("new", f.vault.master)
+            assertEquals(UnlockState(), model.uiState.value)
+            assertEquals(List(4) { "" }, model.typed())
+        }
+
+    @Test
+    fun `files that don't go together need the recovery key alone`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            f.vault.mismatch = true
+            val model = UnlockViewModel(f.session, Tools)
+            model.password.setTextAndPlaceCursorAtEnd("master")
+            model.unlock()
+            assertEquals(UnlockState(error = UiText.Res(R.string.error_keys_mismatch), mismatch = true), model.uiState.value)
+
+            // Another one typed since isn't known to be right.
+            model.password.setTextAndPlaceCursorAtEnd("master2")
+            model.useRecoveryKey()
+            assertEquals(Recovery.NEW_MASTER, model.uiState.value.recovery)
+            model.useMasterPassword()
+            assertEquals(UnlockState(), model.uiState.value)
+            assertEquals(List(4) { "" }, model.typed())
+
+            model.password.setTextAndPlaceCursorAtEnd("master")
+            model.unlock()
+            model.useRecoveryKey()
+            assertEquals(Recovery.SAME_MASTER, model.uiState.value.recovery)
+            model.recoveryKey.setTextAndPlaceCursorAtEnd("recovery-key")
+            model.recover(Recovery.SAME_MASTER)
+            assertEquals(VaultState.Unlocked, f.session.vaultState.value)
+            assertEquals("master", f.vault.master)
+        }
+
     @Test
     fun `a cancelled prompt is no error, a locked-out sensor points to the master password`() =
         runTest(main.dispatcher) {
@@ -82,7 +151,7 @@ class SetupAndUnlockTest {
             f.session.unlock("master")
             f.session.enableFingerprint(FakePrompter(), promptText)
             f.session.lock()
-            val model = UnlockViewModel(f.session)
+            val model = UnlockViewModel(f.session, Tools)
             model.unlockWithFingerprint(FakePrompter(PromptException(PromptException.Reason.CANCELLED)), promptText)
             assertNull(model.uiState.value.error)
             model.unlockWithFingerprint(FakePrompter(PromptException(PromptException.Reason.LOCKED_OUT)), promptText)

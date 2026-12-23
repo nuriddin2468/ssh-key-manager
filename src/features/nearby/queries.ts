@@ -41,8 +41,12 @@ export const nearbyKeys = {
   devices: ['nearby', 'devices'] as const,
   /** Under `devices`, so the devices' event refreshes it too. */
   lost: ['nearby', 'devices', 'lost'] as const,
-  /** As `lost`. */
+  /** As `lost`, like the next two: the others' keys and the devices removed are in the vault. */
   losses: ['nearby', 'devices', 'losses'] as const,
+  lostKeys: (device: string) => ['nearby', 'devices', 'lostKeys', device] as const,
+  removed: ['nearby', 'devices', 'removed'] as const,
+  /** Under `devices` too: marking one lost may say that it has the folder. */
+  vaultFolder: ['nearby', 'devices', 'vaultFolder'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
   history: ['nearby', 'history'] as const,
   record: (id: string) => ['nearby', 'history', id] as const,
@@ -75,12 +79,42 @@ export function useMyDevices() {
   });
 }
 
-/** Phones marked lost whose SSH key this computer hasn't taken off its servers yet. */
-export function useLostPhones() {
+/** The devices marked lost that this computer isn't done with yet. */
+export function useLostDevices() {
   const unlocked = useVaultStatus().data?.state === 'unlocked';
   return useQuery({
     queryKey: nearbyKeys.lost,
-    queryFn: api.nearbyLostPhones,
+    queryFn: api.nearbyLostDevices,
+    enabled: unlocked,
+  });
+}
+
+/** The SSH keys of `device`, lost or about to be, and which of them the user's others need. */
+export function useLostKeys(device: string) {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.lostKeys(device),
+    queryFn: () => api.nearbyLostKeys(device),
+    enabled: unlocked,
+  });
+}
+
+/** The devices removed from the user's that can still be marked lost. */
+export function useRemovedDevices() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.removed,
+    queryFn: api.nearbyRemovedDevices,
+    enabled: unlocked,
+  });
+}
+
+/** Where the vault's file is, as far as who else may have it goes. */
+export function useVaultFolder() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.vaultFolder,
+    queryFn: api.nearbyVaultFolder,
     enabled: unlocked,
   });
 }

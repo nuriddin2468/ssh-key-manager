@@ -20,6 +20,7 @@ pub mod key_rotation;
 pub mod keys;
 pub mod known_hosts;
 pub mod leaks;
+pub mod lost_keys;
 pub mod nearby;
 pub mod projects;
 pub mod quick;

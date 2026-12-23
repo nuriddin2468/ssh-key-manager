@@ -1,5 +1,6 @@
-// A phone's SSH key on this computer's servers (docs/mobile.md, step J):
-// which hosts to tick, and what changing one did.
+// A device's SSH key on this computer's servers: a phone's to put on them
+// (docs/mobile.md, step J), a lost one's to take off. Which hosts to tick,
+// and what changing one did.
 
 import type { HostEntry } from '@/bindings/HostEntry';
 import type { ServerKeys } from '@/bindings/ServerKeys';
@@ -47,7 +48,7 @@ export function serverChoices(hosts: readonly HostEntry[]): ServerChoice[] {
 export const suggested = (choices: readonly ServerChoice[]) =>
   new Set(choices.filter((choice) => !choice.phoneCannot).map((choice) => choice.alias));
 
-/** A phone key going onto a host, or coming off it. */
+/** A key going onto a host, or coming off it. */
 export type Change = 'add' | 'remove';
 
 /** What changing a host did. */
@@ -67,6 +68,14 @@ export type HostOutcome =
   | { kind: 'server'; output: string }
   /** The phone's record has another key than the one shown: nothing changed. */
   | { kind: 'keyChanged' }
+  /** Taking keys off: this computer signs in to `host`, the same account, with one of them, named `key`. */
+  | { kind: 'lostKey'; host: string; key: string }
+  /** `ssh` didn't say which key let this computer in to `host`. */
+  | { kind: 'unknownKey'; host: string }
+  /** Taking keys off: one is still in the file read back after it. */
+  | { kind: 'left' }
+  /** Another of the user's devices turned out to have the key, or may have it. */
+  | { kind: 'shared' }
   /** The command failed outright. */
   | { kind: 'error'; message: string };
 
@@ -82,6 +91,12 @@ export function outcomeOf(change: Change, result: ServerKeys): HostOutcome {
   if (change === 'add') return { kind: result.changed ? 'added' : 'present' };
   return { kind: result.changed ? 'removed' : 'absent' };
 }
+
+/** The hosts of a run that are still to be done. */
+export const failedHosts = (outcomes: Readonly<Record<string, HostOutcome>> | null) =>
+  Object.entries(outcomes ?? {})
+    .filter(([, outcome]) => outcome.kind !== 'running' && !settled(outcome))
+    .map(([alias]) => alias);
 
 /** The outcomes that leave nothing to do on the host. */
 export const settled = (outcome: HostOutcome | undefined) =>

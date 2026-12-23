@@ -232,7 +232,8 @@ Done in the phone key pull request (design agreed on 2026-12-02):
 **Left for the P2P roadmap (own-device step 6), not in J:** renewing the own-device key by
 itself, handed to the user's other devices inside a sync, each of which asks its user once
 about the loss (built since: `own-key/1`, "Renewing the shared key" in
-[SECURITY.md](../SECURITY.md)), and "Device lost" for computers.
+[SECURITY.md](../SECURITY.md)), and "Device lost" for computers (built since: one dialog
+for both, `LostDeviceDialog.tsx`; "A lost device's SSH keys" there).
 
 ### K. Release
 

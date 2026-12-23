@@ -258,6 +258,14 @@ impl Vault {
         Ok(true)
     }
 
+    /// The devices removed and not marked lost, which still can be: those
+    /// whose tombstone kept their name (older versions keep none).
+    pub fn removed_devices(&self) -> Vec<OwnDevice> {
+        devices_that(&self.db, |stored| {
+            stored.removed.is_some() && stored.lost().is_none() && !stored.name.is_empty()
+        })
+    }
+
     /// The records to send to another own device, tombstones too: no more
     /// than it takes ([`MAX_RECORDS`]), the lost devices first, then the
     /// user's devices, then the removed ones, the latest first.
@@ -451,6 +459,11 @@ impl Vault {
 
 /// [`Vault::own_devices`] of the vault in `db`.
 pub(super) fn devices_in(db: &Database) -> Vec<OwnDevice> {
+    devices_that(db, |stored| stored.removed.is_none())
+}
+
+/// The devices of `db` whose record is as `wanted`, by name.
+fn devices_that(db: &Database, wanted: impl Fn(&Stored) -> bool) -> Vec<OwnDevice> {
     let mut devices: Vec<OwnDevice> = db
         .meta
         .custom_data
@@ -458,7 +471,7 @@ pub(super) fn devices_in(db: &Database) -> Vec<OwnDevice> {
         .filter_map(|(key, item)| {
             let key = key.strip_prefix(DEVICE_PREFIX)?;
             let stored = stored(key, item)?;
-            stored.removed.is_none().then(|| OwnDevice {
+            wanted(&stored).then(|| OwnDevice {
                 key: key.to_owned(),
                 kind: stored.kind(),
                 ssh_key: stored.ssh_key(),
@@ -690,7 +703,9 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
 ///   same device stays removed; the loss tells of its key).
 /// - The loss of a device that is the user's here waits for the user.
 /// - A plain tombstone removes a device here unless this device's user
-///   added it after that removal (it was added again).
+///   added it after that removal (it was added again). Another device's
+///   changes neither its name nor its kind, and older versions keep none of
+///   its SSH keys: it may be in use all the same, so they stay known.
 /// - Of a device's records, the one changed later wins; at the same second
 ///   its own, or else the greater JSON, so both computers pick the same. Its
 ///   name and kind change only when it sent the record itself.
@@ -710,8 +725,22 @@ fn taken(
         return None;
     }
     if let Some(removed) = &incoming.removed {
-        let again = added.is_some_and(|added| time(removed) < time(added));
-        return (!again).then_some(incoming);
+        if added.is_some_and(|added| time(removed) < time(added)) {
+            return None;
+        }
+        // No tombstone of the app's has it, and what is added below has to fit.
+        incoming.added.clear();
+        if !itself {
+            incoming.name.clone_from(&mine.name);
+            incoming.kind.clone_from(&mine.kind);
+        }
+        let told = incoming
+            .ssh_keys()
+            .is_some_and(|told| !told.keys.is_empty());
+        if !told && incoming.ssh_key().is_none() {
+            incoming.rest.extend(mine.known_keys());
+        }
+        return Some(incoming);
     }
     let later = match time(&incoming.modified).cmp(&time(&mine.modified)) {
         std::cmp::Ordering::Greater => true,
@@ -993,6 +1022,90 @@ mod tests {
                 .unwrap()
         );
         assert!(!here.is_own_device(&laptop));
+    }
+
+    #[test]
+    fn a_removed_device_can_still_be_marked_lost_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (laptop, old) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        here.add_own_device(&laptop, "Laptop").unwrap();
+        assert_eq!(here.removed_devices().len(), 0);
+        here.remove_own_device(&laptop.to_string()).unwrap();
+        // An older version's says nothing but that it was removed.
+        let nameless = tombstone(&from_now(-60));
+        assert!(here.merge_as_sent(&[record(&old, &nameless)]).unwrap());
+        let removed = here.removed_devices();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].name, "Laptop");
+
+        assert!(here.mark_lost(&laptop.to_string()).unwrap().is_some());
+        assert_eq!(here.removed_devices().len(), 0);
+        assert_eq!(here.lost_devices()[0].name, "Laptop");
+    }
+
+    #[test]
+    fn a_removal_another_device_sends_keeps_the_name_and_keys_known_here() {
+        const KEY: &str =
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let other = Identity::generate().unwrap().public();
+        let past = from_now(-600);
+        let keys = format!(r#""sshKeys":[{{"key":"{KEY}","name":"id_work"}}]"#);
+        let now = from_now(0);
+        let renamed = format!(
+            r#"{{"name":"Laptop","kind":"phone","modified":"{now}","removed":"{now}","sshKeys":[]}}"#
+        );
+        for sent in [tombstone(&now), renamed] {
+            let desktop = Identity::generate().unwrap().public();
+            let told =
+                format!(r#"{{"name":"Desktop","added":"{past}","modified":"{past}",{keys}}}"#);
+            assert!(here.merge_as_sent(&[record(&desktop, &told)]).unwrap());
+            let records = [record(&desktop, &sent)];
+            assert!(
+                here.merge_own_devices(&records, &other, &UserAdded::new())
+                    .unwrap()
+            );
+            let removed = here.removed_devices();
+            let gone = removed.iter().find(|gone| gone.key == desktop.to_string());
+            let gone = gone.unwrap();
+            assert_eq!(
+                (gone.name.as_str(), gone.kind),
+                ("Desktop", DeviceKind::Computer)
+            );
+            let told = gone.ssh_keys.as_ref().unwrap();
+            assert_eq!(told.keys[0].public_key, KEY);
+        }
+    }
+
+    #[test]
+    fn a_removal_as_long_as_a_record_may_be_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (desktop, other) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        let now = from_now(0);
+        for field in ["added", "later"] {
+            here.add_own_device(&desktop, "Desktop").unwrap();
+            let record_of = |filler: &str| {
+                let json =
+                    format!(r#"{{"{field}":"{filler}","modified":"{now}","removed":"{now}"}}"#);
+                record(&desktop, &json)
+            };
+            let room = MAX_RECORD - record_of("").record.len();
+            let full = [record_of(&"x".repeat(room))];
+            assert!(check_records(&full).is_ok());
+            let taken = here.merge_own_devices(&full, &other, &UserAdded::new());
+            assert!(taken.unwrap(), "{field}");
+            assert_eq!(here.removed_devices()[0].name, "Desktop");
+            assert!(check_records(&here.device_records()).is_ok());
+        }
     }
 
     #[test]

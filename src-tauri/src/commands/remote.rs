@@ -125,7 +125,7 @@ pub fn read_server_keys(
                 "a phone's key goes on with the vault open",
             ));
         }
-        ServerKeysAction::Remove { public_key } => KeysChange::Remove(key_blob(public_key)?),
+        ServerKeysAction::Remove { public_key } => KeysChange::Remove(vec![key_blob(public_key)?]),
     };
     change_server_keys(state, alias, &change, secrets)
 }
@@ -136,8 +136,8 @@ pub enum KeysChange {
     None,
     /// Add this key line (checked already).
     Install(String),
-    /// Remove every line with this base64 blob.
-    Remove(String),
+    /// Remove every line with one of these base64 blobs.
+    Remove(Vec<String>),
 }
 
 /// `line` as one plain public key line to install: no options, no line
@@ -155,17 +155,34 @@ pub fn change_server_keys(
     change: &KeysChange,
     secrets: Secrets,
 ) -> AppResult<ServerKeys> {
+    change_server_keys_with(state, alias, change, secrets, &[])
+}
+
+/// [`change_server_keys`] with more `options` for `ssh`.
+pub fn change_server_keys_with(
+    state: &AppState,
+    alias: &str,
+    change: &KeysChange,
+    secrets: Secrets,
+    options: &[&str],
+) -> AppResult<ServerKeys> {
     check_alias(alias)?;
     let (change_script, input) = match change {
         KeysChange::None => (String::new(), None),
         KeysChange::Install(line) => (format!("sh -c '{INSTALL_SCRIPT}'; "), Some(line.clone())),
-        KeysChange::Remove(blob) => (format!("sh -c '{REMOVE_SCRIPT}'; "), Some(blob.clone())),
+        KeysChange::Remove(blobs) => {
+            let blobs = blobs.join(" ");
+            if blobs.len() > MAX_REMOVED {
+                return Err(AppError::invalid("too many keys to remove at once"));
+            }
+            (format!("sh -c '{REMOVE_SCRIPT}'; "), Some(blobs))
+        }
     };
     let remote = format!("{change_script}sh -c '{READ_SCRIPT}'");
     let run = run_ssh(
         state,
         alias,
-        COMMAND_ONLY,
+        &[options, COMMAND_ONLY].concat(),
         &[&remote],
         secrets,
         input.map(|line| format!("{line}\n").into_bytes()),
@@ -235,7 +252,7 @@ fn split_read(stdout: &str) -> (&str, Read<'_>) {
 
 /// The base64 blob of a one-line public key (`<type> <base64> [comment]`),
 /// checked to be a key.
-fn key_blob(public_key: &str) -> AppResult<String> {
+pub(super) fn key_blob(public_key: &str) -> AppResult<String> {
     let key = PublicKey::from_openssh(public_key.trim())
         .map_err(|e| AppError::invalid(format!("not a public key: {e}")))?;
     let line = key
@@ -503,11 +520,15 @@ const INSTALL_SCRIPT: &str = concat!(
     "echo sshkm:added",
 );
 
-/// Run by the server's `sh` with a key's base64 blob on stdin; one line as
-/// [`INSTALL_SCRIPT`] is.
+/// Most bytes of base64 blobs one [`REMOVE_SCRIPT`] takes: they go to `awk` as
+/// one argument, which Linux holds to 128 KiB.
+const MAX_REMOVED: usize = 96 * 1024;
+
+/// Run by the server's `sh` with keys' base64 blobs on stdin, one line with
+/// spaces between them; one line as [`INSTALL_SCRIPT`] is.
 ///
-/// It removes every line that has the blob as a field, so with any options
-/// or comment, and keeps commented-out lines. The new file is written next
+/// It removes every line that has one of them as a field, so with any options
+/// or comment, or a Windows line end, and keeps commented-out lines. The new file is written next
 /// to the old one with its mode (`cp -p`) and renamed over it; behind a
 /// symbolic link it is written in place, so the link stays.
 const REMOVE_SCRIPT: &str = concat!(
@@ -516,13 +537,15 @@ const REMOVE_SCRIPT: &str = concat!(
     "cd || exit 1; ",
     "f=.ssh/authorized_keys; ",
     "[ -f \"$f\" ] || { echo sshkm:absent; exit 0; }; ",
-    "awk -v b=\"$b\" ",
-    "\"/^[ \\t]*#/ { next } { for (i = 1; i <= NF; i++) if (\\$i == b) n++ } END { exit (n ? 0 : 1) }\" ",
+    "awk -F \"[ \\t\\r]+\" -v b=\"$b\" ",
+    "\"BEGIN { n = split(b, k); for (i = 1; i <= n; i++) g[k[i]] = 1; n = 0 } ",
+    "/^[ \\t]*#/ { next } { for (i = 1; i <= NF; i++) if (\\$i in g) n++ } END { exit (n ? 0 : 1) }\" ",
     "\"$f\"; ",
     "s=$?; [ $s -ne 1 ] || { echo sshkm:absent; exit 0; }; [ $s -eq 0 ] || exit 1; ",
     "t=\"$f.sshkm-$$\"; ",
-    "cp -p \"$f\" \"$t\" && awk -v b=\"$b\" ",
-    "\"/^[ \\t]*#/ { print; next } { for (i = 1; i <= NF; i++) if (\\$i == b) next; print }\" ",
+    "cp -p \"$f\" \"$t\" && awk -F \"[ \\t\\r]+\" -v b=\"$b\" ",
+    "\"BEGIN { n = split(b, k); for (i = 1; i <= n; i++) g[k[i]] = 1 } ",
+    "/^[ \\t]*#/ { print; next } { for (i = 1; i <= NF; i++) if (\\$i in g) next; print }\" ",
     "\"$f\" > \"$t\" && ",
     "if [ -L \"$f\" ]; then cat \"$t\" > \"$f\" && rm -f \"$t\"; else mv -f \"$t\" \"$f\"; fi ",
     "|| { rm -f \"$t\"; exit 1; }; ",
@@ -891,6 +914,39 @@ mod tests {
             assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
 
             assert_eq!(remove(home.path(), blob()), (true, "sshkm:absent".into()));
+        }
+
+        #[test]
+        fn removes_a_key_at_a_windows_line_end() {
+            let home = tempfile::tempdir().unwrap();
+            let dir = home.path().join(".ssh");
+            fs::create_dir(&dir).unwrap();
+            let file = dir.join("authorized_keys");
+            let kept = format!("# {KEY}\r\nssh-ed25519 {}AAAA bob\r\n", blob());
+            fs::write(&file, format!("{KEY}\r\n{kept}\t{KEY}\t\r\n")).unwrap();
+            assert_eq!(remove(home.path(), blob()), (true, "sshkm:removed".into()));
+            assert_eq!(fs::read_to_string(&file).unwrap(), kept);
+            assert_eq!(remove(home.path(), blob()), (true, "sshkm:absent".into()));
+        }
+
+        #[test]
+        fn removes_the_lines_of_several_keys_at_once() {
+            let home = tempfile::tempdir().unwrap();
+            let dir = home.path().join(".ssh");
+            fs::create_dir(&dir).unwrap();
+            let file = dir.join("authorized_keys");
+            // One that only begins as a lost one stays.
+            let kept = format!("ssh-ed25519 {}AAAA bob\n# ssh-rsa BBBB old\n", blob());
+            fs::write(
+                &file,
+                format!("{KEY} alice\n{kept}ssh-rsa BBBB+/== carol\n"),
+            )
+            .unwrap();
+
+            let both = format!("CCCC {} BBBB+/==", blob());
+            assert_eq!(remove(home.path(), &both), (true, "sshkm:removed".into()));
+            assert_eq!(fs::read_to_string(&file).unwrap(), kept);
+            assert_eq!(remove(home.path(), &both), (true, "sshkm:absent".into()));
         }
 
         #[test]

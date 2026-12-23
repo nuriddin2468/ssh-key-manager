@@ -335,7 +335,14 @@ export type RemovalBlock =
   /** The old key was not in the server's `authorized_keys`. */
   | { kind: 'notOnServer' }
   /** Another alias reaches the same account and still needs the old key. */
-  | { kind: 'sharedAccount'; alias: string };
+  | { kind: 'sharedAccount'; alias: string }
+  /** Others of the user's computers said they have the old key: they may sign in with it. */
+  | { kind: 'otherComputers'; names: readonly string[] }
+  /** One of them may have it; only the vault, which is locked, can tell. */
+  | { kind: 'vaultLocked' };
+
+/** Whether others of the user's computers have the old key: their names, as far as can be told. */
+export type KeyElsewhere = readonly string[] | 'locked';
 
 export interface RemovalInput {
   progress: readonly HostProgress[];
@@ -346,13 +353,15 @@ export interface RemovalInput {
    * now (`findCandidates`); hosts in `progress` go by their progress.
    */
   stillUsing: ReadonlySet<string>;
+  /** Who else of the user's computers has the old key. */
+  elsewhere: KeyElsewhere;
 }
 
 /**
  * Whether the old key may come off `alias`'s server: only once the new key
  * has signed in there and the block names it, and only when no other alias
  * that reaches the same account still signs in with the old key (one not
- * moved yet, or one left out).
+ * moved yet, or one left out), nor another of the user's computers.
  */
 export function removalBlock(alias: string, input: RemovalInput): RemovalBlock | null {
   const progress = input.progress.find((host) => host.alias === alias);
@@ -370,5 +379,7 @@ export function removalBlock(alias: string, input: RemovalInput): RemovalBlock |
     const needs = otherProgress ? !moved(otherProgress) : input.stillUsing.has(otherAlias);
     if (needs) return { kind: 'sharedAccount', alias: otherAlias };
   }
+  if (input.elsewhere === 'locked') return { kind: 'vaultLocked' };
+  if (input.elsewhere.length) return { kind: 'otherComputers', names: input.elsewhere };
   return null;
 }

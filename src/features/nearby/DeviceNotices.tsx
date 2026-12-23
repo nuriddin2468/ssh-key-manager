@@ -1,51 +1,49 @@
-// What My devices points out about the user's phones: a key this computer
-// can put on its servers, and a phone marked lost whose key is still to come
-// off them.
+// What My devices points out: a phone's key this computer can put on its
+// servers, and a lost device that leaves something to do here.
 
 import { KeyRound, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient } from '@/api/queries';
-import type { LostPhone } from '@/bindings/LostPhone';
+import type { MyLostDevice } from '@/bindings/MyLostDevice';
 import { Tile } from '@/components/ui/Tile';
+import { openLostDevice } from './lostDevice';
 import { Notice } from './Notice';
-import { type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
-import { nearbyKeys, useLostPhones } from './queries';
+import type { PhoneOfMine } from './PhoneServersDialog';
+import { nearbyKeys, useLostDevices } from './queries';
 
-interface PhoneNoticesProps {
+interface DeviceNoticesProps {
   /** Phones with a key this computer hasn't offered yet, or one that changed. */
   phones: readonly PhoneOfMine[];
   onOffer: (phone: PhoneOfMine) => void;
   onNotNow: (phone: PhoneOfMine) => void;
 }
 
-export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
+export function DeviceNotices({ phones, onOffer, onNotNow }: DeviceNoticesProps) {
   const { t } = useTranslation();
-  const lost = useLostPhones().data ?? [];
-  const [cleaning, setCleaning] = useState<LostPhone | null>(null);
-  const handled = (loss: LostPhone) =>
+  const lost = useLostDevices().data ?? [];
+  const handled = (loss: MyLostDevice) =>
     void api
       .nearbyLostHandled(loss.key, loss.lost)
       .finally(() => queryClient.invalidateQueries({ queryKey: nearbyKeys.lost }));
 
-  if (!phones.length && !lost.length && !cleaning) return null;
+  if (!phones.length && !lost.length) return null;
   return (
     <div className="flex flex-col gap-2">
-      {lost.map((phone) => (
+      {lost.map((device) => (
         <Notice
-          key={`lost-${phone.key}`}
+          key={`lost-${device.key}`}
           icon={
             <Tile tone="rose" size={34}>
               <ShieldAlert className="size-4" strokeWidth={2} />
             </Tile>
           }
-          title={t('nearby.lostNotice.title', { name: phone.name })}
-          text={t('nearby.lostNotice.text')}
-          action={t('nearby.lostNotice.action')}
-          onAction={() => setCleaning(phone)}
-          dismiss={t('nearby.lostNotice.dismiss')}
-          onDismiss={() => handled(phone)}
+          title={t('nearby.lost.doneTitle', { name: device.name })}
+          text={t('nearby.lost.noticeText')}
+          action={t('nearby.lost.continue')}
+          onAction={() => openLostDevice(device)}
+          dismiss={t('nearby.lost.skip')}
+          onDismiss={() => handled(device)}
         />
       ))}
       {phones.map((phone) => {
@@ -75,15 +73,6 @@ export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
           />
         );
       })}
-      <PhoneServersDialog
-        phone={cleaning}
-        change="remove"
-        onClose={() => {
-          setCleaning(null);
-          void queryClient.invalidateQueries({ queryKey: nearbyKeys.lost });
-        }}
-        onFinished={() => cleaning && handled(cleaning)}
-      />
     </div>
   );
 }

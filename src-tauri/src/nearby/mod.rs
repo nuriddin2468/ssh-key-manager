@@ -41,6 +41,7 @@ pub mod history;
 mod invite;
 pub mod items;
 mod losses;
+mod lost_keys;
 mod phone_keys;
 mod presence;
 pub mod prompt;
@@ -48,8 +49,9 @@ pub mod sync_prompt;
 
 pub use self::auto::AutoNote;
 use self::computer_keys::{AgentKeys, ComputerKeysSeen, LossKept};
+pub use self::lost_keys::{LostKeys, MyLostDevice, RemovedDevice};
 use self::phone_keys::PhoneKeySeen;
-pub use self::phone_keys::{LostPhone, PhoneKeyState};
+pub use self::phone_keys::PhoneKeyState;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -330,7 +332,7 @@ struct Settings {
     /// (see `phone_keys`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     phone_keys: Vec<PhoneKeySeen>,
-    /// The losses of phones whose SSH key this computer took off the
+    /// The losses of devices whose SSH keys this computer took off the
     /// servers it reaches, or that the user set aside here: device key and
     /// when it was lost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -346,6 +348,10 @@ struct Settings {
     /// file put back doesn't make them the user's again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     lost: Vec<LossKept>,
+    /// The vault's file, while the user says that a lost device has its
+    /// folder too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_vault: Option<PathBuf>,
     /// The devices a notification said today that changes wait from: key
     /// and local date, today's only.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -367,6 +373,8 @@ pub struct Nearby {
     chats: chat::Chats,
     auto: auto::Auto,
     records: computer_keys::Records,
+    /// The settings' `shared_vault`, read while the vault is in use.
+    shared_vault: Mutex<Option<PathBuf>>,
     /// The user's devices, or the keys they share, may be others than those
     /// this computer is announced to ([`Nearby::presence_due`]).
     presence_due: AtomicBool,
@@ -603,6 +611,7 @@ impl Nearby {
             .filter(|name| !name.is_empty())
             .unwrap_or_else(default_name);
         Self {
+            shared_vault: Mutex::new(settings.shared_vault.clone()),
             data_dir,
             app: OnceLock::new(),
             next_id: AtomicU32::new(1),
@@ -3207,13 +3216,36 @@ fn default_name() -> String {
     }
 }
 
-/// The address this computer uses on the local network. Connecting a UDP
-/// socket sends nothing; it only picks the route.
+/// Where the vault's file is, as far as who else may have it goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub enum VaultFolder {
+    /// In the app's own folder.
+    Own,
+    /// In a cloud service's, which the user's other computers may have.
+    Cloud,
+    /// In another one, which may be shared in a way the app can't tell.
+    Elsewhere,
+    /// In another one, and the user said that a lost device has it too.
+    Shared,
+}
+
+impl VaultFolder {
+    /// The file is this computer's alone: a new key in it stays here. In a
+    /// shared folder it would go straight to a lost computer that has that.
+    fn is_own(self) -> bool {
+        matches!(self, Self::Own | Self::Elsewhere)
+    }
+}
+
 /// The cloud service whose folder holds the vault at `paths`, if one does.
 fn vault_cloud(paths: &vault::VaultPaths) -> Option<CloudService> {
     vault::cloud_service(paths, &CloudRoots::detect(home_dir().as_deref()))
 }
 
+/// The address this computer uses on the local network. Connecting a UDP
+/// socket sends nothing; it only picks the route.
 fn local_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;

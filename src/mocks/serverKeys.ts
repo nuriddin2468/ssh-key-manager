@@ -5,16 +5,19 @@
 
 import type { AskedPrompt } from '@/bindings/AskedPrompt';
 import type { AuthorizedKey } from '@/bindings/AuthorizedKey';
+import type { KeysTakenOff } from '@/bindings/KeysTakenOff';
+import type { KeysToTakeOff } from '@/bindings/KeysToTakeOff';
 import type { KeyView } from '@/bindings/KeyView';
 import type { ServerKeys } from '@/bindings/ServerKeys';
 import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
 import {
+  AIR_FINGERPRINT,
+  AIR_KEY,
   LOST_PHONE_FINGERPRINT,
   LOST_PHONE_KEY,
-  PHONE_FINGERPRINT,
-  PHONE_KEY,
-  phoneKeyInstalled,
-} from './phoneKey';
+  lostKeysOf,
+} from './lostKeys';
+import { PHONE_FINGERPRINT, PHONE_KEY, phoneKeyInstalled } from './phoneKey';
 
 interface SignIn {
   ok: boolean;
@@ -77,13 +80,18 @@ function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
             fingerprint: 'SHA256:Jw5Ty0Ui3Op7As1Df4Gh8Jk2Lz6Xc9Vb0Nm3Qw7Er1T',
             publicKey: 'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQJw5Ty0Ui3Op7As1Df4',
           }),
-          entry(6, {
+          entry(5, {
+            comment: 'dev@macbook-air',
+            fingerprint: AIR_FINGERPRINT,
+            publicKey: AIR_KEY,
+          }),
+          entry(7, {
             comment: 'contractor 2026',
             fingerprint: 'SHA256:Mn8Bv2Cx5Za9Sd3Fg6Hj1Kl4Qw7Er0Ty3Ui6Op9As2D',
             expires: day(LAST_MONTH),
           }),
         ],
-        invalid: [5],
+        invalid: [6],
       },
     ],
     [
@@ -98,6 +106,11 @@ function seed(): Map<string, { keys: AuthorizedKey[]; invalid: number[] }> {
             comment: 'Galaxy S21',
             fingerprint: LOST_PHONE_FINGERPRINT,
             publicKey: LOST_PHONE_KEY,
+          }),
+          entry(3, {
+            comment: 'dev@macbook-air',
+            fingerprint: AIR_FINGERPRINT,
+            publicKey: AIR_KEY,
           }),
         ],
         invalid: [],
@@ -199,8 +212,43 @@ export function serverKeysHandlers({
 
   return {
     server_keys: ({ alias, action }) => run(String(alias), action as ServerKeysAction, batchLogin),
-    // `keyOnly`: by this computer's own key, as the batch sign-in is.
-    vault_server_keys: ({ alias, action, keyOnly }) =>
-      run(String(alias), action as ServerKeysAction, keyOnly ? batchLogin : vaultLogin),
+    vault_server_keys: ({ alias, action }) =>
+      run(String(alias), action as ServerKeysAction, vaultLogin),
+    // By this computer's own key, as the batch sign-in is; `prod-api` knows
+    // it. `bastion` lets it in with the very key that is to go, and `media`
+    // doesn't say which.
+    nearby_take_keys_off: async ({ alias: name, keys }) => {
+      const alias = String(name);
+      const { device, fingerprints, sure } = keys as KeysToTakeOff;
+      const lost = lostKeysOf(device);
+      const going = lost.keys.filter((key) => fingerprints.includes(key.fingerprint));
+      if (
+        going.some(
+          (key) =>
+            key.here || key.also.length || key.maybe.some((device) => !sure.includes(device.key)),
+        ) ||
+        lost.untold.some((other) => !sure.includes(other.key))
+      ) {
+        return Promise.reject({ code: 'conflict', message: 'another computer has that key' });
+      }
+      const by = !['bastion', 'media'].includes(alias)
+        ? 'other'
+        : alias === 'bastion'
+          ? 'lostKey'
+          : 'unknown';
+      const login = (name: string) =>
+        name === 'prod-api' ? { ok: true, output: '', prompts: [] } : batchLogin(name);
+      let server = await run(alias, { type: 'list' }, login);
+      if (by === 'other' && server.read) {
+        let changed = false;
+        for (const { publicKey } of going) {
+          server = await run(alias, { type: 'remove', publicKey }, login);
+          changed ||= server.changed;
+        }
+        server = { ...server, changed };
+      }
+      const key = by === 'lostKey' ? (going[0]?.fingerprint ?? null) : null;
+      return { by, host: alias, key, left: false, server } satisfies KeysTakenOff;
+    },
   };
 }

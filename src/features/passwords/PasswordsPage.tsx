@@ -18,14 +18,16 @@ import { usePendingRecoveryKey, useUnsavedRecoveryKeyReminder } from './vault';
  * The password vault: create it, unlock it, or browse it. A recovery key that
  * was just created stays on screen until it is confirmed as saved.
  */
-export function PasswordsPage({ entryId }: { entryId?: string }) {
+export function PasswordsPage({ entryId, since }: { entryId?: string; since?: string }) {
   const { t } = useTranslation();
   const status = useVaultStatus();
   const recoveryKey = usePendingRecoveryKey();
   const remind = useUnsavedRecoveryKeyReminder();
   const state = status.data?.state;
 
-  if (!recoveryKey && !remind && state === 'unlocked') return <VaultBrowser entryId={entryId} />;
+  if (!recoveryKey && !remind && state === 'unlocked') {
+    return <VaultBrowser entryId={entryId} since={since} />;
+  }
 
   return (
     <>

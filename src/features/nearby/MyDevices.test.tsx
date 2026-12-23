@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '@/api/queries';
@@ -8,6 +8,7 @@ import type { MyDevice } from '@/bindings/MyDevice';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { VaultStatus } from '@/bindings/VaultStatus';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { openLostDevice, useOpenLostDevice } from './lostDevice';
 import { MyDevices } from './MyDevices';
 
 const api = vi.hoisted(() => ({
@@ -15,7 +16,9 @@ const api = vi.hoisted(() => ({
   nearbyDevices: vi.fn(),
   nearbyVaultCloud: vi.fn(),
   nearbyHistory: vi.fn(),
-  nearbyLostPhones: vi.fn(),
+  nearbyLostDevices: vi.fn(),
+  nearbyRemovedDevices: vi.fn(),
+  nearbyRemoveDevice: vi.fn(),
   nearbyLossQuestions: vi.fn(),
   nearbyDevicesMine: vi.fn(),
   nearbySync: vi.fn(),
@@ -103,7 +106,9 @@ describe('MyDevices', () => {
     api.nearbyDevices.mockResolvedValue(DEVICES);
     api.nearbyVaultCloud.mockResolvedValue(null);
     api.nearbyHistory.mockResolvedValue([]);
-    api.nearbyLostPhones.mockResolvedValue([]);
+    api.nearbyLostDevices.mockResolvedValue([]);
+    api.nearbyRemovedDevices.mockResolvedValue([]);
+    openLostDevice(null);
     api.nearbyLossQuestions.mockResolvedValue([]);
     api.nearbyDevicesMine.mockResolvedValue(undefined);
     api.nearbySync.mockResolvedValue(undefined);
@@ -137,6 +142,45 @@ describe('MyDevices', () => {
     await user.click(imac.getByRole('button', { name: 'More for iMac' }));
     await user.click(await screen.findByRole('menuitem', { name: 'It’s mine' }));
     expect(api.nearbyDevicesMine).toHaveBeenCalledWith(['aW1hYw==']);
+  });
+
+  it('marks any other device lost from its menu, and one removed before', async () => {
+    const user = userEvent.setup();
+    api.nearbyRemovedDevices.mockResolvedValue([
+      { key: 'b2xk', name: 'Old MacBook', phone: false },
+    ]);
+    const opened = renderHook(() => useOpenLostDevice()).result;
+    show(status(false));
+    expect(
+      within(await row('macbook')).queryByRole('button', { name: /^More/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(await row('iMac')).getByRole('button', { name: 'More for iMac' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Computer lost…' }));
+    expect(opened.current).toEqual({ key: 'aW1hYw==', name: 'iMac', phone: false, lost: null });
+
+    const pixel = within(await row('Pixel 9'));
+    await user.click(pixel.getByRole('button', { name: 'More for Pixel 9' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Phone lost…' }));
+    expect(opened.current).toEqual({ key: 'cGl4ZWw=', name: 'Pixel 9', phone: true, lost: null });
+
+    await user.click(await screen.findByRole('button', { name: 'Removed devices' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Old MacBook is lost…' }));
+    expect(opened.current).toEqual({
+      key: 'b2xk',
+      name: 'Old MacBook',
+      phone: false,
+      lost: null,
+    });
+  });
+
+  it('says what to choose for a lost one before removing it', async () => {
+    const user = userEvent.setup();
+    show(status(false));
+    await user.click(within(await row('iMac')).getByRole('button', { name: 'More for iMac' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Remove from my devices/ }));
+    const confirm = await screen.findByRole('alertdialog');
+    expect(confirm).toHaveTextContent('Lost it? Choose “Computer lost…” instead');
   });
 
   it('lists the public keys a computer told, and what it left out', async () => {

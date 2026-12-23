@@ -14,6 +14,7 @@ import { isConcrete } from '@/features/hosts/model';
 import { hostAliases } from '@/features/hosts/vault';
 import { displayPath } from '@/lib/format';
 import { AppError } from '@/lib/ipc';
+import { keyElsewhere } from './elsewhere';
 import { type HostProgress, namesKeyFile, nextStep, removalBlock, replaceKeyEdit } from './plan';
 import { rotationOf, updateRotation, withHost } from './store';
 
@@ -220,6 +221,7 @@ export function useRotationRun({
             progress: rotation.hosts,
             hosts: file.view.hosts,
             stillUsing: stillUsing(file),
+            elsewhere: await keyElsewhere(rotation.oldFingerprint),
           });
           if (blocked) continue;
           const result = await serverKeys(alias, {

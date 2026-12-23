@@ -711,8 +711,10 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
   - The old key comes off a server's `authorized_keys` only when you choose it, only
     for hosts whose new key passed that check and whose block names it, and never
     while another alias of the same account (same host name, port and user, or no
-    user written) still signs in with the old key. The file is read back after the
-    change and a key still in it counts as not removed.
+    user written) still signs in with the old key. It stays too while another of the
+    user's computers said that it has the key, or may have and the vault, which tells, is
+    locked. The file is read back after the change and a key still in it counts as not
+    removed.
   - The old key file is offered for the Trash only once no host in the rotation and
     no block of the config still uses it; it is also removed from `ssh-agent`.
   - A rotation in progress is kept in the interface's local storage so it can go on
@@ -1285,8 +1287,9 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   or may be, others: keys that don't fit, a key file the app can't read, a linked folder, an
   agent that doesn't answer and of which nothing is remembered. An entry that isn't a key is
   passed over, and the record still taken. Each computer remembers outside the vault, in
-  `nearby.json`, the keys it saw in another's record (up to 64, for up to 64 computers) and
-  what that computer said itself in a sync, as any own device can send another's record. When
+  `nearby.json`, the keys it saw in another's record, a phone's too (up to 64, for up to 64
+  devices), and what a computer said itself in a sync, as any own device can send another's
+  record. When
   there is no room for more, what other devices say pushes out nothing a computer said
   itself.
 - **A lost device stays lost.** A device marked lost on this computer is noted in
@@ -1320,6 +1323,34 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   a folder then, or an older file was put back) is renewed later: by a computer once its
   vault is unlocked or changes, by any device in a sync, and by a phone before it gives its
   vault to a new computer. Versions before this keep the key they have and are met under it.
+- **A lost device's SSH keys.** Marking a device lost changes nothing on a server by itself.
+  The dialog lists the keys it told, those this computer saw in its record before, and any
+  the user finds on a server or pastes, and takes the ticked ones off the servers the user
+  ticks. To take keys off, the page names them only by fingerprint; the app takes the keys
+  themselves from what it knows of a device that is marked lost. A key the user finds or
+  pastes gets there first, as a plain public key, and is held to the same rules.
+  - A key that this computer has, or that another of the user's computers said it has, isn't
+    taken off anywhere: it has to be replaced there first. For a computer that hasn't told
+    all its keys the user says that it uses others. The app checks this again right before
+    each server.
+  - A record alone, which any of the user's devices can write, doesn't decide that: a lost
+    key that another computer's record tells, or a removed device's, isn't ticked and says
+    whose it may be, and goes only when the user ticks it. So is one of another phone's,
+    whose record is all there is to know its key by. The app remembers the keys it saw in
+    each record, in its own `nearby.json`: one written anew, or a removal another device
+    sent, hides none of them.
+  - A lost phone's key is held to these rules. For one that the user hasn't put on a server
+    from this computer, they are asked about the computers that haven't told their keys as
+    well.
+  - Before a key comes off, this computer signs in with keys alone, over a connection of its
+    own, and reads in `ssh -v`'s log (a new file, as for a key's replacement, below) which
+    keys the server accepted. If a lost key is among them, or the log doesn't say, the
+    server stays as it is, and the dialog says why. The other hosts of the config with that
+    account are looked at too; one that can't sign in at all counts only if the server
+    accepted a lost key for it.
+  - The file is read back after the change: a lost key still in it counts as not removed.
+  - Git services, whose keys aren't in an `authorized_keys`, are listed with their pages.
+  - Which losses this computer is done with stays in its own `nearby.json`.
 - **Adding a device.** The computer with the vault connects to the other. Both users
   compare the code, always, even between contacts; then the first user confirms with
   Touch ID / Windows Hello or the master password. Only the app's own check of either

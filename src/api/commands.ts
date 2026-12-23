@@ -76,6 +76,8 @@ import type { KeyFileFormat } from '@/bindings/KeyFileFormat';
 import type { KeyFileInfo } from '@/bindings/KeyFileInfo';
 import type { KeyInstall } from '@/bindings/KeyInstall';
 import type { KeyLoginCheck } from '@/bindings/KeyLoginCheck';
+import type { KeysTakenOff } from '@/bindings/KeysTakenOff';
+import type { KeysToTakeOff } from '@/bindings/KeysToTakeOff';
 import type { KeysView } from '@/bindings/KeysView';
 import type { KeyView } from '@/bindings/KeyView';
 import type { KnownHostsFile } from '@/bindings/KnownHostsFile';
@@ -85,9 +87,10 @@ import type { LeakStatus } from '@/bindings/LeakStatus';
 import type { LineOptions } from '@/bindings/LineOptions';
 import type { LossAnswer } from '@/bindings/LossAnswer';
 import type { LossQuestion } from '@/bindings/LossQuestion';
-import type { LostPhone } from '@/bindings/LostPhone';
+import type { LostKeys } from '@/bindings/LostKeys';
 import type { MemberChange } from '@/bindings/MemberChange';
 import type { MyDevice } from '@/bindings/MyDevice';
+import type { MyLostDevice } from '@/bindings/MyLostDevice';
 import type { NameLookup } from '@/bindings/NameLookup';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { OpenOptions } from '@/bindings/OpenOptions';
@@ -106,6 +109,7 @@ import type { PromptAnswer } from '@/bindings/PromptAnswer';
 import type { QuickItems } from '@/bindings/QuickItems';
 import type { QuickStatus } from '@/bindings/QuickStatus';
 import type { ReceivedGroup } from '@/bindings/ReceivedGroup';
+import type { RemovedDevice } from '@/bindings/RemovedDevice';
 import type { RevealPlace } from '@/bindings/RevealPlace';
 import type { SavedHost } from '@/bindings/SavedHost';
 import type { SecretField } from '@/bindings/SecretField';
@@ -131,6 +135,7 @@ import type { TunnelView } from '@/bindings/TunnelView';
 import type { VarReview } from '@/bindings/VarReview';
 import type { VarTarget } from '@/bindings/VarTarget';
 import type { VaultAudit } from '@/bindings/VaultAudit';
+import type { VaultFolder } from '@/bindings/VaultFolder';
 import type { VaultLocation } from '@/bindings/VaultLocation';
 import type { VaultSettings } from '@/bindings/VaultSettings';
 import type { VaultStatus } from '@/bindings/VaultStatus';
@@ -338,6 +343,8 @@ export const api = {
   /** Postpones the auto-lock; call on user activity, throttled. */
   vaultActivity: () => call<void>('vault_activity'),
   vaultEntries: () => call<EntrySummary[]>('vault_entries'),
+  /** The entries whose password is the one they had at `since`. */
+  vaultUnchangedSince: (since: string) => call<string[]>('vault_unchanged_since', { since }),
   vaultEntry: (id: string) => call<EntryDetail>('vault_entry', { id }),
   vaultReveal: (id: string, field: SecretField) => call<string>('vault_reveal', { id, field }),
   vaultCopy: (id: string, field: CopyField) => call<CopyResult>('vault_copy', { id, field }),
@@ -380,12 +387,9 @@ export const api = {
     call<KeyInstall>('vault_install_public_key', { alias, keyId }),
   /** Tests that the host lets the user in with a key alone (no password). */
   vaultTestKeyLogin: (alias: string) => call<ConnectionTest>('vault_test_key_login', { alias }),
-  /**
-   * `serverKeys`, signing in with the saved password and 2FA code; with
-   * `keyOnly`, by a key of this computer's alone (saved passphrases offered).
-   */
-  vaultServerKeys: (alias: string, action: ServerKeysAction, keyOnly = false) =>
-    call<ServerKeys>('vault_server_keys', { alias, action, keyOnly }),
+  /** `serverKeys`, signing in with the saved password and 2FA code. */
+  vaultServerKeys: (alias: string, action: ServerKeysAction) =>
+    call<ServerKeys>('vault_server_keys', { alias, action }),
 
   nearbyStatus: () => call<NearbyStatus>('nearby_status'),
   nearbySetName: (name: string) => call<NearbyStatus>('nearby_set_name', { name }),
@@ -428,21 +432,49 @@ export const api = {
   nearbyKeyOffered: (device: string, fingerprint: string) =>
     call<void>('nearby_key_offered', { device, fingerprint }),
   /**
-   * Marks one of the user's phones lost, and `also` devices the user doesn't know: removed from
-   * the devices, the phone's key to come off servers. Confirmed as adding a device is.
+   * Marks one of the user's devices lost, or one removed before, and `also` devices the user
+   * doesn't know. `shared`: it has the vault's folder too. Confirmed as adding a device is.
    */
-  nearbyMarkLost: (key: string, also: readonly string[], master: string | null) =>
-    call<LostPhone>('nearby_mark_lost', { key, also, master }),
+  nearbyMarkLost: (key: string, also: readonly string[], shared: boolean, master: string | null) =>
+    call<MyLostDevice>('nearby_mark_lost', { key, also, shared, master }),
+  /** The devices removed from the user's that can still be marked lost. */
+  nearbyRemovedDevices: () => call<RemovedDevice[]>('nearby_removed_devices'),
+  /** The SSH keys of `device`, lost or about to be, and who else needs them. */
+  nearbyLostKeys: (device: string) => call<LostKeys>('nearby_lost_keys', { device }),
+  /** One more key of `device`, which the user found: `<type> <base64>`. */
+  nearbyLostKeyFound: (device: string, publicKey: string, name: string | null) =>
+    call<LostKeys>('nearby_lost_key_found', { device, publicKey, name }),
+  /**
+   * Takes a lost device's keys off the server `alias`, unless this computer signs in to it, or
+   * to one of `same` (other names of the account), with one of them.
+   */
+  nearbyTakeKeysOff: (alias: string, same: readonly string[], keys: KeysToTakeOff) =>
+    call<KeysTakenOff>('nearby_take_keys_off', { alias, same, keys }),
+  /**
+   * The user's other computers that said they have the key of `fingerprint`, by name; fails
+   * with `vault_locked` when one may, and only the vault can tell.
+   */
+  nearbyKeyAlsoOn: (fingerprint: string) => call<string[]>('nearby_key_also_on', { fingerprint }),
+  /** Where the vault's file is, as far as who else may have it goes. */
+  nearbyVaultFolder: () => call<VaultFolder>('nearby_vault_folder'),
   /** The user knows these devices of theirs, which syncs brought. */
   nearbyDevicesMine: (devices: readonly string[]) => call<void>('nearby_devices_mine', { devices }),
   /** What the user's other devices say of a lost one, for this user to answer. */
   nearbyLossQuestions: () => call<LossQuestion[]>('nearby_loss_questions'),
-  /** The answer to the question about `device` as `by` asks it; marking one lost is confirmed as above. */
-  nearbyAnswerLoss: (device: string, by: string, answer: LossAnswer, master: string | null) =>
-    call<void>('nearby_answer_loss', { device, by, answer, master }),
-  /** Phones marked lost whose key this computer hasn't taken off its servers yet. */
-  nearbyLostPhones: () => call<LostPhone[]>('nearby_lost_phones'),
-  /** This computer dealt with the phone `key` lost at `lost`. */
+  /**
+   * The answer to the question about `device` as `by` asks it; marking one lost is confirmed,
+   * and `shared`, as above.
+   */
+  nearbyAnswerLoss: (
+    device: string,
+    by: string,
+    answer: LossAnswer,
+    shared: boolean,
+    master: string | null,
+  ) => call<void>('nearby_answer_loss', { device, by, answer, shared, master }),
+  /** The devices marked lost that this computer isn't done with yet. */
+  nearbyLostDevices: () => call<MyLostDevice[]>('nearby_lost_devices'),
+  /** The user is done here with the device `key` lost at `lost`. */
   nearbyLostHandled: (key: string, lost: string) =>
     call<void>('nearby_lost_handled', { key, lost }),
   /** Whether the user's devices can find this computer while the vault is unlocked. */

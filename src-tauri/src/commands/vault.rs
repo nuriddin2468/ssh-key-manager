@@ -271,6 +271,23 @@ pub async fn vault_entries(
     .await
 }
 
+/// The entries whose password is the one they had at `since` (RFC 3339):
+/// whoever had a copy of the vault then has it. Quiet, like
+/// [`vault_entries`].
+#[tauri::command]
+pub async fn vault_unchanged_since(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    since: String,
+) -> AppResult<Vec<String>> {
+    blocking(&state, move |state| {
+        state
+            .vault
+            .with_quietly(&app, |vault| Ok(vault.unchanged_since(&since)?))
+    })
+    .await
+}
+
 /// One entry's details. Quiet, like [`vault_entries`].
 #[tauri::command]
 pub async fn vault_entry(

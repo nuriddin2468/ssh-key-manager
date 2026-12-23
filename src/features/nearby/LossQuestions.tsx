@@ -25,8 +25,10 @@ import { canConfirm, IdentityField, useIdentity } from '@/features/passwords/ide
 import { formatDate } from '@/lib/format';
 import { AppError } from '@/lib/ipc';
 import { openLossQuestion, useOpenLossQuestion } from './lossQuestion';
+import { openLostDevice } from './lostDevice';
 import { Notice } from './Notice';
-import { nearbyKeys, useLossQuestions } from './queries';
+import { nearbyKeys, useLossQuestions, useVaultFolder } from './queries';
+import { VaultFolderCheckbox } from './VaultFolderCheckbox';
 
 /** The questions that wait, on My devices. */
 export function LossQuestions() {
@@ -105,11 +107,15 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
   const identity = useIdentity();
   const [answer, setAnswer] = useState<LossAnswer | ''>('');
   const lost = answer === 'device' ? device : answer === 'by' ? by : null;
+  const folder = useVaultFolder();
+  const computer = lost !== null && !lost.phone;
+  const askFolder = folder.data === 'elsewhere' && computer;
+  const [shared, setShared] = useState(false);
 
   const send = async (master: string | null) => {
     if (!answer) return undefined;
     try {
-      await api.nearbyAnswerLoss(device.key, by.key, answer, master);
+      await api.nearbyAnswerLoss(device.key, by.key, answer, askFolder && shared, master);
       return 'answered';
     } catch (raw) {
       // Answered already, or one of the two is gone meanwhile.
@@ -121,9 +127,14 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
     const sent = await identity.confirm(send, lost ? undefined : null);
     if (!sent) return;
     if (sent === 'gone') toast.warning(t('nearby.loss.gone'));
-    else if (lost) toast.success(t('nearby.loss.marked', { name: lost.name }));
     void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
     onClose();
+    if (sent !== 'answered' || !lost) return;
+    // What to do next, where something is: its keys on servers, the passwords.
+    const left = await api.nearbyLostDevices().catch(() => []);
+    const next = left.find((marked) => marked.key === lost.key);
+    if (next) openLostDevice(next);
+    else toast.success(t('nearby.loss.marked', { name: lost.name }));
   };
 
   return (
@@ -172,6 +183,9 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
               <p id={effectId} className="text-[12.5px] leading-[18px] text-fg-2">
                 {t('nearby.loss.effect', { name: lost.name })}
               </p>
+              {askFolder ? (
+                <VaultFolderCheckbox name={lost.name} shared={shared} onChange={setShared} />
+              ) : null}
               <IdentityField identity={identity} />
             </>
           ) : null}
@@ -187,7 +201,12 @@ function QuestionContent({ question, onClose }: { question: LossQuestion; onClos
             className={lost ? 'field border-critical-solid/40' : undefined}
             aria-describedby={lost ? effectId : undefined}
             loading={identity.pending}
-            disabled={!answer || identity.pending || (lost !== null && !canConfirm(identity))}
+            disabled={
+              !answer ||
+              identity.pending ||
+              (computer && folder.isPending) ||
+              (lost !== null && !canConfirm(identity))
+            }
           >
             {lost
               ? t('nearby.loss.mark', { name: lost.name })

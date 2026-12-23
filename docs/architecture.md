@@ -135,7 +135,8 @@ real `~/.ssh`. Its modules:
     JSON messages, and agrees on the six-digit pairing code with a hash commitment
     (see SECURITY.md).
   - `protocol` is the messages. Contacts live in the vault's custom data
-    (`vault::contacts`), and so do the user's own devices (`vault::own_devices`).
+    (`vault::contacts`), and so do the user's own devices (`vault::own_devices`), each
+    computer with the public halves of its SSH keys (`own_devices::computer_keys`).
   - `own` tells whether two computers have the same vault (a proof bound to the
     session) and makes the names own devices announce themselves under, both from a
     random key the vault keeps (`sshkm.own.key`).

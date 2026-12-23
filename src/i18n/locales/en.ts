@@ -705,6 +705,17 @@ const en = {
       more: 'More for {{name}}',
       what: 'The vault, servers, server keys and this list sync between your devices. Each computer keeps its own sign-in keys.',
     },
+    computerKeys: {
+      title: 'SSH keys',
+      count_one: '{{count}} SSH key',
+      count_other: '{{count}} SSH keys',
+      none: 'No SSH keys',
+      open: '{{keys}}: {{name}}',
+      agent: 'In an SSH agent',
+      more: 'There may be others.',
+      here: 'Your other devices see only these public keys.',
+      there: 'Public keys only.',
+    },
     phoneKey: {
       menu: 'Put its key on servers…',
       key: '{{type}} key',

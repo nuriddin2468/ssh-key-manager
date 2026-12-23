@@ -216,6 +216,25 @@ function receivedName(item: ItemSummary, peer: string): string {
 const contacts: Contact[] = [
   { key: 'bW9jay1ib2J1cg==', name: 'ThinkPad Bobura', paired: '2026-10-21T09:12:00Z' },
 ];
+/** A computer's keys as its record tells them: files by name, then an agent's. */
+function computerKeys(
+  names: readonly (string | null)[],
+  more = false,
+): NonNullable<MyDevice['sshKeys']> {
+  const keys = names.map((name, index) => {
+    const hardware = name?.endsWith('_sk') ?? false;
+    const mark = String.fromCharCode(65 + index).repeat(4);
+    return {
+      publicKey: `${hardware ? 'sk-ssh-ed25519@openssh.com' : 'ssh-ed25519'} AAAAC3NzaC1lZDI1NTE5AAAAIMock${mark}`,
+      fingerprint: `SHA256:${mark}q2Zr0T1mWk7hYv3nXo9sLd5cEuG8bJf4iPaRtMw6`,
+      name,
+      agent: name === null,
+      hardware,
+    };
+  });
+  return { keys, more };
+}
+
 const mine: MyDevice[] = [
   {
     key: 'bW9jay10aGlz',
@@ -228,6 +247,7 @@ const mine: MyDevice[] = [
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    sshKeys: computerKeys(['id_ed25519', 'work_servers']),
     waits: null,
     auto: null,
   },
@@ -242,6 +262,7 @@ const mine: MyDevice[] = [
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    sshKeys: computerKeys(['id_ed25519', 'deploy_production_eu', 'token_sk', null], true),
     waits: null,
     auto: null,
   },
@@ -260,6 +281,7 @@ const mine: MyDevice[] = [
       fingerprint: PHONE_FINGERPRINT,
     },
     keyState: SWITCH === 'phone-key' ? 'new' : SWITCH === 'phone-key-changed' ? 'changed' : 'known',
+    sshKeys: null,
     waits: null,
     auto: null,
   },
@@ -276,6 +298,7 @@ if (SWITCH === 'auto') {
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    sshKeys: null,
     waits: null,
     auto: null,
   });
@@ -499,6 +522,7 @@ function addMine(peer: string, phone = false) {
     learnedFrom: null,
     sshKey: null,
     keyState: null,
+    sshKeys: null,
     waits: null,
     auto: null,
   });

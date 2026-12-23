@@ -20,8 +20,9 @@
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`.
 //!
-//! A record may carry the device's SSH key, and a tombstone whether the
-//! device was lost ([`keys`]).
+//! A record may carry the device's SSH key or, for a computer, its keys
+//! ([`computer_keys`]), and a tombstone whether the device was lost
+//! ([`keys`]).
 
 use std::path::Path;
 
@@ -39,7 +40,9 @@ use crate::p2p::own::{OwnKey, SEED_LEN, Seed, new_seed};
 use crate::p2p::protocol::clean_name;
 use crate::{Error, Result};
 
+mod computer_keys;
 mod keys;
+pub use computer_keys::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, told_keys};
 pub use keys::{DeviceSshKey, LostDevice, ssh_key};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
@@ -48,6 +51,7 @@ const OWN_KEY: &str = "sshkm.own.key";
 /// Most records a sync takes, and the longest one.
 pub const MAX_RECORDS: usize = 256;
 const MAX_RECORD: usize = 16 * 1024;
+const MAX_KIND: usize = 32;
 /// How far ahead of this computer's clock a record from another device may
 /// be dated, for clocks a little apart.
 const MAX_AHEAD: Duration = Duration::minutes(5);
@@ -65,6 +69,9 @@ pub struct OwnDevice {
     pub kind: DeviceKind,
     /// Its SSH key, if its record carries one (a phone writes its own).
     pub ssh_key: Option<DeviceSshKey>,
+    /// The SSH keys a computer has, as its record tells; `None` when it
+    /// never told, and for a phone.
+    pub ssh_keys: Option<ComputerKeys>,
 }
 
 /// What one of the user's devices is: a phone, as the computer that added
@@ -149,6 +156,7 @@ impl Vault {
                     key: key.to_owned(),
                     kind: stored.kind(),
                     ssh_key: stored.ssh_key(),
+                    ssh_keys: stored.ssh_keys(),
                     name: stored.name,
                     added: stored.added,
                 })
@@ -231,7 +239,7 @@ impl Vault {
     }
 
     /// Removes one of the user's devices, leaving a tombstone that keeps its
-    /// name, kind and SSH key (so it can still be [marked
+    /// name, kind and SSH keys (so it can still be [marked
     /// lost](Self::mark_lost)). Returns whether it was one.
     pub fn remove_own_device(&mut self, key: &str) -> Result<bool> {
         if PeerKey::from_base64(key).is_err() {
@@ -241,7 +249,7 @@ impl Vault {
             return Ok(false);
         };
         let now = rfc3339(Times::now());
-        self.put(key, &stored.tombstone(now, false))?;
+        self.put(key, &stored.tombstone(now, None))?;
         Ok(true)
     }
 
@@ -276,6 +284,7 @@ impl Vault {
                 continue;
             };
             if incoming.times().any(|time| time > latest)
+                || !incoming.fits()?
                 || self
                     .record(&record.key)
                     .is_some_and(|mine| !wins(&incoming, &record.record, &mine))
@@ -297,9 +306,17 @@ impl Vault {
         stored(key, item)
     }
 
+    /// Writes the record of `key`. One longer than a sync takes, which this
+    /// computer couldn't read again either, is written with only what this
+    /// version knows of it.
     fn put(&mut self, key: &str, stored: &Stored) -> Result<()> {
-        let json =
-            serde_json::to_string(stored).map_err(|e| Error::Parse(format!("device: {e}")))?;
+        let mut json = stored.json()?;
+        if json.len() > MAX_RECORD {
+            json = stored.known().json()?;
+        }
+        if json.len() > MAX_RECORD {
+            return Err(Error::invalid("the device record is too long"));
+        }
         self.db.meta.custom_data.insert(
             format!("{DEVICE_PREFIX}{key}"),
             CustomDataItem {
@@ -404,6 +421,35 @@ impl Stored {
         }
     }
 
+    fn json(&self) -> Result<String> {
+        serde_json::to_string(self).map_err(|e| Error::Parse(format!("device: {e}")))
+    }
+
+    /// Whether a sync takes the record as it is.
+    fn fits(&self) -> Result<bool> {
+        Ok(self.json()?.len() <= MAX_RECORD)
+    }
+
+    /// The record with only what this version knows of it.
+    fn known(&self) -> Self {
+        let mut rest = self.known_keys();
+        if let Some(lost) = self.lost() {
+            rest.insert(keys::LOST.to_owned(), lost.into());
+        }
+        Self {
+            name: clean_name(&self.name),
+            kind: self.known_kind(),
+            rest,
+            ..self.clone()
+        }
+    }
+
+    /// Its kind as the record says it, a later version's too, if that is a
+    /// word and not a text that fills the record.
+    fn known_kind(&self) -> Option<String> {
+        self.kind.clone().filter(|kind| kind.len() <= MAX_KIND)
+    }
+
     /// Every time the record has; each was checked by [`parse`].
     fn times(&self) -> impl Iterator<Item = OffsetDateTime> + '_ {
         [
@@ -445,6 +491,7 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
                 key: record.key.clone(),
                 kind: incoming.kind(),
                 ssh_key: incoming.ssh_key(),
+                ssh_keys: incoming.ssh_keys(),
                 name: incoming.name,
                 added: incoming.added,
             },

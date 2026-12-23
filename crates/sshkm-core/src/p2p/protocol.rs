@@ -1032,15 +1032,16 @@ fn name(value: &str, extra: &str) -> Result<()> {
 
 /// `name` as a device name: control, invisible and direction-changing
 /// characters ([`is_invisible`]) dropped, whitespace collapsed, at most
-/// [`MAX_NAME`] characters.
+/// [`MAX_NAME`] characters. A cleaned name stays as it is when cleaned again.
 pub fn clean_name(name: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    words
-        .join(" ")
+    let seen: String = name
         .chars()
-        .filter(|c| !c.is_control() && !is_invisible(*c))
-        .take(MAX_NAME)
-        .collect()
+        .filter(|c| c.is_whitespace() || !(c.is_control() || is_invisible(*c)))
+        .collect();
+    let words: Vec<&str> = seen.split_whitespace().collect();
+    let mut name: String = words.join(" ").chars().take(MAX_NAME).collect();
+    name.truncate(name.trim_end().len());
+    name
 }
 
 #[cfg(test)]
@@ -1937,5 +1938,11 @@ mod tests {
         assert_eq!(clean_name("Mac\u{202E}koob\u{202C}"), "Mackoob");
         assert_eq!(clean_name("this\u{200B}Mac\u{2066}\u{FEFF}"), "thisMac");
         assert_eq!(clean_name("a\u{2028}b\u{2029}c"), "a b c");
+        // Cleaned again, it stays as it is.
+        assert_eq!(clean_name("a \u{200B} b"), "a b");
+        assert_eq!(
+            clean_name(&format!("{} b", "x".repeat(MAX_NAME - 1))),
+            "x".repeat(MAX_NAME - 1)
+        );
     }
 }

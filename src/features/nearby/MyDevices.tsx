@@ -35,6 +35,7 @@ import { Tile } from '@/components/ui/Tile';
 import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
 import { AddPhoneDialog } from './AddPhoneDialog';
+import { ComputerKeys } from './ComputerKeys';
 import { autoFailure, blocksUser } from './model';
 import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { PhoneNotices } from './PhoneNotices';
@@ -174,7 +175,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                   <span className="truncate font-medium">{device.name}</span>
                   <span className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-subtle">
                     {device.this ? (
-                      t('nearby.devices.this')
+                      <span>{t('nearby.devices.this')}</span>
                     ) : (
                       <>
                         <span className="flex items-center gap-1.5">
@@ -208,6 +209,12 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                         ) : null}
                       </>
                     )}
+                    {device.sshKeys ? (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <ComputerKeys device={device} />
+                      </>
+                    ) : null}
                   </span>
                   {notes.length > 0 ? (
                     <span className="mt-0.5 flex flex-col gap-0.5">

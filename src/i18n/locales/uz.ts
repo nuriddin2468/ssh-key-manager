@@ -721,6 +721,17 @@ const uz = {
       more: '{{name}} uchun yana',
       what: 'Ombor, serverlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki.',
     },
+    computerKeys: {
+      title: 'SSH kalitlari',
+      count_one: '{{count}} ta SSH kalit',
+      count_other: '{{count}} ta SSH kalit',
+      none: 'SSH kaliti yoʻq',
+      open: '{{keys}}: {{name}}',
+      agent: 'SSH agentida',
+      more: 'Boshqalari ham boʻlishi mumkin.',
+      here: 'Boshqa qurilmalaringiz faqat shu ochiq kalitlarni koʻradi.',
+      there: 'Faqat ochiq kalitlar.',
+    },
     phoneKey: {
       menu: 'Kalitini serverlarga qoʻshish…',
       key: '{{type}} kaliti',

@@ -172,7 +172,7 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 - Send a password, a server, a group of your hosts file or your public key. Nothing is saved until the other side accepts, and a hosts file group is written only after they review the change and give the administrator password.
 - Computers talk to each other directly and encrypted. There is no server in between, and your computer is visible to others only for ten minutes after you ask.
 - **My devices**: set up a new computer of your own from one you have. It gets your vault over the network after you compare the codes and confirm with Touch ID or your master password, and sets its own master password.
-- Keep your servers and server keys in step across your devices with **Sync now**. Each computer keeps its own sign-in keys; changes that run a program, many deletions and conflicts wait for your choice.
+- Keep your servers and server keys in step across your devices with **Sync now**. Each computer keeps its own sign-in keys and tells the others only the public ones; changes that run a program, many deletions and conflicts wait for your choice.
 
 **Audit**
 - Finds the things that weaken security or quietly break SSH:

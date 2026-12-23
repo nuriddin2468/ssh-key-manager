@@ -15,13 +15,14 @@ use serde::{Deserialize, Serialize};
 use sshkm_core::ErrorCode;
 use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::store;
-use sshkm_core::vault::{self, DeviceKind, DeviceSshKey};
+use sshkm_core::vault::{self, DeviceKind, DeviceSshKey, LostDevice, Vault};
 use tauri::Emitter;
 
+use super::computer_keys::LossKept;
 use super::{DEVICES_EVENT, Nearby, Settings};
 use crate::error::{AppError, AppResult};
 
-/// The most phone keys and lost phones remembered; the oldest go first.
+/// The most phone keys and lost devices remembered; the oldest go first.
 const KEPT: usize = 64;
 
 /// One of the user's phones that was marked lost, here or on another
@@ -39,8 +40,8 @@ pub struct LostPhone {
     pub ssh_key: Option<DeviceSshKey>,
 }
 
-impl From<vault::LostDevice> for LostPhone {
-    fn from(device: vault::LostDevice) -> Self {
+impl From<LostDevice> for LostPhone {
+    fn from(device: LostDevice) -> Self {
         Self {
             key: device.key,
             name: device.name,
@@ -151,7 +152,7 @@ fn loss(device: &str, lost: &str) -> String {
 }
 
 /// The lost phones with a key this computer hasn't dealt with yet.
-fn unhandled(lost: Vec<vault::LostDevice>, handled: &[String]) -> Vec<LostPhone> {
+fn unhandled(lost: Vec<LostDevice>, handled: &[String]) -> Vec<LostPhone> {
     lost.into_iter()
         .filter(|device| {
             device.kind == DeviceKind::Phone
@@ -162,6 +163,15 @@ fn unhandled(lost: Vec<vault::LostDevice>, handled: &[String]) -> Vec<LostPhone>
         .collect()
 }
 
+/// Marks the phone `key` lost. Fails for a computer, which has no dialog of
+/// its own yet; the caller then puts the vault back as it was.
+fn mark_phone_lost(vault: &mut Vault, key: &str) -> AppResult<LostDevice> {
+    vault
+        .mark_lost(key)?
+        .filter(|device| device.kind == DeviceKind::Phone)
+        .ok_or_else(|| AppError::not_found("that device is not one of your phones"))
+}
+
 /// Adds `value` to `list` unless it is there, keeping the latest [`KEPT`].
 fn remember(list: &mut Vec<String>, value: String) {
     if !list.contains(&value) {
@@ -170,7 +180,7 @@ fn remember(list: &mut Vec<String>, value: String) {
     }
 }
 
-fn keep_latest<T>(list: &mut Vec<T>) {
+pub(super) fn keep_latest<T>(list: &mut Vec<T>) {
     let extra = list.len().saturating_sub(KEPT);
     list.drain(..extra);
 }
@@ -238,9 +248,12 @@ impl Nearby {
         let lost = state
             .vault
             .change(self.app()?, &state.backup_dir, |vault| {
-                Ok(vault.mark_lost(key)?)
-            })?
-            .ok_or_else(|| AppError::not_found("that device is not one of your phones"))?;
+                mark_phone_lost(vault, key)
+            })?;
+        self.keep_loss(LossKept {
+            device: key.to_owned(),
+            lost: lost.lost.clone(),
+        });
         store::forget(&self.data_dir, &peer);
         self.devices_changed();
         self.reconcile_presence();
@@ -269,14 +282,14 @@ impl Nearby {
     }
 
     /// Changes the settings and saves them, with the lock held.
-    fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<()> {
+    pub(super) fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> AppResult<()> {
         let mut inner = self.lock();
         let mut settings = inner.settings.clone();
         change(&mut settings);
         self.save(&mut inner, settings)
     }
 
-    fn devices_changed(&self) {
+    pub(super) fn devices_changed(&self) {
         if let Some(app) = self.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
         }
@@ -289,8 +302,23 @@ mod tests {
 
     use super::*;
 
-    fn lost(key: &str, at: &str, kind: DeviceKind, with_key: bool) -> vault::LostDevice {
-        vault::LostDevice {
+    #[test]
+    fn only_a_phone_can_be_marked_lost_from_the_page() {
+        use sshkm_core::p2p::Identity;
+        let dir = tempfile::tempdir().unwrap();
+        let paths = vault::VaultPaths::new(dir.path().join("vault.kdbx"));
+        let mut vault = Vault::create(&paths, &"master".into()).unwrap().0;
+        let (phone, laptop) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+        vault.add_own_phone(&phone.public(), "Pixel").unwrap();
+        vault.add_own_device(&laptop.public(), "MacBook").unwrap();
+        let lost = mark_phone_lost(&mut vault, &phone.public().to_string()).unwrap();
+        assert_eq!(lost.name, "Pixel");
+        let refused = mark_phone_lost(&mut vault, &laptop.public().to_string()).unwrap_err();
+        assert_eq!(refused.code(), ErrorCode::NotFound);
+    }
+
+    fn lost(key: &str, at: &str, kind: DeviceKind, with_key: bool) -> LostDevice {
+        LostDevice {
             key: key.to_owned(),
             name: "Pixel".to_owned(),
             kind,
@@ -300,6 +328,7 @@ mod tests {
                 public_key: "ssh-ed25519 AAAA".to_owned(),
                 fingerprint: "SHA256:x".to_owned(),
             }),
+            ssh_keys: None,
         }
     }
 
@@ -382,6 +411,7 @@ mod tests {
                 public_key: "ssh-ed25519 AAAA".to_owned(),
                 fingerprint: fingerprint.to_owned(),
             }),
+            ssh_keys: None,
         }
     }
 

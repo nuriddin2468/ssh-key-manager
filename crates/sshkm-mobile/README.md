@@ -186,7 +186,7 @@ fails to build.
 
 ```sh
 cargo ndk -t arm64-v8a -P 29 -o out/jniLibs build -p sshkm-mobile
-cargo run -p sshkm-mobile --features bindgen --bin uniffi-bindgen -- \
+cargo run -p sshkm-bindgen -- \
   generate --library out/jniLibs/arm64-v8a/libsshkm_mobile.so \
   --language kotlin --out-dir out/kotlin
 ```

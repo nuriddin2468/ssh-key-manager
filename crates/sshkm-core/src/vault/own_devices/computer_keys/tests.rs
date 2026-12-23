@@ -265,7 +265,7 @@ fn a_record_full_of_keys_can_be_removed_too() {
         }];
         assert_eq!(full[0].record.len(), MAX_RECORD);
         for lost in [false, true] {
-            let mut mine = vault(&dir, &format!("{kind:?}-{lost}"));
+            let mut mine = vault(&dir, &format!("{}-{lost}", kind.unwrap_or("computer")));
             assert!(mine.merge_own_devices(&full).unwrap());
             assert!(mine.own_devices()[0].ssh_key.is_some());
             // Renamed, then gone.

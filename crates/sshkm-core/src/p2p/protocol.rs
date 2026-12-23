@@ -34,7 +34,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use zeroize::Zeroizing;
 
 use super::chat::ChatFrame;
-use super::conversation::Took;
+use super::conversation::{Heard, Told, Took};
 use crate::hosts_file::{is_system_name, is_valid_name};
 use crate::keys::validate_file_name;
 use crate::sync::Manifest;
@@ -70,6 +70,9 @@ pub const ENV_CODE_VARS: &str = "env-code-vars/1";
 /// ([`super::conversation::SyncState::knows_auto`]): an older version
 /// would take it for one by hand, and show it.
 pub const AUTO_SYNC: &str = "auto-sync/1";
+/// It tells of devices marked lost before a sync, and hands on the key own
+/// devices share once it is renewed ([`super::conversation::losses`]).
+pub const OWN_KEY: &str = "own-key/1";
 /// What this version can do beyond version 1, as its `Hello` says.
 pub const FEATURES: &[&str] = &[
     CHAT,
@@ -77,6 +80,7 @@ pub const FEATURES: &[&str] = &[
     SERVER_PASSWORD,
     ENV_CODE_VARS,
     AUTO_SYNC,
+    OWN_KEY,
 ];
 
 /// [`FEATURES`], as a `Hello` carries them.
@@ -138,6 +142,17 @@ pub enum Message {
     Secret { key: SecretText },
     /// The sender recorded the receiver as one of the user's devices.
     Added,
+    /// The devices marked lost, and which key own devices share the sender
+    /// has. Only to a peer whose `Hello` named [`OWN_KEY`], as the next two.
+    Lost { told: Told },
+    /// What the sender makes of the other's [`Message::Lost`].
+    Heard { heard: Heard },
+    /// The random value of the key the sender told of, for a receiver that
+    /// takes it; none when it has another by now.
+    OwnKey {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seed: Option<SecretText>,
+    },
     /// What the sender has to sync.
     Manifest { manifest: Manifest },
     /// What the initiator's user chose for each conflict, by item id: the
@@ -289,6 +304,11 @@ pub enum VaultState {
     /// empty while the vault has no key for own devices yet.
     Open {
         proof: String,
+        /// The same with the earlier keys it keeps, when the two may not
+        /// have the same current one: only in a session that isn't under
+        /// such a key itself. Versions before it send none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        earlier: Vec<String>,
     },
 }
 
@@ -1091,6 +1111,7 @@ mod tests {
                 intent: Some(Intent::Sync),
                 vault: VaultState::Open {
                     proof: "cHJvb2Y=".into(),
+                    earlier: Vec::new(),
                 },
                 entries: None,
                 auto: false,
@@ -1336,7 +1357,7 @@ mod tests {
         let json = serde_json::to_string(&hello).unwrap();
         assert_eq!(
             json,
-            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1","auto-sync/1"]}"#
+            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1","auto-sync/1","own-key/1"]}"#
         );
         assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), hello);
         // An older version reads it as it always did, and its Hello has none.
@@ -1364,6 +1385,56 @@ mod tests {
             Message::Reply {
                 accepted: false,
                 unsupported: true
+            }
+        );
+    }
+
+    #[test]
+    fn what_is_said_of_losses_and_the_shared_key_travels() {
+        use std::collections::BTreeSet;
+
+        use crate::vault::{DeviceRecord, KeyTold};
+
+        let told = Told {
+            key: Some(KeyTold {
+                name: "k1".into(),
+                after: BTreeSet::from(["d1".to_owned()]),
+            }),
+            lost: vec![DeviceRecord {
+                key: "d1".into(),
+                record: "{}".into(),
+            }],
+            keeps: true,
+        };
+        let heard = Heard {
+            asks: true,
+            takes: false,
+        };
+        for message in [
+            Message::Lost { told },
+            Message::Lost {
+                told: Told::default(),
+            },
+            Message::Heard { heard },
+            Message::OwnKey {
+                seed: Some(SecretText::new("c2VlZA==")),
+            },
+            Message::OwnKey { seed: None },
+        ] {
+            let json = serde_json::to_string(&message).unwrap();
+            assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), message);
+        }
+        // The key itself is in no log.
+        let message = Message::OwnKey {
+            seed: Some(SecretText::new("c2VlZA==")),
+        };
+        assert!(!format!("{message:?}").contains("c2VlZA"));
+        // Nothing said is nothing heard of.
+        let none = r#"{"type":"heard","heard":{}}"#;
+        assert_eq!(
+            serde_json::from_str::<Message>(none).unwrap(),
+            Message::Heard {
+                heard: Heard::default()
             }
         );
     }

@@ -142,11 +142,13 @@ ends: run it off the main thread. One conversation at a time.
 | `ConversationUi` | The app's side of pairing: `show(peer, Step)`, `answer(waitMs)` (`Answer`), `allowAdded(computer, code)`, and for giving, `authorization(waitMs)`: `Authorization.DeviceKey(slotId, key)` (what the fingerprint released) or `MasterPassword(password)`, which the core checks against the vault (`Step.Authorize(wrong = true)` when one doesn't). May block. |
 | `cancel()` | Ends the pairing or sync going on: it fails `CANCELLED`. |
 | `myDevices()` | The user's devices (`MyDevice`: this one, phone or not, last sync). |
-| `presenceName()` | What to announce for the current ten minutes; `null` when there is no other device or the vault is locked. |
+| `presenceNames()` | What to announce for the current ten minutes, all on one port: a name for each key the user's devices may still be on, the current one first; empty when there is no other device or the vault is locked. |
 | `recognize(services, networks)` | Which NsdManager services are the user's devices (`FoundDevice`, local addresses only). |
 | `sync(device, ui)` | Syncs with a device found: `SyncEnd.Synced(peer, SyncReport, peerKey)` (the other device's key, which tells it from another of the same name) or `Failed(peer, Failure)`. `SyncReport.there` is what the other device said it changed (`ThereReport`), `null` when it didn't (an older version, or its writes failed). |
 | `listen(networks, ui)`, `stopListening()` | Takes syncs the user's devices start while the app's Devices screen is open; returns the port to announce. |
 | `SyncUi` | The app's side of a sync: `started`, `decide(peer, SyncReview)` → `SyncChoices` (null cancels), `allowRiskyHosts`, `allowRiskyVariables`, `ended` (a sync a computer started). May block. |
+| `lossQuestions()`, `answerLoss(device, by, answer, yes)` | What another of the user's devices says of a lost one, asked once (`LossQuestion`: the two devices as this phone knows them), and the user's `LossAnswer`: `DEVICE` or `BY` is lost, which needs `yes` (an `Authorization`, checked as for giving), or `NEITHER`. A sync with either ends `LOSS_ASKED` until then. |
+| `areMine(devices)` | The user says these devices, which came through a device that is lost now (`MyDevice.throughLost`), are theirs. |
 | `syncValue(item, field, theirs)` | One value of a conflict under review, when the user asks; only fields the review lets show, at most 200 a sync. |
 | `putSshKey(line)` | Puts the phone's SSH key (its `authorized_keys` line) in its own device record, so the user's computers offer to put it on their servers (step J); `true` when the record changed (and was saved). Nothing changes until the phone is one of the user's devices. |
 

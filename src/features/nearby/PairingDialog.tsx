@@ -43,6 +43,8 @@ export const FAILURES = {
   otherVault: 'nearby.pairing.otherVault',
   notOwn: 'nearby.pairing.notOwn',
   autoOff: 'nearby.pairing.autoOff',
+  lossAsked: 'nearby.pairing.lossAsked',
+  peerLossAsked: 'nearby.pairing.peerLossAsked',
 } as const satisfies Record<PairingFailure, string>;
 
 /** What the receiver reads before accepting, by what is offered. */

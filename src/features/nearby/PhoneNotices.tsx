@@ -3,13 +3,13 @@
 // off them.
 
 import { KeyRound, ShieldAlert } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient } from '@/api/queries';
 import type { LostPhone } from '@/bindings/LostPhone';
-import { Button } from '@/components/ui/Button';
 import { Tile } from '@/components/ui/Tile';
+import { Notice } from './Notice';
 import { type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { nearbyKeys, useLostPhones } from './queries';
 
@@ -85,45 +85,5 @@ export function PhoneNotices({ phones, onOffer, onNotNow }: PhoneNoticesProps) {
         onFinished={() => cleaning && handled(cleaning)}
       />
     </div>
-  );
-}
-
-interface NoticeProps {
-  icon: ReactNode;
-  title: string;
-  text: string;
-  action: string;
-  onAction: () => void;
-  dismiss: string;
-  onDismiss: () => void;
-}
-
-function Notice({ icon, title, text, action, onAction, dismiss, onDismiss }: NoticeProps) {
-  const id = useId();
-  return (
-    <section
-      aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-text`}
-      className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3"
-    >
-      {icon}
-      <span className="flex min-w-[220px] flex-1 flex-col gap-0.5">
-        <h3 id={`${id}-title`} className="text-[13px] leading-5 font-semibold">
-          {title}
-        </h3>
-        <p id={`${id}-text`} className="text-[12.5px] leading-[18px] text-subtle">
-          {text}
-        </p>
-      </span>
-      <span className="flex items-center gap-1.5">
-        {/* Several notices have the same buttons: each says whose it is. */}
-        <Button size="sm" variant="ghost" aria-describedby={`${id}-title`} onClick={onDismiss}>
-          {dismiss}
-        </Button>
-        <Button size="sm" variant="soft" aria-describedby={`${id}-title`} onClick={onAction}>
-          {action}
-        </Button>
-      </span>
-    </section>
   );
 }

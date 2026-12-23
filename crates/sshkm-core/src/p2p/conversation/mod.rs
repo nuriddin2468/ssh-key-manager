@@ -23,6 +23,7 @@
 //! name the device gives in its `Hello`; only a device it doesn't know yet
 //! is shown by its own.
 
+pub mod losses;
 pub mod own;
 #[cfg(test)]
 mod script;
@@ -36,19 +37,23 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-pub use self::side::{Device, Side, Stored, SyncStore, User, VaultItems};
+pub use self::losses::{Heard, Told};
+pub use self::side::{Device, Side, Stored, SyncStore, User, VaultHere, VaultItems};
 pub use self::sync::{
-    MASS_DELETE, Review, RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState,
-    SyncSummary, SyncWrite, Took, VaultOff, VaultReview, Wrote,
+    Knows, MASS_DELETE, OnKey, Review, RiskyChange, RiskyVariables, SyncDecisions, SyncLocal,
+    SyncState, SyncSummary, SyncWrite, Took, VaultOff, VaultReview, Wrote,
 };
 use super::connection::Connection;
+use super::own::OwnKey;
 use super::protocol::{
-    AUTO_SYNC, EntrySync, Intent, Item, ItemSummary, Own, VERSION, VaultState, clean_name, features,
+    EntrySync, Intent, Item, ItemSummary, Own, VERSION, VaultState, clean_name, features,
 };
 use super::{Message, PeerKey, Session};
 
 /// How long the users have to compare the codes.
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(180);
+/// Most earlier keys a `Hello` proves, and is checked for.
+const MAX_EARLIER: usize = 16;
 /// How often the wait for an answer looks at the connection.
 const POLL: Duration = Duration::from_millis(200);
 /// How long a read or write waits, but where a step says otherwise. The
@@ -221,6 +226,12 @@ pub enum PairingFailure {
     /// automatic sync is off on one side, or the other side's version
     /// doesn't know it. Nothing was said past the `Hello`s.
     AutoOff,
+    /// Another of the user's devices says one is lost, and this device's
+    /// user hasn't answered yet: no sync with either of the two until then
+    /// ([`losses`]).
+    LossAsked,
+    /// The same on the other side: its user has to answer there.
+    PeerLossAsked,
 }
 
 /// What the side that connected came for.
@@ -322,10 +333,10 @@ pub fn conversation_after(
                 peer,
                 entries,
                 auto,
-                knows_auto,
+                knows,
             },
             _,
-        ) => sync::run(session, side, peer, entries, (auto, knows_auto)),
+        ) => sync::run(session, side, peer, entries, (auto, knows)),
     }
 }
 
@@ -360,6 +371,21 @@ fn asks_to_sync(hello: &Message) -> bool {
     )
 }
 
+/// Whether the other side's `Hello` comes to make one of the two the
+/// other's device.
+fn asks_to_add(hello: &Message) -> bool {
+    matches!(
+        hello,
+        Message::Hello {
+            own: Some(Own {
+                intent: Some(Intent::AddDevice),
+                ..
+            }),
+            ..
+        }
+    )
+}
+
 /// How two sides met.
 enum Met {
     /// As contacts: `Paired` or `Known`, with the name this side kept for
@@ -374,12 +400,12 @@ enum Met {
     },
     /// To sync, each one of the other's devices; what each said about
     /// syncing the vault's entries, whether the sync is automatic, and
-    /// whether the other knows automatic syncs.
+    /// what the other knows.
     Sync {
         peer: PeerKey,
         entries: Entries,
         auto: bool,
-        knows_auto: bool,
+        knows: Knows,
     },
 }
 
@@ -387,6 +413,17 @@ impl Met {
     fn contacts(end: PairingPhase, known: Option<String>, features: Vec<String>) -> Self {
         Self::Contacts(Box::new(end), known, features)
     }
+}
+
+/// Whether `theirs` proves one of `keys` for this session: both devices have
+/// the same vault, even when one is on an earlier key.
+fn proves(keys: &[OwnKey], theirs: &VaultState, (hash, initiator): (&[u8], bool)) -> bool {
+    let VaultState::Open { proof, earlier } = theirs else {
+        return false;
+    };
+    std::iter::once(proof)
+        .chain(earlier.iter().take(MAX_EARLIER))
+        .any(|proof| keys.iter().any(|key| key.verify(hash, initiator, proof)))
 }
 
 fn meet(
@@ -400,7 +437,8 @@ fn meet(
     let initiator = session.is_initiator();
     let hash = session.handshake_hash().to_vec();
     let known = side.knows(peer_key)?;
-    let mine = hello_own(side, &hash, initiator, (intent, auto));
+    let adds = intent == Some(Intent::AddDevice) || hello.as_ref().is_some_and(asks_to_add);
+    let (mine, keys) = hello_own(session, side, (intent, auto), adds);
     session
         .send(&Message::Hello {
             version: VERSION,
@@ -446,10 +484,7 @@ fn meet(
     let (Some(mine), Some(theirs)) = (mine, theirs) else {
         return Err(PairingFailure::Version);
     };
-    let same = match &theirs.vault {
-        VaultState::Open { proof } => side.same_vault(&hash, !initiator, proof),
-        _ => false,
-    };
+    let same = proves(&keys, &theirs.vault, (&hash, !initiator));
     match intent {
         Intent::AddDevice => {
             let joins = match (&mine.vault, &theirs.vault) {
@@ -479,8 +514,8 @@ fn meet(
             } else {
                 (theirs.auto, mine.auto)
             };
-            let knows_auto = their_features.iter().any(|feature| feature == AUTO_SYNC);
-            if initiator && asked && !knows_auto {
+            let version = Knows::of(&their_features);
+            if initiator && asked && !version.auto {
                 // An older version now (one put back): none goes to it
                 // again until a sync shows it knows them.
                 forget_auto(side, peer_key);
@@ -496,7 +531,7 @@ fn meet(
                     theirs: theirs.entries,
                 },
                 auto: asked,
-                knows_auto,
+                knows: version,
             })
         }
         Intent::Other => Err(PairingFailure::Version),
@@ -519,19 +554,42 @@ fn forget_auto(side: &impl Side, peer: PeerKey) {
     }
 }
 
-/// What this side's `Hello` says about the user's own devices.
+/// What this side's `Hello` says about the user's own devices, and the keys
+/// they share that prove the other side has the same vault: in a session
+/// between two of them only the one it is under, otherwise the current one,
+/// and when it `adds` a device every one kept, so a device that missed a new
+/// one can still be added.
 fn hello_own(
+    session: &Session<impl Connection>,
     side: &impl Side,
-    hash: &[u8],
-    initiator: bool,
     (intent, auto): (Option<Intent>, bool),
-) -> Option<Own> {
-    side.vault(hash, initiator).map(|vault| Own {
+    adds: bool,
+) -> (Option<Own>, Vec<OwnKey>) {
+    let (vault, keys) = match side.vault() {
+        None => return (None, Vec::new()),
+        Some(VaultHere::Missing) => (VaultState::Missing, Vec::new()),
+        Some(VaultHere::Locked) => (VaultState::Locked, Vec::new()),
+        Some(VaultHere::Open(mut keys)) => {
+            if let Some(under) = session.own_key() {
+                keys.retain(|key| key.name() == under.name());
+            }
+            keys.truncate(if adds { 1 + MAX_EARLIER } else { 1 });
+            let mut proofs = keys
+                .iter()
+                .map(|key| key.proof(session.handshake_hash(), session.is_initiator()));
+            // A vault with no key for own devices yet proves nothing: empty.
+            let proof = proofs.next().unwrap_or_default();
+            let earlier = proofs.collect();
+            (VaultState::Open { proof, earlier }, keys)
+        }
+    };
+    let own = Own {
         intent,
         vault,
         entries: side.entry_sync(),
         auto,
-    })
+    };
+    (Some(own), keys)
 }
 
 /// Before a sync, each side says whether the other is one of the user's

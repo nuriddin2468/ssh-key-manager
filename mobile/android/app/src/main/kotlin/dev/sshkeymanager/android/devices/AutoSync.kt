@@ -5,6 +5,7 @@ import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.RiskyEnvironment
 import dev.sshkeymanager.android.core.RiskyHost
@@ -66,6 +67,9 @@ interface AutoBridge {
 
     /** Stops the sync going on here, at its next step. */
     fun cancel()
+
+    /** What the user's other devices say of a lost one, for this user to answer. */
+    fun lossQuestions(): List<LossQuestion>
 }
 
 /**
@@ -100,6 +104,8 @@ class RustAuto(private val device: () -> PhoneDevice, private val made: () -> Ph
     override fun cancel() {
         runCatching { made()?.cancel() }
     }
+
+    override fun lossQuestions() = runCatching { made()?.lossQuestions() }.getOrNull().orEmpty()
 }
 
 /**
@@ -128,6 +134,9 @@ sealed interface AutoNotice {
 
     /** It changed nothing here, but changes from `peer` wait for the user. */
     data class Waits(val peer: String) : AutoNotice
+
+    /** `by` says that `device` is lost: syncs with both wait for the user's answer. */
+    data class Asks(val by: String, val device: String) : AutoNotice
 }
 
 /** What the user starts that needs the phone's one turn: a sync by hand, an Undo. */
@@ -158,6 +167,12 @@ interface AutoControl : UserTurn {
     /** The user turned the switch. */
     fun setOn(on: Boolean)
 
+    /** The user changed something here, for the other devices to get. */
+    fun changed()
+
+    /** The user answered the question about the two devices of these keys: a later one is told of again. */
+    fun answered(devices: Set<String>)
+
     fun hold(hold: Hold, held: Boolean)
 
     /**
@@ -181,6 +196,10 @@ interface AutoControl : UserTurn {
                 override val ended: Flow<Unit> = MutableSharedFlow()
 
                 override fun setOn(on: Boolean) = Unit
+
+                override fun changed() = Unit
+
+                override fun answered(devices: Set<String>) = Unit
 
                 override fun hold(hold: Hold, held: Boolean) = Unit
 
@@ -280,6 +299,9 @@ class AutoSync(
     /** The devices told of changes that wait, since the vault unlocked: once each. */
     private val toldWaits = mutableSetOf<String>()
 
+    /** The questions about a lost device told of, by the keys of its two devices, since the vault unlocked: once until the answer. */
+    private val toldAsks = mutableSetOf<Set<String>>()
+
     override fun setOn(on: Boolean) =
         post {
             if (switch.value == on) return@post
@@ -303,6 +325,7 @@ class AutoSync(
         post {
             unlocked = false
             toldWaits.clear()
+            toldAsks.clear()
             stop()
         }
 
@@ -322,7 +345,7 @@ class AutoSync(
         }
 
     /** The user changed something here (the vault, an Undo, a server key): look once it has been quiet. */
-    fun changed() =
+    override fun changed() =
         post {
             if (!switch.value) return@post
             changeAt = clock()
@@ -335,6 +358,8 @@ class AutoSync(
                     look()
                 }
         }
+
+    override fun answered(devices: Set<String>) = post { toldAsks.remove(devices) }
 
     override fun hold(hold: Hold, held: Boolean) =
         post {
@@ -507,6 +532,13 @@ class AutoSync(
                     else -> null
                 }
             notice?.let(told::tryEmit)
+        } else if (end is SyncEnd.Failed && end.reason == Failure.LOSS_ASKED) {
+            // The sync was with either of the two: the question says which is said to be lost.
+            for (question in withContext(io) { bridge.lossQuestions() }) {
+                if (toldAsks.add(setOf(question.by.key, question.device.key))) {
+                    told.tryEmit(AutoNotice.Asks(question.by.name, question.device.name))
+                }
+            }
         }
         endings.tryEmit(Unit)
     }

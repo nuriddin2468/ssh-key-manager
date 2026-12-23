@@ -42,6 +42,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
+use super::losses;
 use super::transfer::STEP_TIMEOUT;
 use super::{
     ANSWER_TIMEOUT, Entries, IO_TIMEOUT, POLL, PairingFailure, PairingPhase, Side, VaultItems,
@@ -50,7 +51,7 @@ use super::{
 use crate::config::SshConfig;
 use crate::known_hosts::KnownHosts;
 use crate::p2p::connection::Connection;
-use crate::p2p::protocol::{EntrySync, VaultDecisions};
+use crate::p2p::protocol::{AUTO_SYNC, EntrySync, OWN_KEY, VaultDecisions};
 use crate::p2p::{Message, PeerKey, Session};
 use crate::sync::history::{self, Settled, SettledConflict, SyncRecord};
 use crate::sync::host_keys::{self, KeysDiffer, ServerKey};
@@ -139,10 +140,38 @@ pub struct SyncState {
     /// nothing is known of it yet, and they sync only by hand until one;
     /// `Some(false)` once a sync showed it doesn't know them (an older
     /// version).
-    ///
-    /// [`AUTO_SYNC`]: crate::p2p::protocol::AUTO_SYNC
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub knows_auto: Option<bool>,
+    /// The key own devices share that device was on after the last sync
+    /// with it; `None` until the first one since this version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_key: Option<OnKey>,
+}
+
+/// The key own devices share that another of them is on, as this device
+/// last heard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnKey {
+    /// The name of one this device keeps
+    /// ([`crate::p2p::own::OwnKey::name`]): it can be met under it.
+    pub name: String,
+    /// Its version takes a new one ([`crate::p2p::protocol::OWN_KEY`]).
+    pub renews: bool,
+    /// The name of the one it was told of here and stays without, though it
+    /// knows of every loss behind it: its vault is in a cloud folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
+}
+
+impl OnKey {
+    /// The key named `name`, which the device got as it is.
+    pub fn new(name: String) -> Self {
+        Self {
+            name,
+            renews: true,
+            keeps: None,
+        }
+    }
 }
 
 /// What a sync left waiting, for the user of either device: it comes up in
@@ -249,6 +278,27 @@ pub struct Wrote {
     pub config: bool,
     /// `known_hosts`.
     pub known: bool,
+}
+
+/// What the other side's `Hello` said it knows, for a sync.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Knows {
+    /// Automatic syncs ([`SyncState::knows_auto`]).
+    pub auto: bool,
+    /// Telling losses and renewing the key own devices share
+    /// ([`super::losses`]).
+    pub own_key: bool,
+}
+
+impl Knows {
+    /// What the `features` of a `Hello` name.
+    pub(super) fn of(features: &[String]) -> Self {
+        let names = |feature: &str| features.iter().any(|named| named == feature);
+        Self {
+            auto: names(AUTO_SYNC),
+            own_key: names(OWN_KEY),
+        }
+    }
 }
 
 /// What the user of the side that connected decides on.
@@ -460,16 +510,16 @@ impl VaultOff {
 }
 
 /// The rest of the conversation on either side: `auto` for an automatic
-/// sync, which asks nobody anything; `knows_auto`, the other side's
-/// `Hello` said it knows them ([`SyncState::knows_auto`]).
+/// sync, which asks nobody anything; `knows`, what the other side's `Hello`
+/// said it does.
 pub fn run(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     peer: PeerKey,
     entries: Entries,
-    (auto, knows_auto): (bool, bool),
+    (auto, knows): (bool, Knows),
 ) -> PairingPhase {
-    talk(session, side, peer, entries, (auto, knows_auto))
+    talk(session, side, peer, entries, (auto, knows))
         .unwrap_or_else(|reason| PairingPhase::Failed { reason })
 }
 
@@ -514,31 +564,73 @@ impl VaultPart {
     }
 }
 
-fn talk(
+/// What a sync goes by, once both sides said what they have.
+struct Begun {
+    /// The key the peer can be met under next.
+    on_key: OnKey,
+    local: SyncLocal,
+    vault: VaultPart,
+    mine: Manifest,
+    theirs: Manifest,
+}
+
+/// Tells of losses, hands on the shared key, and swaps what both have.
+fn begin(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     peer: PeerKey,
-    entries: Entries,
-    (auto, knows_auto): (bool, bool),
-) -> Result<PairingPhase, PairingFailure> {
-    let initiator = session.is_initiator();
-    side.show(None, &PairingPhase::Syncing);
+    (entries, knows): (Entries, Knows),
+    shared: &Hasher,
+) -> Result<Begun, PairingFailure> {
+    // Losses and the shared key come first: with one of the user's devices
+    // that may be lost, nothing else is said.
+    let on_key = losses::settle(session, side, peer, knows.own_key)?;
     let mut local = side.sync_load(peer)?;
     local.state.unasked = unasked(side);
     local.state.unattended = unattended(side);
     // The vault's items now, when its entries sync: their digest goes in
     // the manifest, and when both are alike no copy crosses.
     let items = match EntrySync::agreed(entries.mine, entries.theirs) {
-        Some(_) => Some(side.vault_items(&local.state.vault.pairs)?),
+        Some(_) => Some(side.vault_items(&local.state.vault.pairs, shared)?),
         None => None,
     };
     let (mine, theirs) = swap_manifests(session, &local, items.as_ref())?;
+    if !knows.own_key {
+        losses::heard_in(side, peer, &theirs.devices)?;
+    }
     let vault = match items {
         Some(items) if alike(&mine, &theirs) => VaultPart::Alike(items),
         Some(_) => VaultPart::Plan(swap_vault(session, side, &local.state.vault)?),
         None => VaultPart::Off,
     };
+    Ok(Begun {
+        on_key,
+        local,
+        vault,
+        mine,
+        theirs,
+    })
+}
 
+fn talk(
+    session: &mut Session<impl Connection>,
+    side: &impl Side,
+    peer: PeerKey,
+    entries: Entries,
+    (auto, knows): (bool, Knows),
+) -> Result<PairingPhase, PairingFailure> {
+    let initiator = session.is_initiator();
+    // The key of the session: both sides have it, whichever is current.
+    let shared = session.own_key().ok_or(PairingFailure::NotOwn)?;
+    let shared = Hasher::new(shared.digest_key());
+    side.show(None, &PairingPhase::Syncing);
+    let Begun {
+        on_key,
+        local,
+        vault,
+        mine,
+        theirs,
+    } = begin(session, side, peer, (entries, knows), &shared)?;
     let sorted = sort(
         &local,
         &plan(&local.state.base, &local.hasher, &mine.hosts, &theirs.hosts),
@@ -556,7 +648,8 @@ fn talk(
         ..SyncSummary::default()
     };
     let mut state = local.state.clone();
-    state.knows_auto = Some(knows_auto);
+    state.knows_auto = Some(knows.auto);
+    state.own_key = Some(on_key);
     // On the side that didn't connect, what the other user's choices on
     // conflicts delete counts with the sync's other deletions too.
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -610,6 +703,11 @@ fn talk(
         // Kept before anything changes: a sync that ends early counts too.
         side.sync_unasked(&state.unasked)?;
     }
+    // Marked lost, or removed, while the two talked: nothing of it is
+    // written.
+    if !side.is_own(peer) {
+        return Err(PairingFailure::NotOwn);
+    }
     write(
         session,
         side,
@@ -627,6 +725,7 @@ fn talk(
             state,
             summary,
             settled,
+            shared,
         },
     )
 }
@@ -711,6 +810,8 @@ struct Chosen {
     state: SyncState,
     summary: SyncSummary,
     settled: Vec<SettledConflict>,
+    /// What both sides hash the vault's items with for each other.
+    shared: Hasher,
 }
 
 /// Writes what a sync chose, keeps its record in the sync history, and
@@ -734,6 +835,7 @@ fn write(
         mut state,
         mut summary,
         settled,
+        shared,
     } = chosen;
     let learned = learned_devices(&local.devices, &theirs.devices);
     let mut on_disk = Wrote::default();
@@ -780,7 +882,7 @@ fn write(
         record.worth_keeping() && side.keep_record(&record, copy.as_deref().map(Vec::as_slice));
     drop(copy);
     let vault_now = match vault.plan() {
-        Some(plan) => Some(side.vault_items(&plan.pairs)?),
+        Some(plan) => Some(side.vault_items(&plan.pairs, &shared)?),
         None => None,
     };
     // What is on disk now: the other side's snapshot must match it.
@@ -1392,7 +1494,7 @@ fn choose_vault(
 
 /// Sends `message` and reads the other side's: the side that connected
 /// sends first.
-fn swap(
+pub(super) fn swap(
     session: &mut Session<impl Connection>,
     message: &Message,
 ) -> Result<Message, PairingFailure> {
@@ -2847,10 +2949,13 @@ mod tests {
         use crate::p2p::protocol::{AUTO_SYNC, Own, VERSION, VaultState, features};
         use crate::p2p::{Identity, Message, accept_own, connect_own};
 
-        let key = *left.own_key().unwrap().session_key();
+        let keys = left.own_keys();
+        let key = keys[0].clone();
         let (stream, theirs) = pipe();
+        let older_key = Identity::generate().unwrap();
+        let peer = older_key.public();
         let older = std::thread::spawn(move || {
-            let mut session = accept_own(theirs, &Identity::generate().unwrap(), &key).unwrap();
+            let mut session = accept_own(theirs, &older_key, &keys).unwrap();
             let heard = session.recv().is_ok();
             if heard {
                 let _ = session.send(&Message::Hello {
@@ -2871,7 +2976,7 @@ mod tests {
             }
             heard
         });
-        let mut session = connect_own(stream, &Identity::generate().unwrap(), &key).unwrap();
+        let mut session = connect_own(stream, &Identity::generate().unwrap(), &key, peer).unwrap();
         let end = super::super::conversation(&mut session, &left, Some(Purpose::AutoSync));
         drop(session);
         (end, left, older.join().unwrap())

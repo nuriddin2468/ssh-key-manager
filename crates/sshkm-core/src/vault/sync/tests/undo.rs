@@ -166,6 +166,22 @@ fn a_sync_that_only_adds_keeps_no_copy_and_one_that_changes_nothing_touches_noth
 }
 
 #[test]
+fn undo_brings_back_no_lost_device_and_no_earlier_key() {
+    let (_dir, _a, mut b, history, _) = a_sync_with_every_kind_of_change();
+    let backups = b.backups.clone();
+    b.vault.make_own_key(&backups).unwrap();
+    let laptop = crate::p2p::Identity::generate().unwrap().public();
+    b.vault.add_own_device(&laptop, "Laptop").unwrap();
+    b.vault.mark_lost(&laptop.to_string()).unwrap().unwrap();
+    b.vault.renew_own_key(&[]).unwrap();
+    b.save();
+    let before = b.vault.db.meta.custom_data.clone();
+    undo(&mut b, &history, |_| true);
+    b.reopen();
+    assert_eq!(b.vault.db.meta.custom_data, before);
+}
+
+#[test]
 fn undo_puts_back_what_the_sync_did_and_keeps_later_edits() {
     let (_dir, _a, mut b, history, [bank, mail, gone, new]) = a_sync_with_every_kind_of_change();
     // After the sync, another field of Bank changes here.

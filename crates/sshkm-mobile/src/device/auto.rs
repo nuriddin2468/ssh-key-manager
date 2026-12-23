@@ -194,7 +194,7 @@ impl PhoneDevice {
 
     /// What to do now. Nothing while the switch is off or the vault locked.
     pub fn auto_next(&self) -> AutoNext {
-        if !self.auto.on() || self.session_key().is_none() {
+        if !self.auto.on() || !self.keyed() {
             return AutoNext::Idle;
         }
         let now = Instant::now();
@@ -242,7 +242,13 @@ impl PhoneDevice {
             let mut state = lock(&self.auto.state);
             self.auto_state(&mut state).schedule.begin(&peer);
         }
-        self.sync_at(&addresses, Some(peer), &ui, Goal::Auto)
+        self.sync_at(
+            &addresses,
+            Some(peer),
+            device.under.as_deref(),
+            &ui,
+            Goal::Auto,
+        )
     }
 }
 
@@ -283,7 +289,7 @@ impl PhoneDevice {
             outgoing,
             auto,
             // A lock here ended it: nothing to hold against the other.
-            locked_here: self.session_key().is_none(),
+            locked_here: !self.keyed(),
         };
         let mut state = lock(&self.auto.state);
         let state = self.auto_state(&mut state);

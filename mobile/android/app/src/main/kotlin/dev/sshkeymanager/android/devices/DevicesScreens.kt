@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,6 +69,7 @@ import dev.sshkeymanager.android.core.AutoNote
 import dev.sshkeymanager.android.core.Counts
 import dev.sshkeymanager.android.core.DeviceWaits
 import dev.sshkeymanager.android.core.Failure
+import dev.sshkeymanager.android.core.KeyNote
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.SyncChoices
 import dev.sshkeymanager.android.core.SyncReport
@@ -82,9 +84,12 @@ import dev.sshkeymanager.android.ui.components.InboxIcon
 import dev.sshkeymanager.android.ui.components.PauseCircleIcon
 import dev.sshkeymanager.android.ui.components.SectionHeading
 import dev.sshkeymanager.android.ui.components.SwitchRow
+import dev.sshkeymanager.android.ui.components.UserConfirm
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 import dev.sshkeymanager.android.ui.AppSnackbarHost
+import dev.sshkeymanager.android.ui.NoticeEffect
 import dev.sshkeymanager.android.ui.plusSaturating
+import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import dev.sshkeymanager.android.ui.theme.AppTheme
 import dev.sshkeymanager.android.ui.toCount
 import kotlinx.coroutines.launch
@@ -96,6 +101,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun DevicesScreen(
     viewModel: DevicesViewModel,
+    /** How the user confirms that a device is lost. */
+    confirm: UserConfirm,
     onBack: () -> Unit,
     onAddAgain: () -> Unit,
     onGiveVault: () -> Unit,
@@ -104,6 +111,8 @@ fun DevicesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LocalNetworkPermission(asked = state.needsPermission, onAnswer = viewModel::permissionAnswered)
+    val snackbar = rememberAppSnackbar()
+    NoticeEffect(viewModel.notice, snackbar)
     var renaming by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -126,8 +135,21 @@ fun DevicesScreen(
         ReviewScreen(sync.peer, sync.review, viewModel, onDecide = viewModel::decide)
         return
     }
+    state.loss?.let { loss ->
+        LossScreen(
+            loss,
+            confirm,
+            LossAnswers(
+                onKeepBoth = viewModel::keepBoth,
+                onKey = viewModel::markLostWithKey,
+                onPassword = viewModel::markLostWithPassword,
+                onLater = viewModel::closeLoss,
+            ),
+        )
+        return
+    }
     Scaffold(
-        snackbarHost = { AppSnackbarHost() },
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { VaultTopBar(stringResource(R.string.devices_title), onBack = onBack) },
     ) { padding ->
@@ -141,7 +163,21 @@ fun DevicesScreen(
                 )
             }
             if (!state.added) {
-                NotAdded(onAddAgain)
+                // A computer adds it again.
+                AttentionCard(
+                    title = stringResource(R.string.devices_not_added_title),
+                    body = stringResource(R.string.devices_not_added_body),
+                    action = stringResource(R.string.devices_add_again),
+                    onAction = onAddAgain,
+                )
+            }
+            state.questions.forEach { question ->
+                AttentionCard(
+                    title = stringResource(R.string.loss_notice, question.by.name, question.device.name),
+                    body = stringResource(R.string.loss_notice_body),
+                    action = stringResource(R.string.loss_answer),
+                    onAction = { viewModel.openLoss(question) },
+                )
             }
             Text(
                 text =
@@ -195,6 +231,7 @@ fun DevicesScreen(
                     busy = sync.busy,
                     onSync = { viewModel.sync(device.key) },
                     onRename = { renaming = true },
+                    onMine = { viewModel.isMine(device.key) },
                 )
             }
             if (others.isNotEmpty() && state.found.isEmpty() && !state.denied && state.onLocalNetwork) {
@@ -287,9 +324,9 @@ private fun WaitingForComputer(computer: String, onStop: () -> Unit) {
     }
 }
 
-/** This phone isn't one of the user's devices (any more): a computer adds it again. */
+/** What stops this phone's syncs until the user does something about it, with the button to do it. */
 @Composable
-private fun NotAdded(onAddAgain: () -> Unit) {
+private fun AttentionCard(title: String, body: String, action: String, onAction: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -297,13 +334,13 @@ private fun NotAdded(onAddAgain: () -> Unit) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                stringResource(R.string.devices_not_added_title),
+                title,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(stringResource(R.string.devices_not_added_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onAddAgain, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.devices_add_again))
+            Text(body, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onAction, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(action)
             }
         }
     }
@@ -337,7 +374,14 @@ private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWOR
 private const val MAX_NAME = 64
 
 @Composable
-internal fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: () -> Unit, onRename: () -> Unit) {
+internal fun DeviceRow(
+    device: MyDevice,
+    here: Boolean,
+    busy: Boolean,
+    onSync: () -> Unit,
+    onRename: () -> Unit,
+    onMine: () -> Unit = {},
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -345,7 +389,8 @@ internal fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: (
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         TextThenAction(
-            modifier = Modifier.padding(16.dp),
+            // "It's mine" under it brings room of its own.
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (device.throughLost) 0.dp else 16.dp),
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (device.phone) {
@@ -367,7 +412,7 @@ internal fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: (
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        DeviceNotes(device)
+                        DeviceNotes(device, here)
                     }
                 }
             },
@@ -394,6 +439,18 @@ internal fun DeviceRow(device: MyDevice, here: Boolean, busy: Boolean, onSync: (
                 }
             },
         )
+        if (device.throughLost) {
+            val described = stringResource(R.string.devices_mine_named, device.name)
+            TextButton(
+                onClick = onMine,
+                modifier =
+                    Modifier
+                        .align(Alignment.End)
+                        .padding(end = 4.dp, bottom = 4.dp)
+                        .heightIn(min = 48.dp)
+                        .semantics { contentDescription = described },
+            ) { Text(stringResource(R.string.devices_mine)) }
+        }
     }
 }
 
@@ -435,13 +492,21 @@ private val MIN_TEXT = 120.dp
 private fun DeviceWaits?.total(): Long = this?.let { it.changes.toLong() + it.conflicts.toLong() } ?: 0
 
 /**
- * What a device's row says under its name: what waits for the user, then
- * what automatic syncs with it say (the core says it only while the switch
+ * What a device's row says under its name: that it came through a device
+ * that is lost now, that it isn't on the key the user's devices share since
+ * one was lost, what waits for the user, then what automatic syncs with it say (the core says it only while the switch
  * is on, and a failure only while the device is here). Words, never colour
  * alone; the icons repeat them.
  */
 @Composable
-private fun DeviceNotes(device: MyDevice) {
+private fun DeviceNotes(device: MyDevice, here: Boolean) {
+    if (device.throughLost) RowNote(Icons.Filled.Warning, stringResource(R.string.devices_through_lost), warning = true)
+    when (device.keyNote) {
+        KeyNote.BEHIND ->
+            RowNote(Icons.Filled.Info, stringResource(if (here) R.string.devices_key_behind_here else R.string.devices_key_behind))
+        KeyNote.OLD -> RowNote(Icons.Filled.Info, stringResource(R.string.devices_key_old))
+        null -> {}
+    }
     val waits = device.waits.total()
     if (waits > 0) {
         val count = waits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -853,6 +918,8 @@ fun syncFailureText(reason: Failure): Int =
         Failure.NOT_SAVED -> R.string.sync_failure_not_saved
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.sync_failure_not_own
+        Failure.LOSS_ASKED -> R.string.sync_failure_loss_asked
+        Failure.PEER_LOSS_ASKED -> R.string.sync_failure_peer_loss_asked
     }
 
 /** None added, changed or removed. */

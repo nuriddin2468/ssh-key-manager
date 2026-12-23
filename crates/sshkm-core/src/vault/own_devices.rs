@@ -14,16 +14,26 @@
 //! says. Only adding it again on this computer does
 //! ([`Vault::add_own_device`], which the app calls only after "Add device":
 //! the code compared, and the adding user's Touch ID or master password).
-//! A tombstone from another device removes one here unless it was added
-//! here again after that removal.
+//! A tombstone from another device removes one here unless this device's
+//! own user added it after that removal ([`UserAdded`]): a date that came
+//! with a record says nothing, as any of the devices can write any date. A
+//! tombstone of a device marked lost doesn't remove one here by itself: this
+//! device's user is asked first ([`Vault::losses_told`]).
+//!
+//! Any of the devices can write another's record too. So a device's name
+//! and kind change only by its own word ([`Vault::merge_own_devices`]), and
+//! nothing new is learned from a device that still has as the user's one
+//! that is lost here.
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
-//! next to the records, as `sshkm.own.key`.
+//! next to the records, as `sshkm.own.key`; it is renewed once a device is
+//! lost ([`shared_key`]).
 //!
 //! A record may carry the device's SSH key or, for a computer, its keys
 //! ([`computer_keys`]), and a tombstone whether the device was lost
 //! ([`keys`]).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use keepass::Database;
@@ -42,14 +52,20 @@ use crate::{Error, Result};
 
 mod computer_keys;
 mod keys;
+mod shared_key;
 pub use computer_keys::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, told_keys};
 pub use keys::{DeviceSshKey, LostDevice, ssh_key};
+pub(super) use shared_key::replace_all as replace_own_keys;
+pub use shared_key::{KeyStep, KeyTold};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
 /// Where the random value of the key own devices share is kept.
 const OWN_KEY: &str = "sshkm.own.key";
 /// Most records a sync takes, and the longest one.
 pub const MAX_RECORDS: usize = 256;
+/// Records here past which a sync adds no other device: the rest are for
+/// this device's own user, so none of the others can fill the list.
+const LEARN_RECORDS: usize = 224;
 const MAX_RECORD: usize = 16 * 1024;
 const MAX_KIND: usize = 32;
 /// How far ahead of this computer's clock a record from another device may
@@ -84,6 +100,10 @@ pub enum DeviceKind {
     Computer,
     Phone,
 }
+
+/// The devices this device's own user added here, by device key, and when
+/// (RFC 3339, UTC): kept outside the vault, by this device alone.
+pub type UserAdded = BTreeMap<String, String>;
 
 /// What a phone's record says it is.
 const PHONE: &str = "phone";
@@ -121,7 +141,7 @@ impl Vault {
     /// The key the user's own devices share (see [`crate::p2p::own`]), once
     /// this vault has one ([`Self::make_own_key`]).
     pub fn own_key(&self) -> Option<OwnKey> {
-        own_seed(&self.db).map(|seed| OwnKey::from_seed(&seed))
+        own_key_in(&self.db)
     }
 
     /// Makes the key the user's own devices share and saves the vault,
@@ -134,9 +154,9 @@ impl Vault {
         if own_seed(&self.db).is_some() {
             return Ok(false);
         }
-        put_own_seed(&mut self.db);
+        put_own_seed(&mut self.db, &new_seed());
         if let Err(error) = self.save(backup_dir) {
-            self.db.meta.custom_data.remove(OWN_KEY);
+            shared_key::forget(&mut self.db);
             return Err(error);
         }
         Ok(true)
@@ -144,31 +164,7 @@ impl Vault {
 
     /// The user's own devices, by name.
     pub fn own_devices(&self) -> Vec<OwnDevice> {
-        let mut devices: Vec<OwnDevice> = self
-            .db
-            .meta
-            .custom_data
-            .iter()
-            .filter_map(|(key, item)| {
-                let key = key.strip_prefix(DEVICE_PREFIX)?;
-                let stored = stored(key, item)?;
-                stored.removed.is_none().then(|| OwnDevice {
-                    key: key.to_owned(),
-                    kind: stored.kind(),
-                    ssh_key: stored.ssh_key(),
-                    ssh_keys: stored.ssh_keys(),
-                    name: stored.name,
-                    added: stored.added,
-                })
-            })
-            .collect();
-        devices.sort_by(|a, b| {
-            a.name
-                .to_lowercase()
-                .cmp(&b.name.to_lowercase())
-                .then_with(|| a.key.cmp(&b.key))
-        });
-        devices
+        devices_in(&self.db)
     }
 
     /// Whether `key` is one of the user's own devices.
@@ -211,7 +207,16 @@ impl Vault {
         check_field(&name)?;
         let key = key.to_string();
         let now = rfc3339(Times::now());
-        let mut stored = match self.record(&key) {
+        let before = self.record(&key);
+        if before.is_none() {
+            self.make_room()?;
+        } else if before
+            .as_ref()
+            .is_some_and(|stored| stored.lost().is_some())
+        {
+            self.own_key_found(&key)?;
+        }
+        let mut stored = match before {
             Some(stored)
                 if stored.removed.is_none()
                     && stored.name == name
@@ -248,53 +253,169 @@ impl Vault {
         let Some(stored) = self.record(key).filter(|s| s.removed.is_none()) else {
             return Ok(false);
         };
-        let now = rfc3339(Times::now());
+        let now = stored.gone_at();
         self.put(key, &stored.tombstone(now, None))?;
         Ok(true)
     }
 
-    /// Every record, tombstones too, to send to another own device.
+    /// The records to send to another own device, tombstones too: no more
+    /// than it takes ([`MAX_RECORDS`]), the lost devices first, then the
+    /// user's devices, then the removed ones, the latest first.
     pub fn device_records(&self) -> Vec<DeviceRecord> {
-        self.db
+        let mut records: Vec<(u8, std::cmp::Reverse<String>, DeviceRecord)> = self
+            .db
             .meta
             .custom_data
             .iter()
             .filter_map(|(key, item)| {
                 let key = key.strip_prefix(DEVICE_PREFIX)?;
-                stored(key, item)?;
+                let stored = stored(key, item)?;
                 let Some(CustomDataValue::String(json)) = &item.value else {
                     return None;
                 };
-                Some(DeviceRecord {
-                    key: key.to_owned(),
-                    record: json.clone(),
-                })
+                let rank = match (&stored.removed, stored.lost()) {
+                    (_, Some(_)) => 0,
+                    (None, _) => 1,
+                    (Some(_), None) => 2,
+                };
+                Some((
+                    rank,
+                    std::cmp::Reverse(stored.removed.unwrap_or_default()),
+                    DeviceRecord {
+                        key: key.to_owned(),
+                        record: json.clone(),
+                    },
+                ))
             })
-            .collect()
+            .collect();
+        records.sort_by(|a, b| (a.0, &a.1, &a.2.key).cmp(&(b.0, &b.1, &b.2.key)));
+        records.truncate(MAX_RECORDS);
+        records.into_iter().map(|(_, _, record)| record).collect()
     }
 
-    /// Takes the records another own device sent that win over this
-    /// vault's ([`wins`]), but none dated more than [`MAX_AHEAD`] from now;
-    /// returns whether anything changed.
-    pub fn merge_own_devices(&mut self, theirs: &[DeviceRecord]) -> Result<bool> {
+    /// Takes the records another own device, `from`, sent that change this
+    /// vault's ([`taken`]), but none dated more than [`MAX_AHEAD`] from now;
+    /// returns whether anything changed. `added`: the devices this device's
+    /// own user added.
+    ///
+    /// The loss of a device that is one of the user's here isn't taken: ask
+    /// about it first ([`Self::losses_told`]). A device this vault doesn't
+    /// know becomes one of the user's only as [`learned_devices`] says.
+    pub fn merge_own_devices(
+        &mut self,
+        theirs: &[DeviceRecord],
+        from: &PeerKey,
+        added: &UserAdded,
+    ) -> Result<bool> {
         let latest = OffsetDateTime::now_utc() + MAX_AHEAD;
+        let mine = self.device_records();
+        let learned: BTreeSet<String> = learned_devices(&mine, theirs)
+            .into_iter()
+            .map(|device| device.key)
+            .collect();
+        let from = from.to_string();
+        let mut room = MAX_RECORDS.saturating_sub(self.record_count());
         let mut changed = false;
         for record in theirs.iter().take(MAX_RECORDS) {
             let Some(incoming) = parse(&record.key, &record.record) else {
                 continue;
             };
-            if incoming.times().any(|time| time > latest)
-                || !incoming.fits()?
-                || self
-                    .record(&record.key)
-                    .is_some_and(|mine| !wins(&incoming, &record.record, &mine))
-            {
+            if incoming.times().any(|time| time > latest) || !incoming.fits()? {
                 continue;
             }
-            self.put(&record.key, &incoming)?;
-            changed = true;
+            let Some(mine) = self.record(&record.key) else {
+                // A tombstone of an unknown device keeps it from coming in
+                // later. The last places are this user's own.
+                if (incoming.removed.is_some() && room > MAX_RECORDS - LEARN_RECORDS)
+                    || learned.contains(&record.key)
+                {
+                    self.put(&record.key, &incoming)?;
+                    room = room.saturating_sub(1);
+                    changed = true;
+                }
+                continue;
+            };
+            let itself = record.key == from;
+            let added = added.get(&record.key).map(String::as_str);
+            let Some(next) = taken(incoming, &record.record, &mine, itself, added) else {
+                continue;
+            };
+            if next != mine {
+                self.put(&record.key, &next)?;
+                changed = true;
+            }
         }
         Ok(changed)
+    }
+
+    /// The losses among the records another own device sent that this
+    /// device's user has to be asked about: of devices that are the user's
+    /// here, unless the user added one here after it was lost (`added`).
+    pub fn losses_told(&self, theirs: &[DeviceRecord], added: &UserAdded) -> Vec<LostDevice> {
+        let latest = OffsetDateTime::now_utc() + MAX_AHEAD;
+        theirs
+            .iter()
+            .take(MAX_RECORDS)
+            .filter_map(|record| {
+                let incoming = parse(&record.key, &record.record)?;
+                let lost = incoming.lost()?.to_owned();
+                if incoming.times().any(|time| time > latest) {
+                    return None;
+                }
+                let mine = self.record(&record.key).filter(|s| s.removed.is_none())?;
+                if added
+                    .get(&record.key)
+                    .is_some_and(|added| time(added) > time(&lost))
+                {
+                    return None;
+                }
+                // What this device knows of it, not what the other says.
+                Some(LostDevice::of(&record.key, &mine, lost))
+            })
+            .collect()
+    }
+
+    /// Whether the device `key` was marked lost.
+    pub fn is_lost_device(&self, key: &str) -> bool {
+        self.record(key)
+            .is_some_and(|stored| stored.lost().is_some())
+    }
+
+    fn record_count(&self) -> usize {
+        self.db
+            .meta
+            .custom_data
+            .keys()
+            .filter(|name| name.starts_with(DEVICE_PREFIX))
+            .count()
+    }
+
+    /// Makes room for one more record when there are as many as a sync
+    /// takes: the device removed longest ago is forgotten, never one of the
+    /// user's or a lost one.
+    fn make_room(&mut self) -> Result<()> {
+        if self.record_count() < MAX_RECORDS {
+            return Ok(());
+        }
+        let oldest = self
+            .db
+            .meta
+            .custom_data
+            .keys()
+            .filter_map(|name| name.strip_prefix(DEVICE_PREFIX))
+            .filter_map(|key| {
+                let stored = self.record(key).filter(|s| s.lost().is_none())?;
+                Some((stored.removed?, key.to_owned()))
+            })
+            .min();
+        let Some((_, key)) = oldest else {
+            return Err(Error::invalid("too many devices"));
+        };
+        self.db
+            .meta
+            .custom_data
+            .remove(&format!("{DEVICE_PREFIX}{key}"));
+        Ok(())
     }
 
     fn record(&self, key: &str) -> Option<Stored> {
@@ -328,15 +449,37 @@ impl Vault {
     }
 }
 
-/// Replaces the key the user's own devices share, if `db` has one: for a
-/// new recovery key, so a computer that is gone fails their check too. So
-/// does every other device with a copy of its own, as it does with the old
-/// secret, until it gets the vault again; one that shares the file through
-/// a synced folder reads the new key from it.
-pub(super) fn renew_own_key(db: &mut Database) {
-    if own_seed(db).is_some() {
-        put_own_seed(db);
-    }
+/// [`Vault::own_devices`] of the vault in `db`.
+pub(super) fn devices_in(db: &Database) -> Vec<OwnDevice> {
+    let mut devices: Vec<OwnDevice> = db
+        .meta
+        .custom_data
+        .iter()
+        .filter_map(|(key, item)| {
+            let key = key.strip_prefix(DEVICE_PREFIX)?;
+            let stored = stored(key, item)?;
+            stored.removed.is_none().then(|| OwnDevice {
+                key: key.to_owned(),
+                kind: stored.kind(),
+                ssh_key: stored.ssh_key(),
+                ssh_keys: stored.ssh_keys(),
+                name: stored.name,
+                added: stored.added,
+            })
+        })
+        .collect();
+    devices.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then_with(|| a.key.cmp(&b.key))
+    });
+    devices
+}
+
+/// The key own devices share, in `db`.
+pub(super) fn own_key_in(db: &Database) -> Option<OwnKey> {
+    own_seed(db).map(|seed| OwnKey::from_seed(&seed))
 }
 
 fn own_seed(db: &Database) -> Option<Seed> {
@@ -353,14 +496,39 @@ fn own_seed(db: &Database) -> Option<Seed> {
     Some(seed)
 }
 
-fn put_own_seed(db: &mut Database) {
+fn put_own_seed(db: &mut Database, seed: &Seed) {
     db.meta.custom_data.insert(
         OWN_KEY.to_owned(),
         CustomDataItem {
-            value: Some(CustomDataValue::Binary(new_seed().to_vec())),
+            value: Some(CustomDataValue::Binary(seed.to_vec())),
             last_modification_time: Some(Times::now()),
         },
     );
+}
+
+/// Those of `records` that say a device was lost.
+pub fn lost_records(records: &[DeviceRecord]) -> Vec<DeviceRecord> {
+    records
+        .iter()
+        .filter(|record| {
+            parse(&record.key, &record.record).is_some_and(|stored| stored.lost().is_some())
+        })
+        .cloned()
+        .collect()
+}
+
+/// `records` without the plain removals of the devices `kept`, by device
+/// key.
+pub fn without_removals(records: &[DeviceRecord], kept: &BTreeSet<String>) -> Vec<DeviceRecord> {
+    records
+        .iter()
+        .filter(|record| {
+            !kept.contains(&record.key)
+                || parse(&record.key, &record.record)
+                    .is_none_or(|stored| stored.removed.is_none() || stored.lost().is_some())
+        })
+        .cloned()
+        .collect()
 }
 
 /// Fails unless the records are ones a sync may take.
@@ -404,9 +572,10 @@ fn parse(key: &str, json: &str) -> Option<Stored> {
 }
 
 /// A time as the records keep it: RFC 3339 in UTC, to the second, as
-/// `2026-11-04T10:30:00Z`.
+/// `2026-11-04T10:30:00Z`, and nothing else the parser takes, so that two
+/// of them sort as text.
 pub(super) fn time(text: &str) -> Option<OffsetDateTime> {
-    if text.len() != 20 || !text.ends_with('Z') {
+    if text.len() != 20 || text.as_bytes()[10] != b'T' || !text.ends_with('Z') {
         return None;
     }
     OffsetDateTime::parse(text, &Rfc3339).ok()
@@ -453,36 +622,47 @@ impl Stored {
     /// Every time the record has; each was checked by [`parse`].
     fn times(&self) -> impl Iterator<Item = OffsetDateTime> + '_ {
         [
-            Some(&self.modified),
-            Some(&self.added),
-            self.removed.as_ref(),
+            Some(self.modified.as_str()),
+            Some(self.added.as_str()),
+            self.removed.as_deref(),
+            self.lost(),
         ]
         .into_iter()
         .flatten()
-        .filter_map(|text| time(text))
+        .filter_map(time)
     }
 }
 
 /// The devices that records from another own device (`theirs`) would make
 /// the user's here, as [`Vault::merge_own_devices`] takes them: live ones
-/// this computer has no record of. A sync tells the user of each.
+/// this computer (whose records are `mine`) has no record of. A sync tells
+/// the user of each.
+///
+/// None while the other device still has as the user's one that is lost
+/// here: it may have learned of them from that one. Nor more than fill
+/// [`LEARN_RECORDS`].
 pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<OwnDevice> {
     let latest = OffsetDateTime::now_utc() + MAX_AHEAD;
-    let here: std::collections::BTreeSet<&str> = mine
+    let here: BTreeMap<&str, Stored> = mine
         .iter()
-        .filter(|record| parse(&record.key, &record.record).is_some())
-        .map(|record| record.key.as_str())
+        .filter_map(|record| Some((record.key.as_str(), parse(&record.key, &record.record)?)))
         .collect();
-    let mut learned: std::collections::BTreeMap<&str, OwnDevice> =
-        std::collections::BTreeMap::new();
+    let room = LEARN_RECORDS.saturating_sub(here.len());
+    let mut learned: BTreeMap<&str, OwnDevice> = BTreeMap::new();
     for record in theirs.iter().take(MAX_RECORDS) {
         let Some(incoming) = parse(&record.key, &record.record) else {
             continue;
         };
-        if incoming.removed.is_some()
-            || incoming.times().any(|time| time > latest)
-            || here.contains(record.key.as_str())
-        {
+        if incoming.removed.is_some() {
+            continue;
+        }
+        if let Some(mine) = here.get(record.key.as_str()) {
+            if mine.lost().is_some() {
+                return Vec::new();
+            }
+            continue;
+        }
+        if incoming.times().any(|time| time > latest) || learned.len() >= room {
             continue;
         }
         learned.insert(
@@ -500,30 +680,68 @@ pub fn learned_devices(mine: &[DeviceRecord], theirs: &[DeviceRecord]) -> Vec<Ow
     learned.into_values().collect()
 }
 
-/// Whether `incoming` (stored as `json`) takes the place of `mine`.
+/// The record that takes the place of `mine` once another device sent
+/// `incoming` (stored as `json`); `None` when nothing does. `itself`: the
+/// record is of the device that sent it; `added`: when this device's own
+/// user added the device, if they did.
 ///
 /// - A tombstone here is final: nothing from a sync replaces it, but for a
 ///   device marked lost elsewhere taking the place of a plain removal (the
 ///   same device stays removed; the loss tells of its key).
-/// - A tombstone from the other device removes a device here unless it was
-///   added here after that removal (it was added again).
-/// - Between two devices, the record changed later wins, at the same second
-///   the greater JSON, so both computers pick the same.
-fn wins(incoming: &Stored, json: &str, mine: &Stored) -> bool {
+/// - The loss of a device that is the user's here waits for the user.
+/// - A plain tombstone removes a device here unless this device's user
+///   added it after that removal (it was added again).
+/// - Of a device's records, the one changed later wins; at the same second
+///   its own, or else the greater JSON, so both computers pick the same. Its
+///   name and kind change only when it sent the record itself.
+fn taken(
+    mut incoming: Stored,
+    json: &str,
+    mine: &Stored,
+    itself: bool,
+    added: Option<&str>,
+) -> Option<Stored> {
     if mine.removed.is_some() {
         // Only a loss replaces a plain removal: it carries the key to take
         // off servers.
-        return incoming.lost().is_some() && mine.lost().is_none();
+        return (incoming.lost().is_some() && mine.lost().is_none()).then_some(incoming);
+    }
+    if incoming.lost().is_some() {
+        return None;
     }
     if let Some(removed) = &incoming.removed {
-        return time(removed) >= time(&mine.added);
+        let again = added.is_some_and(|added| time(removed) < time(added));
+        return (!again).then_some(incoming);
     }
-    match time(&incoming.modified).cmp(&time(&mine.modified)) {
+    let later = match time(&incoming.modified).cmp(&time(&mine.modified)) {
         std::cmp::Ordering::Greater => true,
         std::cmp::Ordering::Less => false,
         std::cmp::Ordering::Equal => {
-            serde_json::to_string(mine).is_ok_and(|mine| json > mine.as_str())
+            itself || serde_json::to_string(mine).is_ok_and(|mine| json > mine.as_str())
         }
+    };
+    if !later {
+        return None;
+    }
+    if !itself {
+        incoming.name.clone_from(&mine.name);
+        incoming.kind.clone_from(&mine.kind);
+    }
+    Some(incoming)
+}
+
+#[cfg(test)]
+impl Vault {
+    /// [`Self::merge_own_devices`], each record sent by the device it is
+    /// of, and none of the devices added by this device's own user.
+    fn merge_as_sent(&mut self, theirs: &[DeviceRecord]) -> Result<bool> {
+        let mut changed = false;
+        for record in theirs {
+            let from = PeerKey::from_base64(&record.key)?;
+            changed |=
+                self.merge_own_devices(std::slice::from_ref(record), &from, &UserAdded::new())?;
+        }
+        Ok(changed)
     }
 }
 
@@ -617,17 +835,13 @@ mod tests {
         // Another vault takes the record with its kind; one of a kind this
         // version doesn't know is a computer here, and travels on as it is.
         let mut there = vault(&dir, "there");
-        assert!(there.merge_own_devices(&records).unwrap());
+        assert!(there.merge_as_sent(&records).unwrap());
         assert_eq!(there.own_devices()[0].kind, DeviceKind::Phone);
         let now = from_now(0);
         let watch =
             format!(r#"{{"name":"Watch","added":"{now}","modified":"{now}","kind":"watch"}}"#);
         let watch_key = Identity::generate().unwrap().public();
-        assert!(
-            there
-                .merge_own_devices(&[record(&watch_key, &watch)])
-                .unwrap()
-        );
+        assert!(there.merge_as_sent(&[record(&watch_key, &watch)]).unwrap());
         let watch = there
             .own_devices()
             .into_iter()
@@ -649,9 +863,9 @@ mod tests {
         let laptop = Identity::generate().unwrap().public();
         let newer = r#"{"name":"New name","added":"2026-01-01T00:00:00Z","modified":"2026-06-01T00:00:00Z","keys":["ssh-ed25519 AAAA"]}"#;
         let older = r#"{"name":"Old name","added":"2026-01-01T00:00:00Z","modified":"2026-01-01T00:00:00Z"}"#;
-        assert!(here.merge_own_devices(&[record(&laptop, older)]).unwrap());
-        assert!(here.merge_own_devices(&[record(&laptop, newer)]).unwrap());
-        assert!(!here.merge_own_devices(&[record(&laptop, older)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&laptop, older)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&laptop, newer)]).unwrap());
+        assert!(!here.merge_as_sent(&[record(&laptop, older)]).unwrap());
         assert_eq!(here.own_devices()[0].name, "New name");
         // A field this version doesn't know travels on as it is.
         assert!(here.device_records()[0].record.contains("ssh-ed25519 AAAA"));
@@ -659,12 +873,12 @@ mod tests {
         // A tombstone wins over the record, even of an earlier change; and
         // nothing from a sync brings the device back.
         let removed = r#"{"modified":"2026-03-01T00:00:00Z","removed":"2026-03-01T00:00:00Z"}"#;
-        assert!(here.merge_own_devices(&[record(&laptop, removed)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&laptop, removed)]).unwrap());
         assert!(!here.is_own_device(&laptop));
-        assert!(!here.merge_own_devices(&[record(&laptop, newer)]).unwrap());
+        assert!(!here.merge_as_sent(&[record(&laptop, newer)]).unwrap());
         let now = from_now(0);
         let fresh = dated("Back", &now, &now);
-        assert!(!here.merge_own_devices(&[record(&laptop, &fresh)]).unwrap());
+        assert!(!here.merge_as_sent(&[record(&laptop, &fresh)]).unwrap());
         assert!(!here.is_own_device(&laptop));
     }
 
@@ -681,10 +895,10 @@ mod tests {
         let live = |name: &str| dated(name, &now, &now);
         let removed = format!(r#"{{"modified":"{now}","removed":"{now}"}}"#);
         assert!(
-            here.merge_own_devices(&[record(&known, &live("Known"))])
+            here.merge_as_sent(&[record(&known, &live("Known"))])
                 .unwrap()
         );
-        assert!(here.merge_own_devices(&[record(&gone, &removed)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&gone, &removed)]).unwrap());
         let theirs = [
             record(&known, &live("Known, renamed")),
             record(&new, &live("New")),
@@ -727,7 +941,7 @@ mod tests {
         assert_eq!(from_now(0).len(), 20);
         let past = "2026-01-01T00:00:00Z";
         let first = dated("Laptop", past, past);
-        assert!(here.merge_own_devices(&[record(&laptop, &first)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&laptop, &first)]).unwrap());
         // Far ahead, it wins nothing: neither a change nor a removal.
         let far = "9999-12-31T23:59:59Z";
         for ahead in [
@@ -737,14 +951,14 @@ mod tests {
             dated("Renamed", past, &from_now(MAX_AHEAD.whole_seconds() + 60)),
         ] {
             assert!(check_records(&[record(&laptop, &ahead)]).is_ok());
-            let taken = here.merge_own_devices(&[record(&laptop, &ahead)]).unwrap();
+            let taken = here.merge_as_sent(&[record(&laptop, &ahead)]).unwrap();
             assert!(!taken, "{ahead}");
-            assert!(!here.merge_own_devices(&[record(&phone, &ahead)]).unwrap());
+            assert!(!here.merge_as_sent(&[record(&phone, &ahead)]).unwrap());
         }
         assert_eq!(here.own_devices()[0].name, "Laptop");
         // A clock a little ahead is fine.
         let soon = dated("Renamed", past, &from_now(60));
-        assert!(here.merge_own_devices(&[record(&laptop, &soon)]).unwrap());
+        assert!(here.merge_as_sent(&[record(&laptop, &soon)]).unwrap());
         assert_eq!(here.own_devices()[0].name, "Renamed");
     }
 
@@ -760,7 +974,7 @@ mod tests {
 
         // A later record from a sync, of the same device, changes nothing.
         let later = dated("Laptop", &from_now(-30), &from_now(0));
-        assert!(!here.merge_own_devices(&[record(&laptop, &later)]).unwrap());
+        assert!(!here.merge_as_sent(&[record(&laptop, &later)]).unwrap());
         assert!(!here.is_own_device(&laptop));
         assert_eq!(here.device_records(), mine);
 
@@ -768,15 +982,216 @@ mod tests {
         // from after does.
         assert!(here.add_own_device(&laptop, "Laptop").unwrap());
         assert!(here.is_own_device(&laptop));
-        let taken = here.merge_own_devices(&[record(&laptop, &removed_before)]);
+        let other = Identity::generate().unwrap().public();
+        let added = UserAdded::from([(laptop.to_string(), from_now(0))]);
+        let taken = here.merge_own_devices(&[record(&laptop, &removed_before)], &other, &added);
         assert!(!taken.unwrap());
         assert!(here.is_own_device(&laptop));
         let removed_after = tombstone(&from_now(1));
         assert!(
-            here.merge_own_devices(&[record(&laptop, &removed_after)])
+            here.merge_own_devices(&[record(&laptop, &removed_after)], &other, &added)
                 .unwrap()
         );
         assert!(!here.is_own_device(&laptop));
+    }
+
+    #[test]
+    fn a_date_a_sync_brought_does_not_stand_against_a_removal() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let laptop = Identity::generate().unwrap().public();
+        let first = dated("Laptop", &from_now(-600), &from_now(-600));
+        assert!(here.merge_as_sent(&[record(&laptop, &first)]).unwrap());
+        // Removed elsewhere five minutes ago, its own record is dated since.
+        let again = dated("Laptop", &from_now(60), &from_now(60));
+        assert!(here.merge_as_sent(&[record(&laptop, &again)]).unwrap());
+        let removed = tombstone(&from_now(-300));
+        assert!(here.merge_as_sent(&[record(&laptop, &removed)]).unwrap());
+        assert!(!here.is_own_device(&laptop));
+    }
+
+    #[test]
+    fn a_removal_is_dated_no_earlier_than_the_device_was_added() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (laptop, phone) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        let ahead = from_now(240);
+        let record_ahead = dated("Laptop", &ahead, &ahead);
+        for device in [&laptop, &phone] {
+            assert!(
+                here.merge_as_sent(&[record(device, &record_ahead)])
+                    .unwrap()
+            );
+        }
+        assert!(here.remove_own_device(&laptop.to_string()).unwrap());
+        let lost = here.mark_lost(&phone.to_string()).unwrap().unwrap();
+        assert_eq!(lost.lost, ahead);
+        // A version before this one takes a removal no earlier than that.
+        for device in here.device_records() {
+            let stored = parse(&device.key, &device.record).unwrap();
+            assert_eq!(stored.removed.as_deref(), Some(ahead.as_str()));
+        }
+        // Put back from an older file, it is marked lost with the same date.
+        let mut older = vault(&dir, "older");
+        assert!(
+            older
+                .merge_as_sent(&[record(&phone, &record_ahead)])
+                .unwrap()
+        );
+        assert!(older.mark_lost_again(&phone.to_string(), &ahead).unwrap());
+        assert_eq!(older.lost_devices()[0].lost, ahead);
+    }
+
+    #[test]
+    fn a_device_takes_its_name_and_kind_only_from_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (laptop, desktop) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        let past = from_now(-600);
+        here.merge_as_sent(&[
+            record(&laptop, &dated("Laptop", &past, &past)),
+            record(&desktop, &dated("Desktop", &past, &past)),
+        ])
+        .unwrap();
+        // The laptop swaps the two names, and says the other is a phone.
+        let now = from_now(0);
+        let phone = format!(
+            r#"{{"name":"Laptop","added":"{past}","modified":"{now}","kind":"phone","note":"new"}}"#
+        );
+        let swapped = [
+            record(&laptop, &dated("Desktop", &past, &now)),
+            record(&desktop, &phone),
+        ];
+        assert!(
+            here.merge_own_devices(&swapped, &laptop, &UserAdded::new())
+                .unwrap()
+        );
+        let desktop_here = |here: &Vault| {
+            here.own_devices()
+                .into_iter()
+                .find(|device| device.key == desktop.to_string())
+                .unwrap()
+        };
+        assert_eq!(desktop_here(&here).name, "Desktop");
+        assert_eq!(desktop_here(&here).kind, DeviceKind::Computer);
+        // The rest of the record comes along.
+        assert!(
+            here.device_records()
+                .iter()
+                .any(|r| r.key == desktop.to_string() && r.record.contains(r#""note":"new""#))
+        );
+        // The same again changes nothing, whatever order the two sort in.
+        assert!(
+            !here
+                .merge_own_devices(&swapped, &laptop, &UserAdded::new())
+                .unwrap()
+        );
+        // The desktop's own word counts, at the same second too.
+        let renamed = record(&desktop, &dated("Aaa", &past, &now));
+        assert!(
+            here.merge_own_devices(&[renamed], &desktop, &UserAdded::new())
+                .unwrap()
+        );
+        assert_eq!(desktop_here(&here).name, "Aaa");
+    }
+
+    #[test]
+    fn a_device_that_has_a_lost_one_as_the_users_brings_no_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let [laptop, desktop, new, gone] = [(); 4].map(|()| Identity::generate().unwrap().public());
+        let now = from_now(0);
+        here.add_own_device(&laptop, "Laptop").unwrap();
+        here.add_own_device(&desktop, "Desktop").unwrap();
+        here.mark_lost(&laptop.to_string()).unwrap().unwrap();
+        let live = |key: &PeerKey, name: &str| record(key, &dated(name, &now, &now));
+        let theirs = [
+            live(&new, "Helper"),
+            live(&laptop, "Laptop"),
+            record(&gone, &tombstone(&now)),
+        ];
+        assert_eq!(learned_devices(&here.device_records(), &theirs), []);
+        here.merge_own_devices(&theirs, &desktop, &UserAdded::new())
+            .unwrap();
+        assert!(!here.is_own_device(&new));
+        // A removal says nothing new is the user's: it is taken.
+        assert!(here.is_removed_device(&gone));
+        // Once the desktop has heard, its devices are taken.
+        here.merge_own_devices(&theirs[..1], &desktop, &UserAdded::new())
+            .unwrap();
+        assert!(here.is_own_device(&new));
+    }
+
+    #[test]
+    fn a_sync_never_fills_the_list_of_devices() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let from = Identity::generate().unwrap().public();
+        let now = from_now(0);
+        let flood = |json: &str| -> Vec<DeviceRecord> {
+            (0..MAX_RECORDS)
+                .map(|_| record(&Identity::generate().unwrap().public(), json))
+                .collect()
+        };
+        for json in [
+            dated("Flood", &now, &now),
+            tombstone(&now),
+            tombstone(&now).replace('}', &format!(r#","lost":"{now}"}}"#)),
+        ] {
+            here.merge_own_devices(&flood(&json), &from, &UserAdded::new())
+                .unwrap();
+            assert_eq!(here.record_count(), LEARN_RECORDS);
+        }
+        // This device's own user still adds some, also past what a sync
+        // takes, in the place of one removed.
+        let removed = here.own_devices()[0].key.clone();
+        for _ in LEARN_RECORDS..MAX_RECORDS {
+            let key = Identity::generate().unwrap().public();
+            here.add_own_device(&key, "Mine").unwrap();
+        }
+        let one_more = Identity::generate().unwrap().public();
+        assert!(here.add_own_device(&one_more, "One more").is_err());
+        assert!(here.remove_own_device(&removed).unwrap());
+        assert!(here.add_own_device(&one_more, "One more").unwrap());
+        assert!(here.is_own_device(&one_more));
+        assert_eq!(here.record_count(), MAX_RECORDS);
+        assert!(check_records(&here.device_records()).is_ok());
+    }
+
+    #[test]
+    fn what_is_sent_is_never_more_than_a_sync_takes_and_has_the_losses_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let now = from_now(0);
+        // A version before this one took any number.
+        for n in 0..MAX_RECORDS + 10 {
+            let key = Identity::generate().unwrap().public().to_string();
+            let json = if n < 5 {
+                dated("Live", &now, &now)
+            } else {
+                tombstone(&from_now(-i64::try_from(n).unwrap()))
+            };
+            here.put(&key, &parse(&key, &json).unwrap()).unwrap();
+        }
+        let lost = here.own_devices()[0].key.clone();
+        here.mark_lost(&lost).unwrap().unwrap();
+        let sent = here.device_records();
+        assert_eq!(sent.len(), MAX_RECORDS);
+        assert_eq!(sent[0].key, lost);
+        assert!(sent[1..5].iter().all(|r| r.record.contains("Live")));
+        // Of the removed ones, the oldest stay out.
+        let removed = |r: &DeviceRecord| parse(&r.key, &r.record).unwrap().removed.unwrap();
+        assert!(
+            sent[5..]
+                .windows(2)
+                .all(|w| removed(&w[0]) >= removed(&w[1]))
+        );
     }
 
     #[test]

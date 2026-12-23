@@ -15,6 +15,7 @@ import { HostsFilePage } from '@/features/hostsFile/HostsFilePage';
 import { KeysPage } from '@/features/keys/KeysPage';
 import { KnownHostsPage } from '@/features/known/KnownHostsPage';
 import { useChatEvents } from '@/features/nearby/chat/queries';
+import { LossQuestionDialog } from '@/features/nearby/LossQuestions';
 import { NearbyPage } from '@/features/nearby/NearbyPage';
 import { PairingDialog } from '@/features/nearby/PairingDialog';
 import { useNearbyEvents } from '@/features/nearby/queries';
@@ -130,6 +131,7 @@ function Shell() {
       <PairingDialog />
       <SyncDialog />
       <SyncHistoryDialog />
+      <LossQuestionDialog />
       <CommandPalette />
       <ReleaseNotesDialog />
     </div>

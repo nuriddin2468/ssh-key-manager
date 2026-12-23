@@ -70,8 +70,9 @@ pub use self::import::{
 pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview, ImportRow};
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
 pub use self::own_devices::{
-    ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, LostDevice,
-    MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, check_records, learned_devices, ssh_key, told_keys,
+    ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, KeyStep, KeyTold,
+    LostDevice, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, UserAdded, check_records,
+    learned_devices, lost_records, ssh_key, told_keys, without_removals,
 };
 use self::slots::KeySlots;
 use crate::{Error, Result, fsutil};
@@ -210,11 +211,14 @@ pub fn check_shared(database: &[u8], secret: &SecretString) -> Result<()> {
 
 /// What a vault another device gave holds, for the user to tell it is
 /// theirs before keeping it: how many logins and how many servers'
-/// passwords (the recycle bin's too).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// passwords (the recycle bin's too), the user's devices, and the name of
+/// the key they share.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SharedContents {
     pub logins: u32,
     pub servers: u32,
+    pub devices: Vec<OwnDevice>,
+    pub own_key: Option<String>,
 }
 
 /// [`check_shared`], and what the vault holds.
@@ -223,7 +227,11 @@ pub fn describe_shared(database: &[u8], secret: &SecretString) -> Result<SharedC
         return Err(Error::invalid("the vault is too large"));
     }
     let db = parse_database(database, secret)?;
-    let mut contents = SharedContents::default();
+    let mut contents = SharedContents {
+        devices: own_devices::devices_in(&db),
+        own_key: own_devices::own_key_in(&db).map(|key| key.name()),
+        ..SharedContents::default()
+    };
     for entry in db.iter_all_entries().filter(envs::is_login) {
         match EntryKind::parse(entry.get(KIND_FIELD).unwrap_or_default()) {
             EntryKind::Login => contents.logins = contents.logins.saturating_add(1),
@@ -380,6 +388,7 @@ pub struct DeviceKey {
 }
 
 /// The vault's database at one moment ([`Vault::snapshot`]).
+#[cfg_attr(test, derive(Clone))]
 pub struct Snapshot(Database);
 
 impl std::fmt::Debug for Snapshot {
@@ -825,7 +834,8 @@ impl Vault {
         self.verify_master_password(master)?;
         let secret = recovery::generate();
         let mut db = self.db.clone();
-        own_devices::renew_own_key(&mut db);
+        let lost = self.lost_devices().into_iter().map(|device| device.key);
+        own_devices::replace_own_keys(&mut db, lost.collect())?;
         let bytes = serialize(&db, &secret)?;
         let mut slots = self.slots.clone();
         slots.set_password(&secret, master)?;

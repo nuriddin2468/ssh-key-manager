@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '@/api/queries';
+import type { LossQuestion } from '@/bindings/LossQuestion';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { Pairing } from '@/bindings/Pairing';
 import type { SyncSummary } from '@/bindings/SyncSummary';
-import { nearbyKeys, setStatus } from './queries';
+import { lossNotice, nearbyKeys, setStatus } from './queries';
 
-const toast = vi.hoisted(() => ({ success: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 const history = vi.hoisted(() => ({ openSyncHistory: vi.fn() }));
 vi.mock('./syncHistory', () => history);
+const question = vi.hoisted(() => ({ openLossQuestion: vi.fn() }));
+vi.mock('./lossQuestion', () => question);
 
 const noVault = {
   logins: { added: 0, changed: 0, removed: 0 },
@@ -183,5 +186,31 @@ describe('setStatus', () => {
     expect(toast.success).toHaveBeenCalledTimes(1);
     // Nothing to undo kept: no Undo.
     expect(toast.success.mock.calls[0]?.[1]).not.toHaveProperty('action');
+  });
+});
+
+describe('lossNotice', () => {
+  it('says which device says that one is lost, and opens the question', () => {
+    const device = (key: string, name: string) => ({
+      key,
+      name,
+      firstName: null,
+      phone: false,
+      since: '2026-12-01T08:00:00Z',
+      from: null,
+      addedHere: true,
+    });
+    const asked: LossQuestion = {
+      device: device('YWly', 'MacBook Air'),
+      by: device('ZGVzaw==', 'Desktop'),
+      lost: '2026-12-22T19:00:00Z',
+    };
+    lossNotice([asked]);
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Desktop says MacBook Air is lost',
+      expect.objectContaining({ description: 'Syncing with both is paused until you answer.' }),
+    );
+    toast.warning.mock.calls[0]?.[1].action.onClick();
+    expect(question.openLossQuestion).toHaveBeenCalledWith(asked);
   });
 });

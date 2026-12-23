@@ -10,10 +10,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.sshkeymanager.android.core.Answer
@@ -21,9 +24,12 @@ import dev.sshkeymanager.android.core.AutoNote
 import dev.sshkeymanager.android.core.CodeKind
 import dev.sshkeymanager.android.core.ConversationUi
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.DeviceKnown
 import dev.sshkeymanager.android.core.DeviceWaits
 import dev.sshkeymanager.android.core.Failure
+import dev.sshkeymanager.android.core.KeyNote
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PairingEnd
 import dev.sshkeymanager.android.core.Step
@@ -32,6 +38,9 @@ import dev.sshkeymanager.android.core.ThereReport
 import dev.sshkeymanager.android.device.Networks
 import dev.sshkeymanager.android.devices.AutoNotice
 import dev.sshkeymanager.android.devices.DeviceRow
+import dev.sshkeymanager.android.devices.LossAnswers
+import dev.sshkeymanager.android.devices.LossScreen
+import dev.sshkeymanager.android.devices.LossState
 import dev.sshkeymanager.android.devices.SyncState
 import dev.sshkeymanager.android.devices.SyncStatus
 import dev.sshkeymanager.android.pairing.CheckedCode
@@ -42,6 +51,7 @@ import dev.sshkeymanager.android.setup.receivedSummary
 import dev.sshkeymanager.android.ui.AutoSyncNotices
 import dev.sshkeymanager.android.ui.Navigator
 import dev.sshkeymanager.android.ui.Route
+import dev.sshkeymanager.android.ui.components.UserConfirm
 import java.util.Locale
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -225,6 +235,76 @@ class PhoneScreensTest {
     }
 
     @Test
+    fun aRowSaysThatADeviceCameThroughALostOneAndThatItIsNotOnTheNewKey() {
+        var mine = 0
+        compose.setContent {
+            Column {
+                DeviceRow(
+                    device("iMac").copy(throughLost = true, keyNote = KeyNote.BEHIND),
+                    here = true,
+                    busy = false,
+                    onSync = {},
+                    onRename = {},
+                    onMine = { mine++ },
+                )
+                DeviceRow(device("ThinkPad").copy(keyNote = KeyNote.OLD), here = false, busy = false, onSync = {}, onRename = {})
+            }
+        }
+        compose.onNodeWithText(string(R.string.devices_through_lost)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.devices_key_behind_here)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.devices_key_old)).assertIsDisplayed()
+        // One button, named with its device.
+        compose.onNodeWithContentDescription(string(R.string.devices_mine_named, "iMac")).performClick()
+        assertEquals(1, mine)
+        compose.onNodeWithContentDescription(string(R.string.devices_mine_named, "ThinkPad")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aQuestionAboutALostDeviceTakesThePasswordOnlyToMarkOneLost() {
+        val said = mutableListOf<String>()
+        val question =
+            LossQuestion(
+                device = DeviceKnown("k1", "Laptop", null, false, "2026-10-02T08:00:00Z", "Mac mini", false),
+                by = DeviceKnown("k2", "iMac", "DESKTOP-4F2A", false, "2026-11-14T18:20:00Z", null, false),
+            )
+        var loss by mutableStateOf(LossState(question))
+        compose.setContent {
+            LossScreen(
+                loss,
+                UserConfirm(fingerprint = false) { _, _ -> },
+                LossAnswers(
+                    onKeepBoth = { said += "neither" },
+                    onKey = { lost, _, _ -> said += "$lost by key" },
+                    onPassword = { lost, password -> said += "$lost $password" },
+                    onLater = { said += "later" },
+                ),
+            )
+        }
+        compose.onNodeWithText(string(R.string.loss_title, "Laptop")).assertIsDisplayed()
+        // Nothing to press before a choice, and no fingerprint where it is off.
+        compose.onNodeWithText(string(R.string.confirm_with_master)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.loss_neither)).performClick()
+        compose.onNodeWithText(string(R.string.confirm_with_master)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.loss_keep)).performClick()
+        assertEquals(listOf("neither"), said)
+
+        compose.onNodeWithText(string(R.string.loss_is_lost, "iMac")).performClick()
+        compose.onNodeWithText(string(R.string.loss_effect, "iMac")).assertExists()
+        compose.onNodeWithText(string(R.string.confirm_fingerprint)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.confirm_with_master)).assertIsNotEnabled()
+        compose.onNodeWithText(string(R.string.confirm_master)).performScrollTo().performTextInput("secret")
+        compose.onNodeWithText(string(R.string.confirm_with_master)).performScrollTo().performClick()
+        assertEquals("BY secret", said.last())
+
+        // Wrong: said, the choice kept.
+        loss = loss.copy(error = R.string.error_wrong_master)
+        compose.onNodeWithText(string(R.string.error_wrong_master)).assertExists()
+        compose.onNodeWithText(string(R.string.loss_effect, "iMac")).assertExists()
+        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
+        assertEquals("later", said.last())
+    }
+
+    @Test
     fun anAutomaticSyncsSnackbarOpensItsUndoAndWhatWaitsOpensMyDevicesFromElsewhere() {
         val notices = MutableSharedFlow<AutoNotice>(extraBufferCapacity = 4)
         val navigator = Navigator()
@@ -246,6 +326,11 @@ class PhoneScreensTest {
         compose.runOnUiThread { navigator.push(Route.Devices) }
         notices.tryEmit(AutoNotice.Waits("iMac"))
         compose.onNodeWithText(string(R.string.auto_waits, "iMac")).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.auto_waits_open)).assertDoesNotExist()
+
+        // A question about a lost device, the same.
+        notices.tryEmit(AutoNotice.Asks("iMac", "Laptop"))
+        compose.onNodeWithText(string(R.string.loss_notice, "iMac", "Laptop")).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.auto_waits_open)).assertDoesNotExist()
 
         // Elsewhere, Open goes to My devices.

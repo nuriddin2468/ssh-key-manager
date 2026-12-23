@@ -63,6 +63,10 @@ pub enum Ended {
     /// It doesn't take part in automatic syncs, or hasn't said it knows
     /// them ([`PairingFailure::AutoOff`]).
     TurnedAway,
+    /// A user has to say first which of their devices is lost, here or there
+    /// ([`PairingFailure::LossAsked`]): not tried again until something
+    /// happens. The answer is something.
+    Asks,
     /// Anything else: not reached, no answer in time, a broken connection.
     Failed,
 }
@@ -72,6 +76,7 @@ impl Ended {
     pub fn of(reason: PairingFailure) -> Self {
         match reason {
             PairingFailure::AutoOff => Self::TurnedAway,
+            PairingFailure::LossAsked | PairingFailure::PeerLossAsked => Self::Asks,
             _ => Self::Failed,
         }
     }
@@ -244,6 +249,11 @@ impl Schedule {
             }
             Ended::Busy { wait } => state.retry = Some(now + wait),
             Ended::TurnedAway => state.turned_away = Some(now + TURNED_AWAY),
+            Ended::Asks => {
+                state.due = None;
+                state.failures = 0;
+                state.retry = None;
+            }
             Ended::Failed => {
                 state.failures += 1;
                 if let Some(after) = RETRIES.get(state.failures - 1) {
@@ -438,6 +448,7 @@ impl Tries {
             PairingPhase::Failed { .. } if !outcome.outgoing => None,
             PairingPhase::Failed { reason } => match reason {
                 PairingFailure::AutoOff => Some(Ended::TurnedAway),
+                PairingFailure::LossAsked | PairingFailure::PeerLossAsked => Some(Ended::Asks),
                 // Hung up before the handshake: in another conversation.
                 PairingFailure::PeerLeft if outcome.auto && self.busy + 1 < BUSY_IN_A_ROW => {
                     Some(Ended::Busy {
@@ -485,6 +496,10 @@ impl Tries {
             },
             (Some(Ended::TurnedAway), _) => Self {
                 off: true,
+                ..Self::default()
+            },
+            (Some(Ended::Asks), _) => Self {
+                off: self.off,
                 ..Self::default()
             },
             (Some(Ended::Failed), PairingPhase::Failed { reason }) => Self {
@@ -1077,6 +1092,33 @@ mod tests {
             Next::Sync(peer),
             "{schedule:?}"
         );
+    }
+
+    #[test]
+    fn a_sync_that_ended_on_a_question_waits_for_something_to_happen() {
+        let (own, peer) = keys();
+        let t0 = Instant::now();
+        let mut schedule = settled(own, &[peer], t0);
+        let t = t0 + BETWEEN;
+        schedule.changed(t.checked_sub(QUIET).unwrap());
+        for reason in [PairingFailure::LossAsked, PairingFailure::PeerLossAsked] {
+            schedule.begin(&peer);
+            schedule.ended(&peer, t, Ended::of(reason), t);
+            // No retry, and no failure to show.
+            assert_eq!(schedule.next(t + secs(3600)), Next::Idle);
+            let end = failed(reason);
+            let asked = outcome(true, true, &end);
+            let mut tries = Tries::default();
+            for _ in 0..5 {
+                let how = tries.ended_as(&asked, 7);
+                assert_eq!(how, Some(Ended::Asks));
+                tries = tries.after(&asked, how);
+            }
+            assert_eq!(tries, Tries::default());
+        }
+        // The answer is a change.
+        schedule.changed(t + secs(3600));
+        assert_eq!(schedule.next(t + secs(3600) + QUIET), Next::Sync(peer));
     }
 
     #[test]

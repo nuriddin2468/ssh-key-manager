@@ -11,8 +11,8 @@
 //! anything from what it makes. Nothing about it comes from the vault
 //! secret, which for a KeePass file opened here is the user's own password:
 //! a proof or a presence name is never something to test a guessed password
-//! against. A new recovery key replaces the key too, so a computer that is
-//! gone no longer has it.
+//! against. A device marked lost, and a new recovery key, replace the key too,
+//! so a computer that is gone no longer has it.
 //!
 //! - **Proof.** In its `Hello` a side sends an HMAC of the session's
 //!   handshake hash and its role. A peer with the same vault checks it; any
@@ -44,8 +44,11 @@ const PROOF_LABEL: &[u8] = b"sshkm own proof";
 const PRESENCE_LABEL: &[u8] = b"sshkm presence";
 const SESSION_LABEL: &[u8] = b"sshkm own session";
 const DIGEST_LABEL: &[u8] = b"sshkm own sync digests";
+const NAME_LABEL: &[u8] = b"sshkm own key name";
 /// Hex digits of a presence name.
 const PRESENCE_LEN: usize = 16;
+/// Hex digits of a key's name.
+const NAME_LEN: usize = 32;
 
 /// Bytes of the random value an [`OwnKey`] comes from.
 pub const SEED_LEN: usize = 32;
@@ -62,6 +65,7 @@ pub fn new_seed() -> Seed {
 
 /// The key own devices share, derived from the random value the vault
 /// keeps for it.
+#[derive(Clone)]
 pub struct OwnKey(Zeroizing<[u8; 32]>);
 
 impl OwnKey {
@@ -71,6 +75,12 @@ impl OwnKey {
         hkdf.expand(b"v2", key.as_mut())
             .unwrap_or_else(|_| unreachable!("32 bytes is a valid length"));
         Self(key)
+    }
+
+    /// What the user's devices call this key among themselves: it tells two
+    /// keys apart and says nothing of either.
+    pub fn name(&self) -> String {
+        hex(&self.mac(NAME_LABEL).finalize().into_bytes()[..NAME_LEN / 2])
     }
 
     /// Proof that the side that is (or isn't) the `initiator` of the
@@ -100,12 +110,7 @@ impl OwnKey {
         let mut mac = self.mac(PRESENCE_LABEL);
         mac.update(device.as_bytes());
         mac.update(&window.to_be_bytes());
-        let digest = mac.finalize().into_bytes();
-        let mut name = String::with_capacity(PRESENCE_LEN);
-        for byte in &digest[..PRESENCE_LEN / 2] {
-            let _ = write!(name, "{byte:02x}");
-        }
-        name
+        hex(&mac.finalize().into_bytes()[..PRESENCE_LEN / 2])
     }
 
     /// Which of `devices` announces itself as `name` around `window` (the
@@ -149,6 +154,13 @@ impl fmt::Debug for OwnKey {
     }
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
+
 /// The presence window of a time, in seconds since 1970.
 pub fn window(unix_seconds: u64) -> u64 {
     unix_seconds / PRESENCE_WINDOW
@@ -175,6 +187,13 @@ mod tests {
             *key("vault one").digest_key(),
             *key("vault two").digest_key()
         );
+    }
+
+    #[test]
+    fn a_keys_name_tells_keys_apart() {
+        assert_eq!(key("vault one").name(), key("vault one").name());
+        assert_ne!(key("vault one").name(), key("vault two").name());
+        assert_eq!(key("vault one").name().len(), NAME_LEN);
     }
 
     #[test]

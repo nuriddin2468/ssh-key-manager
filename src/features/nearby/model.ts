@@ -110,6 +110,9 @@ export function canRetry(reason: PairingFailure): boolean {
     'otherVault',
     'notOwn',
     'autoOff',
+    // Again once the question is answered.
+    'lossAsked',
+    'peerLossAsked',
     'unsupported',
     'peerUnsupported',
   ].includes(reason);

@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use sshkm_core::p2p::conversation::SyncDecisions;
+use sshkm_core::p2p::conversation::losses::{LossAnswer, LossQuestion};
 use sshkm_core::vault::Contact;
 use sshkm_core::vault::envs::files::CloudService;
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
@@ -189,18 +190,52 @@ pub async fn nearby_key_offered(
     .await
 }
 
-/// Marks one of the user's phones lost: it is removed from the user's
-/// devices, and the others learn of its SSH key to take off servers. Its
-/// chat stays, to read.
+/// Marks one of the user's phones lost, and `also` the devices the user
+/// doesn't know: they are no longer the user's, and the others learn of it,
+/// and of its SSH key to take off servers. With the master password, or
+/// with Touch ID / Windows Hello when there is none.
 #[tauri::command]
 pub async fn nearby_mark_lost(
     nearby: State<'_, SharedNearby>,
     key: String,
+    also: Vec<String>,
+    master: Option<SecretString>,
 ) -> AppResult<LostPhone> {
     on_nearby(&nearby, move |nearby| {
-        let lost = nearby.mark_lost(&key)?;
-        nearby.chat_forget(&key, false);
-        Ok(lost)
+        nearby.mark_lost(&key, &also, master.as_ref())
+    })
+    .await
+}
+
+/// The user knows these devices of theirs, which syncs brought.
+#[tauri::command]
+pub async fn nearby_devices_mine(
+    nearby: State<'_, SharedNearby>,
+    devices: Vec<String>,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.are_mine(&devices)).await
+}
+
+/// What the user's other devices say of a lost one, to ask this user.
+#[tauri::command]
+pub async fn nearby_loss_questions(
+    nearby: State<'_, SharedNearby>,
+) -> AppResult<Vec<LossQuestion>> {
+    on_nearby(&nearby, |nearby| nearby.loss_questions()).await
+}
+
+/// The user's answer to the question about `device`, as `by` asks it. One
+/// that marks a device lost is confirmed as [`nearby_mark_lost`] is.
+#[tauri::command]
+pub async fn nearby_answer_loss(
+    nearby: State<'_, SharedNearby>,
+    device: String,
+    by: String,
+    answer: LossAnswer,
+    master: Option<SecretString>,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| {
+        nearby.answer_loss(&device, &by, answer, master.as_ref())
     })
     .await
 }

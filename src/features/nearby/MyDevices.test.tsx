@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   nearbyVaultCloud: vi.fn(),
   nearbyHistory: vi.fn(),
   nearbyLostPhones: vi.fn(),
+  nearbyLossQuestions: vi.fn(),
+  nearbyDevicesMine: vi.fn(),
   nearbySync: vi.fn(),
   nearbySetReachable: vi.fn(),
   nearbySetAuto: vi.fn(),
@@ -51,7 +53,8 @@ function device(key: string, name: string, rest: Partial<MyDevice> = {}): MyDevi
     phone: false,
     lastSync: '2026-12-14T08:00:00Z',
     reachable: false,
-    learnedFrom: null,
+    learned: null,
+    keyNote: null,
     sshKey: null,
     keyState: null,
     sshKeys: null,
@@ -101,8 +104,39 @@ describe('MyDevices', () => {
     api.nearbyVaultCloud.mockResolvedValue(null);
     api.nearbyHistory.mockResolvedValue([]);
     api.nearbyLostPhones.mockResolvedValue([]);
+    api.nearbyLossQuestions.mockResolvedValue([]);
+    api.nearbyDevicesMine.mockResolvedValue(undefined);
     api.nearbySync.mockResolvedValue(undefined);
     api.nearbySetAuto.mockResolvedValue(status(true));
+  });
+
+  it('says which device lacks the new sync key, and which came through a lost one', async () => {
+    const user = userEvent.setup();
+    const learned = { from: 'MacBook Air', at: '2026-12-01T08:00:00Z', mine: false };
+    api.nearbyDevices.mockResolvedValue([
+      device('dGhpcw==', 'macbook', { this: true, lastSync: null }),
+      device('aW1hYw==', 'iMac', { learned: { ...learned, throughLost: true } }),
+      device('bWluaQ==', 'Mac mini', { keyNote: 'behind' }),
+      device('dGhpbmtwYWQ=', 'ThinkPad', { keyNote: 'old', auto: { type: 'old' } }),
+      device('cGl4ZWw=', 'Pixel 9', { phone: true, learned: { ...learned, throughLost: false } }),
+    ]);
+    show(status(true));
+    expect(
+      within(await row('Mac mini')).getByText(/Doesn’t have the new sync key yet/),
+    ).toBeInTheDocument();
+    // An old app is told once, not as a sync only by hand too.
+    const thinkpad = within(await row('ThinkPad'));
+    expect(thinkpad.getByText(/Update the app on it/)).toBeInTheDocument();
+    expect(thinkpad.queryByText(/its app needs updating/)).not.toBeInTheDocument();
+    expect(
+      within(await row('Pixel 9')).queryByText(/through a device that’s now lost/),
+    ).not.toBeInTheDocument();
+
+    const imac = within(await row('iMac'));
+    expect(imac.getByText(/through a device that’s now lost/)).toBeInTheDocument();
+    await user.click(imac.getByRole('button', { name: 'More for iMac' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'It’s mine' }));
+    expect(api.nearbyDevicesMine).toHaveBeenCalledWith(['aW1hYw==']);
   });
 
   it('lists the public keys a computer told, and what it left out', async () => {

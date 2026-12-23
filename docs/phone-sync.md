@@ -193,7 +193,8 @@ a computer does.
   (`OwnKey::recognize`, the same code computers use) and drops everything else.
 - **Reachable only while the Devices screen is open** and the vault is unlocked: the core
   listens on a new port, and the app registers `_sshkm-own._tcp` under the phone's presence
-  name for the current ten minutes (`v=2`), registering again when the window turns.
+  names for the current ten minutes (`v=2`; one name for each shared key its devices may be
+  on), registering again when the window turns.
   Leaving the screen or locking unregisters and closes the port. On that port only a sync
   is taken, only from one of the user's devices (the handshake needs the own-device key).
 - Connections only to and from addresses on the local network, at most four handshakes at a
@@ -244,6 +245,10 @@ the Devices screen (kept for the next start; computers hear it in the next conve
 - A computer's record tells its SSH keys in `sshKeys`, and `sshKeysMore` when it has, or
   may have, others (see "The keys a computer has" in [SECURITY.md](../SECURITY.md)). Older
   versions keep both and pass them on.
+- Devices whose `features` name `own-key/1` tell each other, before the manifests, which
+  devices are lost and the name of the shared key they have (`lost`, `heard`), and hand on a
+  renewed one (`ownKey`, `received`); see "Renewing the shared key" in
+  [SECURITY.md](../SECURITY.md). With one that doesn't name it, the sync goes as before.
 - If a later step needs something new on the wire, it goes behind a name in `Hello`'s
   `features`, as everything since version 1 has: a peer that doesn't name it never gets it.
 

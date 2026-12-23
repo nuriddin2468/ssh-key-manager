@@ -71,7 +71,6 @@ import dev.sshkeymanager.android.history.SyncRecordViewModel
 import dev.sshkeymanager.android.history.UndoScreen
 import dev.sshkeymanager.android.history.UndoViewModel
 import dev.sshkeymanager.android.biometric.Availability
-import dev.sshkeymanager.android.pairing.GiveConfirm
 import dev.sshkeymanager.android.pairing.PairingFlow
 import dev.sshkeymanager.android.pairing.PairingViewModel
 import dev.sshkeymanager.android.setup.DebugCard
@@ -93,8 +92,10 @@ import dev.sshkeymanager.android.ui.components.LocalUse
 import dev.sshkeymanager.android.ui.components.NoKeyboardLearning
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.UserConfirm
 import dev.sshkeymanager.android.unlock.UnlockScreen
 import dev.sshkeymanager.android.unlock.UnlockViewModel
+import dev.sshkeymanager.android.vault.VaultSession
 import dev.sshkeymanager.android.vault.VaultState
 import dev.sshkeymanager.android.update.UpdateBanner
 import dev.sshkeymanager.android.update.UpdateDialogs
@@ -215,6 +216,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                 auto = graph.autoSync,
                             )
                         },
+                        confirm = rememberConfirm(session, prompter),
                         onBack = back,
                         onAddAgain = { navigator.push(Route.AddAgain) },
                         onGiveVault = { navigator.push(Route.GiveVault) },
@@ -252,22 +254,17 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         // Back to what opened it: the sync, or the devices from a sync's summary.
                         onDone = back,
                     )
-                Route.GiveVault -> {
-                    val (availability, on) = remember { session.fingerprintStatus() }
+                Route.GiveVault ->
                     PairingFlow(
                         viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}, giving = true) },
                         debugCard = null,
                         onLeave = back,
-                        give =
-                            GiveConfirm(fingerprint = on && availability == Availability.AVAILABLE) { text, use ->
-                                session.withFingerprintKey(prompter, text, use)
-                            },
+                        give = rememberConfirm(session, prompter),
                         onGiven = { computer, key ->
                             graph.firstSync.expect(key, computer)
                             navigator.pop()
                         },
                     )
-                }
                 Route.AddAgain ->
                     PairingFlow(
                         viewModel = viewModel { PairingViewModel(graph.pairing, graph.networks, onReceived = {}) },
@@ -368,10 +365,21 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
     }
 }
 
+/** How the user confirms what only they may do: with the fingerprint, if fingerprint unlock is on, or the master password. */
+@Composable
+private fun rememberConfirm(session: VaultSession, prompter: Prompter): UserConfirm =
+    remember(session, prompter) {
+        val (availability, on) = session.fingerprintStatus()
+        UserConfirm(fingerprint = on && availability == Availability.AVAILABLE) { text, use ->
+            session.withFingerprintKey(prompter, text, use)
+        }
+    }
+
 /**
  * What an automatic sync tells, on whichever screen is in front: what it
- * changed here, with Undo…, or that changes wait, with Open for My devices
- * (on My devices, without it: the row says what waits).
+ * changed here, with Undo…, or that changes or a question about a lost
+ * device wait, with Open for My devices (on My devices, without it: what
+ * waits shows there).
  */
 @Composable
 internal fun AutoSyncNotices(notices: Flow<AutoNotice>, snackbar: SnackbarHostState, navigator: Navigator) {
@@ -386,13 +394,16 @@ internal fun AutoSyncNotices(notices: Flow<AutoNotice>, snackbar: SnackbarHostSt
                             notice.record?.let { resources.getString(R.string.auto_undo) },
                             notice.record?.let { Route.SyncUndo(it) },
                         )
-                    is AutoNotice.Waits -> {
+                    is AutoNotice.Waits, is AutoNotice.Asks -> {
                         // On My devices too, where the row says it: a screen
                         // reader hears of a row that changed by itself only
                         // here (WCAG 4.1.3). There, nothing to open.
                         val there = navigator.top.route == Route.Devices
                         Triple(
-                            resources.getString(R.string.auto_waits, notice.peer),
+                            when (notice) {
+                                is AutoNotice.Waits -> resources.getString(R.string.auto_waits, notice.peer)
+                                is AutoNotice.Asks -> resources.getString(R.string.loss_notice, notice.by, notice.device)
+                            },
                             if (there) null else resources.getString(R.string.auto_waits_open),
                             Route.Devices.takeUnless { there },
                         )

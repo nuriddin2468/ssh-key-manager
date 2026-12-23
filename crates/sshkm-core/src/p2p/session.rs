@@ -56,6 +56,7 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use super::identity::{Identity, PeerKey, params};
+use super::own::OwnKey;
 use super::protocol::{MAX_MESSAGE, Message};
 use crate::{Error, Result};
 
@@ -82,6 +83,8 @@ pub struct Session<S> {
     remote: PeerKey,
     hash: Vec<u8>,
     initiator: bool,
+    /// The key own devices share that the handshake mixed in, if it did.
+    own: Option<OwnKey>,
     /// This side, the responder, sent its pairing nonce.
     gave_nonce: bool,
 }
@@ -115,25 +118,48 @@ pub fn accept_with<S: Read + Write>(
     respond(stream, builder(identity, prologue, None))
 }
 
-/// Opens a session with one of the user's own devices, as the side that
-/// connected; both sides have `key` from the vault.
+/// Opens a session with one of the user's own devices, `peer`, as the side
+/// that connected; both sides have `key` from the vault. Fails before this
+/// side sends its device key unless the peer proved it holds its own: a
+/// device that was lost still has the earlier keys, and could answer in
+/// another's name.
 pub fn connect_own<S: Read + Write>(
     stream: S,
     identity: &Identity,
-    key: &[u8; 32],
+    key: &OwnKey,
+    peer: PeerKey,
 ) -> Result<Session<S>> {
-    initiate(stream, builder(identity, OWN_PROLOGUE, Some(key)))
+    let psk = key.session_key();
+    let session = initiate_pinned(
+        stream,
+        builder(identity, OWN_PROLOGUE, Some(&psk)),
+        Some(peer),
+    )?;
+    Ok(session.under(key))
 }
 
 /// Opens a session with one of the user's own devices, as the side that
-/// was connected to; a peer without `key` fails at its first message,
-/// before this side sends anything.
+/// was connected to: under whichever of `keys` the peer has. One without
+/// any fails at its first message, before this side sends anything.
 pub fn accept_own<S: Read + Write>(
-    stream: S,
+    mut stream: S,
     identity: &Identity,
-    key: &[u8; 32],
+    keys: &[OwnKey],
 ) -> Result<Session<S>> {
-    respond(stream, builder(identity, OWN_PROLOGUE, Some(key)))
+    let first = read_frame(&mut stream)?;
+    let mut buffer = vec![0; NOISE_MAX];
+    for key in keys {
+        let psk = key.session_key();
+        let mut handshake = builder(identity, OWN_PROLOGUE, Some(&psk))
+            .build_responder()
+            .map_err(noise_error)?;
+        // The first message is sealed with the key: only the one the peer
+        // has opens it.
+        if handshake.read_message(&first, &mut buffer).is_ok() {
+            return Ok(respond_to_first(stream, handshake)?.under(key));
+        }
+    }
+    Err(Error::invalid("the peer has none of the keys"))
 }
 
 /// Opens a session on a connection a phone made after scanning this
@@ -222,7 +248,7 @@ fn initiate_pinned<S: Read + Write>(
             .map(PeerKey::from_bytes)
             .transpose()?;
         if remote != Some(pinned) {
-            return Err(Error::invalid("the computer is not the one the code names"));
+            return Err(Error::invalid("another device answered"));
         }
     }
     // -> s, se
@@ -240,6 +266,15 @@ fn respond<S: Read + Write>(mut stream: S, builder: snow::Builder<'_>) -> Result
     handshake
         .read_message(&frame, &mut buffer)
         .map_err(noise_error)?;
+    respond_to_first(stream, handshake)
+}
+
+/// The rest of [`respond`], once `handshake` read the first message.
+fn respond_to_first<S: Read + Write>(
+    mut stream: S,
+    mut handshake: snow::HandshakeState,
+) -> Result<Session<S>> {
+    let mut buffer = vec![0; NOISE_MAX];
     let n = handshake
         .write_message(&[], &mut buffer)
         .map_err(noise_error)?;
@@ -288,6 +323,7 @@ fn finish<S>(stream: S, handshake: snow::HandshakeState, initiator: bool) -> Res
         remote,
         hash,
         initiator,
+        own: None,
         gave_nonce: false,
     })
 }
@@ -302,8 +338,23 @@ impl<S> Session<S> {
             remote: self.remote,
             hash: self.hash,
             initiator: self.initiator,
+            own: self.own,
             gave_nonce: self.gave_nonce,
         }
+    }
+
+    /// The session, under `key` of own devices.
+    fn under(self, key: &OwnKey) -> Self {
+        Self {
+            own: Some(key.clone()),
+            ..self
+        }
+    }
+
+    /// The key own devices share that this session is under, if it is one
+    /// between them ([`connect_own`], [`accept_own`]).
+    pub fn own_key(&self) -> Option<&OwnKey> {
+        self.own.as_ref()
     }
 }
 
@@ -828,24 +879,37 @@ mod tests {
     fn own_devices_hide_their_keys_from_anyone_without_the_vault() {
         let (alice, bob) = (Identity::generate().unwrap(), Identity::generate().unwrap());
         let (alice_key, bob_key) = (alice.public(), bob.public());
-        let key = [7; 32];
+        let own = |seed: u8| OwnKey::from_seed(&[seed; 32]);
+        // The side connected to has a newer key too; the session goes under
+        // the one the other has.
         let (client, server) = pipe();
         let responder = thread::spawn(move || {
-            let mut session = accept_own(server, &bob, &key).unwrap();
+            let mut session = accept_own(server, &bob, &[own(9), own(7)]).unwrap();
             assert_eq!(session.remote(), alice_key);
+            assert_eq!(session.own_key().unwrap().name(), own(7).name());
             session.send(&hello("bob")).unwrap();
         });
-        let mut session = connect_own(client, &alice, &key).unwrap();
+        let mut session = connect_own(client, &alice, &own(7), bob_key).unwrap();
         assert_eq!(session.remote(), bob_key);
+        assert_eq!(session.own_key().unwrap().name(), own(7).name());
         assert_eq!(session.recv().unwrap(), hello("bob"));
         responder.join().unwrap();
 
+        // Another device with the key, in the place of the one meant: the
+        // side that connects hangs up before it says who it is.
+        let (client, server) = pipe();
+        let impostor = Identity::generate().unwrap();
+        let responder = thread::spawn(move || accept_own(server, &impostor, &[own(7)]).is_err());
+        assert!(connect_own(client, &alice, &own(7), bob_key).is_err());
+        assert!(responder.join().unwrap());
+
         // Another key, or the plain handshake: the side connected to says
         // nothing back, so its device key stays its own.
-        for (prologue, other) in [(OWN_PROLOGUE, Some([8; 32])), (PROLOGUE, None)] {
+        let other_key = *own(8).session_key();
+        for (prologue, other) in [(OWN_PROLOGUE, Some(other_key)), (PROLOGUE, None)] {
             let bob = Identity::generate().unwrap();
             let (mut client, server) = pipe();
-            let responder = thread::spawn(move || accept_own(server, &bob, &key).is_err());
+            let responder = thread::spawn(move || accept_own(server, &bob, &[own(7)]).is_err());
             let stranger = Identity::generate().unwrap();
             let mut handshake = builder(&stranger, prologue, other.as_ref())
                 .build_initiator()
@@ -861,8 +925,9 @@ mod tests {
         // Nor does the side that connects get anywhere with a plain one.
         let (client, server) = pipe();
         let bob = Identity::generate().unwrap();
+        let bob_key = bob.public();
         let responder = thread::spawn(move || accept(server, &bob).is_err());
-        assert!(connect_own(client, &Identity::generate().unwrap(), &key).is_err());
+        assert!(connect_own(client, &Identity::generate().unwrap(), &own(7), bob_key).is_err());
         assert!(responder.join().unwrap());
     }
 
@@ -989,8 +1054,15 @@ mod tests {
         let (computer, phone) = (Identity::generate().unwrap(), Identity::generate().unwrap());
         let computer_key = computer.public();
         let (to_computer, at_computer) = pipe();
-        let computer_side =
-            thread::spawn(move || connect_own(at_computer, &computer, &key).is_err());
+        let phone_key = phone.public();
+        let computer_side = thread::spawn(move || {
+            initiate_pinned(
+                at_computer,
+                builder(&computer, OWN_PROLOGUE, Some(&key)),
+                Some(phone_key),
+            )
+            .is_err()
+        });
         assert!(accept_invited(to_computer, &phone, &key, computer_key).is_err());
         assert!(computer_side.join().unwrap());
     }

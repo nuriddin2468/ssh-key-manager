@@ -40,6 +40,7 @@ mod get_app;
 pub mod history;
 mod invite;
 pub mod items;
+mod losses;
 mod phone_keys;
 mod presence;
 pub mod prompt;
@@ -50,7 +51,7 @@ use self::computer_keys::{AgentKeys, ComputerKeysSeen, LossKept};
 use self::phone_keys::PhoneKeySeen;
 pub use self::phone_keys::{LostPhone, PhoneKeyState};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
@@ -66,15 +67,17 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
+use sshkm_core::p2p::conversation::losses::{Heard, KeyNote, Told, came_through};
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
     self, Device, IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, RiskyChange, RiskyVariables,
-    Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, Wrote,
-    broken, conversation_after, says_auto,
+    Stored, SyncDecisions, SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultHere, VaultItems,
+    Wrote, broken, conversation_after, says_auto,
 };
 use sshkm_core::p2p::deadline::Deadline;
 use sshkm_core::p2p::net::on_local_network;
-use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState, clean_name};
+use sshkm_core::p2p::own::OwnKey;
+use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, clean_name};
 use sshkm_core::p2p::{self, Identity, Message, PeerKey, Session};
 use sshkm_core::paths::home_dir;
 use sshkm_core::sync::Hasher;
@@ -84,7 +87,7 @@ use sshkm_core::vault::envs::files::{CloudRoots, CloudService};
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{self, Vault};
+use sshkm_core::vault::{self, KeyTold, Vault};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString, fsutil};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use time::OffsetDateTime;
@@ -259,9 +262,12 @@ pub struct MyDevice {
     pub last_sync: Option<String>,
     /// Found on the network now.
     pub reachable: bool,
-    /// The device a sync with which made it one of the user's on this
-    /// computer, by its name then; `None` when it was added here.
-    pub learned_from: Option<String>,
+    /// How a sync made it one of the user's on this computer; `None` when
+    /// it was added here.
+    pub learned: Option<Learned>,
+    /// Why it isn't on the key the user's devices share since one was
+    /// marked lost.
+    pub key_note: Option<KeyNote>,
     /// Its SSH key, as its record carries it (a phone writes its own).
     pub ssh_key: Option<vault::DeviceSshKey>,
     /// Where that key stands on this computer, for another of the user's
@@ -275,6 +281,21 @@ pub struct MyDevice {
     pub waits: Option<DeviceWaits>,
     /// What automatic syncs with it say, while they are on here.
     pub auto: Option<AutoNote>,
+}
+
+/// How this computer came to know a device from another one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = crate::types::BINDINGS))]
+pub struct Learned {
+    /// The device it synced with, by its name then.
+    pub from: String,
+    /// When: RFC 3339, UTC.
+    pub at: String,
+    /// It came through a device marked lost since: the user may not know it.
+    pub through_lost: bool,
+    /// The user said since that it is theirs.
+    pub mine: bool,
 }
 
 /// What waits for this computer's user from one of their devices.
@@ -346,14 +367,17 @@ pub struct Nearby {
     chats: chat::Chats,
     auto: auto::Auto,
     records: computer_keys::Records,
+    /// The user's devices, or the keys they share, may be others than those
+    /// this computer is announced to ([`Nearby::presence_due`]).
+    presence_due: AtomicBool,
     /// Tests: whether a vault is open, and one on disk, in place of the
     /// app's.
     #[cfg(test)]
     test_vault: Mutex<Option<(bool, bool)>>,
-    /// In tests: the key own devices mix into their handshake, and the
-    /// user's devices, as the vault would give them.
+    /// In tests: the keys own devices share, and the user's devices, as the
+    /// vault would give them.
     #[cfg(test)]
-    test_own: Mutex<Option<([u8; 32], Vec<PeerKey>)>>,
+    test_own: Mutex<Option<(Vec<OwnKey>, Vec<PeerKey>)>>,
 }
 
 #[derive(Default)]
@@ -378,6 +402,9 @@ struct Inner {
     first_sync: Option<FirstSync>,
     /// The user's devices found, by mDNS name.
     own_found: BTreeMap<String, OwnFound>,
+    /// Where the announcements of own devices are that are none of the
+    /// user's (yet), by mDNS name.
+    own_seen: BTreeMap<String, Vec<SocketAddr>>,
     pairing: Option<Slot>,
     /// Conversations broken off since this computer was made visible (see
     /// [`MAX_BROKEN_OFF`]).
@@ -589,6 +616,7 @@ impl Nearby {
             chats: chat::Chats::default(),
             auto: auto::Auto::default(),
             records: computer_keys::Records::default(),
+            presence_due: AtomicBool::new(false),
             #[cfg(test)]
             test_vault: Mutex::new(None),
             #[cfg(test)]
@@ -628,6 +656,7 @@ impl Nearby {
             app.listen_any(event, move |_| {
                 if let Some(nearby) = nearby.upgrade() {
                     nearby.records_due(keys);
+                    nearby.presence_due();
                 }
             });
         }
@@ -636,6 +665,7 @@ impl Nearby {
             state.vault.on_save(move || {
                 if let Some(nearby) = nearby.upgrade() {
                     nearby.auto_changed();
+                    nearby.presence_due();
                 }
             });
         }
@@ -679,7 +709,7 @@ impl Nearby {
         let mut own_found: Vec<String> = inner
             .own_found
             .values()
-            .map(|found| found.key.to_string())
+            .map(|found| found.meets.peer.to_string())
             .collect();
         own_found.sort();
         own_found.dedup();
@@ -940,16 +970,8 @@ impl Nearby {
     fn start_sync(self: &Arc<Self>, key: Option<&str>) -> AppResult<u32> {
         let identity = self.identity()?;
         self.require_vault()?;
-        let mut targets: Vec<(PeerKey, Vec<SocketAddr>)> = Vec::new();
-        for found in self.lock().own_found.values() {
-            if key.is_some_and(|key| key != found.key.to_string()) {
-                continue;
-            }
-            match targets.iter_mut().find(|(k, _)| *k == found.key) {
-                Some((_, addresses)) => addresses.extend(&found.addresses),
-                None => targets.push((found.key, found.addresses.clone())),
-            }
-        }
+        let only = key.map(PeerKey::from_base64).transpose()?;
+        let targets = self.lock().own_targets(only.as_ref());
         if targets.is_empty() {
             return Err(AppError::not_found("no device of yours is reachable"));
         }
@@ -957,14 +979,15 @@ impl Nearby {
         let nearby = Arc::clone(self);
         thread::spawn(move || {
             let mut slot = Some((id, answers, cancelled));
-            for (_, addresses) in targets {
+            for (meets, addresses) in targets {
                 let Some((id, answers, cancelled)) = slot
                     .take()
                     .or_else(|| nearby.claim(true, ConversationKind::Sync).ok())
                 else {
                     break;
                 };
-                nearby.connect_and_run(id, &addresses, &identity, Goal::Sync, answers, &cancelled);
+                let goal = Goal::Sync(meets);
+                nearby.connect_and_run(id, &addresses, &identity, goal, answers, &cancelled);
             }
         });
         Ok(id)
@@ -1107,6 +1130,14 @@ impl Nearby {
             .and_then(|()| Ok(Vault::join(&paths, &pending.file, &pending.secret, master)?));
         match joined {
             Ok(mut vault) => {
+                if store::note_joined(&self.data_dir, &vault.own_devices()).is_err() {
+                    log::warn!("nearby: the devices in the vault given here were not noted");
+                }
+                let giver = self.slot(id).as_mut().and_then(|slot| slot.peer_key);
+                if let (Some(giver), Some(key)) = (giver, vault.own_key()) {
+                    // Best effort: their first sync notes it too.
+                    let _ = store::note_giver(&self.data_dir, &giver, key.name());
+                }
                 crate::device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
                 state.vault.set_unlocked(vault);
                 self.hide();
@@ -1164,7 +1195,10 @@ impl Nearby {
                             .first_sync
                             .as_ref()
                             .is_some_and(|first| first.key == key),
-                        inner.own_found.values().any(|found| found.key == key),
+                        inner
+                            .own_found
+                            .values()
+                            .any(|found| found.meets.peer == key),
                     )
                 };
                 if !wanted {
@@ -1296,10 +1330,15 @@ impl Nearby {
         let state = self.state()?;
         let me = self.identity()?.public().to_string();
         let found = self.status().own_found;
-        let devices = state
-            .vault
-            .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
-        let learned = store::learned(&self.data_dir);
+        let (devices, lost, shared) = state.vault.with_quietly(self.app()?, |vault| {
+            Ok((
+                vault.own_devices(),
+                vault.lost_devices(),
+                vault.own_key_told(),
+            ))
+        })?;
+        let known = store::known(&self.data_dir, &devices);
+        let lost: BTreeSet<String> = lost.into_iter().map(|device| device.key).collect();
         let seen = self.phone_keys_seen();
         Ok(devices
             .into_iter()
@@ -1320,6 +1359,14 @@ impl Nearby {
                         changes: waits.here,
                         conflicts: waits.conflicts,
                     });
+                let learned = known.get(&device.key).and_then(|known_here| {
+                    Some(Learned {
+                        from: known_here.from.clone()?,
+                        at: known_here.at.clone(),
+                        through_lost: came_through(&known, &lost, &device.key),
+                        mine: known_here.mine,
+                    })
+                });
                 let auto = key
                     .as_ref()
                     .filter(|_| !mine)
@@ -1335,7 +1382,8 @@ impl Nearby {
                     ssh_key: device.ssh_key,
                     ssh_keys: device.ssh_keys,
                     reachable,
-                    learned_from: learned.get(&device.key).map(|learned| learned.from.clone()),
+                    learned,
+                    key_note: KeyNote::of(shared.as_ref(), sync.own_key.as_ref()).filter(|_| !mine),
                     key: device.key,
                     name: device.name,
                     added: device.added,
@@ -1377,11 +1425,23 @@ impl Nearby {
             return Err(AppError::not_found("that device is not one of yours"));
         }
         store::forget(&self.data_dir, &peer);
-        if let Some(app) = self.app.get() {
-            let _ = app.emit(DEVICES_EVENT, ());
-        }
+        self.hang_up_on(&peer);
+        self.devices_changed();
         self.reconcile_presence();
         Ok(())
+    }
+
+    /// Ends a sync going on with `peer`, no device of the user's any more.
+    fn hang_up_on(&self, peer: &PeerKey) {
+        let inner = self.lock();
+        let running = inner.pairing.as_ref().filter(|slot| {
+            slot.active()
+                && slot.view.kind == ConversationKind::Sync
+                && slot.peer_key.as_ref() == Some(peer)
+        });
+        if let Some(slot) = running {
+            slot.stop();
+        }
     }
 
     /// Stops announcing and listening.
@@ -1479,12 +1539,20 @@ impl Nearby {
                 return;
             };
             let role = Role::Answers { only_sync };
-            let first = nearby.own_key_for(&role).and_then(|own| {
+            let own = if only_sync {
+                nearby.own_keys()
+            } else {
+                Vec::new()
+            };
+            let first = Some(own)
+                .filter(|own| !only_sync || !own.is_empty())
+                .ok_or(PairingFailure::NotOwn);
+            let first = first.and_then(|own| {
                 handshake_within(
                     stream,
                     &identity,
                     &role,
-                    own.as_deref(),
+                    Mixed::Own(&own),
                     HANDSHAKE_TIMEOUT,
                     |session| {
                         if only_sync && !nearby.is_own(session.remote()) {
@@ -1541,53 +1609,20 @@ impl Nearby {
             })
     }
 
-    /// The key own devices mix into the handshake for `role`, if it is
-    /// with one of them; a sync is only ever with one.
-    fn own_key_for(&self, role: &Role) -> Result<Option<Zeroizing<[u8; 32]>>, PairingFailure> {
-        match role {
-            Role::Connects(Goal::Sync | Goal::AutoSync) | Role::Answers { only_sync: true } => {
-                self.session_key().map(Some).ok_or(PairingFailure::NotOwn)
-            }
-            _ => Ok(None),
-        }
-    }
-
-    /// Opens the session on a connection this side made, as `role` says, in
-    /// at most [`HANDSHAKE_TIMEOUT`]. A sync is only ever with one of the
-    /// user's devices: its handshake mixes in the key own devices have from
-    /// the vault, so a computer without it learns nothing from it.
-    fn handshake(
-        &self,
-        stream: TcpStream,
-        identity: &Identity,
-        role: &Role,
-    ) -> Result<Session<TcpStream>, PairingFailure> {
-        let own = self.own_key_for(role)?;
-        handshake_within(
-            stream,
-            identity,
-            role,
-            own.as_deref(),
-            HANDSHAKE_TIMEOUT,
-            |_| Ok(()),
-        )
-        .map(|(session, ())| session)
-    }
-
-    /// The key own devices mix into their handshake, from the vault.
-    fn session_key(&self) -> Option<Zeroizing<[u8; 32]>> {
+    /// The keys own devices share, from the vault, the current one first:
+    /// one of them is mixed into each handshake between two.
+    fn own_keys(&self) -> Vec<OwnKey> {
         #[cfg(test)]
-        if let Some((key, _)) = &*self.test_own.lock().unwrap_or_else(PoisonError::into_inner) {
-            return Some(Zeroizing::new(*key));
+        if let Some((keys, _)) = &*self.test_own.lock().unwrap_or_else(PoisonError::into_inner) {
+            return keys.clone();
         }
-        let state = self.state().ok()?;
+        let (Ok(state), Ok(app)) = (self.state(), self.app()) else {
+            return Vec::new();
+        };
         state
             .vault
-            .with_quietly(self.app().ok()?, |vault| {
-                Ok(vault.own_key().map(|key| key.session_key()))
-            })
-            .ok()
-            .flatten()
+            .with_quietly(app, |vault| Ok(vault.own_keys()))
+            .unwrap_or_default()
     }
 
     /// Whether `peer` is one of the user's devices.
@@ -1819,7 +1854,7 @@ impl Nearby {
             );
             return;
         }
-        match self.handshake(stream, identity, role) {
+        match handshake(stream, identity, role) {
             Ok(session) => self.talk(id, session, role, answers, cancelled, None),
             Err(reason) => {
                 let reason = if cancelled.load(Ordering::SeqCst) {
@@ -2134,9 +2169,19 @@ enum Goal {
         to: Option<String>,
     },
     AddDevice,
-    Sync,
+    Sync(Meets),
     /// A sync nobody started ([`auto`]).
-    AutoSync,
+    AutoSync(Meets),
+}
+
+/// One of the user's devices to sync with, and the key to meet it under:
+/// the handshake mixes it in, so a computer without it learns nothing, and
+/// any other device that has it is hung up on before this one says who it
+/// is.
+#[derive(Clone)]
+struct Meets {
+    peer: PeerKey,
+    under: OwnKey,
 }
 
 impl Goal {
@@ -2144,7 +2189,7 @@ impl Goal {
         match self {
             Self::Pair | Self::Send { .. } => ConversationKind::Pair,
             Self::AddDevice => ConversationKind::Device,
-            Self::Sync | Self::AutoSync => ConversationKind::Sync,
+            Self::Sync(_) | Self::AutoSync(_) => ConversationKind::Sync,
         }
     }
 
@@ -2156,8 +2201,8 @@ impl Goal {
                 to: to.as_deref(),
             },
             Self::AddDevice => Purpose::AddDevice,
-            Self::Sync => Purpose::Sync,
-            Self::AutoSync => Purpose::AutoSync,
+            Self::Sync(_) => Purpose::Sync,
+            Self::AutoSync(_) => Purpose::AutoSync,
         }
     }
 }
@@ -2285,28 +2330,55 @@ fn from_local_network(from: SocketAddr) -> bool {
     on_local_network(from.ip(), &local_subnets())
 }
 
-/// Opens the session on `stream` as `role` says, with `own`, the key own
-/// devices mix in, if it is with one of them, and takes the next step
-/// (`then`, such as reading the other's `Hello`); all of it within `limit`
-/// ([`Deadline`]), so a peer that sends a byte now and then can't keep it
-/// going, as it could a read with a timeout of its own.
+/// What the side connected to mixes into the handshake.
+#[derive(Clone, Copy)]
+enum Mixed<'a> {
+    Nothing,
+    /// One of the keys the user's own devices share, whichever the other
+    /// side used.
+    Own(&'a [OwnKey]),
+    /// The key of the code shown here.
+    Code(&'a [u8; 32]),
+}
+
+/// Opens the session on a connection this side made, as `role` says, in at
+/// most [`HANDSHAKE_TIMEOUT`].
+fn handshake(
+    stream: TcpStream,
+    identity: &Identity,
+    role: &Role,
+) -> Result<Session<TcpStream>, PairingFailure> {
+    let mixed = Mixed::Nothing;
+    handshake_within(stream, identity, role, mixed, HANDSHAKE_TIMEOUT, |_| Ok(()))
+        .map(|(session, ())| session)
+}
+
+/// Opens the session on `stream` as `role` says, mixing in what `mixed` or
+/// the goal says, and takes the next step (`then`, such as reading the
+/// other's `Hello`); all of it within `limit` ([`Deadline`]), so a peer that
+/// sends a byte now and then can't keep it going, as it could a read with a
+/// timeout of its own.
 fn handshake_within<T>(
     stream: TcpStream,
     identity: &Identity,
     role: &Role,
-    own: Option<&[u8; 32]>,
+    mixed: Mixed<'_>,
     limit: Duration,
     then: impl FnOnce(&mut Session<Deadline>) -> Result<T, PairingFailure>,
 ) -> Result<(Session<TcpStream>, T), PairingFailure> {
     let stream = Deadline::new(stream, limit);
-    let mut session = match (role, own) {
-        (Role::Connects(_), None) => p2p::connect(stream, identity),
-        (Role::Connects(_), Some(key)) => p2p::connect_own(stream, identity, key),
-        (Role::Answers { .. }, None) => p2p::accept(stream, identity),
-        (Role::Answers { .. }, Some(key)) => p2p::accept_own(stream, identity, key),
-        (Role::Invited, Some(key)) => p2p::connect_invited(stream, identity, key),
-        (Role::Joined, Some(key)) => p2p::accept_joining(stream, identity, key),
-        (Role::Invited | Role::Joined, None) => return Err(PairingFailure::Broken),
+    let mut session = match (role, mixed) {
+        (Role::Connects(Goal::Sync(meets) | Goal::AutoSync(meets)), _) => {
+            p2p::connect_own(stream, identity, &meets.under, meets.peer)
+        }
+        (Role::Connects(_), _) => p2p::connect(stream, identity),
+        (Role::Answers { only_sync: true }, Mixed::Own(keys)) => {
+            p2p::accept_own(stream, identity, keys)
+        }
+        (Role::Answers { only_sync: false }, _) => p2p::accept(stream, identity),
+        (Role::Invited, Mixed::Code(key)) => p2p::connect_invited(stream, identity, key),
+        (Role::Joined, Mixed::Code(key)) => p2p::accept_joining(stream, identity, key),
+        _ => return Err(PairingFailure::Broken),
     }
     // Hung up on before the handshake: a device in another conversation
     // does, and so does one whose vault key differs (left behind by a new
@@ -2314,7 +2386,7 @@ fn handshake_within<T>(
     // automatic sync, to try again soon; for anything the user started, the
     // connection broke, as it may be the key.
     .map_err(|error| match role {
-        Role::Connects(Goal::AutoSync) => hung_up(error),
+        Role::Connects(Goal::AutoSync(_)) => hung_up(error),
         _ => PairingFailure::Broken,
     })?;
     let next = then(&mut session)?;
@@ -2454,6 +2526,8 @@ impl AppSide<'_> {
                         vault.save(&backup_dir)
                     };
                     if let Err(error) = saved {
+                        // Nor what isn't saved.
+                        vault.restore(before);
                         let _ = vault.refresh();
                         return Err(error.into());
                     }
@@ -2465,6 +2539,12 @@ impl AppSide<'_> {
                 ErrorCode::VaultLocked => PairingFailure::VaultLocked,
                 _ => PairingFailure::NotSaved,
             })
+    }
+
+    /// This computer's own key.
+    fn me(&self) -> Result<PeerKey, PairingFailure> {
+        let identity = self.nearby.identity().map_err(|_| PairingFailure::Broken)?;
+        Ok(identity.public())
     }
 
     /// What this computer keys the vault's snapshots with.
@@ -2646,32 +2726,17 @@ impl Device for AppSide<'_> {
         items::store(self.nearby, self.id, peer.as_deref(), item)
     }
 
-    fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
+    fn vault(&self) -> Option<VaultHere> {
         // Being given one, as long as there is none: one that appeared
         // meanwhile is what the other side hears of, so it never sends a
         // vault this computer can't take.
         if self.joining() && !self.nearby.vault_here() {
-            return Some(VaultState::Missing);
+            return Some(VaultHere::Missing);
         }
-        // A vault with no key for own devices yet proves nothing: empty.
         Some(
-            self.read(|vault| {
-                vault
-                    .own_key()
-                    .map(|key| key.proof(hash, initiator))
-                    .unwrap_or_default()
-            })
-            .map_or(VaultState::Locked, |proof| VaultState::Open { proof }),
+            self.read(Vault::own_keys)
+                .map_or(VaultHere::Locked, VaultHere::Open),
         )
-    }
-
-    fn same_vault(&self, hash: &[u8], initiator: bool, proof: &str) -> bool {
-        self.read(|vault| {
-            vault
-                .own_key()
-                .is_some_and(|key| key.verify(hash, initiator, proof))
-        })
-        .unwrap_or(false)
     }
 
     fn is_own(&self, peer: PeerKey) -> bool {
@@ -2734,9 +2799,15 @@ impl Device for AppSide<'_> {
             }
             return Err(error);
         }
-        if let Some(app) = self.nearby.app.get() {
-            let _ = app.emit(DEVICES_EVENT, ());
+        // Its date counts as the user's from now on.
+        let noted = self.read(Vault::own_devices).and_then(|devices| {
+            store::note_added(&self.nearby.data_dir, &devices, &peer, name)
+                .map_err(|_| PairingFailure::NotSaved)
+        });
+        if noted.is_err() {
+            log::warn!("nearby: a device added here was not noted");
         }
+        self.nearby.devices_changed();
         Ok(())
     }
 
@@ -2754,6 +2825,7 @@ impl Device for AppSide<'_> {
 
     fn take_vault(
         &self,
+        _: PeerKey,
         file: Zeroizing<Vec<u8>>,
         secret: SecretText,
     ) -> Result<(), PairingFailure> {
@@ -2792,9 +2864,58 @@ impl Device for AppSide<'_> {
 }
 
 impl SyncStore for AppSide<'_> {
+    fn losses(&self) -> Result<Told, PairingFailure> {
+        self.nearby.tend_for_sync();
+        self.nearby.told_losses()
+    }
+
+    fn hear_losses(&self, peer: PeerKey, told: &Told) -> Result<Heard, PairingFailure> {
+        let me = self.me()?;
+        let mut hearing = None;
+        let changed = self.write_as(true, |vault| {
+            let heard = self.nearby.here(me, vault).hear(vault, &peer, told)?;
+            let changed = heard.changed;
+            hearing = Some(heard);
+            Ok(changed)
+        });
+        // Asked also when the vault couldn't be saved: the questions are
+        // kept outside it, and none counts as new again.
+        if let Some(hearing) = &hearing {
+            self.nearby
+                .heard_losses(hearing, matches!(changed, Ok(true)));
+        }
+        changed?;
+        Ok(hearing.ok_or(PairingFailure::Broken)?.heard)
+    }
+
+    fn give_own_key(
+        &self,
+        peer: PeerKey,
+        name: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        let me = self.me()?;
+        self.read(|vault| self.nearby.here(me, vault).give(vault, &peer, name))?
+            .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_own_key(
+        &self,
+        peer: PeerKey,
+        told: &KeyTold,
+        seed: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        let me = self.me()?;
+        self.write_as(true, |vault| {
+            self.nearby.here(me, vault).take(vault, &peer, told, seed)?;
+            Ok(true)
+        })?;
+        self.nearby.devices_changed();
+        Ok(())
+    }
+
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         self.nearby.tend_for_sync();
-        // An older vault file may have had a lost device as the user's.
+        // Marked lost, or removed, since it was met.
         if !self.read(|vault| vault.is_own_device(&peer))? {
             return Err(PairingFailure::NotOwn);
         }
@@ -2829,37 +2950,29 @@ impl SyncStore for AppSide<'_> {
         self.nearby.auto_wrote(written);
         // The other device's records, saved as one change.
         let (mut devices, mut projects) = (false, false);
-        let mut learned = Vec::new();
+        let me = self.me()?;
+        let from = self
+            .nearby
+            .slot(self.id)
+            .as_mut()
+            .and_then(|slot| slot.view.peer.clone())
+            .unwrap_or_default();
         self.write_as(write.auto, |vault| {
-            learned = vault::learned_devices(&vault.device_records(), &write.devices);
-            devices = vault.merge_own_devices(&write.devices)?;
+            let here = self.nearby.here(me, vault);
+            devices = here.merge(vault, (&peer, &from), &write.devices)?.0;
             projects = vault.merge_projects(&write.projects)?;
             let contacts = vault.merge_contacts(&write.contacts)?;
             Ok(devices || projects || contacts)
         })?;
-        if !learned.is_empty() {
-            let from = self
-                .nearby
-                .slot(self.id)
-                .as_mut()
-                .and_then(|slot| slot.view.peer.clone())
-                .unwrap_or_default();
-            // Best effort: the sync's summary names them too.
-            if let Err(error) = store::note_learned(&self.nearby.data_dir, &learned, &from) {
-                log::warn!("nearby: devices learned of were not noted: {error}");
-            }
-        }
         if let Some(keys) = vault::told_keys(&write.devices, &peer) {
             self.nearby.heard_keys(&peer, &keys);
         }
         self.nearby.records_due(false);
-        if let Some(app) = self.nearby.app.get() {
-            if devices {
-                let _ = app.emit(DEVICES_EVENT, ());
-            }
-            if projects {
-                let _ = app.emit(crate::commands::projects::CHANGED_EVENT, ());
-            }
+        if devices {
+            self.nearby.devices_changed();
+        }
+        if projects && let Some(app) = self.nearby.app.get() {
+            let _ = app.emit(crate::commands::projects::CHANGED_EVENT, ());
         }
         Ok(())
     }
@@ -2970,16 +3083,12 @@ impl SyncStore for AppSide<'_> {
         Ok(applied)
     }
 
-    fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
+    fn vault_items(&self, pairs: &Pairs, shared: &Hasher) -> Result<VaultItems, PairingFailure> {
         let hasher = self.vault_hasher()?;
-        self.read(|vault| {
-            let shared = Hasher::new(vault.own_key()?.digest_key());
-            Some(VaultItems {
-                snapshots: vault.sync_items(pairs, &hasher),
-                digests: digests(&vault.sync_items(pairs, &shared)),
-            })
-        })?
-        .ok_or(PairingFailure::NotOwn)
+        self.read(|vault| VaultItems {
+            snapshots: vault.sync_items(pairs, &hasher),
+            digests: digests(&vault.sync_items(pairs, shared)),
+        })
     }
 }
 
@@ -3257,23 +3366,26 @@ mod tests {
     }
 
     /// The answers of a handshake on a loopback connection: the side
-    /// connected to runs [`handshake_within`] as `role` with `own`, then
-    /// reads the other's first message; the other side runs `connect`.
+    /// connected to runs [`handshake_within`] as `role` with `mixed`, then
+    /// reads the other's first message; the other side runs `connect`, with
+    /// the key of the first.
     fn first_steps<T: Send + 'static>(
         role: &Role,
-        own: Option<[u8; 32]>,
-        connect: impl FnOnce(TcpStream) -> T + Send + 'static,
+        mixed: Mixed<'_>,
+        connect: impl FnOnce(TcpStream, PeerKey) -> T + Send + 'static,
     ) -> (Result<Message, PairingFailure>, T, Duration) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (server, _) = listener.accept().unwrap();
-        let other = thread::spawn(move || connect(client));
+        let identity = Identity::generate().unwrap();
+        let key = identity.public();
+        let other = thread::spawn(move || connect(client, key));
         let started = Instant::now();
         let first = handshake_within(
             server,
-            &Identity::generate().unwrap(),
+            &identity,
             role,
-            own.as_ref(),
+            mixed,
             Duration::from_millis(300),
             |session| session.recv().map_err(broken),
         )
@@ -3286,31 +3398,30 @@ mod tests {
     fn a_handshake_ends_when_its_time_is_up_however_slowly_bytes_come() {
         // A frame of 65535 bytes announced, then a byte every 100 ms: each
         // read is quick, the whole never ends.
-        let (first, (), took) =
-            first_steps(&Role::Answers { only_sync: false }, None, |mut client| {
-                for _ in 0..50 {
-                    if std::io::Write::write_all(&mut client, &[0xff]).is_err() {
-                        break;
-                    }
-                    thread::sleep(Duration::from_millis(100));
+        let anyone = Role::Answers { only_sync: false };
+        let (first, (), took) = first_steps(&anyone, Mixed::Nothing, |mut client, _| {
+            for _ in 0..50 {
+                if std::io::Write::write_all(&mut client, &[0xff]).is_err() {
+                    break;
                 }
-            });
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
         assert!(first.is_err());
         assert!(took < Duration::from_secs(2));
 
         // A peer that finishes the handshake and then says nothing: its
         // `Hello` falls under the same deadline.
-        let (first, _session, took) =
-            first_steps(&Role::Answers { only_sync: false }, None, |client| {
-                let session = p2p::connect(client, &Identity::generate().unwrap()).unwrap();
-                thread::sleep(Duration::from_millis(800));
-                session.remote()
-            });
+        let (first, _session, took) = first_steps(&anyone, Mixed::Nothing, |client, _| {
+            let session = p2p::connect(client, &Identity::generate().unwrap()).unwrap();
+            thread::sleep(Duration::from_millis(800));
+            session.remote()
+        });
         assert!(first.is_err());
         assert!(took < Duration::from_millis(700));
 
         // One that says hello in time is through.
-        let (first, (), _) = first_steps(&Role::Answers { only_sync: false }, None, |client| {
+        let (first, (), _) = first_steps(&anyone, Mixed::Nothing, |client, _| {
             let mut session = p2p::connect(client, &Identity::generate().unwrap()).unwrap();
             session.send(&hello()).unwrap();
         });
@@ -3328,26 +3439,29 @@ mod tests {
     }
 
     /// The port the user's devices use takes only a handshake that mixes in
-    /// the key from the vault.
+    /// a key from the vault: the current one, or an earlier one while a
+    /// device is on it.
     #[test]
     fn the_own_devices_port_takes_only_their_handshake() {
-        let key = [9; 32];
+        let kept = [OwnKey::from_seed(&[9; 32]), OwnKey::from_seed(&[7; 32])];
         let own = Role::Answers { only_sync: true };
-        let (first, (), _) = first_steps(&own, Some(key), move |client| {
-            let mut session =
-                p2p::connect_own(client, &Identity::generate().unwrap(), &key).unwrap();
-            session.send(&hello()).unwrap();
-        });
-        assert_eq!(first.unwrap(), hello());
-        for stranger in [None, Some([8; 32])] {
-            let own = Role::Answers { only_sync: true };
-            let (first, connected, _) = first_steps(&own, Some(key), move |client| {
+        for key in kept.clone() {
+            let (first, (), _) = first_steps(&own, Mixed::Own(&kept), move |client, peer| {
                 let identity = Identity::generate().unwrap();
-                match stranger {
-                    None => p2p::connect(client, &identity).is_ok(),
-                    Some(other) => p2p::connect_own(client, &identity, &other).is_ok(),
-                }
+                let mut session = p2p::connect_own(client, &identity, &key, peer).unwrap();
+                session.send(&hello()).unwrap();
             });
+            assert_eq!(first.unwrap(), hello());
+        }
+        for stranger in [None, Some(OwnKey::from_seed(&[8; 32]))] {
+            let (first, connected, _) =
+                first_steps(&own, Mixed::Own(&kept), move |client, peer| {
+                    let identity = Identity::generate().unwrap();
+                    match stranger {
+                        None => p2p::connect(client, &identity).is_ok(),
+                        Some(other) => p2p::connect_own(client, &identity, &other, peer).is_ok(),
+                    }
+                });
             assert!(first.is_err() && !connected);
         }
     }
@@ -3357,15 +3471,18 @@ mod tests {
     /// long as it needs after it.
     #[test]
     fn the_handshakes_deadline_ends_with_the_first_steps() {
-        let key = [9; 32];
+        let key = OwnKey::from_seed(&[9; 32]);
+        let kept = [key.clone()];
+        let identity = Identity::generate().unwrap();
+        let peer = identity.public();
         let copy = vec![7_u8; 3 * 1024 * 1024];
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (server, _) = listener.accept().unwrap();
         let sent = copy.clone();
         let other = thread::spawn(move || {
-            let mut session =
-                p2p::connect_own(client, &Identity::generate().unwrap(), &key).unwrap();
+            let me = Identity::generate().unwrap();
+            let mut session = p2p::connect_own(client, &me, &key, peer).unwrap();
             session.send(&hello()).unwrap();
             // Past the deadline of the first steps.
             thread::sleep(Duration::from_millis(600));
@@ -3374,9 +3491,9 @@ mod tests {
         });
         let (mut session, first) = handshake_within(
             server,
-            &Identity::generate().unwrap(),
+            &identity,
             &Role::Answers { only_sync: true },
-            Some(&key),
+            Mixed::Own(&kept),
             Duration::from_millis(300),
             |session| session.recv().map_err(broken),
         )
@@ -3678,7 +3795,8 @@ mod tests {
         let nearby = Nearby::new(std::env::temp_dir().join("sshkm-no-nearby"));
         let (id, answers, cancelled) = nearby.claim(false, ConversationKind::Device).unwrap();
         let side = side(&nearby, id, answers, &cancelled);
-        side.take_vault(file, secret).unwrap();
+        let peer = Identity::generate().unwrap().public();
+        side.take_vault(peer, file, secret).unwrap();
         at(&nearby, id, PairingPhase::SetMaster);
         let pairing = nearby.status().pairing.unwrap();
         assert_eq!(
@@ -3823,7 +3941,7 @@ mod tests {
             known: true,
             own: Some(p2p::protocol::Own {
                 intent,
-                vault: VaultState::Locked,
+                vault: p2p::protocol::VaultState::Locked,
                 entries: None,
                 auto,
             }),
@@ -3835,10 +3953,10 @@ mod tests {
     }
 
     /// Two of the user's devices, as their vaults make them: each with its
-    /// identity, the key the user's devices mix into their handshake, and
-    /// the other as one of the user's.
+    /// identity, the key the user's devices share, and the other as one of
+    /// the user's.
     fn two_devices() -> (Arc<Nearby>, Arc<Nearby>) {
-        let key = [5; 32];
+        let keys = vec![OwnKey::from_seed(&[5; 32])];
         let device = || {
             let nearby = Arc::new(Nearby::new(std::env::temp_dir().join("sshkm-no-nearby")));
             let identity = Arc::new(Identity::generate().unwrap());
@@ -3846,9 +3964,17 @@ mod tests {
             (nearby, identity.public())
         };
         let ((a, a_key), (b, b_key)) = (device(), device());
-        *a.test_own.lock().unwrap() = Some((key, vec![b_key]));
-        *b.test_own.lock().unwrap() = Some((key, vec![a_key]));
+        *a.test_own.lock().unwrap() = Some((keys.clone(), vec![b_key]));
+        *b.test_own.lock().unwrap() = Some((keys, vec![a_key]));
         (a, b)
+    }
+
+    /// `other` as `from` meets it, under the key it has from its vault.
+    fn meets(from: &Nearby, other: &Nearby) -> Meets {
+        Meets {
+            peer: other.identity().unwrap().public(),
+            under: from.own_keys().swap_remove(0),
+        }
     }
 
     /// An automatic sync `dialler` starts with `answerer`, as far as either
@@ -3865,7 +3991,8 @@ mod tests {
         let (accepted, _) = listener.accept().unwrap();
         answerer.take_call(accepted, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), true);
         let identity = dialler.identity().unwrap();
-        let mut session = dialler.handshake(stream, &identity, &Role::Connects(Goal::AutoSync))?;
+        let goal = Goal::AutoSync(meets(dialler, answerer));
+        let mut session = handshake(stream, &identity, &Role::Connects(goal))?;
         session
             .send(&Message::Hello {
                 version: p2p::protocol::VERSION,
@@ -3873,7 +4000,7 @@ mod tests {
                 known: true,
                 own: Some(p2p::protocol::Own {
                     intent: Some(Intent::Sync),
-                    vault: VaultState::Locked,
+                    vault: p2p::protocol::VaultState::Locked,
                     entries: None,
                     auto: true,
                 }),
@@ -3883,14 +4010,18 @@ mod tests {
         Ok(session)
     }
 
-    /// The automatic sync in `nearby`'s slot, once one comes: with whom.
+    /// The automatic sync in `nearby`'s slot, once one comes: with whom,
+    /// which the slot says only a moment after it is taken.
     fn auto_in_slot(nearby: &Nearby) -> Option<PeerKey> {
         // Long enough for a slow machine; one second wasn't on Windows CI.
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
-            if let Some(slot) = nearby.lock().pairing.as_ref().filter(|slot| slot.view.auto) {
-                return slot.peer_key;
+            let inner = nearby.lock();
+            let slot = inner.pairing.as_ref().filter(|slot| slot.view.auto);
+            if let Some(peer) = slot.and_then(|slot| slot.peer_key) {
+                return Some(peer);
             }
+            drop(inner);
             thread::sleep(Duration::from_millis(5));
         }
         None
@@ -3952,9 +4083,8 @@ mod tests {
         let (accepted, _) = listener.accept().unwrap();
         answerer.take_call(accepted, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20)), true);
         let identity = dialler.identity().unwrap();
-        let end = dialler
-            .handshake(stream, &identity, &Role::Connects(Goal::Sync))
-            .map(|_| ());
+        let goal = Goal::Sync(meets(&dialler, &answerer));
+        let end = handshake(stream, &identity, &Role::Connects(goal)).map(|_| ());
         assert_eq!(end, Err(PairingFailure::Broken));
     }
 
@@ -4128,9 +4258,9 @@ mod tests {
             .unwrap();
         assert!(nearby.lock().pairing.as_ref().unwrap().joining);
         let side = side(&nearby, id, answers, &cancelled);
-        assert_eq!(side.vault(&[0; 32], false), Some(VaultState::Missing));
+        assert!(matches!(side.vault(), Some(VaultHere::Missing)));
         // One appeared: the phone hears of it, and sends no vault.
         *nearby.test_vault.lock().unwrap() = Some((false, true));
-        assert_eq!(side.vault(&[0; 32], false), Some(VaultState::Locked));
+        assert!(matches!(side.vault(), Some(VaultHere::Locked)));
     }
 }

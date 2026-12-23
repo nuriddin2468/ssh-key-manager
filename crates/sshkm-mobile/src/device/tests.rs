@@ -10,13 +10,15 @@ use std::thread;
 use std::time::Duration;
 
 use sshkm_core::p2p::connection::{Connection, pipe};
+use sshkm_core::p2p::conversation::losses::{Heard, Told};
 use sshkm_core::p2p::conversation::{
-    Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, conversation,
+    Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, VaultHere,
+    conversation, store,
 };
 use sshkm_core::p2p::invite::{Invite, InviteKind};
-use sshkm_core::p2p::protocol::{Item, SecretText, VaultState};
+use sshkm_core::p2p::protocol::{Item, SecretText};
 use sshkm_core::p2p::{Identity, PeerKey, accept_invited, connect_invited};
-use sshkm_core::vault::{DeviceKind, EntryInput, Vault, VaultPaths};
+use sshkm_core::vault::{DeviceKind, EntryInput, KeyTold, Vault, VaultPaths};
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
@@ -26,6 +28,37 @@ use crate::VaultStatus;
 use sshkm_core::ErrorCode;
 
 const PHONE_MASTER: &str = "phone master password";
+
+/// A side that only adds devices: it hears of no loss.
+macro_rules! only_adds_devices {
+    () => {
+        fn losses(&self) -> Result<Told, PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+
+        fn hear_losses(&self, _peer: PeerKey, _told: &Told) -> Result<Heard, PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+
+        fn give_own_key(
+            &self,
+            _peer: PeerKey,
+            _name: &str,
+        ) -> Result<Option<SecretText>, PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+
+        fn take_own_key(
+            &self,
+            _peer: PeerKey,
+            _told: &KeyTold,
+            _seed: &SecretText,
+        ) -> Result<(), PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+    };
+}
+pub(super) use only_adds_devices;
 
 /// A computer with a vault (the key own devices share, a login and a
 /// server's password), adding a device as the desktop app does.
@@ -135,21 +168,8 @@ impl Device for Computer {
         Err(PairingFailure::Broken)
     }
 
-    fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
-        let vault = self.vault.lock().unwrap();
-        Some(VaultState::Open {
-            proof: vault
-                .own_key()
-                .map(|key| key.proof(hash, initiator))
-                .unwrap_or_default(),
-        })
-    }
-
-    fn same_vault(&self, hash: &[u8], initiator: bool, proof: &str) -> bool {
-        let vault = self.vault.lock().unwrap();
-        vault
-            .own_key()
-            .is_some_and(|key| key.verify(hash, initiator, proof))
+    fn vault(&self) -> Option<VaultHere> {
+        Some(VaultHere::Open(self.vault.lock().unwrap().own_keys()))
     }
 
     fn is_own(&self, peer: PeerKey) -> bool {
@@ -188,6 +208,8 @@ impl SyncStore for Computer {
     fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
         Ok(Vec::new())
     }
+
+    only_adds_devices!();
 }
 
 /// The phone's user, as the app answers for them.
@@ -362,6 +384,14 @@ fn a_phone_without_a_vault_gets_it_and_sets_its_own_master_password() {
         .map(|l| l.title)
         .collect();
     assert_eq!(titles, ["Mail", "prod"]);
+    // Their dates came with the vault: this phone's user added neither.
+    let folder = dir.path().join("device");
+    assert!(folder.join("sync/known.json").is_file());
+    let known = vault
+        .read(|vault| Ok(store::known(&folder, &vault.own_devices())))
+        .unwrap();
+    assert_eq!(known.len(), 2);
+    assert!(store::user_added(&known).is_empty());
     // The computer recorded both before it sent the vault: the phone as one.
     let expected = vec![
         ("Galaxy A56".to_owned(), DeviceKind::Phone),

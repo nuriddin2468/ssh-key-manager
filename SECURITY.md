@@ -1258,7 +1258,8 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   computer that still is one of the user's devices does. Record times are checked as RFC 3339 UTC, and
   a record dated more than five minutes ahead of this computer's clock is not taken.
   A device a sync makes one of the user's is named in that sync's summary, and My
-  devices says which device the sync was with. The "own device"
+  devices says which device the sync was with. A device's name and kind change only by its
+  own word, and a sync never fills the list (it stops at 224 of the 256 records). The "own device"
   part of a conversation goes only to a peer whose `Hello` says it knows about own
   devices; older versions see nothing new.
 - **Same vault, without telling it.** In its `Hello` each side sends an HMAC-SHA256
@@ -1268,8 +1269,10 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   file. They never come from the vault secret or a password, so a peer learns nothing
   from the proof, not even something to test a guessed KeePass password against. A
   peer with the same vault checks it in constant time, and it can't be replayed in
-  another session. A new recovery key replaces the key, so a computer that is gone
-  fails the check.
+  another session. The key is renewed when a device is marked lost (below) and with a new
+  recovery key. In a sync only the key the session is under counts. When a device is added,
+  one of the earlier keys kept counts too, so that a device that missed a new one is not taken
+  for one with another vault; the code and both users' confirmation (below) decide, as always.
 - **The keys a computer has.** Each computer writes into its own record the public halves
   of its SSH keys (`sshKeys`), by itself: once the vault is unlocked, when `~/.ssh`
   changes, and before a sync. These are the key pairs in `~/.ssh`, backup copies and those
@@ -1290,6 +1293,33 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   `nearby.json` too. If an older vault file is put back, or another computer with the same
   file writes one in which the device is still the user's, it is marked lost again before
   anything syncs with it. One added again after the loss is left alone.
+- **A lost device, on the others.** The loss reaches the user's other devices with their next
+  sync, and none of them takes another's word for it: each asks its user once which device is
+  really lost, the one named, the one that says so, or neither, and shows how it knows both
+  (added here, by a sync with which device, or only in the vault; when, under which name
+  first). Until the
+  answer it syncs with neither, whatever their versions, and takes the removal of neither from
+  a third. Only the date noted as this device's user added a device stands against its loss.
+  Marking one lost takes Touch ID / Windows Hello, the phone's fingerprint or the master
+  password, checked by the app or the core. A loss of a device that isn't the user's here is
+  taken without a question.
+- **Renewing the shared key.** Each device on which one is marked lost makes a new
+  `sshkm.own.key` at once, 32 new random bytes. In a sync another device gets it, inside
+  the encrypted session, only if it has every device lost that the key was made without;
+  what goes before that is the key's name, an HMAC of it. Of the keys made after the same
+  losses all devices end on one, and when neither of two was made without both lost devices, on
+  a fresh one. An earlier key is never taken back, as a device found and lost again since may
+  have got it: where it would stay, a fresh one takes its place. Two devices whose users
+  answered differently go on under a key both have, an earlier one. The earlier keys stay next to the new one (`sshkm.own.keys`): eight, any a
+  device is still on, and the oldest while it isn't known which one a device is on, so a
+  device that hasn't got the new one yet is still met. None of this is in the copy a sync
+  exchanges. My devices says which devices don't have the new key yet, and which came through
+  one that is lost now. No key is made or taken this way while the vault's file is in a synced
+  folder, where it would go to every computer with that folder; a new recovery key still
+  replaces it. A key older than a loss (a version before this marked it, the file was in such
+  a folder then, or an older file was put back) is renewed later: by a computer once its
+  vault is unlocked or changes, by any device in a sync, and by a phone before it gives its
+  vault to a new computer. Versions before this keep the key they have and are met under it.
 - **Adding a device.** The computer with the vault connects to the other. Both users
   compare the code, always, even between contacts; then the first user confirms with
   Touch ID / Windows Hello or the master password. Only the app's own check of either
@@ -1354,19 +1384,23 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
 - **Reachable by own devices.** While the vault is unlocked, there is another own
   device, and the user didn't switch it off, the app listens on a port of its own
   and announces it as `_sshkm-own._tcp` under an HMAC of its device key and the
-  current ten-minute window, with nothing else in the record but the version. The
-  name and the port change every window and say nothing to others; the user's devices
+  current ten-minute window, with nothing else in the record but the version: one name for
+  each shared key its devices may still be on, all with the one port. The
+  names and the port change every window and say nothing to others; the user's devices
   recognise them. The handshake there is `Noise_XXpsk0_25519_ChaChaPoly_SHA256`
   (prologue `sshkm-own/1`), with a key derived from the vault's `sshkm.own.key` mixed
-  in from the first message: a computer without the vault fails at once, before this
-  one sends anything, its device key included. On that port only a sync is taken,
+  in from the first message (the listener tries every key it keeps): a
+  computer without the vault fails at once, before this
+  one sends anything, its device key included; the one that connects checks that the
+  device key is the one it looked for before it sends its own. On that port only a sync is taken,
   and only from a device that is one of the user's and proves it has the vault.
   Devices on versions before this handshake can't sync with this one until they are
   updated. With automatic sync on and announcing switched off, the app still browses
   for the user's devices while the vault is unlocked (browsing announces nothing) and
   connects to them itself. A computer the user removed from their devices still has that key, as it
   has the vault: it gets through the handshake, and is turned away right after it as
-  no longer one of the user's devices, until a new recovery key replaces the key.
+  no longer one of the user's devices, until the key is renewed and every other device has
+  the new one.
 - **Syncing hosts.** Only `Host` blocks for single names go: never `Match`, `Host *`
   and other patterns, options before the first block or `Include`. A block goes
   without what belongs to the computer (`IdentityFile`, `CertificateFile`,

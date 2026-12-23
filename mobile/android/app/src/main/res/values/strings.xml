@@ -124,6 +124,31 @@
     <string name="devices_auto_off_there">Syncs only by hand: automatic sync is off there</string>
     <string name="devices_auto_old">Syncs only by hand: its app needs updating</string>
     <string name="devices_auto_learn">Syncs automatically after one sync by hand</string>
+    <string name="devices_through_lost">Added through a device that’s now lost. If it isn’t yours, remove it on a computer.</string>
+    <string name="devices_mine">It’s mine</string>
+    <string name="devices_mine_named">%1$s is mine</string>
+    <string name="devices_key_behind">Doesn’t have the new sync key yet. Open the app on it.</string>
+    <string name="devices_key_behind_here">Doesn’t have the new sync key yet. Sync with it.</string>
+    <string name="devices_key_old">Update the app on it so it can get the new sync key.</string>
+    <!-- Another device says one is lost: which one is, this user says (as the desktop's nearby.loss) -->
+    <string name="loss_notice">%1$s says %2$s is lost</string>
+    <string name="loss_notice_body">Syncing with both is paused until you answer.</string>
+    <string name="loss_answer">Answer…</string>
+    <string name="loss_title">Is %1$s lost?</string>
+    <string name="loss_body">%1$s says so. If you don’t have %1$s, that may be the lost one.</string>
+    <string name="loss_is_lost">%1$s is lost</string>
+    <string name="loss_neither">Neither is lost</string>
+    <string name="loss_neither_hint">You have both.</string>
+    <string name="loss_computer">Computer</string>
+    <string name="loss_added_here">%1$s · added here on %2$s</string>
+    <string name="loss_in_vault">%1$s · added to the vault on %2$s</string>
+    <string name="loss_came_from">%1$s · added through %2$s on %3$s</string>
+    <string name="loss_first_name">%1$s as “%2$s”</string>
+    <string name="loss_effect">%1$s stops syncing with your devices; this can’t be undone. Its copy of the vault stays on it.</string>
+    <string name="loss_prompt_title">Mark %1$s as lost</string>
+    <string name="loss_keep">Keep both</string>
+    <string name="loss_marked">%1$s is marked lost.</string>
+    <string name="loss_gone">This question is closed already.</string>
     <!-- After an automatic sync, on whichever screen is in front -->
     <plurals name="auto_synced">
         <item quantity="one">Synced with %1$s: %2$d change</item>
@@ -416,6 +441,8 @@
     <string name="sync_failure_broken">The connection broke. Try again.</string>
     <string name="sync_failure_not_saved">What came couldn’t be saved on this phone, so nothing changed here. Try again.</string>
     <string name="sync_failure_not_own">This phone isn’t one of your devices any more, or that device isn’t. Add this phone again from a computer that’s one of your devices.</string>
+    <string name="sync_failure_loss_asked">Answer about the lost device in My devices, then sync again.</string>
+    <string name="sync_failure_peer_loss_asked">It asks about a lost device. Answer there, then sync again.</string>
 
     <!-- Servers -->
     <string name="menu_servers">Servers</string>
@@ -610,18 +637,18 @@
     <string name="give_step3">Scan the code here. Both screens then show the same six digits.</string>
     <string name="give_confirm_title">Give your vault to %1$s?</string>
     <string name="give_confirm_body">%1$s gets every password, and the recovery key that opens the vault. Give it only to your own computer, after both screens showed the same code.</string>
-    <string name="give_confirm_fingerprint">Confirm with fingerprint</string>
-    <string name="give_confirm_master">Master password</string>
-    <string name="give_confirm_with_master">Confirm with master password</string>
+    <string name="confirm_fingerprint">Confirm with fingerprint</string>
+    <string name="confirm_master">Master password</string>
+    <string name="confirm_with_master">Confirm with master password</string>
     <string name="give_confirm_dont">Don’t give it</string>
-    <string name="give_confirm_wrong">That didn’t confirm it. Try again.</string>
-    <string name="give_confirm_prompt_failed">The fingerprint didn’t go through. Try again, or use the master password.</string>
+    <string name="confirm_wrong">That didn’t confirm it. Try again.</string>
+    <string name="confirm_prompt_failed">The fingerprint didn’t go through. Try again, or use the master password.</string>
     <string name="give_checking">Checking…</string>
     <string name="give_transfer">Sending the vault… %1$d%%</string>
     <string name="give_done_title">%1$s has your vault</string>
     <string name="give_done_body">It sets a master password of its own, then syncs with this phone for your servers and their keys. Keep My devices open until it has.</string>
     <string name="give_prompt_title">Give your vault to %1$s</string>
-    <string name="give_prompt_cancel">Use master password</string>
+    <string name="confirm_prompt_master">Use master password</string>
     <string name="scan_add_code">This code adds a phone to a computer. To set up a new computer, scan the code it shows under “Get it from my phone”.</string>
     <string name="scan_join_code">This code is a new computer’s. To give it your vault, open My devices and tap “Set up a new computer”.</string>
     <string name="pair_failure_join_code">This code is a new computer’s: it gets the vault from a phone that has one. To add this phone, show the code under “Add a phone” on a computer that has your vault.</string>

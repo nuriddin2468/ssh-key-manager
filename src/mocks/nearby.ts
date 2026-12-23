@@ -28,6 +28,9 @@
 //   offers to put it on its servers; and a Galaxy marked lost on the iMac
 //   still has its key on `staging-api`. `?nearby=phone-key-changed`: the
 //   Pixel's key isn't the one this computer saw before.
+// - `?nearby=loss`: a sync with the iMac says that the MacBook Air is lost,
+//   a few seconds in. Once the iMac is marked lost instead, the others lack
+//   the devices' new key.
 // - `?nearby=auto`: automatic sync is on. In My devices, changes from the
 //   iMac wait for the user ("Review"), automatic syncs with the Mac mini keep
 //   failing, the ThinkPad has automatic sync off, the MacBook Air hasn't
@@ -39,6 +42,7 @@
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
 import type { ItemSummary } from '@/bindings/ItemSummary';
+import type { LossQuestion } from '@/bindings/LossQuestion';
 import type { LostPhone } from '@/bindings/LostPhone';
 import type { MyDevice } from '@/bindings/MyDevice';
 import type { NearbyDevice } from '@/bindings/NearbyDevice';
@@ -55,6 +59,7 @@ import {
   MOCK_CHANGED_EVENT,
   MOCK_CONTACTS_EVENT,
   MOCK_DEVICES_EVENT,
+  MOCK_LOSS_EVENT,
 } from '@/features/nearby/queries';
 import { envSummary } from './envs';
 import { hostsFileInfo } from './hostsFile';
@@ -244,7 +249,8 @@ const mine: MyDevice[] = [
     phone: false,
     lastSync: null,
     reachable: false,
-    learnedFrom: null,
+    learned: null,
+    keyNote: null,
     sshKey: null,
     keyState: null,
     sshKeys: computerKeys(['id_ed25519', 'work_servers']),
@@ -259,7 +265,8 @@ const mine: MyDevice[] = [
     phone: false,
     lastSync: new Date(Date.now() - 2 * 3600_000).toISOString(),
     reachable: true,
-    learnedFrom: null,
+    learned: null,
+    keyNote: null,
     sshKey: null,
     keyState: null,
     sshKeys: computerKeys(['id_ed25519', 'deploy_production_eu', 'token_sk', null], true),
@@ -274,7 +281,13 @@ const mine: MyDevice[] = [
     phone: true,
     lastSync: null,
     reachable: false,
-    learnedFrom: 'iMac at home',
+    learned: {
+      from: 'iMac at home',
+      at: '2026-10-30T18:24:00Z',
+      throughLost: false,
+      mine: false,
+    },
+    keyNote: null,
     sshKey: {
       line: `${PHONE_KEY} Pixel 9`,
       publicKey: PHONE_KEY,
@@ -286,6 +299,74 @@ const mine: MyDevice[] = [
     auto: null,
   },
 ];
+/** `device` is no longer the user's; one that came through it says so. */
+function markLost(key: string) {
+  const index = mine.findIndex((device) => device.key === key && !device.this);
+  const [lost] = index < 0 ? [] : mine.splice(index, 1);
+  for (const device of mine) {
+    if (device.learned && device.learned.from === lost?.name) {
+      device.learned = { ...device.learned, throughLost: true };
+    }
+  }
+}
+
+/** The devices share a new key, which none of the others has yet; a vault in a cloud folder gets none. */
+function newKey() {
+  if (SWITCH === 'cloud') return;
+  for (const device of mine) if (!device.this) device.keyNote = 'behind';
+}
+
+/** What the user's other devices say of a lost one: `?nearby=loss`. */
+let losses: LossQuestion[] = [];
+if (SWITCH === 'loss') {
+  mine.splice(2, 0, {
+    key: AIR,
+    name: 'MacBook Air',
+    added: '2026-10-02T08:00:00Z',
+    this: false,
+    phone: false,
+    lastSync: new Date(Date.now() - 50 * 3600_000).toISOString(),
+    reachable: false,
+    learned: {
+      from: 'iMac at home',
+      at: '2026-10-02T08:10:00Z',
+      throughLost: false,
+      mine: false,
+    },
+    keyNote: null,
+    sshKey: null,
+    keyState: null,
+    sshKeys: computerKeys(['id_ed25519']),
+    waits: null,
+    auto: null,
+  });
+  losses = [
+    {
+      device: {
+        key: AIR,
+        name: 'MacBook Air',
+        firstName: null,
+        phone: false,
+        since: '2026-10-02T08:10:00Z',
+        from: 'iMac at home',
+        addedHere: false,
+      },
+      by: {
+        key: IMAC,
+        name: 'iMac at home',
+        firstName: 'iMac',
+        phone: false,
+        since: '2026-09-02T08:05:00Z',
+        from: null,
+        addedHere: true,
+      },
+      lost: '2026-12-22T19:00:00Z',
+    },
+  ];
+  window.setTimeout(() => {
+    window.dispatchEvent(new CustomEvent(MOCK_LOSS_EVENT, { detail: losses }));
+  }, 3000);
+}
 if (SWITCH === 'auto') {
   const computer = (key: string, name: string, hours: number): MyDevice => ({
     key,
@@ -295,7 +376,8 @@ if (SWITCH === 'auto') {
     phone: false,
     lastSync: new Date(Date.now() - hours * 3600_000).toISOString(),
     reachable: false,
-    learnedFrom: null,
+    learned: null,
+    keyNote: null,
     sshKey: null,
     keyState: null,
     sshKeys: null,
@@ -519,7 +601,8 @@ function addMine(peer: string, phone = false) {
     phone,
     lastSync: null,
     reachable: false,
-    learnedFrom: null,
+    learned: null,
+    keyNote: null,
     sshKey: null,
     keyState: null,
     sshKeys: null,
@@ -952,11 +1035,14 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
   },
-  nearby_mark_lost: ({ key }) => {
+  nearby_mark_lost: ({ key, also, master }) => {
     const index = mine.findIndex((device) => device.key === key && device.phone);
     const device = mine[index];
     if (!device) return fail('not_found', 'that device is not one of your phones');
-    mine.splice(index, 1);
+    if (master === 'wrong') return fail('wrong_passphrase', 'wrong passphrase');
+    markLost(device.key);
+    for (const other of (also as string[]) ?? []) markLost(other);
+    newKey();
     const lost: LostPhone = {
       key: device.key,
       name: device.name,
@@ -966,6 +1052,32 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     lostPhones = [lost, ...lostPhones];
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return lost;
+  },
+  nearby_devices_mine: ({ devices: keys }) => {
+    for (const device of mine) {
+      if (device.learned && (keys as string[]).includes(device.key)) {
+        device.learned = { ...device.learned, mine: true, throughLost: false };
+      }
+    }
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return undefined;
+  },
+  nearby_loss_questions: () => {
+    if (locked()) return fail('vault_locked', 'the vault is locked');
+    return losses;
+  },
+  nearby_answer_loss: ({ device, by, answer, master }) => {
+    if (master === 'wrong') return fail('wrong_passphrase', 'wrong passphrase');
+    losses = losses.filter((loss) => loss.device.key !== device || loss.by.key !== by);
+    // The iMac made the new key without the MacBook Air: it comes with the
+    // next sync. Without the iMac, this computer makes one.
+    if (answer === 'device') markLost(String(device));
+    if (answer === 'by') {
+      markLost(String(by));
+      newKey();
+    }
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
+    return undefined;
   },
   nearby_lost_phones: () => {
     if (locked()) return fail('vault_locked', 'the vault is locked');

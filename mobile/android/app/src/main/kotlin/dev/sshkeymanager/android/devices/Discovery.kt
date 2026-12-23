@@ -24,10 +24,11 @@ interface Discovery {
     fun stop()
 
     /**
-     * Announces this phone as `name` on `port`, in place of what it
-     * announced before; `onResult` says whether Android registered it.
+     * Announces this phone under each of `names` on `port`, in place of what
+     * it announced before; `onResult` says, once, whether Android registered
+     * them all.
      */
-    fun announce(name: String, port: Int, onResult: (Boolean) -> Unit)
+    fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit)
 
     fun withdraw()
 }
@@ -39,7 +40,7 @@ class NsdDiscovery(context: Context) : Discovery {
     private val services = ConcurrentHashMap<String, FoundService>()
     private var discovery: NsdManager.DiscoveryListener? = null
     private val callbacks = ConcurrentHashMap<String, NsdManager.ServiceInfoCallback>()
-    private var registration: NsdManager.RegistrationListener? = null
+    private val registrations = mutableListOf<NsdManager.RegistrationListener>()
     private var multicast: WifiManager.MulticastLock? = null
 
     /** Resolving one at a time, as Android before 14 asks. */
@@ -153,39 +154,41 @@ class NsdDiscovery(context: Context) : Discovery {
     }
 
     @Synchronized
-    override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) {
+    override fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit) {
         withdraw()
-        val info =
-            NsdServiceInfo().apply {
-                serviceName = name
-                serviceType = TYPE
-                setPort(port)
-                setAttribute("v", OWN_VERSION)
+        val result = Announced(names.size, onResult)
+        for (name in names) {
+            val info =
+                NsdServiceInfo().apply {
+                    serviceName = name
+                    serviceType = TYPE
+                    setPort(port)
+                    setAttribute("v", OWN_VERSION)
+                }
+            val listener =
+                object : NsdManager.RegistrationListener {
+                    override fun onServiceRegistered(info: NsdServiceInfo) = result.one(true)
+
+                    override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = result.one(false)
+
+                    override fun onServiceUnregistered(info: NsdServiceInfo) {}
+
+                    override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
+                }
+            try {
+                nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+                registrations += listener
+            } catch (_: RuntimeException) {
+                // Refused outright (no permission, or a listener in use).
+                result.one(false)
             }
-        val listener =
-            object : NsdManager.RegistrationListener {
-                override fun onServiceRegistered(info: NsdServiceInfo) = onResult(true)
-
-                override fun onRegistrationFailed(info: NsdServiceInfo, code: Int) = onResult(false)
-
-                override fun onServiceUnregistered(info: NsdServiceInfo) {}
-
-                override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
-            }
-        registration = listener
-        try {
-            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
-        } catch (_: RuntimeException) {
-            // Refused outright (no permission, or a listener in use).
-            registration = null
-            onResult(false)
         }
     }
 
     @Synchronized
     override fun withdraw() {
-        registration?.let { runCatching { nsd.unregisterService(it) } }
-        registration = null
+        registrations.forEach { runCatching { nsd.unregisterService(it) } }
+        registrations.clear()
     }
 
     private fun found(info: NsdServiceInfo): FoundService {
@@ -222,6 +225,28 @@ class NsdDiscovery(context: Context) : Discovery {
         const val TYPE = "_sshkm-own._tcp"
         private const val OWN_VERSION = "2"
         private const val ANDROID_17 = 37
+    }
+}
+
+/**
+ * What came of announcing `count` names, told to `onResult` once all are
+ * registered or refused: whether any device can find this phone. One name
+ * refused doesn't take the others off the network to try again.
+ */
+internal class Announced(count: Int, private val onResult: (Boolean) -> Unit) {
+    private var left = count
+    private var any = false
+
+    /** One name was registered, or refused; on NsdManager's thread. */
+    fun one(ok: Boolean) {
+        val result =
+            synchronized(this) {
+                left--
+                any = any || ok
+                if (left != 0) return
+                any
+            }
+        onResult(result)
     }
 }
 
@@ -285,7 +310,7 @@ class SharedDiscovery(private val inner: Discovery) {
             }
         }
 
-        override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) = inner.announce(name, port, onResult)
+        override fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit) = inner.announce(names, port, onResult)
 
         override fun withdraw() = inner.withdraw()
     }

@@ -7,9 +7,9 @@ import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useConfig } from '@/api/queries';
-import { toastError } from '@/api/useAppMutation';
 import type { DeviceSshKey } from '@/bindings/DeviceSshKey';
 import type { LostPhone } from '@/bindings/LostPhone';
+import type { MyDevice } from '@/bindings/MyDevice';
 import type { PhoneKeyState } from '@/bindings/PhoneKeyState';
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
@@ -23,8 +23,11 @@ import {
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { Text } from '@/features/hosts/Feedback';
+import { canConfirm, IdentityField, useIdentity } from '@/features/passwords/identity';
 import { NewRecoveryKeyDialog } from '@/features/passwords/SecurityDialogs';
+import { formatDate } from '@/lib/format';
 import { type Change, type HostOutcome, serverChoices, settled, suggested } from './phoneKeys';
+import { useVaultCloud } from './queries';
 import { KeyCard, ServerChecklist, useServerKeyRun } from './ServerChecklist';
 
 /** The phone a dialog is about. */
@@ -214,6 +217,8 @@ function ServersContent({
 
 interface LostDialogProps {
   phone: PhoneOfMine | null;
+  /** The user's devices but this computer. */
+  others: readonly MyDevice[];
   onClose: () => void;
 }
 
@@ -222,26 +227,102 @@ interface LostDialogProps {
  * and its key comes off the servers ticked, where this computer gets in by
  * its own key. Then what else to do: the phone had the vault.
  */
-export function PhoneLostDialog({ phone, onClose }: LostDialogProps) {
+export function PhoneLostDialog({ phone, others, onClose }: LostDialogProps) {
   return (
     <Dialog open={phone !== null} onOpenChange={(open) => open || onClose()}>
-      {phone ? <LostContent key={phone.key} phone={phone} onClose={onClose} /> : null}
+      {phone ? (
+        <LostContent
+          key={phone.key}
+          phone={phone}
+          others={others.filter((device) => device.key !== phone.key)}
+          onClose={onClose}
+        />
+      ) : null}
     </Dialog>
   );
 }
 
-function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => void }) {
+/**
+ * The devices syncs brought here, ticked as the user's: someone with the lost
+ * phone could have added one of their own.
+ */
+function BroughtDevices({
+  devices,
+  unknown,
+  onChange,
+}: {
+  devices: readonly MyDevice[];
+  unknown: ReadonlySet<string>;
+  onChange: (unknown: ReadonlySet<string>) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const id = useId();
+  const toggle = (key: string, mine: boolean) => {
+    const next = new Set(unknown);
+    if (mine) next.delete(key);
+    else next.add(key);
+    onChange(next);
+  };
+  return (
+    <fieldset aria-describedby={`${id}-hint`} className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-0.5 text-[13px] font-semibold text-fg">
+        {t('nearby.phoneLost.brought')}
+      </legend>
+      <p id={`${id}-hint`} className="text-[12px] leading-[18px] text-subtle">
+        {t('nearby.phoneLost.broughtHint')}
+      </p>
+      {devices.map((device) => (
+        <Checkbox
+          key={device.key}
+          checked={!unknown.has(device.key)}
+          onCheckedChange={(mine) => toggle(device.key, mine)}
+          label={
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{device.name}</span>
+              <span className="text-[12px] leading-[17px] font-normal text-subtle">
+                {t('nearby.loss.cameFrom', {
+                  kind: t(device.phone ? 'nearby.devices.phone' : 'nearby.loss.computer'),
+                  from: device.learned?.from ?? '',
+                  date: formatDate(device.learned?.at, i18n.language),
+                })}
+              </span>
+            </span>
+          }
+        />
+      ))}
+    </fieldset>
+  );
+}
+
+function LostContent({
+  phone,
+  others,
+  onClose,
+}: {
+  phone: PhoneOfMine;
+  others: readonly MyDevice[];
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const labelId = useId();
   const { loading, choices, selected, toggle } = useChoices();
   const { outcomes, running, run } = useServerKeyRun('remove');
-  const [marking, setMarking] = useState(false);
+  const identity = useIdentity();
+  /** Devices other ones brought, which this user never said are theirs. */
+  const [brought] = useState(() =>
+    others.filter((device) => device.learned !== null && !device.learned.mine),
+  );
+  const [unknown, setUnknown] = useState<ReadonlySet<string>>(new Set());
   /** The loss as recorded, with the key to take off (a sync may have changed it). */
   const [lost, setLost] = useState<LostPhone | null>(null);
   const [recovery, setRecovery] = useState(false);
   const marked = lost !== null;
   const retry = failed(outcomes);
-  const busy = marking || running;
+  const busy = identity.pending || running;
+  // Those that haven't heard of it yet: they lack the new key, but a vault in
+  // a cloud folder gets none, so there it is all of them.
+  const cloud = useVaultCloud().data ?? null;
+  const unheard = others.filter((device) => cloud !== null || device.keyNote !== null);
   const hosts = phone.sshKey ? choices.filter((c) => selected.has(c.alias)) : [];
   const handled = (loss: LostPhone) =>
     api.nearbyLostHandled(loss.key, loss.lost).catch(() => undefined);
@@ -254,17 +335,13 @@ function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => vo
   };
 
   const markLost = async () => {
-    setMarking(true);
-    let loss: LostPhone;
-    try {
-      loss = await api.nearbyMarkLost(phone.key);
-      setLost(loss);
-    } catch (error) {
-      toastError(t, error);
-      return;
-    } finally {
-      setMarking(false);
-    }
+    const known = brought.filter((device) => !unknown.has(device.key)).map((device) => device.key);
+    const loss = await identity.confirm((master) =>
+      api.nearbyMarkLost(phone.key, [...unknown], master),
+    );
+    if (!loss) return;
+    setLost(loss);
+    if (known.length) void api.nearbyDevicesMine(known).catch(() => undefined);
     if (!loss.sshKey) await handled(loss);
     else if (hosts.length)
       await removeFrom(
@@ -320,6 +397,26 @@ function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => vo
         ) : (
           <Text>{t('nearby.phoneLost.noKey', { name: phone.name })}</Text>
         )}
+        {marked || !brought.length ? null : (
+          <BroughtDevices devices={brought} unknown={unknown} onChange={setUnknown} />
+        )}
+        {marked ? null : (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && !loading && canConfirm(identity)) void markLost();
+            }}
+          >
+            <IdentityField identity={identity} />
+          </form>
+        )}
+        {marked && unheard.length ? (
+          <Text>
+            {t('nearby.phoneLost.others', {
+              names: unheard.map((device) => device.name).join(', '),
+            })}
+          </Text>
+        ) : null}
         {marked ? (
           <section
             aria-labelledby={`${labelId}-next`}
@@ -367,8 +464,8 @@ function LostContent({ phone, onClose }: { phone: PhoneOfMine; onClose: () => vo
               variant="danger"
               size="lg"
               className="field border-critical-solid/40"
-              loading={marking}
-              disabled={busy || loading}
+              loading={identity.pending}
+              disabled={busy || loading || !canConfirm(identity)}
               onClick={() => void markLost()}
             >
               {hosts.length

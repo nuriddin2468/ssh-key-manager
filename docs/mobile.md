@@ -221,18 +221,18 @@ Done in the phone key pull request (design agreed on 2026-12-02):
   this computer wouldn't get into by itself is left as it is and named. The dialog then
   tells the user to change the passwords the phone carried and offers "Create a new
   recovery key" (which renews the own-device key, so the other devices stop syncing with
-  this computer until they get the vault again; that dialog says so). Other computers learn of the loss at their next sync (a loss replaces a plain
-  removal there, since it carries the key) and offer the same removal for the servers they
-  reach. A plain removal keeps the name, kind and key too, so a phone removed first can
-  still be marked lost. What each computer dealt with stays on it (`nearby.json`, by device
-  and the time of the loss).
+  this computer until they get the vault again; that dialog says so). Other computers learn
+  of the loss at their next sync (a loss replaces a plain removal there, since it carries the
+  key; one of a phone that is still the user's there is a question first) and offer the same
+  removal for the servers they reach. A plain removal keeps the name, kind and key too, so a
+  phone removed first can still be marked lost. What each computer dealt with stays on it
+  (`nearby.json`, by device and the time of the loss).
 - Hidden in release builds until step K, as "Add a phone" was; step K opened them.
 
 **Left for the P2P roadmap (own-device step 6), not in J:** renewing the own-device key by
-itself, with an in-band handover to the user's live own devices (a `Hello.features` flag;
-the renewing device keeps the previous key for them and sends the new one inside the
-session; 0.11.0 devices need adding again), and "Device lost" for computers, which needs a
-computer's own key in its record first (step 5, "access follows you").
+itself, handed to the user's other devices inside a sync, each of which asks its user once
+about the loss (built since: `own-key/1`, "Renewing the shared key" in
+[SECURITY.md](../SECURITY.md)), and "Device lost" for computers.
 
 ### K. Release
 

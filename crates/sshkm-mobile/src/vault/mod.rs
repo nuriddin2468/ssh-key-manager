@@ -38,7 +38,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use sshkm_core::sync::history::undo::Pending;
-use sshkm_core::vault::{self, Vault, VaultPaths};
+use sshkm_core::vault::{self, OwnDevice, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
@@ -315,29 +315,35 @@ impl PhoneVault {
     /// phone has a vault already: two vaults are never merged.
     pub fn receive(&self, database: Vec<u8>, secret: SecretString) -> Result<(), CoreError> {
         self.receive_from(Zeroizing::new(database), secret, None)
+            .map(|_| ())
     }
 
-    /// [`Self::receive`] from the computer named `from`.
+    /// [`Self::receive`] from the computer named `from`; returns the user's
+    /// devices the vault has, and the name of the key they share.
     pub(crate) fn receive_from(
         &self,
         database: Zeroizing<Vec<u8>>,
         secret: SecretString,
         from: Option<String>,
-    ) -> Result<(), CoreError> {
+    ) -> Result<(Vec<OwnDevice>, Option<String>), CoreError> {
         if self.paths.database.exists() {
             return Err(failed(
                 ErrorCode::AlreadyExists,
                 "this phone has a vault already",
             ));
         }
-        let contents = vault::describe_shared(&database, &secret)?;
+        let mut contents = vault::describe_shared(&database, &secret)?;
+        let given = (
+            std::mem::take(&mut contents.devices),
+            contents.own_key.take(),
+        );
         *lock(&self.received) = Some(Received {
             database,
             secret,
             from,
             contents,
         });
-        Ok(())
+        Ok(given)
     }
 
     /// Whether a vault waits for this phone's master password.

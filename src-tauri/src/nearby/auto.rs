@@ -18,7 +18,6 @@
 //! [`SyncState::knows_auto`]: sshkm_core::p2p::conversation::SyncState::knows_auto
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::net::SocketAddr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -333,13 +332,7 @@ impl Nearby {
     /// day for each device, and only while the window isn't in front. It
     /// never says what waits.
     fn notify_waits(&self, peer: &PeerKey, name: &str) {
-        let Ok(app) = self.app() else {
-            return;
-        };
-        let focused = app.get_webview_window("main").is_some_and(|window| {
-            window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
-        });
-        if focused {
+        if self.in_front() {
             return;
         }
         let today = chrono::Local::now().date_naive().to_string();
@@ -361,13 +354,32 @@ impl Nearby {
             format!("Изменения от {name} ждут вас в разделе «Мои устройства»"),
             format!("{name} oʻzgarishlari «Mening qurilmalarim» boʻlimida sizni kutmoqda"),
         );
-        if let Err(error) = app
+        self.notify_user(&body);
+    }
+
+    /// Whether the user looks at the app's window now.
+    pub(super) fn in_front(&self) -> bool {
+        let window = self
+            .app()
+            .ok()
+            .and_then(|app| app.get_webview_window("main"));
+        window.is_some_and(|window| {
+            window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+        })
+    }
+
+    /// Shows a system notification.
+    pub(super) fn notify_user(&self, body: &Localized) {
+        let Ok(app) = self.app() else {
+            return;
+        };
+        let shown = app
             .notification()
             .builder()
             .title("SSH Key Manager")
             .body(body.pick())
-            .show()
-        {
+            .show();
+        if let Err(error) = shown {
             log::warn!("nearby: no notification: {error}");
         }
     }
@@ -378,16 +390,9 @@ impl Nearby {
         let Ok(identity) = self.identity() else {
             return false;
         };
-        let addresses: Vec<SocketAddr> = self
-            .lock()
-            .own_found
-            .values()
-            .filter(|found| found.key == *peer)
-            .flat_map(|found| found.addresses.clone())
-            .collect();
-        if addresses.is_empty() {
+        let Some((meets, addresses)) = self.lock().own_targets(Some(peer)).pop() else {
             return false;
-        }
+        };
         let Ok((id, answers, cancelled)) = self.claim_auto(*peer) else {
             return false;
         };
@@ -397,7 +402,7 @@ impl Nearby {
                 id,
                 &addresses,
                 &identity,
-                Goal::AutoSync,
+                Goal::AutoSync(meets),
                 answers,
                 &cancelled,
             );
@@ -411,8 +416,9 @@ impl Nearby {
             .lock()
             .own_found
             .values()
-            .map(|found| found.key)
+            .map(|found| found.meets.peer)
             .collect();
+        keys.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
         keys.dedup();
         keys
     }

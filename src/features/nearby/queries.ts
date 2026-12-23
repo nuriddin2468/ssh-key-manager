@@ -8,11 +8,13 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { invalidateAll, queryClient, useVaultStatus } from '@/api/queries';
+import type { LossQuestion } from '@/bindings/LossQuestion';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { Pairing } from '@/bindings/Pairing';
 import type { SyncSummary } from '@/bindings/SyncSummary';
 import { TOAST_ACTION_CLASSES } from '@/components/ui/toast';
 import i18n from '@/i18n';
+import { openLossQuestion } from './lossQuestion';
 import { changedHere, summaryLine } from './model';
 import { openSyncHistory } from './syncHistory';
 
@@ -24,11 +26,14 @@ const CONTACTS_EVENT = 'nearby-contacts';
 const DEVICES_EVENT = 'nearby-devices';
 /** Emitted when the sync history changed: a sync kept, or one undone (see `nearby/history.rs`). */
 const HISTORY_EVENT = 'sync-history-changed';
+/** Emitted with the questions about a lost device that came up (see `nearby/losses.rs`). */
+const LOSS_EVENT = 'nearby-loss-asked';
 /** The same events from the dev backend, as window events. */
 export const MOCK_CHANGED_EVENT = 'sshkm-mock:nearby-changed';
 export const MOCK_CONTACTS_EVENT = 'sshkm-mock:nearby-contacts';
 export const MOCK_DEVICES_EVENT = 'sshkm-mock:nearby-devices';
 export const MOCK_HISTORY_EVENT = 'sshkm-mock:sync-history-changed';
+export const MOCK_LOSS_EVENT = 'sshkm-mock:nearby-loss-asked';
 
 export const nearbyKeys = {
   status: ['nearby', 'status'] as const,
@@ -36,6 +41,8 @@ export const nearbyKeys = {
   devices: ['nearby', 'devices'] as const,
   /** Under `devices`, so the devices' event refreshes it too. */
   lost: ['nearby', 'devices', 'lost'] as const,
+  /** As `lost`. */
+  losses: ['nearby', 'devices', 'losses'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
   history: ['nearby', 'history'] as const,
   record: (id: string) => ['nearby', 'history', id] as const,
@@ -74,6 +81,16 @@ export function useLostPhones() {
   return useQuery({
     queryKey: nearbyKeys.lost,
     queryFn: api.nearbyLostPhones,
+    enabled: unlocked,
+  });
+}
+
+/** What the user's other devices say of a lost one, for this user to answer. */
+export function useLossQuestions() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.losses,
+    queryFn: api.nearbyLossQuestions,
     enabled: unlocked,
   });
 }
@@ -177,6 +194,20 @@ function syncNotice(pairing: Pairing, summary: SyncSummary): void {
   });
 }
 
+/** Another device says one is lost: a word on any page, with "Answer…" for the question. */
+export function lossNotice(questions: LossQuestion[]): void {
+  for (const question of questions) {
+    const { by, device } = question;
+    toast.warning(i18n.t('nearby.loss.notice', { by: by.name, name: device.name }), {
+      id: `loss ${device.key} ${by.key}`,
+      description: i18n.t('nearby.loss.noticeText'),
+      duration: 10_000,
+      classNames: TOAST_ACTION_CLASSES,
+      action: { label: i18n.t('nearby.loss.answer'), onClick: () => openLossQuestion(question) },
+    });
+  }
+}
+
 /** App-wide: follows the backend's events. Mounted once in the shell. */
 export function useNearbyEvents(): void {
   useEffect(() => {
@@ -189,6 +220,7 @@ export function useNearbyEvents(): void {
         listen(CONTACTS_EVENT, contacts),
         listen(DEVICES_EVENT, devices),
         listen(HISTORY_EVENT, history),
+        listen<LossQuestion[]>(LOSS_EVENT, (event) => lossNotice(event.payload)),
       ];
       return () => {
         for (const promise of unlisten) void promise.then((stop) => stop());
@@ -196,15 +228,18 @@ export function useNearbyEvents(): void {
     }
     if (!import.meta.env.DEV) return undefined;
     const changed = (event: Event) => setStatus((event as CustomEvent<NearbyStatus>).detail);
+    const asked = (event: Event) => lossNotice((event as CustomEvent<LossQuestion[]>).detail);
     window.addEventListener(MOCK_CHANGED_EVENT, changed);
     window.addEventListener(MOCK_CONTACTS_EVENT, contacts);
     window.addEventListener(MOCK_DEVICES_EVENT, devices);
     window.addEventListener(MOCK_HISTORY_EVENT, history);
+    window.addEventListener(MOCK_LOSS_EVENT, asked);
     return () => {
       window.removeEventListener(MOCK_CHANGED_EVENT, changed);
       window.removeEventListener(MOCK_CONTACTS_EVENT, contacts);
       window.removeEventListener(MOCK_DEVICES_EVENT, devices);
       window.removeEventListener(MOCK_HISTORY_EVENT, history);
+      window.removeEventListener(MOCK_LOSS_EVENT, asked);
     };
   }, []);
 }

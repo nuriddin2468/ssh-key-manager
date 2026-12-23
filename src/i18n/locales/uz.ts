@@ -701,6 +701,11 @@ const uz = {
       autoOffThere: 'Faqat qoʻlda: unda avtomatik sinxronlash oʻchiq',
       autoLearn: 'Bir marta qoʻlda sinxronlangach, avtomatik sinxronlanadi',
       autoOld: 'Faqat qoʻlda: undagi ilovani yangilash kerak',
+      throughLost: 'Endi yoʻqolgan qurilma orqali qoʻshilgan. Sizniki boʻlmasa, olib tashlang.',
+      mine: 'Bu meniki',
+      keyBehind: 'Yangi sinxronlash kalitini hali olmagan. Unda ilovani oching.',
+      keyBehindHere: 'Yangi sinxronlash kalitini hali olmagan. U bilan sinxronlang.',
+      keyOld: 'Yangi sinxronlash kalitini olishi uchun undagi ilovani yangilang.',
       unreachable:
         'Hozir qurilmalaringizdan birortasi ham shu tarmoqda yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.',
       remove: '{{name}}ni qurilmalarimdan olib tashlash',
@@ -778,7 +783,11 @@ const uz = {
     phoneLost: {
       menu: 'Telefon yoʻqoldi…',
       title: '{{name}} yoʻqolgan deb belgilansinmi?',
-      text: 'U darhol qurilmalaringiz bilan sinxronlanmay qoʻyadi, boshqa qurilmalaringiz esa bu haqda keyingi sinxronlashda bilib oladi. Uning kaliti belgilangan serverlardan olib tashlanadi.',
+      text: 'U darhol sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Boshqa qurilmalaringizning har biri u haqda bir marta soʻraydi.',
+      brought: 'Bu qurilmalar siznikimi?',
+      broughtHint:
+        'Ular sinxronlashda kelgan. Belgisini olib tashlaganlaringiz ham yoʻqolgan deb belgilanadi.',
+      others: 'Endi boshqa qurilmalaringiz bilan sinxronlang: {{names}}.',
       noKey:
         '{{name}}da hali SSH kaliti yoʻq, shuning uchun serverlardan olib tashlanadigan narsa yoʻq.',
       confirm: 'Yoʻqolgan deb belgilash',
@@ -789,6 +798,30 @@ const uz = {
       passwords:
         'Ombordagi barcha parollar unda edi. Ularni eng muhimlaridan boshlab almashtiring.',
       recovery: 'Soʻng yangi tiklash kalitini yarating, shunda telefondagisi omborni ochmaydi.',
+    },
+    loss: {
+      notice: '{{by}} xabari: {{name}} yoʻqolgan',
+      noticeText: 'Javob bermaguningizcha ikkalasi bilan sinxronlash toʻxtatib turiladi.',
+      answer: 'Javob berish…',
+      title: '{{name}} yoʻqolganmi?',
+      text: 'Buni {{by}} xabar qildi. {{by}} sizda boʻlmasa, yoʻqolgani aynan u boʻlishi mumkin.',
+      which: 'Qaysi qurilma yoʻqolgan',
+      isLost: '{{name}} yoʻqolgan',
+      neither: 'Hech biri yoʻqolmagan',
+      neitherHint: 'Ikkalasi ham sizda.',
+      computer: 'Kompyuter',
+      addedHere: '{{kind}} · shu yerda qoʻshilgan: {{date}}',
+      inVault: '{{kind}} · omborga qoʻshilgan: {{date}}',
+      cameFrom: '{{kind}} · {{from}} orqali qoʻshilgan: {{date}}',
+      firstName: '{{origin}}, «{{name}}» nomi bilan',
+      effect:
+        '{{name}} qurilmalaringiz bilan sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Undagi ombor nusxasi oʻzida qoladi.',
+      mark: '{{name}}ni yoʻqolgan deb belgilash',
+      send: 'Javob berish',
+      keep: 'Ikkalasini qoldirish',
+      later: 'Keyinroq',
+      marked: '{{name}} yoʻqolgan deb belgilandi.',
+      gone: 'Bu savol allaqachon yopilgan.',
     },
     keyNotice: {
       title: '{{name}}ning oʻz SSH kaliti bor',
@@ -1139,6 +1172,10 @@ const uz = {
       notOwn: 'U kompyuter qurilmangiz emas yoki unda boshqa ombor bor.',
       autoOff:
         'Boshqa qurilma avtomatik sinxronlanmaydi, shuning uchun hech narsa oʻzgarmadi. Qoʻlda sinxronlang yoki u yerda «Avtomatik sinxronlash»ni yoqing. Eski ilovani avval yangilang.',
+      lossAsked:
+        '«Mening qurilmalarim»da yoʻqolgan qurilma haqida javob bering, soʻng qayta sinxronlang.',
+      peerLossAsked:
+        'U yoʻqolgan qurilma haqida soʻrayapti. Unda javob bering, soʻng qayta sinxronlang.',
       done: 'Tayyor',
     },
   },

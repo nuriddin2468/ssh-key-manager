@@ -68,6 +68,7 @@ function device(key: string, me: boolean): MyDevice {
     phone: false,
     sshKey: null,
     keyState: null,
+    sshKeys: null,
     added: '2026-12-01T10:00:00Z',
     reachable: false,
     learnedFrom: null,

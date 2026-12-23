@@ -1,13 +1,9 @@
 name: Build
 
-# Installers for every push to main, kept as workflow artifacts for 30 days.
-# These are development builds; tagged releases come from release.yml, which
-# also builds the release commit itself, so that commit is skipped here.
-
+# Test installers, made by hand and kept as workflow artifacts for 30 days:
+# `gh workflow run Build --ref <branch>`. Releases don't need them: release.yml
+# builds its own.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
 concurrency:
@@ -20,7 +16,6 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.name }}
-    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +48,8 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No Rust cache: it would be gone by the next build, and push CI's out of the
+      # 10 GB GitHub keeps.
       - run: pnpm install --frozen-lockfile
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         with:

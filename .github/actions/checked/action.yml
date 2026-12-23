@@ -1,0 +1,58 @@
+name: Already checked
+description: >-
+  Whether a push to `main` brings only files that already passed the same workflow,
+  as a merge does when the branch had all of `main` and was checked by hand. Needs a
+  checkout, and `actions: read` for the token.
+
+inputs:
+  workflow:
+    description: The workflow's file, such as ci.yml.
+    required: true
+  caches:
+    description: A hash of the files that the workflow's caches are built from.
+    required: true
+
+outputs:
+  passed:
+    description: >-
+      'true' when nothing needs to run. Never for a run by hand, nor while the caches
+      on `main` are of other dependencies or an older Rust: only a full run there
+      saves them, and every branch starts from them.
+    value: ${{ steps.runs.outputs.passed }}
+  key:
+    description: The key to save once `main` has passed in full; empty if it is there.
+    value: ${{ steps.saved.outputs.cache-hit != 'true' && steps.caches.outputs.key || '' }}
+
+runs:
+  using: composite
+  steps:
+    - id: caches
+      shell: bash
+      env:
+        WORKFLOW: ${{ inputs.workflow }}
+        CACHES: ${{ inputs.caches }}
+      run: |
+        rust=$(curl -fsS --retry 2 -m 20 https://static.rust-lang.org/dist/channel-rust-stable-date.txt) || rust=unknown
+        echo "key=passed-$WORKFLOW-$rust-$CACHES" >> "$GITHUB_OUTPUT"
+    - id: saved
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/passed
+        key: ${{ steps.caches.outputs.key }}
+        lookup-only: true
+    # A run is of these files if its commit has the same tree, which covers the
+    # workflow too. When GitHub can't tell, everything runs.
+    - id: runs
+      if: github.event_name == 'push' && steps.saved.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+      run: |
+        tree=$(git rev-parse 'HEAD^{tree}')
+        run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?status=success&per_page=100" \
+          --jq "[.workflow_runs[] | select(.head_commit.tree_id == \"$tree\")][0].html_url // empty") || run=
+        if [ -n "$run" ]; then
+          echo "passed=true" >> "$GITHUB_OUTPUT"
+          echo "These files already passed: $run" | tee -a "$GITHUB_STEP_SUMMARY"
+        fi

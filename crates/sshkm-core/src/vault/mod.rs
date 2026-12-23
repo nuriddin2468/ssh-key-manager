@@ -41,6 +41,7 @@ mod slots;
 pub mod sync;
 #[cfg(test)]
 mod tests;
+mod threads;
 
 use std::path::{Path, PathBuf};
 
@@ -80,6 +81,8 @@ use crate::{Error, Result, fsutil};
 
 /// Largest database file that is opened, or taken from another computer.
 pub const MAX_DATABASE_SIZE: u64 = 256 * 1024 * 1024;
+/// Memory a key derivation of the app's own databases takes, in bytes.
+const KDF_MEMORY: u64 = 32 * 1024 * 1024;
 /// Largest value of a single field.
 const MAX_FIELD_LEN: usize = 64 * 1024;
 
@@ -1378,13 +1381,19 @@ impl Vault {
     }
 
     /// Re-encrypts what the app keeps of the vault under one of `olds`
-    /// ([`KeptCopies`]).
+    /// ([`KeptCopies`]), several copies at once: each takes two key
+    /// derivations, and there may be a thousand.
     fn reencrypt_kept(&self, olds: &[&SecretString], kept: KeptCopies<'_>) {
-        for (copy, conflict) in kept_copies(&self.paths, kept.backup_dir) {
-            self.reencrypt_one(&copy, conflict, olds);
-        }
+        let backups = kept_copies(&self.paths, kept.backup_dir);
+        threads::each(&backups, KDF_MEMORY, |(copy, conflict), shared| {
+            self.reencrypt_within(copy, *conflict, olds, Some(shared));
+        });
         if let Some(data_dir) = kept.data_dir {
-            crate::sync::history::reencrypt(data_dir, |copy| self.reencrypt_one(copy, false, olds));
+            crate::sync::history::reencrypt(data_dir, |copies| {
+                threads::each(copies, KDF_MEMORY, |copy, shared| {
+                    self.reencrypt_within(copy, false, olds, Some(shared));
+                });
+            });
         }
     }
 
@@ -1394,9 +1403,27 @@ impl Vault {
     /// It says what is told of its new key then, for a backup put back later.
     /// One of another vault, with another root, stays as it is.
     fn reencrypt_one(&self, copy: &Path, stay: bool, olds: &[&SecretString]) -> bool {
+        self.reencrypt_within(copy, stay, olds, None)
+    }
+
+    /// [`Self::reencrypt_one`], next to others that `shared` is for too.
+    fn reencrypt_within(
+        &self,
+        copy: &Path,
+        stay: bool,
+        olds: &[&SecretString],
+        shared: Option<&threads::Shared>,
+    ) -> bool {
         let Ok(bytes) = read_database(copy) else {
             return false;
         };
+        let Ok(kdf_memory) = kdf::check_kdbx(&bytes) else {
+            return false;
+        };
+        // Read, unpacked, and written again.
+        let contents = 4 * bytes.len() as u64;
+        let needed = kdf_memory.max(KDF_MEMORY) + contents;
+        let _held = shared.map(|shared| shared.memory.hold(needed));
         let Some(mut db) = olds.iter().find_map(|old| parse_database(&bytes, old).ok()) else {
             return false;
         };
@@ -1410,7 +1437,10 @@ impl Vault {
             .recovery_made()
             .write(&mut db)
             .and_then(|()| serialize(&db, &self.secret))
-            .and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
+            .and_then(|bytes| {
+                let _writing = shared.map(threads::Shared::writing);
+                fsutil::atomic_write(copy, &bytes, 0o600)
+            });
         if written.is_err() {
             if stay {
                 return false;
@@ -1891,7 +1921,7 @@ fn new_config() -> DatabaseConfig {
 }
 
 fn app_config() -> DatabaseConfig {
-    config_at(32 * 1024 * 1024, 2, 2)
+    config_at(KDF_MEMORY, 2, 2)
 }
 
 /// Memory in bytes.

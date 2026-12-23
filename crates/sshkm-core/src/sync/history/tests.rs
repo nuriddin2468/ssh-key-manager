@@ -754,15 +754,16 @@ fn a_new_recovery_key_rewrites_the_copies_under_the_lock() {
     for record in &records {
         keep(dir.path(), &KEY, record, Some(b"copy")).unwrap();
     }
-    let mut seen = Vec::new();
-    let rewritten = reencrypt(dir.path(), |copy| {
+    let mut seen = 0;
+    reencrypt(dir.path(), |copies| {
         // Nothing else reaches the history meanwhile.
         assert!(STORE.try_lock().is_err());
-        seen.push(copy.to_path_buf());
-        std::fs::write(copy, b"rewritten").is_ok()
+        seen = copies.len();
+        for copy in copies {
+            std::fs::write(copy, b"rewritten").unwrap();
+        }
     });
-    assert_eq!(rewritten, 3);
-    assert_eq!(seen.len(), 3);
+    assert_eq!(seen, 3);
     for record in &records {
         assert_eq!(
             read_copy(dir.path(), record).unwrap().as_slice(),

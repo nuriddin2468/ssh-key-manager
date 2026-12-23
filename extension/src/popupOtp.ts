@@ -117,12 +117,17 @@ export function otpForm(
 
   /** Whether the user chose the login themselves: a scan doesn't change it then. */
   let choseLogin = false;
+  /** Whether the username is one the user typed: it isn't changed then either. */
+  let typedUsername = false;
   const showUsername = () => {
     username.box.hidden = to.input.value !== NEW_LOGIN;
   };
-  /** Chooses the login `account` most likely is; none if nothing tells which. */
+  /**
+   * Chooses the login `account` most likely is, none if nothing tells which,
+   * and names a new one so: also after another, whose name it would keep.
+   */
   const suggest = (account: string) => {
-    if (!username.input.value) username.input.value = account;
+    if (!typedUsername) username.input.value = account;
     if (!choseLogin) to.input.value = likelyLogin(logins, account) ?? '';
     showUsername();
   };
@@ -132,6 +137,9 @@ export function otpForm(
     problem.textContent = '';
     showUsername();
   });
+  username.input.addEventListener('input', () => {
+    typedUsername = username.input.value !== '';
+  });
   key.input.addEventListener('input', () => {
     problem.textContent = '';
     key.input.removeAttribute('aria-invalid');
@@ -139,7 +147,7 @@ export function otpForm(
     scanned = null;
     found.textContent = '';
     const typed = readSetup(key.input.value);
-    if (typed?.account) suggest(typed.account);
+    if (typed) suggest(typed.account);
   });
 
   const busy = (on: boolean) => {

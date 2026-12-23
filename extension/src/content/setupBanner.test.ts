@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NEW_LOGIN } from '../shared/otpauth';
 import { fireTrusted, press } from '../test/user';
-import { SetupBanner, type SetupHandlers, type SetupOffer } from './setupBanner';
+import { type Confirmed, SetupBanner, type SetupHandlers, type SetupOffer } from './setupBanner';
 import { drawnText, SETTLE_MS } from './surfaces';
 
 const LOGINS = [
   { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false },
   { id: 'e2', title: 'Bank (work)', username: 'bob', exact: true, otp: true },
 ];
-const OFFER: SetupOffer = { site: 'bank.example', account: 'nina', logins: LOGINS, chosen: 'e1' };
+const OFFER: SetupOffer = {
+  key: 'JBSWY3DPEHPK3PXP',
+  site: 'bank.example',
+  account: 'nina',
+  logins: LOGINS,
+  chosen: 'e1',
+};
 
 let now = 100_000;
 beforeEach(() => {
@@ -86,7 +92,7 @@ describe('the banner about 2FA to save', () => {
     expect(options().map((o) => o.tabIndex)).toEqual([-1, 0, -1]);
     expect(handlers.onSave).not.toHaveBeenCalled();
     await choose('Save');
-    expect(handlers.onSave).toHaveBeenCalledExactlyOnceWith('e2', false);
+    expect(handlers.onSave).toHaveBeenCalledExactlyOnceWith('e2', { replace: false, gone: false });
   });
 
   it('asks which login when nothing told', async () => {
@@ -135,7 +141,7 @@ describe('the banner about 2FA to save', () => {
   });
 
   it('replaces the 2FA a login has only after asking about it', async () => {
-    const onSave = vi.fn(async (_: string, replace: boolean) =>
+    const onSave = vi.fn(async (_: string, { replace }: Confirmed) =>
       replace ? { done: 'saved' as const, fill: false } : { done: 'exists' as const },
     );
     const { root, title, checked, choose } = shown({ ...OFFER, chosen: 'e2' }, { onSave });
@@ -155,8 +161,76 @@ describe('the banner about 2FA to save', () => {
     await choose('Save');
     now += 2 * SETTLE_MS;
     await choose('Replace');
-    expect(onSave).toHaveBeenLastCalledWith('e2', true);
+    expect(onSave).toHaveBeenLastCalledWith('e2', { replace: true, gone: false });
     expect(title()).toBe('2FA saved');
+  });
+
+  it('asks before it saves a key the page no longer shows', async () => {
+    const onSave = vi.fn(async (_: string, { gone }: Confirmed) =>
+      gone ? { done: 'saved' as const, fill: false } : { done: 'gone' as const },
+    );
+    const { root, title, checked, options, choose } = shown(OFFER, { onSave });
+    click(options()[1] as Element);
+    await choose('Save');
+    expect(title()).toBe('Save it anyway?');
+    expect(drawnText(root.querySelector('.detail'))).toBe(
+      'The page no longer shows this setup key.',
+    );
+    expect(root.activeElement?.textContent).toBe('Cancel');
+    now += 2 * SETTLE_MS;
+    await choose('Cancel');
+    expect(checked()).toEqual(['e2']);
+    now += 2 * SETTLE_MS;
+    await choose('Save');
+    now += 2 * SETTLE_MS;
+    await choose('Save');
+    expect(onSave).toHaveBeenLastCalledWith('e2', { replace: false, gone: true });
+    expect(title()).toBe('2FA saved');
+  });
+
+  it('shows another setup in its place, and says so', async () => {
+    const other = { ...OFFER, key: 'KRSXG5CTMVRXEZLU', chosen: null };
+    const { checked, options, choose, status } = shown(OFFER, {
+      onSave: vi.fn(async () => ({ done: 'show' as const, offer: other, message: 'Another key.' })),
+    });
+    click(options()[1] as Element);
+    await choose('Save');
+    // The login chosen for the one before isn't for this one.
+    expect(checked()).toEqual([]);
+    expect(status()).toBe('Another key.');
+  });
+
+  it('keeps the login the user chose while the vault locks and opens', async () => {
+    const locked = { ...OFFER, logins: null, state: 'locked' as const, chosen: null };
+    const { banner, checked, options, choose, title } = shown(OFFER, {
+      onSave: vi.fn(async () => ({ done: 'show' as const, offer: locked })),
+    });
+    click(options()[1] as Element);
+    await choose('Save');
+    expect(options()).toEqual([]);
+    banner.show(OFFER);
+    expect(checked()).toEqual(['e2']);
+    // Gone from the vault meanwhile: the likely one again.
+    banner.show({ ...OFFER, logins: LOGINS.slice(0, 1) });
+    expect(checked()).toEqual(['e1']);
+    expect(title()).toBe('Save 2FA for bank.example?');
+  });
+
+  it('can be drawn anew until the user chose a login or pressed Save', async () => {
+    const { banner, options, choose } = shown(OFFER, {
+      onSave: vi.fn(() => new Promise<never>(() => undefined)),
+    });
+    expect(banner.choosing).toBe(true);
+    click(options()[2] as Element);
+    // "New login" is named by what the page says: that may still change.
+    expect(banner.choosing).toBe(true);
+    click(options()[0] as Element);
+    expect(banner.choosing).toBe(false);
+    banner.show({ ...OFFER, key: 'KRSXG5CTMVRXEZLU' });
+    expect(banner.choosing).toBe(true);
+    now += 2 * SETTLE_MS;
+    await choose('Save');
+    expect(banner.choosing).toBe(false);
   });
 
   it('asks to unlock the vault first, then shows the logins in its place', async () => {

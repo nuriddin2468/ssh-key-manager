@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SetupBanner, type SetupHandlers } from './content/setupBanner';
+import { type Confirmed, SetupBanner, type SetupHandlers } from './content/setupBanner';
 import {
   type BannerHandlers,
   LoginMenu,
@@ -238,6 +238,7 @@ describe('a page that sets 2FA up', () => {
   ];
   const alice = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false };
   const bob = { ...alice, id: 'e2', username: 'bob' };
+  const PLAIN: Confirmed = { replace: false, gone: false };
 
   /** A page with a setup link for `key`, and what the user does that brings it up. */
   const setupPage = (key: string | undefined, more = '') => {
@@ -267,13 +268,13 @@ describe('a page that sets 2FA up', () => {
     await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
     // The login the address names is chosen.
     expect(show.mock.calls).toEqual([
-      [{ site: location.host, account: 'bob', logins: [alice, bob], chosen: 'e2' }],
+      [{ key: KEYS[0], site: location.host, account: 'bob', logins: [alice, bob], chosen: 'e2' }],
     ]);
     expect(kinds()).toEqual(['setupLogins']);
     expect(JSON.stringify(world.sent)).not.toContain(KEYS[0]);
 
     app({ addOtp: { ok: true, added: { status: 'saved', entryId: 'e2' } } });
-    expect(await handlersOf(show).onSave('e2', false)).toEqual({ done: 'saved', fill: false });
+    expect(await handlersOf(show).onSave('e2', PLAIN)).toEqual({ done: 'saved', fill: false });
     expect(world.sent.at(-1)).toMatchObject({ kind: 'addOtp', entryId: 'e2', replace: false });
     expect(JSON.stringify(world.sent.at(-1))).toContain(KEYS[0]);
 
@@ -294,7 +295,7 @@ describe('a page that sets 2FA up', () => {
       addOtp: { ok: true, added: { status: 'kept', entryId: 'e2' } },
       code: { ok: false, problem: 'denied' },
     });
-    expect(await onSave('e2', false)).toEqual({ done: 'kept', fill: true });
+    expect(await onSave('e2', PLAIN)).toEqual({ done: 'kept', fill: true });
     expect(await onFill(() => undefined)).toBe(t('fillDenied'));
     const code = document.querySelector('#code') as HTMLInputElement;
     expect(code.value).toBe('');
@@ -345,6 +346,79 @@ describe('a page that sets 2FA up', () => {
     world.ports.at(-1)?.tell({ unlocked: true });
     await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
     expect(show.mock.calls[1]?.[0]).toMatchObject({ logins: [], chosen: 'new' });
+  });
+
+  const bankLink = (key: string, account: string) =>
+    `<a href="otpauth://totp/Bank:${account}?secret=${key}">Set up</a>`;
+  const click = (id: string) =>
+    fireTrusted(
+      document.querySelector(id) as HTMLElement,
+      new MouseEvent('click', { bubbles: true, composed: true }),
+    );
+
+  it('gets the banner though a link comes up while the app is asked, with its login', async () => {
+    const key = 'ONSWG4TFOQQHG5DS';
+    let answer = (_: unknown) => {};
+    world.answer = () => new Promise((resolve) => (answer = resolve));
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(kinds()).toEqual(['setupLogins']), { timeout: 3000 });
+    document.body.insertAdjacentHTML('beforeend', bankLink(key, 'bob'));
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    expect(show).not.toHaveBeenCalled();
+    answer({ state: 'ready', logins: [alice, bob], last: true });
+    await vi.waitFor(() => expect(show).toHaveBeenCalled());
+    expect(show.mock.calls).toEqual([[expect.objectContaining({ account: 'bob', chosen: 'e2' })]]);
+  });
+
+  it('is drawn anew when a link says whose the key is, unless the user chose', async () => {
+    const key = 'OBQXG43XN5ZGI2LO';
+    app({ setupLogins: { state: 'ready', logins: [alice, bob], last: true } });
+    const show = banners();
+    const choosing = vi.spyOn(SetupBanner.prototype, 'choosing', 'get');
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(show.mock.calls[0]?.[0]).toMatchObject({ account: '', chosen: 'e1' });
+    document.body.insertAdjacentHTML('beforeend', bankLink(key, 'bob'));
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(show.mock.calls[1]?.[0]).toMatchObject({ account: 'bob', chosen: 'e2' });
+
+    choosing.mockReturnValue(false);
+    (document.querySelector('a') as HTMLElement).outerHTML = bankLink(key, 'alice');
+    click('#next');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).toHaveBeenCalledTimes(2);
+    choosing.mockRestore();
+  });
+
+  it('is looked at again on Save, which takes nothing the page no longer shows', async () => {
+    const [first, second] = ['PFXXKIDJOMQHI2DF', 'MZUXE43UEBXG63RA'] as const;
+    app({
+      setupLogins: { state: 'ready', logins: [bob], last: false },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e2' } },
+    });
+    const show = banners();
+    setupPage(first);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave } = handlersOf(show);
+    world.sent.length = 0;
+
+    document.body.innerHTML = '<p>Enter the code</p>';
+    expect(await onSave('e2', PLAIN)).toEqual({ done: 'gone' });
+    document.body.innerHTML = bankLink(second, 'bob');
+    expect(await onSave('e2', PLAIN)).toMatchObject({
+      done: 'show',
+      offer: { key: second, chosen: 'e2' },
+      message: t('setupChanged'),
+    });
+    expect(kinds()).toEqual(['setupLogins']);
+    // The new one is what is saved then; one that went, once the user confirms it.
+    document.body.innerHTML = '';
+    expect(await onSave('e2', { ...PLAIN, gone: true })).toMatchObject({ done: 'saved' });
+    expect(JSON.stringify(world.sent.at(-1))).toContain(second);
+    expect(JSON.stringify(world.sent)).not.toContain(first);
   });
 
   it('isn’t asked about again once the user said not now', async () => {

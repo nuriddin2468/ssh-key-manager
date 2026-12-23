@@ -14,6 +14,8 @@ import {
 } from './surfaces';
 
 export interface SetupOffer {
+  /** Tells this setup from another: a login chosen for one isn't kept for the next. Not shown. */
+  key: string;
   /** The page's host, to name it. */
   site: string;
   /** What the page calls the account, for a new login; may be empty. */
@@ -31,12 +33,29 @@ export type SetupResult =
   | { done: 'saved' | 'kept'; fill: boolean }
   /** The login has another 2FA secret: ask before replacing it. */
   | { done: 'exists' }
-  /** The app can't save now: show this in place of the list. */
-  | { done: 'show'; offer: SetupOffer }
+  /** The page shows the key no more: ask before saving it. */
+  | { done: 'gone' }
+  /** The app can't save now, or the page shows another key: show this instead, and why. */
+  | { done: 'show'; offer: SetupOffer; message?: string }
   | { done: 'failed'; message: string };
 
+/** What the user said yes to when asked about it. */
+export interface Confirmed {
+  /** To replace the 2FA the login has. */
+  replace: boolean;
+  /** To save a key the page no longer shows. */
+  gone: boolean;
+}
+
+/** One press of Save: what was offered, and what the user chose and confirmed. */
+interface Attempt {
+  offer: SetupOffer;
+  chosen: string;
+  confirmed: Confirmed;
+}
+
 export interface SetupHandlers {
-  onSave: (chosen: string, replace: boolean) => Promise<SetupResult>;
+  onSave: (chosen: string, confirmed: Confirmed) => Promise<SetupResult>;
   /** Unlock or Open: the vault is to be opened in the app. */
   onUnlock: () => void;
   /** Resolves with why the code wasn't filled, or `null` once it was. */
@@ -51,8 +70,8 @@ const DONE_FOR = 30_000;
  * "Save 2FA for example.com?", at the top right of the page, when the page
  * shows a link or a key to set it up with. The user chooses the login it
  * goes to, or a new one. Replacing one a login has already is asked
- * separately. Once saved, it offers to fill the first code, since the site
- * asks for one to finish.
+ * separately, and so is saving a key the page no longer shows. Once saved,
+ * it offers to fill the first code, since the site asks for one to finish.
  *
  * As in the menu, what comes from the vault is drawn, and the list is as
  * tall with one login as with many, or locked: the page can measure the
@@ -62,6 +81,11 @@ export class SetupBanner extends Surface {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The line that says how it went, in what is shown now. */
   private status: HTMLElement | null = null;
+  /** What it was last shown for, and the login the user chose for that. */
+  private key = '';
+  private picked: string | null = null;
+  /** Shows the list, and Save wasn't pressed in it. */
+  private listed = false;
 
   constructor(private readonly handlers: SetupHandlers) {
     super();
@@ -72,7 +96,15 @@ export class SetupBanner extends Surface {
     if (this.status) say(this.status, message, 'problem');
   }
 
-  show(offer: SetupOffer): void {
+  /** Whether it can be drawn anew without taking a choice of the user's away. */
+  get choosing(): boolean {
+    return this.shown && this.listed && (this.picked === null || this.picked === NEW_LOGIN);
+  }
+
+  /** Offers to save. The login the user chose for the same setup stays chosen. */
+  show(offer: SetupOffer, message = ''): void {
+    if (offer.key !== this.key) this.picked = null;
+    this.key = offer.key;
     const title = t('setupTitle', { site: offer.site });
     const later = this.dismissButton(t('notNow'));
     if (!offer.logins) {
@@ -88,52 +120,59 @@ export class SetupBanner extends Surface {
       });
       return;
     }
-    let chosen = offer.chosen;
-    const list = this.choices(offer.logins, offer.account, chosen, (id) => {
-      chosen = id;
+    const there = [NEW_LOGIN, ...offer.logins.map(({ id }) => id)];
+    if (this.picked !== null && !there.includes(this.picked)) this.picked = null;
+    const suggested = this.picked ?? offer.chosen;
+    const list = this.choices(offer.logins, offer.account, suggested, (id) => {
+      this.picked = id;
       say(status, '', 'info');
     });
     const save = actionButton(t('save'), 'btn primary');
     const status = this.render(title, list, [later, save]);
+    this.listed = true;
+    if (message) say(status, message, 'info');
     this.onChoice(save, async () => {
+      const chosen = this.picked ?? suggested;
       if (chosen === null) {
         say(status, t('setupChoose'), 'problem');
         return;
       }
-      const login = offer.logins?.find(({ id }) => id === chosen);
-      this.came(await this.handlers.onSave(chosen, false), status, chosen, login, offer);
+      this.picked = chosen;
+      this.listed = false;
+      await this.save({ offer, chosen, confirmed: { replace: false, gone: false } }, status);
     });
   }
 
-  /** Shows what came of Save, unless the banner was closed or shows something else by now. */
-  private came(
-    result: SetupResult,
-    status: HTMLElement,
-    chosen: string,
-    login: LoginOffer | undefined,
-    offer: SetupOffer,
-  ): void {
+  /** Saves, and shows what came of it, unless the banner was closed or shows something else by then. */
+  private async save(attempt: Attempt, status: HTMLElement): Promise<void> {
+    const { offer, chosen, confirmed } = attempt;
+    const result = await this.handlers.onSave(chosen, confirmed);
     if (this.status !== status || !this.shown) return;
     if (result.done === 'failed') say(status, result.message, 'problem');
-    else if (result.done === 'show') this.show(result.offer);
-    else if (result.done === 'exists') this.askReplace(chosen, login, offer);
-    else this.showSaved(result.done === 'kept', result.fill);
+    else if (result.done === 'show') this.show(result.offer, result.message);
+    else if (result.done === 'gone') {
+      const again = { ...attempt, confirmed: { ...confirmed, gone: true } };
+      this.ask(t('setupGoneTitle'), t('setupGoneText'), t('save'), again);
+    } else if (result.done === 'exists') {
+      const login = offer.logins?.find(({ id }) => id === chosen);
+      const text = t('setupReplaceText', { login: login ? loginName(login) : t('newLogin') });
+      const again = { ...attempt, confirmed: { ...confirmed, replace: true } };
+      this.ask(t('setupReplaceTitle'), text, t('replace'), again);
+    } else this.showSaved(result.done === 'kept', result.fill);
   }
 
-  private askReplace(chosen: string, login: LoginOffer | undefined, offer: SetupOffer): void {
-    const name = login ? loginName(login) : t('newLogin');
-    const text = drawText(element('p', 'detail choices'), t('setupReplaceText', { login: name }));
+  /** Asks before `attempt`, which `action` makes; Cancel goes back to the list. */
+  private ask(title: string, text: string, action: string, attempt: Attempt): void {
+    const detail = drawText(element('p', 'detail choices'), text);
     const cancel = actionButton(t('cancel'));
-    const replace = actionButton(t('replace'), 'btn primary');
-    const status = this.render(t('setupReplaceTitle'), text, [cancel, replace]);
-    // The safe choice has focus: Enter keeps the old one.
+    const yes = actionButton(action, 'btn primary');
+    const status = this.render(title, detail, [cancel, yes]);
+    // The safe choice has focus: Enter changes nothing.
     cancel.focus();
     cancel.addEventListener('click', (event) => {
-      if (event.isTrusted) this.show({ ...offer, chosen });
+      if (event.isTrusted) this.show(attempt.offer);
     });
-    this.onChoice(replace, async () => {
-      this.came(await this.handlers.onSave(chosen, true), status, chosen, login, offer);
-    });
+    this.onChoice(yes, () => this.save(attempt, status));
   }
 
   /** Says it is saved, or was there already (`kept`), and offers the first code if the page has a field for it. */
@@ -166,6 +205,7 @@ export class SetupBanner extends Surface {
     more = '',
   ): HTMLElement {
     clearTimeout(this.timer);
+    this.listed = false;
     const hadFocus = this.root.activeElement !== null;
     const parts = bannerParts(this.root, title);
     parts.panel.insertBefore(middle, parts.status);

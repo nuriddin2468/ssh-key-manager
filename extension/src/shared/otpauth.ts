@@ -59,18 +59,23 @@ function numberOf(
   return number >= least && number <= most ? number : null;
 }
 
+/**
+ * The parts of `otpauth://type/label?parameters`. Not by `URL`: it only
+ * finds the host of an address with a scheme of its own since Chrome 130.
+ */
+const ADDRESS = /^otpauth:\/\/([^/?#]*)(?:\/+([^?#]*))?(?:\?([^#]*))?(?:#.*)?$/is;
+
 function readAddress(text: string): Setup | null {
-  let url: URL;
+  const [, type = '', path = '', query = ''] = ADDRESS.exec(text) ?? [];
+  // Codes by time only: the app makes no others (`hotp`).
+  if (type.toLowerCase() !== 'totp') return null;
   let label: string;
   try {
-    url = new URL(text);
-    label = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    label = decodeURIComponent(path);
   } catch {
     return null;
   }
-  // Codes by time only: the app makes no others (`hotp`).
-  if (url.protocol !== 'otpauth:' || url.host.toLowerCase() !== 'totp') return null;
-  const parameters = url.searchParams;
+  const parameters = new URLSearchParams(query);
   // Said twice, it isn't clear which one the site means.
   for (const name of ['secret', 'issuer', 'algorithm', 'digits', 'period']) {
     if (parameters.getAll(name).length > 1) return null;
@@ -93,10 +98,31 @@ function readAddress(text: string): Setup | null {
 /** The place of a login that isn't there yet, among those to save 2FA to. */
 export const NEW_LOGIN = 'new';
 
+/** The part of an email address before the "@"; the whole of any other name. */
+const localPart = (name: string) => name.replace(/@.*$/, '');
+
+/**
+ * Those of `logins` whose username `account` names. "alice" and
+ * "alice@example.com" are one: sites name an account either way.
+ */
+function namedBy<T extends { username: string }>(logins: T[], account: string): T[] {
+  const name = account.toLowerCase();
+  const names = logins.map((login) => ({ login, username: login.username.toLowerCase() }));
+  const same = names.filter(({ username }) => username === name);
+  const alike = names.filter(
+    ({ username }) =>
+      username !== '' &&
+      username.includes('@') !== name.includes('@') &&
+      localPart(username) === localPart(name),
+  );
+  return (same.length > 0 ? same : alike).map(({ login }) => login);
+}
+
 /**
  * The login of a site that 2FA for `account` most likely goes to: the one
- * the account names, else the one just filled (`last`), else the only one;
- * a new one if the site has none. `null` when nothing tells which.
+ * the account names, or, for 2FA that names none, the one just filled
+ * (`last`), else the only one; a new one if the site has none. `null` when
+ * nothing tells which, and when the account is none of the logins'.
  */
 export function likelyLogin(
   logins: { id: string; username: string }[],
@@ -104,10 +130,9 @@ export function likelyLogin(
   last?: string,
 ): string | null {
   if (logins.length === 0) return NEW_LOGIN;
-  const name = account.toLowerCase();
-  const named = logins.filter(({ username }) => name && username.toLowerCase() === name);
-  if (named.length === 1) return named[0]?.id ?? null;
-  return last ?? (logins.length === 1 ? (logins[0]?.id ?? null) : null);
+  const likely = account ? namedBy(logins, account) : logins;
+  if (last !== undefined && likely.some(({ id }) => id === last)) return last;
+  return likely.length === 1 ? (likely[0]?.id ?? null) : null;
 }
 
 /** What `text` sets 2FA up with, an address or a bare key; `null` if nothing the app can use. */

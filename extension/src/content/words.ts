@@ -34,13 +34,20 @@ export function describe(input: HTMLInputElement): { name: string; label: string
   };
 }
 
-/** The text in `element`, without that of scripts and styles; `null` if it is longer than `most`. */
-export function textIn(element: Element, most: number): string | null {
+/**
+ * The text in `element`, without that of scripts and styles, or only what
+ * comes before `until` in it; `null` if it is longer than `most`.
+ */
+export function textIn(element: Element, most: number, until?: Element): string | null {
   const texts = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   let text = '';
   for (let seen = 0; texts.nextNode(); seen += 1) {
     const { data, parentElement } = texts.currentNode as Text;
-    if (!parentElement?.matches('script, style, noscript, template')) text += data;
+    if (until?.contains(parentElement)) return text;
+    // Spaces that only lay the page's code out don't count, and two boxes' words stay apart.
+    if (!parentElement?.matches('script, style, noscript, template')) {
+      text += `${data.replace(/\s+/g, ' ')} `;
+    }
     if (text.length > most || seen > most) return null;
   }
   return text;

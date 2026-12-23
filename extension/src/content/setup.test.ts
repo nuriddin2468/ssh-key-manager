@@ -29,6 +29,14 @@ describe('a setup link', () => {
     ).toBe(null);
     expect(on(`<a href="${LINK}">x</a><a href="${LINK}">y</a>`)).toBe(KEY);
   });
+
+  it('goes before a bare key; of several, not even the key is taken', () => {
+    const other = '<p>Setup key: KRSXG5CTMVRXEZLU</p>';
+    expect(on(other)).toBe('KRSXG5CTMVRXEZLU');
+    expect(on(`<a href="${LINK}">x</a>${other}`)).toBe(KEY);
+    const second = LINK.replace(KEY, 'MFRGGZDFMZTWQ2LK');
+    expect(on(`<a href="${LINK}">x</a><a href="${second}">y</a>${other}`)).toBeNull();
+  });
 });
 
 describe('a setup key', () => {
@@ -39,11 +47,22 @@ describe('a setup key', () => {
     ['within a sentence', `<p>For your authenticator, the key is ${KEY}.</p>`],
     [
       'with each group in its own element',
-      '<p>Two-factor authentication</p><div><span>JBSW</span> <span>Y3DP</span> <span>EHPK</span> <span>3PXP</span></div>',
+      '<p>Enter this key by hand</p><div><span>JBSW</span> <span>Y3DP</span> <span>EHPK</span> <span>3PXP</span></div>',
     ],
     ['in a field to copy', `<label>2FA key <input readonly value="${KEY}"></label>`],
     ['in Russian', `<p>Приложение-аутентификатор</p><p>Ключ: ${KEY}</p>`],
-    ['in Uzbek', `<p>Ikki bosqichli tekshiruv</p><p>${KEY}</p>`],
+    ['in Uzbek', `<p>Kalitni ilovaga kiriting</p><p>${KEY}</p>`],
+    ['in lower case, called a key', `<p>Secret key:</p><code>${KEY.toLowerCase()}</code>`],
+    ['called so in Russian', `<p>Введите ключ вручную: ${KEY.toLowerCase()}</p>`],
+    ['called so in Uzbek', `<p>Sozlash kaliti</p><b>${KEY.toLowerCase()}</b>`],
+    [
+      'called so by its field',
+      `<input readonly aria-label="Setup key" value="${KEY.toLowerCase()}">`,
+    ],
+    [
+      'in a page laid out with many spaces',
+      `<div>${' \n'.repeat(900)}<p>Authenticator app</p><code>${KEY}</code></div>`,
+    ],
   ])('is found %s', (_, html) => {
     expect(on(html)).toBe(KEY);
   });
@@ -55,6 +74,31 @@ describe('a setup key', () => {
       'when there are several',
       `<p>Authenticator app</p><code>${KEY}</code><code>KRSXG5CTMVRXEZLU</code>`,
     ],
+    [
+      'when it is a username on a page about security',
+      '<p>Signed in as alexanderpetrov77</p><h2>Two-factor authentication</h2>',
+    ],
+    [
+      'when it is a username on a page that sets an app up',
+      '<p>Signed in as alexanderpetrov77</p><h2>Authenticator app</h2><p>Enter the setup key</p>',
+    ],
+    [
+      'when it is the id of an access key',
+      '<h2>Multi-factor authentication</h2><p>Authenticator app</p><code>AKIAIOSFODNN7EXAMPLE</code>',
+    ],
+    [
+      'when it is another program’s key',
+      `<h2>Authenticator app</h2><p>On</p><h2>API key</h2><code>${KEY}</code>`,
+    ],
+    [
+      'when it is a new password',
+      '<h2>Two-factor authentication</h2><p>Suggested password: kqzmt2xwplvbncrd</p>',
+    ],
+    [
+      'when it is an emergency code',
+      `<h2>Two-factor authentication</h2><p>Authenticator app</p><p>Emergency code</p><b>${KEY}</b>`,
+    ],
+    ['with words about 2FA only', `<h2>Two-factor authentication</h2><p>${KEY}</p>`],
     ['that people can’t see', `<p>Authenticator app</p><code hidden>${KEY}</code>`],
     ['in a script', `<p>Authenticator app</p><script>${KEY}</script>`],
     ['in mixed case', '<p>Authenticator app</p><code>JbswY3dpEhpk3pxp</code>'],

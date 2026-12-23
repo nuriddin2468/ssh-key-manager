@@ -23,7 +23,7 @@
 // by it, or by the site's only saved login. And if the user sent it and the
 // tab shows the same site's sign-in form again within moments, the page asks
 // whether to say the saved password may be out of date: once per login per
-// tab.
+// tab. A page that asks for a 2FA code next lists that login first.
 //
 // When the user chooses an action that needs the vault open (Unlock or Open
 // in a page's menu, Save or Move to recycle bin in a banner), the page
@@ -37,6 +37,7 @@
 import {
   type CheckResult,
   changeLogin,
+  codeFor,
   hello,
   LAUNCH_WAIT,
   type LoginOffer,
@@ -52,6 +53,7 @@ import {
 } from './shared/client';
 import { ext } from './shared/ext';
 import {
+  type CodeReply,
   type FillReply,
   type FromPage,
   type LoginsReply,
@@ -413,6 +415,27 @@ async function rememberFilled(tabId: number, origin: string, entryId: string): P
   });
 }
 
+/**
+ * The logins with 2FA for the page at `origin`, the one last filled in this
+ * tab first: a page that asks for a code comes after the one with the
+ * password. The list is this origin's own, so the order says nothing about
+ * another site's logins.
+ */
+async function codeLogins(tabId: number, origin: string): Promise<LoginsReply> {
+  const reply = await loginsFor(origin);
+  if (reply.state !== 'ready') return reply;
+  const filled = (await loadFilled())[tabId];
+  const last = filled && Date.now() - filled.at <= FILLED_TTL ? filled.entryId : null;
+  const logins = reply.logins.filter((login) => login.otp);
+  return {
+    state: 'ready',
+    logins: [
+      ...logins.filter((login) => login.id === last),
+      ...logins.filter((login) => login.id !== last),
+    ],
+  };
+}
+
 async function signInSent(tabId: number, origin: string): Promise<void> {
   await edit<Filled, void>('filled', (all) => {
     const filled = all[tabId];
@@ -672,6 +695,16 @@ async function handle(
       });
       const reply: FillReply = result.ok
         ? { ok: true, username: result.value.username, password: result.value.password }
+        : { ok: false, problem: result.problem };
+      return reply;
+    }
+    case 'codeLogins':
+      return codeLogins(tabId, origin);
+    case 'code': {
+      if (!isString(message.entryId, 64)) return { ok: false, problem: 'invalid' };
+      const result = await codeFor(origin, message.entryId, true);
+      const reply: CodeReply = result.ok
+        ? { ok: true, code: result.value.code }
         : { ok: false, problem: result.problem };
       return reply;
     }

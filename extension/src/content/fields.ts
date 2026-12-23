@@ -113,16 +113,19 @@ export function onScreen(input: HTMLElement): boolean {
   return width >= MIN_SIZE && height >= MIN_SIZE;
 }
 
-function usable(input: HTMLInputElement): boolean {
+/** Whether the user could type into `input` now. */
+export function usable(input: HTMLInputElement): boolean {
   return !input.disabled && !input.readOnly && isVisible(input);
 }
 
-function autocomplete(input: HTMLInputElement): string[] {
+/** What `input`'s `autocomplete` says, in lower case. */
+export function autocomplete(input: HTMLInputElement): string[] {
   return (input.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/);
 }
 
+/** A password field; not a hidden-as-you-type 2FA code, which is never a password to save. */
 export function isPassword(input: HTMLInputElement): boolean {
-  return input.type === 'password';
+  return input.type === 'password' && !autocomplete(input).includes('one-time-code');
 }
 
 /** Whether the browser's own autofill filled `input`: its value isn't readable until the user acts. */
@@ -359,7 +362,7 @@ const NEXT_STEP =
   /^(?:next|continue|sign in|log ?in|далее|продолжить|войти|keyingi|davom etish|kirish)$/i;
 
 /** `text` in lower case, split where camelCase starts a word: "userLogin" is "user login". */
-function wordsOf(text: string): string {
+export function wordsOf(text: string): string {
   return text.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase();
 }
 

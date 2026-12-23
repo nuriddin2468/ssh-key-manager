@@ -28,7 +28,7 @@ const PROBLEMS: Partial<Record<Problem, Key>> = {
   busy: 'connectBusy',
   locked: 'connectLocked',
   notRunning: 'connectNotRunning',
-  outdatedApp: 'connectOutdatedApp',
+  outdatedApp: 'updateApp',
   noVault: 'noVaultText',
   noHost: 'noHostText',
 };

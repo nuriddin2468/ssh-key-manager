@@ -227,6 +227,137 @@ describe('the menu', () => {
   });
 });
 
+describe('a field for a 2FA code', () => {
+  const picked = { id: 'e2', title: 'Bank', username: 'bob', exact: true, otp: true };
+  const other = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: true };
+
+  const codeForm = (html = '<input id="code" autocomplete="one-time-code">') =>
+    page(`<form>${html}<button>Verify</button></form>`);
+
+  /** The app's side: these logins, and `code` for the one picked. */
+  function app(code: unknown, logins: unknown = { state: 'ready', logins: [picked, other] }) {
+    world.answer = ({ kind }) => (kind === 'codeLogins' ? logins : kind === 'code' ? code : null);
+  }
+
+  /** What the menu shows from now on, and a way to pick from it. */
+  function watch() {
+    const codes = vi.spyOn(LoginMenu.prototype, 'showCodes').mockClear();
+    const states = vi.spyOn(LoginMenu.prototype, 'showState').mockClear();
+    const notices = vi.spyOn(LoginMenu.prototype, 'showNotice').mockClear();
+    const pick = async () => {
+      const menu = codes.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+      menu.handlers.onPick(picked);
+      await settle();
+    };
+    return { codes, states, notices, pick };
+  }
+
+  it('lists the logins with 2FA as the background sorted them, and asks for no code yet', async () => {
+    app({ ok: true, code: '123456' });
+    const { codes } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(kinds()).toEqual(['codeLogins']);
+    expect(codes).toHaveBeenCalledWith(code, [picked, other]);
+    expect(code.value).toBe('');
+  });
+
+  it('gets the code of the login the user picks, and nothing is sent or saved', async () => {
+    app({ ok: true, code: '012345' });
+    const { pick } = watch();
+    const code = codeForm();
+    let submitted = 0;
+    code.form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitted += 1;
+    });
+    click(code);
+    await settle();
+    await pick();
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+    expect(code.value).toBe('012345');
+    expect(submitted).toBe(0);
+    press(code, 'Enter');
+    await settle();
+    expect(kinds()).toEqual(['codeLogins', 'code']);
+  });
+
+  it('split over one-digit fields is filled whole', async () => {
+    app({ ok: true, code: '908172' });
+    const { pick } = watch();
+    click(codeForm(`<div>${'<input maxlength="1">'.repeat(6)}</div>`));
+    await settle();
+    await pick();
+    await vi.waitFor(() =>
+      expect([...document.querySelectorAll('input')].map((input) => input.value).join('')).toBe(
+        '908172',
+      ),
+    );
+  });
+
+  it('too short for the code gets none, and the menu says where it is', async () => {
+    app({ ok: true, code: '12345678' });
+    const { pick, notices } = watch();
+    const code = codeForm('<input autocomplete="one-time-code" maxlength="6">');
+    click(code);
+    await settle();
+    await pick();
+    expect(code.value).toBe('');
+    expect(notices).toHaveBeenCalledWith(code, t('codeDoesntFit'), 'problem');
+  });
+
+  it('says why nothing was filled', async () => {
+    app({ ok: false, problem: 'denied' });
+    const { pick, notices } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    await pick();
+    expect(code.value).toBe('');
+    expect(notices).toHaveBeenCalledWith(code, t('fillDenied'), 'problem');
+  });
+
+  it('opens nothing for the page’s own focus, nor over a code already there', async () => {
+    app({ ok: true, code: '123456' });
+    const code = codeForm();
+    code.focus();
+    await settle();
+    expect(kinds()).toEqual([]);
+    code.blur();
+    code.value = '111111';
+    click(code);
+    await settle();
+    expect(kinds()).toEqual([]);
+    press(code, 'ArrowDown');
+    await settle();
+    expect(kinds()).toEqual(['codeLogins']);
+  });
+
+  it('offers to unlock the vault only where it is surely one', async () => {
+    app(null, { state: 'locked' });
+    const { states } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(states).toHaveBeenCalledWith(code, 'locked');
+    states.mockClear();
+    click(codeForm('<input name="code" maxlength="6">'));
+    await settle();
+    expect(kinds()).toEqual(['codeLogins', 'codeLogins']);
+    expect(states).not.toHaveBeenCalled();
+  });
+
+  it('is a login’s when it may be one of a login form’s', async () => {
+    document.body.innerHTML = `<form>
+      <input id="user" name="login_code" maxlength="8"><input type="password">
+    </form>`;
+    click(document.querySelector('#user') as HTMLInputElement);
+    await settle();
+    expect(kinds()).toEqual(['logins']);
+  });
+});
+
 describe('typed logins', () => {
   it('are sent when the user typed the password and pressed Enter', async () => {
     const { pass } = loginForm('alice');

@@ -4989,11 +4989,11 @@ const uz = {
     askOnceAfterUnlock: 'Ochilgandan keyin bir marta',
     askNever: 'Hech qachon',
     askEachLoginHint:
-      'Brauzer har bir loginni saytda birinchi marta toʻldirganda, ombor yoki ekranni qulflaganingizdan keyin esa yana soʻraydi.',
+      'Saytdagi har bir login uchun parol va 2FA kodi haqida birga bir marta, ombor yoki ekranni qulflaganingizdan keyin esa yana soʻraydi.',
     askOnceAfterUnlockHint:
-      'Omborni ochganingizdan keyin har bir brauzer uchun bir marta soʻraydi. Keyin u brauzer ombor yoki ekran qulflanguncha istalgan loginni toʻldiradi.',
+      'Omborni ochganingizdan keyin har bir brauzer uchun bir marta soʻraydi. Keyin u brauzer ombor yoki ekran qulflanguncha istalgan login va 2FA kodini toʻldiradi.',
     askNeverHint:
-      'Ombor ochiqligida ulangan brauzerlar loginlarni soʻramasdan toʻldiradi. Brauzer kalitlarini nusxalagan dastur parollaringizni olishi mumkin.',
+      'Ombor ochiqligida ulangan brauzerlar loginlarni soʻramasdan toʻldiradi. Brauzer kalitlarini nusxalagan dastur parollaringiz va 2FA kodlaringizni olishi mumkin.',
     connected: 'Ulangan brauzerlar',
     connectedNone:
       'Hali hech qanday brauzer ulanmagan. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',

@@ -11,16 +11,18 @@ check sends 5 characters of each password's hash to Have I Been Pwned; see below
 
 ## The browser extension
 
-The extension fills logins from your SSH Key Manager vault and offers to save new ones.
-It works only together with the app.
+The extension fills logins and their 2FA codes from your SSH Key Manager vault, and
+offers to save new logins. It works only together with the app.
 
 ### What it reads on web pages
 
 On http and https pages it looks for login forms:
 
 - **Form fields.** To find a login form, it checks each input field's type, its `name`
-  and `id`, its `autocomplete` hint and whether it's visible. It doesn't read the
-  page's text, images or links.
+  and `id`, its `autocomplete` hint and whether it's visible. To tell a field for a 2FA
+  code, it also reads that field's own label and placeholder, and the page's path (for
+  words such as "two-factor"). It keeps none of this, and doesn't read the rest of the
+  page's text, its images or links.
 - **The page's site.** When you move into a login field, it uses the site's address
   as your browser reports it, such as `https://example.com`. It uses only the scheme,
   name and port, never the path or the rest of the URL.
@@ -40,7 +42,7 @@ this browser and the app hold, created when you connect them.
 
 - **To the app:**
   - the site of the page you are on;
-  - the login you picked in the menu;
+  - the login you picked in the menu, or whose 2FA code you want;
   - a login you typed, so the app can tell whether it's new, changed or already
     saved, and save it if you choose **Save** or **Update**;
   - a new username or password for a login of the site, or which login to move to
@@ -49,9 +51,11 @@ this browser and the app hold, created when you connect them.
   - when you connect, the browser's name (for example "Google Chrome"), so you can
     tell browsers apart in the app's Settings.
 - **Back from the app:**
-  - the titles and usernames of logins saved for that site;
+  - the titles and usernames of logins saved for that site, and whether each has 2FA;
   - the username and password of the one login you pick, which the extension fills
-    into the page.
+    into the page;
+  - the current 2FA code of a login you pick on a code field, or whose code the popup
+    shows. The secret the codes are made from stays in the app.
 
 Nothing is sent over the internet, and nothing is sent to us or to any third party.
 
@@ -76,8 +80,9 @@ Nothing is sent over the internet, and nothing is sent to us or to any third par
   memory for up to ten seconds, so the menu opens quickly. They're never written to
   disk.
 
-Passwords are never stored by the extension. They stay in your vault, which the app
-keeps encrypted.
+Passwords and 2FA codes are never stored by the extension. Passwords and 2FA secrets
+stay in your vault, which the app keeps encrypted. A code you copy in the popup goes to
+your computer's clipboard, like anything else you copy.
 
 ### What it doesn't do
 

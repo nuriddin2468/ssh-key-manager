@@ -634,7 +634,7 @@ export interface MenuHandlers {
 export type NoticeKind = 'waiting' | 'problem';
 
 /**
- * The saved logins for a login field, under it. Everything that differs
+ * The saved logins for a login field, or for a 2FA code's, under it. Everything that differs
  * from one state to the next (titles and usernames, locked, a notice) is
  * drawn (`drawText`), and it is as tall with one login as with many, locked,
  * or with a notice: the page can measure the element it lives on.
@@ -652,22 +652,39 @@ export class LoginMenu extends Surface {
   }
 
   showLogins(anchor: HTMLInputElement, logins: LoginOffer[]): void {
-    const items = logins.map((login) => {
-      const button = this.item('item', () => this.handlers.onPick(login));
-      // The username first: it tells two logins for the same site apart.
-      // Without one, the title, and a word that there is none.
-      const lines = element('span', 'lines');
-      lines.append(
-        drawText(element('span', 'main'), login.username || login.title),
-        drawText(
-          element('span', login.username ? 'sub' : 'sub none'),
-          login.username ? login.title : t('noUsername'),
-        ),
-      );
-      button.append(lines);
-      return button;
-    });
-    this.render(anchor, items);
+    // The username first: it tells two logins for the same site apart.
+    // Without one, the title, and a word that there is none.
+    const items = logins.map((login) =>
+      this.login(
+        login,
+        login.username ? login.title : t('noUsername'),
+        login.username ? 'sub' : 'sub none',
+      ),
+    );
+    this.render(anchor, items, t('menuLabel'));
+  }
+
+  /**
+   * The logins whose 2FA code goes into `anchor`. The digits never show
+   * here: the page could read them off a surface it covers or measures.
+   */
+  showCodes(anchor: HTMLInputElement, logins: LoginOffer[]): void {
+    const items = logins.map((login) =>
+      this.login(login, login.username ? t('codeFor', { title: login.title }) : t('code'), 'sub'),
+    );
+    this.render(anchor, items, t('codesLabel'));
+  }
+
+  /** A login to choose: its username, else its title, over `sub`. */
+  private login(login: LoginOffer, sub: string, className: string): HTMLButtonElement {
+    const button = this.item('item', () => this.handlers.onPick(login));
+    const lines = element('span', 'lines');
+    lines.append(
+      drawText(element('span', 'main'), login.username || login.title),
+      drawText(element('span', className), sub),
+    );
+    button.append(lines);
+    return button;
   }
 
   /**
@@ -683,7 +700,7 @@ export class LoginMenu extends Surface {
       t(label),
     );
     action.setAttribute('aria-describedby', title.id);
-    this.render(anchor, [action], [badge(icon), title]);
+    this.render(anchor, [action], null, [badge(icon), title]);
   }
 
   /** A line of text in place of the logins: waiting for the app, or why nothing was filled. */
@@ -736,12 +753,13 @@ export class LoginMenu extends Surface {
   }
 
   /**
-   * The menu of `items`: the logins, or, after what `state` shows (an icon
-   * and a line), its one action.
+   * The menu of `items`: the logins, called `label`, or, after what `state`
+   * shows (an icon and a line), its one action.
    */
   private render(
     anchor: HTMLInputElement,
     items: HTMLButtonElement[],
+    label: string | null,
     state?: HTMLElement[],
   ): void {
     const panel = this.panel();
@@ -749,7 +767,7 @@ export class LoginMenu extends Surface {
     const list = element('ul', 'list');
     list.setAttribute('role', 'menu');
     // No "saved logins" in a menu whose one action is to unlock.
-    list.setAttribute('aria-label', state ? t('appName') : `${t('appName')}: ${t('menuLabel')}`);
+    list.setAttribute('aria-label', label ? `${t('appName')}: ${label}` : t('appName'));
     for (const button of items) {
       const li = element('li');
       li.setAttribute('role', 'none');

@@ -60,6 +60,7 @@ const client = vi.hoisted(() => ({
   showApp: vi.fn(),
   unlockVault: vi.fn(),
   changeLogin: vi.fn(),
+  codeFor: vi.fn(),
   wasDisconnected: vi.fn(async () => false),
   whyUnknown: vi.fn(async () => 'unknown'),
 }));
@@ -422,6 +423,57 @@ describe('the menu', () => {
     world.opened.length = 0;
     expect(await send({ kind: 'connect' }, bank)).toBeNull();
     expect(world.opened).toEqual(['chrome-extension://ext/connect.html']);
+  });
+});
+
+describe('2FA codes', () => {
+  const page = { origin: 'https://code.example', url: 'https://code.example/2fa' };
+  const login = (id: string, otp?: boolean) => ({
+    id,
+    title: 'Code',
+    username: id,
+    exact: true,
+    ...(otp === undefined ? {} : { otp }),
+  });
+
+  beforeEach(() => client.codeFor.mockReset());
+
+  it('list only logins with 2FA, the one filled in this tab first', async () => {
+    const logins = [login('a', true), login('b', false), login('c', true), login('old-app')];
+    client.request.mockResolvedValue({ ok: true, value: { logins } });
+    const ids = async (sender: WebExt.MessageSender) => {
+      const reply = (await send({ kind: 'codeLogins' }, sender)) as { logins: { id: string }[] };
+      return reply.logins.map(({ id }) => id);
+    };
+    expect(await ids(page)).toEqual(['a', 'c']);
+    await send({ kind: 'filled', entryId: 'c' }, page);
+    expect(await ids(page)).toEqual(['c', 'a']);
+    // Another tab goes by its own fills.
+    expect(await ids({ ...page, tab: { id: 2 } })).toEqual(['a', 'c']);
+  });
+
+  it('come from the app for the origin the browser reports, the code alone', async () => {
+    client.codeFor.mockResolvedValue({
+      ok: true,
+      value: { code: '123456', validFor: 12, period: 30 },
+    });
+    expect(
+      await send({ kind: 'code', entryId: 'a', origin: 'https://evil.example' }, page),
+    ).toEqual({ ok: true, code: '123456' });
+    expect(client.codeFor.mock.calls).toEqual([['https://code.example', 'a', true]]);
+  });
+
+  it('that the app refuses come back as why', async () => {
+    client.codeFor.mockResolvedValue({ ok: false, problem: 'denied' });
+    expect(await send({ kind: 'code', entryId: 'a' }, page)).toEqual({
+      ok: false,
+      problem: 'denied',
+    });
+    expect(await send({ kind: 'code', entryId: 'x'.repeat(65) }, page)).toEqual({
+      ok: false,
+      problem: 'invalid',
+    });
+    expect(client.codeFor).toHaveBeenCalledTimes(1);
   });
 });
 

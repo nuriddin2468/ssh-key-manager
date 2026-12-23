@@ -52,6 +52,8 @@ export type Problem =
   | 'noVault'
   | 'unknownClient'
   | 'denied'
+  /** The user hasn't allowed this login on this page yet, and the request said not to ask. */
+  | 'notAllowed'
   | 'expired'
   | 'busy'
   | 'notFound'
@@ -81,6 +83,17 @@ export interface LoginOffer {
   username: string;
   /** Saved for this very host, not just the same site. */
   exact: boolean;
+  /** The app can make 2FA codes for it; an older app doesn't say. */
+  otp?: boolean;
+}
+
+/** A login's 2FA code as the app gives it. */
+export interface Code {
+  code: string;
+  /** Seconds until the next one. */
+  validFor: number;
+  /** Seconds each code lasts. */
+  period: number;
 }
 
 export type CheckResult =
@@ -94,6 +107,7 @@ export type Action =
   | 'disconnect'
   | { logins: { origin: string } }
   | { fill: { origin: string; entryId: string } }
+  | { code: { origin: string; entryId: string; ask: boolean } }
   | { check: { origin: string; username: string; password: string } }
   | { save: { origin: string; username: string; password: string } }
   | { update: { origin: string; entryId: string; password: string } }
@@ -451,6 +465,31 @@ export async function changeLogin(origin: string, change: LoginChange): Promise<
   const result = await request<{ entryId: string }>(action);
   if (result.ok) return { ok: true, value: undefined };
   return { ok: false, problem: result.problem === 'invalid' ? 'outdatedApp' : result.problem };
+}
+
+/**
+ * The 2FA code of a login of `origin`'s site; never the secret it is made
+ * from. The app asks the user first, as for the password: one yes covers
+ * both. With `ask` false it asks nobody, and answers `notAllowed` where it
+ * would have to. An app from before codes can't read the request and
+ * answers `invalid`: that is `outdatedApp`.
+ */
+export async function codeFor(
+  origin: string,
+  entryId: string,
+  ask: boolean,
+): Promise<Result<Code>> {
+  const result = await request<Code>({ code: { origin, entryId, ask } });
+  if (!result.ok) {
+    return result.problem === 'invalid' ? { ok: false, problem: 'outdatedApp' } : result;
+  }
+  const { code, validFor, period } = result.value;
+  const sound =
+    typeof code === 'string' &&
+    /^\d{6,10}$/.test(code) &&
+    Number.isFinite(validFor) &&
+    Number.isFinite(period);
+  return sound ? { ok: true, value: { code, validFor, period } } : { ok: false, problem: 'failed' };
 }
 
 /**

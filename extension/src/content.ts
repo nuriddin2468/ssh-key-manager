@@ -26,6 +26,11 @@
 // nothing meanwhile: right away, or when they come back to the page. Moving
 // to another field or typing stops the wait, and the background's asking.
 //
+// On a page's field for a 2FA code (content/codeFields.ts), the menu lists the
+// site's logins that have 2FA, the one last filled in this tab first, and
+// fills the code of the one the user picks. The code is asked for only then,
+// and goes into the field alone: the menu never shows it.
+//
 // Nothing is filled on its own: a page can't make the extension fill a
 // field without the user choosing a login in the menu. Events a page script
 // makes up (`isTrusted` false) open nothing, move nothing into the menu and
@@ -38,6 +43,7 @@
 //   themselves (content/typing.ts), and only when the user sent it: with
 //   Enter, a click, or a `submit` right after their own key press or click.
 
+import { type CodeFields, codeFieldsFor, fillCode, takesCode } from './content/codeFields';
 import {
   fill,
   holdsValue,
@@ -67,6 +73,7 @@ import type { Problem } from './shared/client';
 import { ext } from './shared/ext';
 import { changeProblem, type Key, saveProblem, t } from './shared/i18n';
 import {
+  type CodeReply,
   type FillReply,
   type LoginsReply,
   type PendingSaveReply,
@@ -119,6 +126,7 @@ const NOT_FILLED: Partial<Record<Problem, Key>> = {
   expired: 'fillExpired',
   busy: 'fillBusy',
   tooMany: 'fillTooMany',
+  outdatedApp: 'updateApp',
 };
 
 function send<T>(message: ToBackground): Promise<T | null> {
@@ -126,7 +134,8 @@ function send<T>(message: ToBackground): Promise<T | null> {
 }
 
 function start(): void {
-  let active: { input: HTMLInputElement; fields: LoginFields } | null = null;
+  /** The field the menu is for, and what goes there: a login, or a 2FA code. */
+  let active: { input: HTMLInputElement; into: LoginFields | CodeFields } | null = null;
   /** Bumped when the user types: a menu asked for before then stays closed. */
   let keystrokes = 0;
   let lastCapture = { at: 0, key: '' };
@@ -300,19 +309,22 @@ function start(): void {
   }
 
   /**
-   * Shows the logins for `input`'s form. Unless the user asked with Down
-   * Arrow (`asked`), not over a password already there: the user, the page
-   * or the browser filled it.
+   * Shows the logins for `input`'s form, or those with 2FA for a field that
+   * takes a code. Unless the user asked with Down Arrow (`asked`), not over
+   * a password or a code already there: the user, the page or the browser
+   * filled it.
    */
   async function offer(input: HTMLInputElement, asked = false): Promise<void> {
-    const fields = loginFieldsFor(input);
-    if (!fields || (!asked && holdsValue(fields.password))) {
+    const into = fieldsFor(input);
+    const held = into && ('inputs' in into ? into.inputs : [into.password]).some(holdsValue);
+    if (!into || (!asked && held)) {
       menu.hide();
       return;
     }
-    active = { input, fields };
+    active = { input, into };
+    const forCode = 'inputs' in into;
     const typedBefore = keystrokes;
-    const reply = await send<LoginsReply>({ kind: 'logins' });
+    const reply = await send<LoginsReply>({ kind: forCode ? 'codeLogins' : 'logins' });
     if (document.activeElement !== input || active?.input !== input || keystrokes !== typedBefore)
       return;
     // A field the page focused without scrolling to it is out of sight.
@@ -322,14 +334,15 @@ function start(): void {
     }
     // The vault is open: nothing more to wait for on this field.
     if (reply?.state === 'ready' && unlocking?.input === input) stopUnlocking();
-    if (reply?.state === 'ready' && reply.logins.length > 0)
-      menu.showLogins(input, forUsername(reply.logins, fields.username?.value ?? ''));
-    else if (
+    if (reply?.state === 'ready' && reply.logins.length > 0) {
+      if (forCode) menu.showCodes(input, reply.logins);
+      else menu.showLogins(input, forUsername(reply.logins, into.username?.value ?? ''));
+    } else if (
       (reply?.state === 'locked' ||
         reply?.state === 'notRunning' ||
         reply?.state === 'disconnected' ||
         reply?.state === 'otherVault') &&
-      (fields.password || isSignInStep(input))
+      (forCode ? into.sure : into.password || isSignInStep(input))
     )
       menu.showState(input, reply.state);
     else menu.hide();
@@ -392,22 +405,21 @@ function start(): void {
   async function pick(entryId: string): Promise<void> {
     const current = active;
     if (!current) return;
-    // The app asks the user before a login first fills a page: say where.
-    const slow = setTimeout(
-      () => menu.showNotice(current.input, t('fillConfirm'), 'waiting'),
-      CONFIRM_NOTICE_AFTER,
-    );
-    const reply = await send<FillReply>({ kind: 'fill', entryId });
-    clearTimeout(slow);
-    if (!reply?.ok) {
-      const why = reply ? NOT_FILLED[reply.problem] : undefined;
-      const state = reply ? MENU_STATE[reply.problem] : undefined;
-      if (state) menu.showState(current.input, state);
-      else if (why) showNotice(current.input, t(why));
-      else menu.hide();
+    const { input, into } = current;
+    if ('inputs' in into) {
+      const reply = await answered(input, send<CodeReply>({ kind: 'code', entryId }));
+      if (!reply) return;
+      if (!takesCode(into, reply.code)) {
+        showNotice(input, t('codeDoesntFit'));
+        return;
+      }
+      menu.hide();
+      await fillCode(into, reply.code);
       return;
     }
-    const { username, password } = current.fields;
+    const reply = await answered(input, send<FillReply>({ kind: 'fill', entryId }));
+    if (!reply) return;
+    const { username, password } = into;
     if (username && reply.username) fill(username, reply.username);
     if (password) {
       fill(password, reply.password);
@@ -417,6 +429,31 @@ function start(): void {
     }
     menu.hide();
     (password ?? username)?.focus();
+  }
+
+  /**
+   * The app's answer to a pick on `input`, if it is a yes. It asks the user
+   * before a login first fills a page: the menu says where to answer, and
+   * why nothing was filled.
+   */
+  async function answered<R extends { ok: true } | { ok: false; problem: Problem }>(
+    input: HTMLInputElement,
+    asking: Promise<R | null>,
+  ): Promise<Extract<R, { ok: true }> | null> {
+    const slow = setTimeout(
+      () => menu.showNotice(input, t('fillConfirm'), 'waiting'),
+      CONFIRM_NOTICE_AFTER,
+    );
+    const reply = await asking;
+    clearTimeout(slow);
+    if (reply?.ok) return reply as Extract<R, { ok: true }>;
+    const problem = (reply as { problem?: Problem } | null)?.problem;
+    const why = problem && NOT_FILLED[problem];
+    const state = problem && MENU_STATE[problem];
+    if (state) menu.showState(input, state);
+    else if (why) showNotice(input, t(why));
+    else menu.hide();
+    return null;
   }
 
   let notices = 0;
@@ -668,6 +705,16 @@ function start(): void {
 
   void offerSave();
   lookForFailedSignIn(SIGN_IN_LOOKS_ON_LOAD);
+}
+
+/**
+ * What goes into `input`: a 2FA code, or a login. A field that only may be
+ * for a code, and is one of a login form's, is the login's.
+ */
+function fieldsFor(input: HTMLInputElement): LoginFields | CodeFields | null {
+  const code = codeFieldsFor(input);
+  if (code?.sure) return code;
+  return loginFieldsFor(input) ?? code;
 }
 
 /** Whether `button` is close to `field`: within the few boxes around it. */

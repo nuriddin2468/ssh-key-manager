@@ -90,6 +90,22 @@ impl Fake {
         lock(&self.vault).as_mut().unwrap().set_ask_before_fill(ask);
     }
 
+    /// A login with a 2FA secret.
+    fn add_with_otp(&self, title: &str, username: &str, url: &str, otp: &str) -> String {
+        lock(&self.vault)
+            .as_mut()
+            .unwrap()
+            .add_entry(&EntryInput {
+                title: title.into(),
+                username: username.into(),
+                password: Some(SecretString::from("hunter2")),
+                url: url.into(),
+                otp: Some(SecretString::from(otp)),
+                ..EntryInput::default()
+            })
+            .unwrap()
+    }
+
     fn add(&self, title: &str, username: &str, url: &str, password: &str) -> String {
         lock(&self.vault)
             .as_mut()
@@ -784,8 +800,8 @@ fn logins_and_fills_stay_on_their_site() {
     assert_eq!(
         logins,
         json!({ "logins": [
-            { "id": github, "title": "GitHub", "username": "octo", "exact": true },
-            { "id": gist, "title": "Gist", "username": "octo2", "exact": false },
+            { "id": github, "title": "GitHub", "username": "octo", "exact": true, "otp": false },
+            { "id": gist, "title": "Gist", "username": "octo2", "exact": false, "otp": false },
         ] })
     );
     let none = extension.ask(
@@ -1057,6 +1073,7 @@ fn a_fill_is_asked_about_once_per_page_and_session() {
             title: "GitHub".into(),
             username: "octo".into(),
             site: "github.com".into(),
+            otp: false,
             whole_browser: false,
         }
     );
@@ -1093,6 +1110,154 @@ fn a_fill_is_asked_about_once_per_page_and_session() {
     assert_eq!(env.prompts(), 3);
 }
 
+const OTP: &str = "JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP";
+
+fn code(
+    extension: &Extension,
+    broker: &Broker,
+    env: &Fake,
+    origin: &str,
+    id: &str,
+    ask: bool,
+) -> Value {
+    extension.ask(
+        broker,
+        env,
+        &json!({ "code": { "origin": origin, "entryId": id, "ask": ask } }),
+    )
+}
+
+/// The answer is a code, and nothing but a code.
+fn assert_is_code(reply: &Value) {
+    let digits = reply["code"].as_str().unwrap_or_default();
+    assert!(
+        digits.len() == 6 && digits.chars().all(|c| c.is_ascii_digit()),
+        "{reply}"
+    );
+    assert!(reply["validFor"].as_u64().unwrap() <= 30, "{reply}");
+    assert_eq!(reply["period"], 30);
+    assert_eq!(
+        reply.as_object().unwrap().len(),
+        3,
+        "the secret stays: {reply}"
+    );
+}
+
+#[test]
+fn one_yes_covers_a_login_and_its_2fa_code() {
+    let (broker, env, extension) = paired();
+    let page = "https://github.com";
+    let github = env.add_with_otp("GitHub", "octo", page, OTP);
+
+    // The password first: the question says that the code goes with it.
+    fill(&extension, &broker, &env, page, &github);
+    assert!(lock(&env.prompts)[0].otp);
+    assert_is_code(&code(&extension, &broker, &env, page, &github, true));
+    assert_eq!(env.prompts(), 1);
+
+    // After the session, the code first: the same yes covers the password.
+    env.end_session();
+    assert_is_code(&code(&extension, &broker, &env, page, &github, true));
+    assert_eq!(env.prompts(), 2);
+    assert_eq!(
+        fill(&extension, &broker, &env, page, &github)["password"],
+        "hunter2"
+    );
+    assert_eq!(env.prompts(), 2);
+
+    // A no gives neither.
+    env.end_session();
+    *lock(&env.answers) = Some(false);
+    assert_eq!(
+        code(&extension, &broker, &env, page, &github, true),
+        error("denied")
+    );
+}
+
+#[test]
+fn a_code_shown_without_asking_needs_an_earlier_yes() {
+    let (broker, env, extension) = paired();
+    let page = "https://github.com";
+    let github = env.add_with_otp("GitHub", "octo", page, OTP);
+    let quiet = |env: &Fake| code(&extension, &broker, env, page, &github, false);
+
+    assert_eq!(quiet(&env), error("notAllowed"));
+    assert_eq!(env.prompts(), 0, "nobody was asked");
+    fill(&extension, &broker, &env, page, &github);
+    assert_is_code(&quiet(&env));
+    // Not on another page of the site, nor once the session ended.
+    assert_eq!(
+        code(
+            &extension,
+            &broker,
+            &env,
+            "https://gist.github.com",
+            &github,
+            false
+        ),
+        error("notAllowed")
+    );
+    env.end_session();
+    assert_eq!(quiet(&env), error("notAllowed"));
+
+    // Asked once after each unlock: a yes to the browser, until it locks.
+    env.set_ask(AskBeforeFill::OnceAfterUnlock);
+    assert_eq!(quiet(&env), error("notAllowed"));
+    fill(&extension, &broker, &env, page, &github);
+    assert_is_code(&quiet(&env));
+    env.relock();
+    assert_eq!(quiet(&env), error("notAllowed"));
+
+    env.set_ask(AskBeforeFill::Never);
+    assert_is_code(&quiet(&env));
+    // A level set back to asking forgets it all.
+    env.set_ask(AskBeforeFill::EachLogin);
+    assert_eq!(quiet(&env), error("notAllowed"));
+}
+
+#[test]
+fn codes_stay_on_their_site_and_need_a_2fa_secret() {
+    let (broker, env, extension) = paired();
+    env.set_ask(AskBeforeFill::Never);
+    let page = "https://github.com";
+    let github = env.add_with_otp("GitHub", "octo", page, OTP);
+    let plain = env.add("Plain", "octo", page, "pw");
+
+    let logins = extension.ask(&broker, &env, &json!({ "logins": { "origin": page } }));
+    let otp: Vec<bool> = logins["logins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|login| login["otp"].as_bool().unwrap())
+        .collect();
+    assert_eq!(otp, [true, false]);
+
+    for (origin, id) in [
+        ("https://github.com.evil.io", &github),
+        ("http://github.com", &github),
+        (page, &plain),
+    ] {
+        for ask in [true, false] {
+            assert_eq!(
+                code(&extension, &broker, &env, origin, id, ask),
+                error("notFound"),
+                "{origin}"
+            );
+        }
+    }
+    assert_eq!(
+        code(&extension, &broker, &env, "null", &github, true),
+        error("invalid")
+    );
+    // Nobody is asked about a code there isn't.
+    env.set_ask(AskBeforeFill::EachLogin);
+    assert_eq!(
+        code(&extension, &broker, &env, page, &plain, true),
+        error("notFound")
+    );
+    assert_eq!(env.prompts(), 0);
+}
+
 /// A second browser paired with `broker`'s vault.
 fn pair_another(broker: &Arc<Broker>, env: &Arc<Fake>) -> Extension {
     let mut firefox = Extension::named("dGVzdC1jbGllbnQtaWQtMDI", "Firefox");
@@ -1122,6 +1287,7 @@ fn asked_once_after_unlock_a_yes_covers_the_browser_for_the_session() {
             title: "GitHub".into(),
             username: "octo".into(),
             site: "github.com".into(),
+            otp: false,
             whole_browser: true,
         }
     );

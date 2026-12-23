@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const client = vi.hoisted(() => ({ request: vi.fn(), changeLogin: vi.fn() }));
+const client = vi.hoisted(() => ({ request: vi.fn(), changeLogin: vi.fn(), codeFor: vi.fn() }));
 vi.mock('./shared/client', () => client);
 const ext = vi.hoisted(() => ({
   runtime: { sendMessage: vi.fn(async () => null) },
@@ -77,6 +77,36 @@ describe("the site's logins", () => {
       ['alice', 'Bank'],
       ['Bank (old)', 'No username'],
     ]);
+  });
+
+  it('have their 2FA code under them, asked for one after another without a question', async () => {
+    const logins = [
+      ...LOGINS.map((login) => ({ ...login, otp: true })),
+      { id: 'e3', title: 'Plain', username: 'carol', exact: true, otp: false },
+    ];
+    client.request.mockResolvedValue({ ok: true, value: { logins } });
+    client.codeFor.mockImplementation(async (_origin: string, id: string) =>
+      id === 'e1'
+        ? { ok: true, value: { code: '123456', validFor: 20, period: 30 } }
+        : { ok: false, problem: 'notAllowed' },
+    );
+    const section = await shown();
+    const rows = [...section.querySelectorAll('li.login')];
+    expect(rows.map((row) => row.querySelector('.login-code')?.textContent ?? null)).toEqual([
+      '2FA code for “Bank” (alice)123 45620Copy',
+      'Show 2FA code',
+      null,
+    ]);
+    expect(client.codeFor.mock.calls).toEqual([
+      ['https://bank.example', 'e1', false],
+      ['https://bank.example', 'e2', false],
+    ]);
+    // Back from the form, the code is there again.
+    buttonNamed(section, 'Edit “Bank” (alice)').click();
+    expect(section.querySelector('.digits')).toBeNull();
+    buttonNamed(section, 'Cancel').click();
+    await settle();
+    expect(section.querySelector('.digits')?.textContent).toBe('123 456');
   });
 
   it('send only what the user changed', async () => {

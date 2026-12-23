@@ -15,8 +15,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -124,6 +127,8 @@ class VaultSession(
      * did.
      */
     private val useRecoveryKey: (String) -> Boolean = { false },
+    /** Whether one waits, which the vault isn't under yet; asked while it is locked. */
+    private val newerKeyWaits: () -> Boolean = { false },
 ) {
     private val state = MutableStateFlow<VaultState>(VaultState.Loading)
     val vaultState: StateFlow<VaultState> = state.asStateFlow()
@@ -132,6 +137,14 @@ class VaultSession(
 
     /** Grows with every change saved, for screens to read the vault again. */
     val changes: StateFlow<Int> = changeCount.asStateFlow()
+
+    private val unused = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * Says that [LockAfter] passed without use, on the lock screen too: a
+     * secret typed there and left goes, as the open vault does.
+     */
+    val idle: SharedFlow<Unit> = unused.asSharedFlow()
 
     private val offered = MutableStateFlow<FingerprintOffer?>(null)
     val fingerprintOffer: StateFlow<FingerprintOffer?> = offered.asStateFlow()
@@ -177,7 +190,13 @@ class VaultSession(
         }
 
     /** Opens the vault with the master password; throws `CoreException`. */
-    suspend fun unlock(master: String) = openWith(master) { vault.unlock(master) }
+    suspend fun unlock(master: String) =
+        try {
+            openWith(master) { vault.unlock(master) }
+        } catch (error: CoreException) {
+            refreshRecoveryOnly()
+            throw error
+        }
 
     /**
      * Opens the vault with its recovery key and makes `newMaster` this
@@ -196,11 +215,13 @@ class VaultSession(
             // One that doesn't go through leaves the vault as it is, open: the
             // next unlock tries again.
             val switched = runCatching { useRecoveryKey(master) }.getOrDefault(false)
-            val wentOff = switched && runCatching { fingerprint.forgetGoneSlot() }.getOrDefault(false)
+            // It goes with the recovery key before, and with a key slots file
+            // that was lost.
+            val wentOff = runCatching { fingerprint.forgetGoneSlot() }.getOrDefault(false)
             opened(
                 offer =
                     when {
-                        wentOff -> FingerprintOffer.NEW_KEY
+                        switched && wentOff -> FingerprintOffer.NEW_KEY
                         changed -> FingerprintOffer.AGAIN
                         else -> FingerprintOffer.NEW
                     },
@@ -208,6 +229,12 @@ class VaultSession(
             // The user's other devices are to hear which key it is under.
             if (switched) onChange()
         }
+
+    /**
+     * Whether a newer recovery key waits for the master password: the one
+     * before it is what opens the vault.
+     */
+    suspend fun newerKeyWaits(): Boolean = withContext(vaultThread) { newerKeyWaits.invoke() }
 
     /**
      * Opens the vault after a fingerprint, if fingerprint unlock may now.
@@ -226,6 +253,9 @@ class VaultSession(
             fingerprint.unlock(prompter, text)
         } catch (error: FingerprintException) {
             refreshLocked()
+            throw error
+        } catch (error: CoreException) {
+            refreshRecoveryOnly()
             throw error
         }
         withContext(vaultThread) { opened(offer = null) }
@@ -326,9 +356,11 @@ class VaultSession(
         return null
     }
 
-    /** Locks if [LockAfter] has passed since the last use. */
+    /** Locks if [LockAfter] has passed since the last use, and says that it has ([idle]). */
     fun lockIfDue() {
-        if (state.value is VaultState.Unlocked && autoLock.isDue(settings.lockAfter)) lock(LockReason.IDLE)
+        if (!autoLock.isDue(settings.lockAfter)) return
+        if (state.value is VaultState.Unlocked) lock(LockReason.IDLE)
+        unused.tryEmit(Unit)
     }
 
     /** A job a moment after the vault is due to lock, so that it is due when the job runs. */
@@ -338,6 +370,15 @@ class VaultSession(
     private fun refreshLocked() {
         state.update { current ->
             if (current is VaultState.Locked) current.copy(fingerprint = fingerprintState(vaultId)) else current
+        }
+    }
+
+    /** After the vault didn't open: whether that is because its key slots file went. */
+    private suspend fun refreshRecoveryOnly() {
+        val info = withContext(vaultThread) { runCatching { vault.info() }.getOrNull() } ?: return
+        if (info.status != VaultStatus.LOCKED) return
+        state.update { current ->
+            if (current is VaultState.Locked) current.copy(recoveryOnly = !info.hasMasterPassword) else current
         }
     }
 

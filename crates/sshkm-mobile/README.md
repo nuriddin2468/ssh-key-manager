@@ -28,9 +28,11 @@ as a new computer does (`Vault::join`). Until it is unlocked nothing but
 | Kotlin | What it does |
 |---|---|
 | `PhoneVault(folder)` | The vault in `folder`; reads nothing yet. |
-| `info()` | `VaultInfo(status, vaultId, deviceSlots)`: `MISSING`, `RECEIVED` (waiting for the master password), `LOCKED`, `UNLOCKED`. |
+| `info()` | `VaultInfo(status, vaultId, hasMasterPassword, deviceSlots)`: `MISSING`, `RECEIVED` (waiting for the master password), `LOCKED`, `UNLOCKED`. Without `hasMasterPassword` only the recovery key opens a vault. |
 | `setMasterPassword(master)` | Writes the received vault with this phone's master password and opens it. |
 | `unlock(master)` | Opens it; wrong passwords in a row wait (`TOO_MANY_ATTEMPTS`), as on computers. |
+| `recover(recoveryKey, newMaster)` | Opens it with the recovery key, and `newMaster` is this phone's master password from then on; the same wait after wrong keys. |
+| `newerRecoveryKeyWaits(folder)` | Whether a newer one waits for the master password: until then the one before opens the vault. |
 | `unlockWithDevice(slotId, key)` | Opens it with the fingerprint slot's 32-byte key, which the app unwrapped with Keystore. The key is wiped on the Rust side. |
 | `lock()`, `isUnlocked()` | Drops the open vault (database and secret) from memory. |
 | `verifyMasterPassword(master)` | Checks it without changing anything. |
@@ -47,6 +49,7 @@ as a new computer does (`Vault::join`). Until it is unlocked nothing but
 | `environment(id)` | `EnvironmentDetail(environment, project, notes, variables)`: each `EnvVariableInfo` with its flags (`secret`, `empty`, `sharedBy`: how many environments outside the recycle bin use its shared value, `unresolved`: its shared value can't be used) and note, no value. `NOT_FOUND` for one in the recycle bin. |
 | `envValue(id, name)` | One variable's value, a shared one's resolved, when the user shows or copies it. |
 | `receiveTestVault(scratch)` | **Debug builds only** (the `test-vault` feature): a made-up vault, received as if a computer had sent it, with logins, projects and environments. |
+| `testVaultRecoveryKey()` | **Debug builds only** (the `test-vault` feature): the open vault's recovery key, for a test to open it with. |
 
 A change that fails, in the core or when saving, leaves the vault in memory
 as it is on disk. Records holding a secret (`LoginInput`, `OtpCode`,

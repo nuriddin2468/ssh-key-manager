@@ -16,6 +16,7 @@ import dev.sshkeymanager.android.ui.components.newMasterProblem
 import dev.sshkeymanager.android.ui.coreCode
 import dev.sshkeymanager.android.ui.messageFor
 import dev.sshkeymanager.android.vault.VaultSession
+import dev.sshkeymanager.android.vault.VaultState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,19 +45,26 @@ data class UnlockState(
 /**
  * The lock screen: the master password, or the fingerprint when fingerprint
  * unlock may open the vault, or the recovery key. What is typed lives here
- * only until the vault opens or the screen goes.
+ * only until the vault opens, here or in another screen, the app goes unused
+ * for a while ([VaultSession.idle]) or the screen goes.
  */
 class UnlockViewModel(private val session: VaultSession, private val tools: PasswordTools) : ViewModel() {
     val password = TextFieldState()
     val recoveryKey = TextFieldState()
     val newMaster = TextFieldState()
     val repeat = TextFieldState()
+    private val fields = listOf(password, recoveryKey, newMaster, repeat)
 
     /** The master password that was right when the vault's files didn't go together. */
     private var right: String? = null
 
     private val state = MutableStateFlow(UnlockState())
     val uiState: StateFlow<UnlockState> = state.asStateFlow()
+
+    init {
+        viewModelScope.launch { session.vaultState.collect { if (it is VaultState.Unlocked) startOver() } }
+        viewModelScope.launch { session.idle.collect { if (typed() && !state.value.busy) startOver() } }
+    }
 
     /** zxcvbn's score of what is typed, 0 to 4. */
     fun strength(password: CharSequence): Int = if (password.isEmpty()) 0 else tools.strength(password.toString())
@@ -69,8 +77,13 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
         viewModelScope.launch {
             try {
                 session.unlock(typed)
-                opened()
+                startOver()
             } catch (failure: Exception) {
+                // The form for the recovery key says it, in this one's place.
+                if ((session.vaultState.value as? VaultState.Locked)?.recoveryOnly == true) {
+                    startOver()
+                    return@launch
+                }
                 val mismatch = failure.coreCode == ErrorCode.KEYS_MISMATCH
                 if (mismatch) right = typed
                 state.value = UnlockState(error = UiText.Res(messageFor(failure)), mismatch = mismatch)
@@ -115,9 +128,7 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
 
     /** Back to the master password; what was typed goes. */
     fun useMasterPassword() {
-        if (state.value.busy) return
-        wipe()
-        state.value = UnlockState()
+        if (!state.value.busy) startOver()
     }
 
     /** Opens the vault with the recovery key typed, as `recovery` asked for it. */
@@ -140,23 +151,31 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
         viewModelScope.launch {
             try {
                 session.recover(key, master)
-                opened()
+                startOver()
             } catch (failure: Exception) {
                 val wrong = failure.coreCode == ErrorCode.WRONG_PASSPHRASE
-                val text = if (wrong) R.string.error_wrong_recovery else messageFor(failure)
+                val text =
+                    when {
+                        !wrong -> messageFor(failure)
+                        session.newerKeyWaits() -> R.string.error_newer_recovery
+                        else -> R.string.error_wrong_recovery
+                    }
                 state.value = UnlockState(recovery = recovery, error = UiText.Res(text), wrongKey = wrong)
             }
         }
     }
 
-    private fun opened() {
+    /** Asks for the master password again, with nothing typed. */
+    private fun startOver() {
         wipe()
         state.value = UnlockState()
     }
 
+    private fun typed() = right != null || fields.any { it.text.isNotEmpty() }
+
     private fun wipe() {
         right = null
-        listOf(password, recoveryKey, newMaster, repeat).forEach { it.clearText() }
+        fields.forEach { it.clearText() }
     }
 
     override fun onCleared() = wipe()

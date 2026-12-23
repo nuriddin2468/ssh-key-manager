@@ -103,12 +103,18 @@ fn a_forgotten_master_password_doesnt_keep_the_phone_from_a_new_recovery_key() {
         .vault
         .read(|vault| Ok(vault.share_secret()))
         .unwrap();
+    let newer = || {
+        let folder = pair.phone.folder.to_str().unwrap();
+        pair.phone.vault.newer_recovery_key_waits(folder)
+    };
     let new = renew(&pair.computer);
+    assert!(!newer());
     sync_both(&pair);
     assert!(waits(&pair.phone));
     pair.phone.vault.lock();
 
     // Its vault is still under the one before.
+    assert!(newer());
     let open = |key: &SecretString| {
         pair.phone
             .vault
@@ -121,6 +127,7 @@ fn a_forgotten_master_password_doesnt_keep_the_phone_from_a_new_recovery_key() {
     assert!(is_under(&pair.phone, &new));
 
     pair.phone.vault.lock();
+    assert!(!newer());
     assert!(open(&old).is_err());
     pair.phone.vault.unlock("new master".into()).unwrap();
 }

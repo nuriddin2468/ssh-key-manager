@@ -193,6 +193,12 @@ pub fn waits(data_dir: &Path, vault: &Vault) -> bool {
     vault.recovery_unsettled() || Kept::load(data_dir).waiting.is_some()
 }
 
+/// Whether a newer recovery key waits in `data_dir` for the master password:
+/// the vault, which may be locked, is still under the one before.
+pub fn newer_waits(data_dir: &Path) -> bool {
+    Kept::load(data_dir).waiting.is_some()
+}
+
 /// The recovery key this device's vault went over to, until the user has
 /// read that ([`forget_switch`]).
 pub fn last_switch(data_dir: &Path) -> Option<RecoverySwitch> {

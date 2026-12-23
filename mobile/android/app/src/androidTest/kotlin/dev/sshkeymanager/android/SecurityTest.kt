@@ -2,6 +2,7 @@ package dev.sshkeymanager.android
 
 import android.app.KeyguardManager
 import android.app.job.JobScheduler
+import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
@@ -10,27 +11,38 @@ import android.security.keystore.KeyProperties
 import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import androidx.activity.compose.setContent
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.percentOffset
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import dev.sshkeymanager.android.biometric.Availability
 import dev.sshkeymanager.android.biometric.KeystoreDeviceKeys
 import dev.sshkeymanager.android.clipboard.SecretClipboard
-import dev.sshkeymanager.android.ui.components.NoKeyboardLearning
-import dev.sshkeymanager.android.ui.components.RecoveryKeyField
 import dev.sshkeymanager.android.vault.Deadline
 import dev.sshkeymanager.android.vault.VaultState
+import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.SecretKey
@@ -107,29 +119,83 @@ class SecurityTest {
         assertEquals("•".repeat(7), text)
     }
 
+    /** Sets the master password and locks the vault: the lock screen's recovery form. */
+    private fun toRecovery() {
+        toSetup()
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[0].performTextInput("master password")
+        fields[1].performTextInput("master password")
+        compose.onNodeWithText(string(R.string.setup_action)).performScrollTo().performClick()
+        compose.waitUntil(30_000) { app.graph.session.vaultState.value == VaultState.Unlocked }
+        compose.runOnUiThread { app.graph.session.lock() }
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(string(R.string.unlock_forgot)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(string(R.string.unlock_forgot)).performScrollTo().performClick()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun theRecoveryKeysFieldIsASecretOneToo() {
-        compose.runOnUiThread {
-            compose.activity.setContent {
-                val key = rememberTextFieldState()
-                NoKeyboardLearning(onInput = {}) {
-                    RecoveryKeyField(key, isError = false, enabled = true, imeAction = ImeAction.Next)
-                }
-            }
-        }
-        val field = compose.onNode(hasSetTextAction())
+        toRecovery()
+        val field = compose.onAllNodes(hasSetTextAction()).onFirst()
         field.performClick()
         compose.waitForIdle()
         val info = focusedEditorInfo()
+        assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
         assertEquals(InputType.TYPE_TEXT_VARIATION_PASSWORD, info.inputType and InputType.TYPE_MASK_VARIATION)
         assertTrue(info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
         assertTrue(info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT == 0)
         assertEquals(EditorInfo.IME_ACTION_NEXT, info.imeOptions and EditorInfo.IME_MASK_ACTION)
         assertTrue(info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0)
         assertEquals("en", info.hintLocales?.get(0)?.language)
+
         field.performTextInput("ABCD-EFGH")
         val text = field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
         assertEquals("•".repeat(9), text)
+        // Nothing is copied or cut out of it: from the menu of selected text,
+        // with a physical keyboard's keys, or by accessibility services.
+        val manager = app.getSystemService(ClipboardManager::class.java)
+        compose.runOnUiThread { manager.setPrimaryClip(ClipData.newPlainText("before", "before")) }
+        // On the text, at the field's start.
+        field.performTouchInput { longClick(percentOffset(0.15f, 0.5f)) }
+        compose.waitForIdle()
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        assertNotNull("no menu", device.wait(Until.findObject(By.text(app.getString(android.R.string.selectAll))), 5_000))
+        for (copy in listOf(android.R.string.copy, android.R.string.cut)) {
+            assertNull(device.findObject(By.text(app.getString(copy))))
+        }
+        field.performKeyInput {
+            for (key in listOf(Key.C, Key.X, Key.Insert, Key.NumPadInsert)) {
+                withKeyDown(Key.CtrlLeft) {
+                    pressKey(Key.A)
+                    pressKey(key)
+                }
+            }
+            pressKey(Key.Copy)
+            pressKey(Key.Cut)
+        }
+        field.performSemanticsAction(SemanticsActions.CopyText)
+        field.performSemanticsAction(SemanticsActions.CutText)
+        compose.waitForIdle()
+        assertEquals("•".repeat(9), field.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+        compose.runOnUiThread { assertEquals("before", manager.primaryClip?.getItemAt(0)?.text?.toString()) }
+    }
+
+    @Test
+    fun aVaultWithoutItsKeySlotsAsksForTheRecoveryKeyAtOnce() {
+        toRecovery()
+        val keys = File(AppGraph.vaultFolder(app), "vault.keys")
+        compose.waitUntil(5_000) { !app.graph.vault.isUnlocked() }
+        keys.writeText("cut sho")
+        compose.onNodeWithText(string(R.string.unlock_use_master)).performScrollTo().performClick()
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("master password")
+        compose.onNodeWithText(string(R.string.unlock_action)).performClick()
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithText(string(R.string.recover_body_only)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithText(string(R.string.unlock_use_master)).assertCountEquals(0)
+        compose.onAllNodesWithText(string(R.string.error_other)).assertCountEquals(0)
     }
 
     @Test

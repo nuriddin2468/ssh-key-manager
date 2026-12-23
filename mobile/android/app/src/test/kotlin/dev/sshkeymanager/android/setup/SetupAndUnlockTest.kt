@@ -115,6 +115,66 @@ class SetupAndUnlockTest {
         }
 
     @Test
+    fun `what was typed goes once the vault opens elsewhere or the app goes unused`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            val model = UnlockViewModel(f.session, Tools)
+            fun type() {
+                model.useRecoveryKey()
+                listOf(model.recoveryKey, model.newMaster, model.repeat).forEach { it.setTextAndPlaceCursorAtEnd("typed") }
+            }
+            // Unused, with nothing typed: the form stays, for the key to be fetched.
+            model.useRecoveryKey()
+            f.clock.now += f.settings.lockAfter.millis
+            f.session.lockIfDue()
+            assertEquals(Recovery.NEW_MASTER, model.uiState.value.recovery)
+
+            type()
+            f.session.touch()
+            f.session.lockIfDue()
+            assertEquals("typed", model.recoveryKey.text.toString())
+            f.clock.now += f.settings.lockAfter.millis
+            f.session.lockIfDue()
+            assertEquals(List(4) { "" }, model.typed())
+            assertEquals(UnlockState(), model.uiState.value)
+
+            // As the lock screen over another app does, for autofill.
+            type()
+            f.session.unlock("master")
+            assertEquals(List(4) { "" }, model.typed())
+            assertEquals(UnlockState(), model.uiState.value)
+        }
+
+    @Test
+    fun `a newer recovery key that waits points to the one before`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            f.newerKeyWaits = true
+            val model = UnlockViewModel(f.session, Tools)
+            model.recoveryKey.setTextAndPlaceCursorAtEnd("newer key")
+            model.newMaster.setTextAndPlaceCursorAtEnd("new")
+            model.repeat.setTextAndPlaceCursorAtEnd("new")
+            model.recover(Recovery.NEW_MASTER)
+            assertEquals(UiText.Res(R.string.error_newer_recovery), model.uiState.value.error)
+            assertEquals(true, model.uiState.value.wrongKey)
+        }
+
+    @Test
+    fun `a key slots file lost meanwhile asks for the recovery key without an error`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            f.vault.hasMasterPassword = false
+            val model = UnlockViewModel(f.session, Tools)
+            model.password.setTextAndPlaceCursorAtEnd("master")
+            model.unlock()
+            assertEquals(true, (f.session.vaultState.value as VaultState.Locked).recoveryOnly)
+            assertEquals(UnlockState(), model.uiState.value)
+        }
+
+    @Test
     fun `files that don't go together need the recovery key alone`() =
         runTest(main.dispatcher) {
             val f = fixture(VaultStatus.LOCKED)

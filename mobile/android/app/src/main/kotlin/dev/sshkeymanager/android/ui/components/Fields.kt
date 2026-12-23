@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -28,12 +30,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.copyText
+import androidx.compose.ui.semantics.cutText
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -244,9 +252,11 @@ fun newMasterProblem(master: TextFieldState, repeat: TextFieldState): Int? =
 /**
  * The vault's recovery key: shown while it is typed, over as many lines as
  * it takes, to be compared with the copy the user kept. Otherwise as
- * [SecretField]: a password keyboard, no suggestions, dots for
- * accessibility services. The keyboard is asked for Latin letters, which a
- * key is made of: Cyrillic ones that look the same don't open the vault.
+ * [SecretField]: a password keyboard, no suggestions, nothing to copy out of
+ * it, dots for accessibility services. The keyboard is asked for Latin
+ * letters, which a key is made of: Cyrillic ones that look the same don't
+ * open the vault. Not for capitals: a key goes in any case, but a KeePass
+ * file's password, which opens a vault brought from one, doesn't.
  */
 @Composable
 fun RecoveryKeyField(
@@ -260,9 +270,10 @@ fun RecoveryKeyField(
     OutlinedTextField(
         state = state,
         modifier =
-            Modifier.fillMaxWidth().semantics {
-                editableText = AnnotatedString(MASK.repeat(state.text.length))
-            },
+            Modifier
+                .fillMaxWidth()
+                .nothingToCopy(state)
+                .semantics { editableText = AnnotatedString(MASK.repeat(state.text.length)) },
         enabled = enabled,
         textStyle = style,
         label = { Text(stringResource(R.string.field_recovery_key)) },
@@ -270,7 +281,6 @@ fun RecoveryKeyField(
         isError = isError,
         keyboardOptions =
             KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
                 keyboardType = KeyboardType.Password,
                 autoCorrectEnabled = false,
                 imeAction = imeAction,
@@ -280,6 +290,27 @@ fun RecoveryKeyField(
         lineLimits = TextFieldLineLimits.MultiLine(),
     )
 }
+
+/**
+ * Keeps what a field shows from being copied or cut out of it, as Compose
+ * does for its secure fields, which have one line only: from the menu of
+ * selected text (and what other apps add to it), with keys, and by
+ * accessibility services.
+ */
+private fun Modifier.nothingToCopy(state: TextFieldState): Modifier =
+    filterTextContextMenuComponents { it.key == TextContextMenuKeys.PasteKey || it.key == TextContextMenuKeys.SelectAllKey }
+        .onPreviewKeyEvent { event ->
+            when (event.key) {
+                Key.Copy, Key.Cut -> true
+                Key.C, Key.X, Key.Insert, Key.NumPadInsert -> event.isCtrlPressed
+                else -> false
+            }
+        }.semantics {
+            if (!state.selection.collapsed) {
+                copyText { false }
+                cutText { false }
+            }
+        }
 
 /** A plain field of an entry: title, user name, website, notes. */
 @Composable

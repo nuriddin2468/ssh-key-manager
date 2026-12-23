@@ -92,15 +92,16 @@ impl Gate {
 
 /// Runs a check of the master password, the recovery key or a KeePass
 /// file's password through the [gate](self) of this process.
-#[cfg(not(test))]
+#[cfg(not(any(test, feature = "cheap-kdf")))]
 pub(crate) fn attempt<T>(check: impl FnOnce() -> Result<T>) -> Result<T> {
     static GATE: Gate = Gate::new();
     GATE.attempt(Instant::now, check)
 }
 
-/// This crate's tests try wrong passwords on many threads at once: each
-/// test thread keeps its own count, so they don't hold each other up.
-#[cfg(test)]
+/// Tests, this crate's and those of the crates that turn `cheap-kdf` on for
+/// theirs, try wrong passwords on many threads at once: each test thread
+/// keeps its own count, so they don't hold each other up.
+#[cfg(any(test, feature = "cheap-kdf"))]
 pub(crate) fn attempt<T>(check: impl FnOnce() -> Result<T>) -> Result<T> {
     thread_local! {
         static GATE: Gate = const { Gate::new() };

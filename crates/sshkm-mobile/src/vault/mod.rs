@@ -293,6 +293,13 @@ impl PhoneVault {
             .is_some_and(|vault| recovery::waits(Path::new(folder), vault))
     }
 
+    /// Whether a newer recovery key waits in `folder` (as in
+    /// [`Self::recovery_waits`]), also while the vault is locked: it then
+    /// opens only with the one before.
+    pub fn newer_recovery_key_waits(&self, folder: &str) -> bool {
+        recovery::newer_waits(Path::new(folder))
+    }
+
     /// Locks the vault: the open database and its secret are dropped from
     /// memory. Locking a locked vault does nothing.
     pub fn lock(&self) {

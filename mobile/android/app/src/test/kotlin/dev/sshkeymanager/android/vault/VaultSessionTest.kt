@@ -11,6 +11,7 @@ import dev.sshkeymanager.android.core.VaultStatus
 import dev.sshkeymanager.android.promptText
 import dev.sshkeymanager.android.FakePrompter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -421,6 +422,49 @@ class VaultSessionTest {
             assertEquals(FingerprintOffer.NEW_KEY, f.session.fingerprintOffer.value)
             assertNull(f.links.stored)
             assertEquals(changes + 1, f.changes)
+        }
+
+    @Test
+    fun `a lost key slots file takes the fingerprint's slot, which is offered again`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            assertEquals(1, f.keys.keys.size)
+            // While the app runs: known once the vault doesn't open.
+            f.vault.hasMasterPassword = false
+            assertFalse((f.session.vaultState.value as VaultState.Locked).recoveryOnly)
+            expectCode(ErrorCode.NOT_FOUND) { f.session.unlockWithFingerprint(FakePrompter(), promptText) }
+            assertTrue((f.session.vaultState.value as VaultState.Locked).recoveryOnly)
+            assertNotNull("the vault's trouble, not the fingerprint's", f.links.stored)
+
+            f.session.recover("recovery-key", "new master")
+            assertNull(f.links.stored)
+            assertEquals("its Keystore key goes", 0, f.keys.keys.size)
+            assertEquals(FingerprintOffer.NEW, f.session.fingerprintOffer.value)
+            f.session.enableFingerprint(FakePrompter(), promptText)
+            f.session.lock().join()
+            f.session.unlockWithFingerprint(FakePrompter(), promptText)
+        }
+
+    @Test
+    fun `the lock screen hears that the app went unused`() =
+        scope.runTest {
+            val f = fixture()
+            f.session.load()
+            var idle = 0
+            backgroundScope.launch { f.session.idle.collect { idle++ } }
+            runCurrent()
+            f.session.appForeground()
+            f.clock.now += f.settings.lockAfter.millis - 1
+            f.session.lockIfDue()
+            runCurrent()
+            assertEquals(0, idle)
+            f.session.touch()
+            f.session.appBackground()
+            f.clock.now += f.settings.lockAfter.millis
+            f.session.appForeground()
+            f.session.appBackground()
+            runCurrent()
+            assertEquals(1, idle)
         }
 
     @Test

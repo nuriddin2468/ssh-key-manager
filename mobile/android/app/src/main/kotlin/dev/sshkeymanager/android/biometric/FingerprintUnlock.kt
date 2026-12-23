@@ -68,7 +68,8 @@ class FingerprintException(val reason: Reason) : Exception(reason.name) {
  * after a fingerprint and hands it to the core, which opens the slot.
  *
  * It turns itself off only when what opens the slot is gone for good: the
- * Keystore key invalidated or missing, or the slot no longer in the vault.
+ * Keystore key invalidated or missing, or the slot no longer in the vault or
+ * holding another recovery key than the one it is under.
  * Any other failure (Keystore busy, the vault's files unreadable) is an
  * error, and fingerprint unlock stays on.
  *
@@ -222,14 +223,15 @@ class FingerprintUnlock(
     }
 
     /**
-     * After the open vault went over to another recovery key, which leaves no
-     * device slots: forgets this phone's if it is gone, to be offered again.
-     * Says whether it was. Blocking; called on `io`.
+     * After the vault was opened another way: forgets this phone's slot if the
+     * vault has it no more, to be offered again. A change to another recovery
+     * key leaves none, nor does a new key slots file in place of a lost one.
+     * Says whether it was gone. Blocking; called on `io`.
      */
     fun forgetGoneSlot(): Boolean {
         val link = links.link() ?: return false
         val info = vault.info()
-        if (info.vaultId != link.vaultId || link.slotId in info.deviceSlots) return false
+        if (info.vaultId == link.vaultId && link.slotId in info.deviceSlots) return false
         keys.delete(alias(link.vaultId))
         links.clearLink()
         links.offer = true

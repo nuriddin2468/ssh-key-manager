@@ -79,7 +79,7 @@ describe('browser autofill settings', () => {
     const select = await screen.findByRole('combobox', { name: 'Ask before filling' });
     expect(select).toHaveTextContent('Each new login and site');
     expect(select).toHaveAccessibleDescription(
-      /Asks the first time a browser fills each login on a site/,
+      /Asks once per login and site, for the password and 2FA code together/,
     );
   });
 
@@ -118,7 +118,7 @@ describe('browser autofill settings', () => {
     await waitFor(() => expect(select).toHaveTextContent('Each new login and site'));
     expect(select).not.toHaveAttribute('aria-busy');
     expect(select).toHaveAccessibleDescription(
-      /Asks the first time a browser fills each login on a site/,
+      /Asks once per login and site, for the password and 2FA code together/,
     );
     expect(toast.error).not.toHaveBeenCalled();
   });

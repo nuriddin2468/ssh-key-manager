@@ -113,7 +113,11 @@ real `~/.ssh`. Its modules:
     key first, and the six-digit code covers both keys) and seals every later message
     with AES-256-GCM, using only what WebCrypto offers. `channel-vectors.json` is shared
     with the extension's tests so both sides compute the same bytes.
-  - `protocol` is the JSON. Paired browsers live in the vault's custom data. One
+  - `protocol` is the JSON. A 2FA code (`code`) is made in the app and goes out under
+    the same question as the password; the secret never does. With `ask: false` the app
+    answers `notAllowed` instead of asking, for the popup to show codes allowed already.
+    `addOtp` saves a 2FA secret from a page, and answers `exists` rather than replace
+    another unless told to. Paired browsers live in the vault's custom data. One
     question goes unsealed and needs no pairing: whether two origins are the same site
     (`sameSite`), so the extension can keep a save offer on the site it came from.
 
@@ -454,9 +458,17 @@ translates.
   reacts only to trusted events, opens the menu only on the user's own click, Tab or
   Down Arrow (and over a password already filled in, only on Down Arrow), and passes on
   only logins whose password the user typed (or the extension
-  filled) and that the user sent. A menu item or banner button counts only once the
-  surface has been shown, uncovered, unscaled and untouched by the page, for half a
-  second.
-- The popup shows the connection state and can turn off the browser's own password
-  suggestions (the optional `privacy` permission); the connect page pairs the browser.
+  filled) and that the user sent. On a field for a 2FA code (`content/codeFields.ts`,
+  also one split over a field for each digit) the menu lists the logins with 2FA, the
+  one last filled in that tab first, and asks the app for the code of the one picked.
+  `content/setup.ts` looks for a 2FA setup (an `otpauth://` link, a QR code with one, or
+  a key next to words about setting one up) after the page loads and after the user's clicks, and
+  `setupBanner.ts` offers to save it. `content/setupQr.ts` finds what looks like a QR code
+  and draws it small and grey for the background script, which has the decoder (`qr.ts`,
+  with the `qr` package); `shared/otpauth.ts` is the one place that reads such an
+  address. A menu item or banner button counts only once the surface has been shown,
+  uncovered, unscaled and untouched by the page, for half a second.
+- The popup shows the connection state, the site's logins with their 2FA codes, adds 2FA from a pasted key or
+  from the QR code the tab shows (also with `qr.ts`), and can turn off the
+  browser's own password suggestions (the optional `privacy` permission); the connect page pairs the browser.
   Keys stay in IndexedDB as non-extractable WebCrypto keys.

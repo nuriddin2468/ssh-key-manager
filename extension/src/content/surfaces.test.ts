@@ -204,6 +204,7 @@ describe('the menu', () => {
     const heights = [
       () => logins.showLogins(input, [LOGIN]),
       () => logins.showLogins(input, many),
+      () => logins.showCodes(input, [LOGIN]),
       () => logins.showState(input, 'locked'),
       () => logins.showNotice(input, 'Confirm in SSH Key Manager', 'waiting'),
       () => logins.showNotice(input, 'Not filled', 'problem'),
@@ -233,6 +234,22 @@ describe('the menu', () => {
     expect(drawn).toEqual(['alice.smith@corp.example', 'Corp SSO', 'Corp SSO', 'No username']);
     const style = root.querySelector('style')?.textContent ?? '';
     expect(style).toContain('[data-text]::before { content: attr(data-text); }');
+  });
+
+  it('names the logins a 2FA code can come from, and never shows one', () => {
+    const logins = menu();
+    logins.showCodes(field(100), [LOGIN, { ...LOGIN, id: 'e2', username: '' }]);
+    const root = inside(logins).root;
+    expect(root.querySelector('.body')?.textContent).toBe('');
+    expect([...root.querySelectorAll('[data-text]')].map(drawnText)).toEqual([
+      'alice',
+      '2FA code for Bank',
+      'Bank',
+      '2FA code',
+    ]);
+    expect(root.querySelector('[role=menu]')?.getAttribute('aria-label')).toBe(
+      'SSH Key Manager: 2FA codes',
+    );
   });
 
   it('draws that the vault is locked, so find-in-page can’t tell', () => {

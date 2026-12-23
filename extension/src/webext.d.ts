@@ -93,6 +93,8 @@ declare namespace WebExt {
         options?: { frameId?: number },
       ): Promise<unknown>;
       onRemoved: { addListener(listener: (tabId: number) => void): void };
+      /** What the current tab shows, as a data URL: with `activeTab`, in the popup the user opened on it. */
+      captureVisibleTab(options: { format: 'png' }): Promise<string>;
     };
   }
 }

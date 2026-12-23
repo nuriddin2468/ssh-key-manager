@@ -53,7 +53,7 @@ const en = {
   connectBusy: 'Another browser is connecting. Finish that, then try again.',
   connectLocked: 'The vault is locked. Unlock it to continue.',
   connectNotRunning: 'SSH Key Manager isn’t running. Open it to continue.',
-  connectOutdatedApp: 'Update SSH Key Manager, then try again.',
+  updateApp: 'Update SSH Key Manager, then try again.',
   connectFailed: 'Couldn’t connect. Try again.',
 
   menuLabel: 'Saved logins',
@@ -65,6 +65,40 @@ const en = {
   fillBusy: 'Answer the app’s open question first.',
   fillTooMany: 'Too many tries. Try again in a minute.',
 
+  code: '2FA code',
+  codeFor: '2FA code for {title}',
+  codesLabel: '2FA codes',
+  codeDoesntFit: 'Copy the code from the extension’s popup.',
+  showCode: 'Show 2FA code',
+  codeChangesIn: 'New code in {seconds} s',
+  copy: 'Copy',
+  copied: 'Copied',
+  copyFailed: 'Couldn’t copy. Type the code in.',
+
+  setupTitle: 'Save 2FA for {site}?',
+  setupTo: 'Save to',
+  newLogin: 'New login',
+  has2fa: '{title}, has 2FA',
+  chooseLogin: 'Choose a login',
+  setupChoose: 'Choose a login.',
+  setupReplaceTitle: 'Replace the saved 2FA?',
+  setupReplaceText: '{login}: the old one stays in its history.',
+  replace: 'Replace',
+  setupGoneTitle: 'Save it anyway?',
+  setupGoneText: 'The page no longer shows this setup key.',
+  setupChanged: 'The page has changed. Check the login.',
+  setupSaved: '2FA saved',
+  setupKept: 'This 2FA is already saved',
+  setupNext: 'Enter the code on the site to finish.',
+  fillCode: 'Fill code',
+  add2fa: 'Add 2FA',
+  scanQr: 'Scan QR code',
+  setupKey: 'Setup key',
+  setupKeyHint: 'The site shows it next to the QR code.',
+  qrFound: 'Found: {name}',
+  qrNone: 'No 2FA QR code in view. Scroll to it, then try again.',
+  badKey: 'This isn’t a 2FA setup key.',
+
   saveTitle: 'Save login for {site}?',
   updateTitle: 'Update password for {title}?',
   save: 'Save',
@@ -75,6 +109,7 @@ const en = {
   updated: 'Password updated',
   saveFailed: 'Couldn’t save. Try again.',
   saveOutdatedApp: 'Update SSH Key Manager to save logins.',
+  codesOutdatedApp: 'Update SSH Key Manager to fill 2FA codes.',
   saveExpired: 'Timed out. Sign in again to save it.',
   openAndSave: 'Open and save',
   alreadySaved: 'Already saved',
@@ -164,7 +199,7 @@ const ru: Strings = {
   connectBusy: 'Подключается другой браузер. Завершите это и попробуйте снова.',
   connectLocked: 'Хранилище заблокировано. Разблокируйте его, чтобы продолжить.',
   connectNotRunning: 'SSH Key Manager не запущен. Откройте его, чтобы продолжить.',
-  connectOutdatedApp: 'Обновите SSH Key Manager и попробуйте снова.',
+  updateApp: 'Обновите SSH Key Manager и попробуйте снова.',
   connectFailed: 'Не удалось подключиться. Попробуйте ещё раз.',
 
   menuLabel: 'Сохранённые логины',
@@ -176,6 +211,40 @@ const ru: Strings = {
   fillBusy: 'Сначала ответьте на вопрос в приложении.',
   fillTooMany: 'Слишком много попыток. Попробуйте через минуту.',
 
+  code: 'Код 2FA',
+  codeFor: 'Код 2FA для {title}',
+  codesLabel: 'Коды 2FA',
+  codeDoesntFit: 'Скопируйте код в окне расширения.',
+  showCode: 'Показать код 2FA',
+  codeChangesIn: 'Новый код через {seconds} с',
+  copy: 'Копировать',
+  copied: 'Скопировано',
+  copyFailed: 'Не удалось скопировать. Введите код вручную.',
+
+  setupTitle: 'Сохранить 2FA для {site}?',
+  setupTo: 'Куда сохранить',
+  newLogin: 'Новый логин',
+  has2fa: '{title}, 2FA уже есть',
+  chooseLogin: 'Выберите логин',
+  setupChoose: 'Выберите логин.',
+  setupReplaceTitle: 'Заменить секрет 2FA?',
+  setupReplaceText: '{login}: прежний секрет останется в истории.',
+  replace: 'Заменить',
+  setupGoneTitle: 'Всё равно сохранить?',
+  setupGoneText: 'Этого ключа настройки на странице больше нет.',
+  setupChanged: 'Страница изменилась. Проверьте логин.',
+  setupSaved: 'Секрет 2FA сохранён',
+  setupKept: 'Этот секрет 2FA уже сохранён',
+  setupNext: 'Введите код на сайте, чтобы завершить.',
+  fillCode: 'Вставить код',
+  add2fa: 'Добавить 2FA',
+  scanQr: 'Сканировать QR-код',
+  setupKey: 'Ключ настройки',
+  setupKeyHint: 'Сайт показывает его рядом с QR-кодом.',
+  qrFound: 'Найдено: {name}',
+  qrNone: 'QR-кода для 2FA не видно. Прокрутите к нему и попробуйте снова.',
+  badKey: 'Это не ключ настройки 2FA.',
+
   saveTitle: 'Сохранить логин для {site}?',
   updateTitle: 'Обновить пароль для {title}?',
   save: 'Сохранить',
@@ -186,6 +255,7 @@ const ru: Strings = {
   updated: 'Пароль обновлён',
   saveFailed: 'Не удалось сохранить. Попробуйте ещё раз.',
   saveOutdatedApp: 'Обновите SSH Key Manager, чтобы сохранять логины.',
+  codesOutdatedApp: 'Обновите SSH Key Manager, чтобы вставлять коды 2FA.',
   saveExpired: 'Время вышло. Войдите снова, чтобы сохранить.',
   openAndSave: 'Открыть и сохранить',
   alreadySaved: 'Уже сохранено',
@@ -274,7 +344,7 @@ const uz: Strings = {
   connectBusy: 'Boshqa brauzer ulanmoqda. Uni yakunlab, qayta urinib koʻring.',
   connectLocked: 'Ombor qulflangan. Davom etish uchun uni oching.',
   connectNotRunning: 'SSH Key Manager ishlamayapti. Davom etish uchun uni oching.',
-  connectOutdatedApp: 'SSH Key Managerni yangilang va qayta urinib koʻring.',
+  updateApp: 'SSH Key Managerni yangilang va qayta urinib koʻring.',
   connectFailed: 'Ulanib boʻlmadi. Qayta urinib koʻring.',
 
   menuLabel: 'Saqlangan loginlar',
@@ -286,6 +356,40 @@ const uz: Strings = {
   fillBusy: 'Avval ilovadagi savolga javob bering.',
   fillTooMany: 'Urinishlar juda koʻp. Bir daqiqadan soʻng urinib koʻring.',
 
+  code: '2FA kodi',
+  codeFor: '{title} uchun 2FA kodi',
+  codesLabel: '2FA kodlari',
+  codeDoesntFit: 'Kodni kengaytma oynasidan nusxalang.',
+  showCode: '2FA kodini koʻrsatish',
+  codeChangesIn: 'Yangi kod {seconds} soniyadan keyin',
+  copy: 'Nusxalash',
+  copied: 'Nusxalandi',
+  copyFailed: 'Nusxalab boʻlmadi. Kodni qoʻlda kiriting.',
+
+  setupTitle: '{site} uchun 2FA saqlansinmi?',
+  setupTo: 'Qayerga saqlash',
+  newLogin: 'Yangi login',
+  has2fa: '{title}, 2FA bor',
+  chooseLogin: 'Loginni tanlang',
+  setupChoose: 'Loginni tanlang.',
+  setupReplaceTitle: 'Saqlangan 2FA almashtirilsinmi?',
+  setupReplaceText: '{login}: eskisi tarixda qoladi.',
+  replace: 'Almashtirish',
+  setupGoneTitle: 'Baribir saqlansinmi?',
+  setupGoneText: 'Bu sozlash kaliti endi sahifada yoʻq.',
+  setupChanged: 'Sahifa oʻzgardi. Loginni tekshiring.',
+  setupSaved: '2FA saqlandi',
+  setupKept: 'Bu 2FA allaqachon saqlangan',
+  setupNext: 'Yakunlash uchun kodni saytga kiriting.',
+  fillCode: 'Kodni kiritish',
+  add2fa: '2FA qoʻshish',
+  scanQr: 'QR kodni skanerlash',
+  setupKey: 'Sozlash kaliti',
+  setupKeyHint: 'Sayt uni QR kod yonida koʻrsatadi.',
+  qrFound: 'Topildi: {name}',
+  qrNone: '2FA QR kodi koʻrinmayapti. Sahifani unga aylantirib, qayta urinib koʻring.',
+  badKey: 'Bu 2FA sozlash kaliti emas.',
+
   saveTitle: '{site} uchun login saqlansinmi?',
   updateTitle: '{title} uchun parol yangilansinmi?',
   save: 'Saqlash',
@@ -296,6 +400,7 @@ const uz: Strings = {
   updated: 'Parol yangilandi',
   saveFailed: 'Saqlab boʻlmadi. Qayta urinib koʻring.',
   saveOutdatedApp: 'Loginlarni saqlash uchun SSH Key Managerni yangilang.',
+  codesOutdatedApp: '2FA kodlarini kiritish uchun SSH Key Managerni yangilang.',
   saveExpired: 'Vaqt tugadi. Saqlash uchun qayta kiring.',
   openAndSave: 'Ochish va saqlash',
   alreadySaved: 'Allaqachon saqlangan',
@@ -392,6 +497,33 @@ export function saveProblem(problem: Problem | undefined): Key {
       return 'saveOutdatedApp';
     default:
       return 'saveFailed';
+  }
+}
+
+/** What to say when a 2FA secret wasn't saved. */
+export function setupProblem(problem: Problem | undefined): Key {
+  return problem === 'outdatedApp' ? 'updateApp' : changeProblem(problem);
+}
+
+/** What to say when the popup got no 2FA code. */
+export function codeProblem(problem: Problem | undefined): Key {
+  switch (problem) {
+    case 'denied':
+      return 'fillDenied';
+    case 'expired':
+      return 'connectExpired';
+    case 'busy':
+      return 'fillBusy';
+    case 'tooMany':
+      return 'fillTooMany';
+    case 'locked':
+      return 'changeLocked';
+    case 'notFound':
+      return 'changeNotFound';
+    case 'outdatedApp':
+      return 'updateApp';
+    default:
+      return 'failedText';
   }
 }
 

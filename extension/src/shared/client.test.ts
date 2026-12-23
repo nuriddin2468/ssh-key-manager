@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => vi.fn());
+/** What the app's sealed answer holds. */
+const opened = vi.hoisted(() => ({ text: '{"entryId":"e"}' }));
 vi.mock('./ext', () => ({
   ext: { runtime: { sendNativeMessage: native } },
   browserName: () => 'Test',
@@ -19,10 +21,18 @@ vi.mock('./channel', () => ({
   }),
   toBase64: () => 'AA',
   fromBase64: () => new Uint8Array(),
-  openResponse: async () => new TextEncoder().encode('{"entryId":"e"}'),
+  openResponse: async () => new TextEncoder().encode(opened.text),
 }));
 
-import { changeLogin, disconnect, request, unlockVault, whyUnknown } from './client';
+import {
+  addOtp,
+  changeLogin,
+  codeFor,
+  disconnect,
+  request,
+  unlockVault,
+  whyUnknown,
+} from './client';
 
 beforeEach(() => native.mockReset());
 
@@ -194,5 +204,52 @@ describe('changeLogin', () => {
       ok: false,
       problem: 'notFound',
     });
+  });
+});
+
+describe('addOtp', () => {
+  beforeEach(() => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+  });
+
+  it('says that an app from before it needs an update', async () => {
+    native.mockResolvedValue({ type: 'error', code: 'invalid' });
+    const added = { otp: 'JBSWY3DPEHPK3PXP', entryId: 'e' };
+    expect(await addOtp('https://bank.example', added)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    native.mockResolvedValue({ type: 'error', code: 'locked' });
+    expect(await addOtp('https://bank.example', added)).toEqual({ ok: false, problem: 'locked' });
+  });
+});
+
+describe('codeFor', () => {
+  const origin = 'https://bank.example';
+  const answered = { type: 'response', nonce: '', payload: '' };
+
+  beforeEach(() => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+  });
+
+  it('takes a code from the app, and nothing else it might say', async () => {
+    native.mockResolvedValue(answered);
+    opened.text = '{"code":"012345","validFor":7,"period":30,"secret":"x"}';
+    expect(await codeFor(origin, 'e', false)).toEqual({
+      ok: true,
+      value: { code: '012345', validFor: 7, period: 30 },
+    });
+    for (const text of ['{"code":"12 34","validFor":7,"period":30}', '{"entryId":"e"}']) {
+      opened.text = text;
+      expect(await codeFor(origin, 'e', false), text).toEqual({ ok: false, problem: 'failed' });
+    }
+    opened.text = '{"entryId":"e"}';
+  });
+
+  it('says that an app from before codes needs an update', async () => {
+    native.mockResolvedValue({ type: 'error', code: 'invalid' });
+    expect(await codeFor(origin, 'e', true)).toEqual({ ok: false, problem: 'outdatedApp' });
+    native.mockResolvedValue({ type: 'error', code: 'notAllowed' });
+    expect(await codeFor(origin, 'e', false)).toEqual({ ok: false, problem: 'notAllowed' });
   });
 });

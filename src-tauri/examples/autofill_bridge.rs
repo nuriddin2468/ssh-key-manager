@@ -9,7 +9,8 @@
 //! ```
 //!
 //! `--login <url> <user> <password>` adds a login titled by its address;
-//! `--entry <title> <url> <user> <password>` gives it a title of its own.
+//! `--entry <title> <url> <user> <password>` gives it a title of its own,
+//! `--otp-entry <title> <url> <user> <password> <secret>` a 2FA secret too.
 //! `--approve-after <ms>` waits that long before approving a pairing or a
 //! fill (default 300), to keep the code on screen for a screenshot.
 //!
@@ -166,6 +167,7 @@ impl Env for Harness {
             "title": prompt.title,
             "username": prompt.username,
             "site": prompt.site,
+            "otp": prompt.otp,
         }));
         let wait = self.approve_after;
         thread::spawn(move || {
@@ -192,38 +194,48 @@ fn forget_browsers(harness: &Harness) -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
-    let master = SecretString::from("master");
-    let (mut vault, _) = Vault::create(&paths, &master)?;
-    let args: Vec<String> = std::env::args().skip(1).collect();
+/// Adds the logins of `--login`, `--entry` and `--otp-entry` to the vault.
+fn add_logins(vault: &mut Vault, args: &[String]) -> sshkm_core::Result<()> {
     let logins = args
         .iter()
         .enumerate()
         .filter_map(|(at, arg)| match arg.as_str() {
             "--login" => args
                 .get(at + 1..at + 4)
-                .map(|w| (&w[0], &w[0], &w[1], &w[2])),
+                .map(|w| (&w[0], &w[0], &w[1], &w[2], None)),
             "--entry" => args
                 .get(at + 1..at + 5)
-                .map(|w| (&w[0], &w[1], &w[2], &w[3])),
+                .map(|w| (&w[0], &w[1], &w[2], &w[3], None)),
+            "--otp-entry" => args
+                .get(at + 1..at + 6)
+                .map(|w| (&w[0], &w[1], &w[2], &w[3], Some(&w[4]))),
             _ => None,
         });
-    let approve_after = args
-        .iter()
-        .position(|arg| arg == "--approve-after")
-        .and_then(|at| args.get(at + 1)?.parse().ok())
-        .unwrap_or(300);
-    for (title, url, username, password) in logins {
+    for (title, url, username, password, otp) in logins {
         vault.add_entry(&EntryInput {
             title: title.clone(),
             username: username.clone(),
             password: Some(SecretString::from(password.clone())),
             url: url.clone(),
+            otp: otp.map(|secret| SecretString::from(secret.clone())),
             ..EntryInput::default()
         })?;
     }
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+    let master = SecretString::from("master");
+    let (mut vault, _) = Vault::create(&paths, &master)?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let approve_after = args
+        .iter()
+        .position(|arg| arg == "--approve-after")
+        .and_then(|at| args.get(at + 1)?.parse().ok())
+        .unwrap_or(300);
+    add_logins(&mut vault, &args)?;
     let backups = dir.path().join("backups");
     vault.save(&backups)?;
 
@@ -251,11 +263,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .entries()
                             .into_iter()
                             .map(|e| {
-                                let password = vault
-                                    .secret(&e.id, SecretField::Password)
-                                    .map(|p| p.expose_secret().to_owned())
-                                    .unwrap_or_default();
-                                json!({ "title": e.title, "username": e.username, "url": e.url, "password": password })
+                                let secret = |field| {
+                                    vault
+                                        .secret(&e.id, field)
+                                        .map(|p| p.expose_secret().to_owned())
+                                        .unwrap_or_default()
+                                };
+                                json!({
+                                    "title": e.title,
+                                    "username": e.username,
+                                    "url": e.url,
+                                    "password": secret(SecretField::Password),
+                                    "otp": secret(SecretField::Otp),
+                                })
                             })
                             .collect()
                     })

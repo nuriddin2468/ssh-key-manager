@@ -23,7 +23,7 @@
 // by it, or by the site's only saved login. And if the user sent it and the
 // tab shows the same site's sign-in form again within moments, the page asks
 // whether to say the saved password may be out of date: once per login per
-// tab.
+// tab. A page that asks for a 2FA code next lists that login first.
 //
 // When the user chooses an action that needs the vault open (Unlock or Open
 // in a page's menu, Save or Move to recycle bin in a banner), the page
@@ -34,13 +34,17 @@
 // most from when it asked, until it goes or stops waiting. It tells the pages
 // when the vault opened, so they can go on.
 
+import { setupInPicture } from './qr';
 import {
+  addOtp,
   type CheckResult,
   changeLogin,
+  codeFor,
   hello,
   LAUNCH_WAIT,
   type LoginOffer,
   launchApp,
+  type NewOtp,
   type Problem,
   type Result,
   request,
@@ -52,12 +56,16 @@ import {
 } from './shared/client';
 import { ext } from './shared/ext';
 import {
+  type AddOtpReply,
+  type CodeReply,
   type FillReply,
   type FromPage,
   type LoginsReply,
   type PendingSaveReply,
+  type ReadQrReply,
   type RemoveReply,
   type SaveReply,
+  type SetupLoginsReply,
   type SignInCheckReply,
   type ToBackground,
   type ToContent,
@@ -65,6 +73,7 @@ import {
   UNLOCK_WAIT,
   type UnlockReply,
 } from './shared/messages';
+import { MAX_SETUP, readSetup } from './shared/otpauth';
 import { applyWanted } from './shared/suggestions';
 
 const LOGINS_TTL = 10_000;
@@ -190,6 +199,8 @@ const captures = new RateLimit(3, 1000);
  * the content script let through.
  */
 const appAsks = new RateLimit(3, 5000);
+/** Pictures a tab can have read for a QR code: each takes about a hundredth of a second. */
+const pictures = new RateLimit(12, 500);
 
 function isString(value: unknown, max = MAX_FIELD): value is string {
   return typeof value === 'string' && value.length <= max;
@@ -411,6 +422,65 @@ async function rememberFilled(tabId: number, origin: string, entryId: string): P
       warned,
     };
   });
+}
+
+/**
+ * The logins with 2FA for the page at `origin`, the one last filled in this
+ * tab first: a page that asks for a code comes after the one with the
+ * password. The list is this origin's own, so the order says nothing about
+ * another site's logins. An app from before codes doesn't say which logins
+ * have 2FA: it needs an update.
+ */
+async function codeLogins(tabId: number, origin: string): Promise<LoginsReply> {
+  const reply = await setupLogins(tabId, origin);
+  if (reply.state !== 'ready') return reply;
+  return { state: 'ready', logins: reply.logins.filter((login) => login.otp) };
+}
+
+/** The popup saved 2FA to a login of the page in this tab: its code comes first there, and is offered. */
+async function otpSaved(tabId: number, origin: string, entryId: string): Promise<void> {
+  await rememberFilled(tabId, origin, entryId);
+  const saved: ToContent = { kind: 'otpSaved', entryId };
+  await ext.tabs.sendMessage(tabId, saved, { frameId: 0 }).catch(() => undefined);
+}
+
+/** The logins of the page at `origin`, the one last filled in this tab first. */
+async function setupLogins(tabId: number, origin: string): Promise<SetupLoginsReply> {
+  const reply = await loginsFor(origin);
+  if (reply.state !== 'ready') return reply;
+  if (reply.logins.some((login) => login.otp === undefined)) return { state: 'outdatedApp' };
+  const filled = (await loadFilled())[tabId];
+  const last = filled && Date.now() - filled.at <= FILLED_TTL ? filled.entryId : null;
+  const first = reply.logins.filter((login) => login.id === last);
+  return {
+    state: 'ready',
+    logins: [...first, ...reply.logins.filter((login) => login.id !== last)],
+    last: first.length > 0,
+  };
+}
+
+/**
+ * Saves the 2FA the user chose to save in the banner. It comes from a page,
+ * so it is read again here, as strictly as there. The login it went to is
+ * then the first its code is offered for: the site asks for one next.
+ */
+async function saveOtp(tabId: number, origin: string, message: NewOtp): Promise<AddOtpReply> {
+  const { otp, entryId, username, replace } = message;
+  const setup = isString(otp, MAX_SETUP) ? readSetup(otp) : null;
+  const sound =
+    (entryId === undefined || isString(entryId, 64)) &&
+    (username === undefined || isString(username, MAX_USERNAME));
+  if (!setup || !sound) return { ok: false, problem: 'invalid' };
+  const result = await addOtp(origin, {
+    otp: setup.otp,
+    ...(entryId === undefined ? { username: username ?? '' } : { entryId }),
+    replace: replace === true,
+  });
+  if (!result.ok) return { ok: false, problem: result.problem };
+  logins.delete(origin);
+  const added = result.value;
+  if (added.status !== 'exists') await rememberFilled(tabId, origin, added.entryId);
+  return { ok: true, added };
 }
 
 async function signInSent(tabId: number, origin: string): Promise<void> {
@@ -675,6 +745,25 @@ async function handle(
         : { ok: false, problem: result.problem };
       return reply;
     }
+    case 'codeLogins':
+      return codeLogins(tabId, origin);
+    case 'code': {
+      if (!isString(message.entryId, 64)) return { ok: false, problem: 'invalid' };
+      const result = await codeFor(origin, message.entryId, true);
+      const reply: CodeReply = result.ok
+        ? { ok: true, code: result.value.code }
+        : { ok: false, problem: result.problem };
+      return reply;
+    }
+    case 'readQr': {
+      if (frameId !== 0 || !pictures.take(tabId)) return null;
+      const reply: ReadQrReply = { otp: (await setupInPicture(message))?.otp ?? null };
+      return reply;
+    }
+    case 'setupLogins':
+      return frameId === 0 ? setupLogins(tabId, origin) : { state: 'off' };
+    case 'addOtp':
+      return frameId === 0 ? saveOtp(tabId, origin, message) : { ok: false, problem: 'invalid' };
     case 'unlock':
       logins.delete(origin);
       if (appAsks.take(tabId)) await bringUp();
@@ -744,6 +833,10 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const page = message as Partial<FromPage> | null;
     if (page?.kind === 'loginsChanged' && typeof page.origin === 'string') {
       logins.delete(page.origin);
+      const { tabId, entryId } = page.otp ?? {};
+      if (typeof tabId === 'number' && isString(entryId, 64)) {
+        void otpSaved(tabId, page.origin, entryId);
+      }
     }
     return false;
   }
@@ -790,6 +883,7 @@ ext.permissions.onAdded.addListener((added) => {
 ext.tabs.onRemoved.addListener((tabId) => {
   captures.forget(tabId);
   appAsks.forget(tabId);
+  pictures.forget(tabId);
   void dropPending(tabId);
   void forgetUsername(tabId);
   void edit<Filled, void>('filled', (all) => {

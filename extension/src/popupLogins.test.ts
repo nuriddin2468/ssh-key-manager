@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const client = vi.hoisted(() => ({ request: vi.fn(), changeLogin: vi.fn() }));
+const client = vi.hoisted(() => ({
+  request: vi.fn(),
+  changeLogin: vi.fn(),
+  codeFor: vi.fn(),
+  addOtp: vi.fn(),
+}));
 vi.mock('./shared/client', () => client);
 const ext = vi.hoisted(() => ({
   runtime: { sendMessage: vi.fn(async () => null) },
@@ -11,8 +16,8 @@ vi.mock('./shared/ext', () => ({ ext }));
 import { siteLogins, tabOrigin } from './popupLogins';
 
 const LOGINS = [
-  { id: 'e1', title: 'Bank', username: 'alice', exact: true },
-  { id: 'e2', title: 'Bank (old)', username: '', exact: false },
+  { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false },
+  { id: 'e2', title: 'Bank (old)', username: '', exact: false, otp: false },
 ];
 
 async function settle(): Promise<void> {
@@ -77,6 +82,46 @@ describe("the site's logins", () => {
       ['alice', 'Bank'],
       ['Bank (old)', 'No username'],
     ]);
+  });
+
+  it('say to update an app that doesn’t know of their 2FA', async () => {
+    const hint = 'Update SSH Key Manager to fill 2FA codes.';
+    expect((await shown()).textContent).not.toContain(hint);
+    const old = LOGINS.map(({ otp: _, ...login }) => login);
+    client.request.mockResolvedValue({ ok: true, value: { logins: old } });
+    const section = await shown();
+    expect(section.textContent).toContain(hint);
+    expect(section.querySelectorAll('li.login')).toHaveLength(2);
+  });
+
+  it('have their 2FA code under them, asked for one after another without a question', async () => {
+    const logins = [
+      ...LOGINS.map((login) => ({ ...login, otp: true })),
+      { id: 'e3', title: 'Plain', username: 'carol', exact: true, otp: false },
+    ];
+    client.request.mockResolvedValue({ ok: true, value: { logins } });
+    client.codeFor.mockImplementation(async (_origin: string, id: string) =>
+      id === 'e1'
+        ? { ok: true, value: { code: '123456', validFor: 20, period: 30 } }
+        : { ok: false, problem: 'notAllowed' },
+    );
+    const section = await shown();
+    const rows = [...section.querySelectorAll('li.login')];
+    expect(rows.map((row) => row.querySelector('.login-code')?.textContent ?? null)).toEqual([
+      '2FA code for “Bank” (alice)123 45620Copy',
+      'Show 2FA code',
+      null,
+    ]);
+    expect(client.codeFor.mock.calls).toEqual([
+      ['https://bank.example', 'e1', false],
+      ['https://bank.example', 'e2', false],
+    ]);
+    // Back from the form, the code is there again.
+    buttonNamed(section, 'Edit “Bank” (alice)').click();
+    expect(section.querySelector('.digits')).toBeNull();
+    buttonNamed(section, 'Cancel').click();
+    await settle();
+    expect(section.querySelector('.digits')?.textContent).toBe('123 456');
   });
 
   it('send only what the user changed', async () => {
@@ -172,5 +217,44 @@ describe("the site's logins", () => {
       remove: { entryId: 'e2' },
     });
     expect(section.querySelector('[role=status]')?.textContent).toContain('recycle bin');
+  });
+});
+
+describe('adding 2FA under the list', () => {
+  it('saves it, shows its code next, and has the page offer to fill that', async () => {
+    ext.tabs.query.mockResolvedValue([{ id: 7, url: 'https://bank.example/2fa' }]);
+    client.addOtp.mockResolvedValue({ ok: true, value: { status: 'saved', entryId: 'e2' } });
+    client.codeFor.mockResolvedValue({ ok: false, problem: 'notAllowed' });
+    const section = await shown();
+    buttonNamed(section, 'Add 2FA').click();
+    const [key] = inputs(section);
+    key.value = 'JBSWY3DPEHPK3PXP';
+    const to = section.querySelector('select') as HTMLSelectElement;
+    to.value = 'e2';
+    client.request.mockResolvedValue({
+      ok: true,
+      value: { logins: LOGINS.map((login) => ({ ...login, otp: login.id === 'e2' })) },
+    });
+    buttonNamed(section, 'Save').click();
+    await settle();
+    await settle();
+    expect(section.querySelector('.logins-status')?.textContent).toBe('2FA saved');
+    expect(document.activeElement?.textContent).toBe('Show 2FA code');
+    expect(ext.runtime.sendMessage.mock.calls).toEqual([
+      [
+        {
+          kind: 'loginsChanged',
+          origin: 'https://bank.example',
+          otp: { tabId: 7, entryId: 'e2' },
+        },
+      ],
+    ]);
+    // Its form is gone, and can be opened again; Escape closes it.
+    buttonNamed(section, 'Add 2FA').click();
+    section
+      .querySelector('form')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(section.querySelector('form')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Add 2FA');
   });
 });

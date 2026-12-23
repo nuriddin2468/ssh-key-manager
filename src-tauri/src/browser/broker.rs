@@ -19,10 +19,11 @@
 //! - Pages are named by origin, and only logins whose address fits that
 //!   origin are listed, filled, compared or updated
 //!   ([`sshkm_core::browser::origin`]).
-//! - The one secret that leaves is the password of the login the user picked,
-//!   sealed for that browser. Listing and checking do not count as activity
-//!   for the auto-lock; filling and saving do.
-//! - A password leaves only once the user allowed it, in a prompt the app
+//! - What leaves of a login's secrets is its password and its current 2FA
+//!   code, once the user picked it, sealed for that browser; the 2FA secret
+//!   itself never does. Listing and checking do not count as activity for the
+//!   auto-lock; filling and saving do.
+//! - A password or a code leaves only once the user allowed it, in a prompt the app
 //!   shows and no other program can answer ([`Env::confirm_fill`]), as often
 //!   as the vault's [`AskBeforeFill`] says: for that browser, login and page
 //!   (the default), or for every login of that browser (once after each
@@ -33,7 +34,9 @@
 //!   program that copied the browser's keys gets no password the user didn't
 //!   just allow, or, asked once after each unlock, none before the user
 //!   allowed that browser since the vault last unlocked. Set to never, the
-//!   user is not asked; everything else below still holds.
+//!   user is not asked; everything else below still holds. One yes covers a
+//!   login's password and its 2FA codes: the user isn't asked about the code
+//!   again, so whoever holds the browser's keys gets both after it.
 //! - A browser may check [`MAX_CHECKS`] typed logins a minute and ask the
 //!   user [`MAX_PROMPTS`] times, so whoever holds its keys can neither guess
 //!   saved passwords by checking nor wear the user down with prompts.
@@ -65,9 +68,9 @@ use sshkm_core::browser::channel::{
     accept_pairing, check_client_id, pairing_code, pairing_commitment,
 };
 use sshkm_core::browser::protocol::{
-    Action, CheckReply, Envelope, LoginsReply, MAX_MESSAGE, Message, OldPair, Opened, PairFinish,
-    PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply, SealedRequest,
-    StatusReply, VaultLock, vault_tag,
+    Action, AddedOtp, CheckReply, CodeReply, Envelope, LoginsReply, MAX_MESSAGE, Message, OldPair,
+    Opened, PairFinish, PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply,
+    SealedRequest, StatusReply, VaultLock, vault_tag,
 };
 use sshkm_core::vault::{AskBeforeFill, KeysUsed, PairedBrowser, Vault};
 use sshkm_core::{ErrorCode, ExposeSecret};
@@ -140,6 +143,8 @@ pub struct FillPrompt {
     pub username: String,
     /// The page: `host[:port]`, with `http://` in front if it isn't https.
     pub site: String,
+    /// The login has 2FA: a yes covers its codes too.
+    pub otp: bool,
     /// A yes covers every login and page of the browser for the session
     /// ([`AskBeforeFill::OnceAfterUnlock`]), not only this one.
     pub whole_browser: bool,
@@ -685,6 +690,15 @@ impl Broker {
                     .map_err(|e| reply_error(&e))?;
                 Ok(fill_json(&username, password.expose_secret()))
             }
+            Action::Code {
+                origin,
+                entry_id,
+                ask,
+            } => {
+                let code = self.code(env, client_id, &page(&origin)?, &entry_id, ask)?;
+                Ok(to_json(&code))
+            }
+            Action::AddOtp { .. } => self.add_otp(env, client_id, &action),
             Action::Check {
                 origin,
                 username,
@@ -720,24 +734,9 @@ impl Broker {
                 }
                 Ok(to_json(&SavedReply { entry_id, project }))
             }
-            Action::Update {
-                origin,
-                entry_id,
-                password,
-            } => {
-                let page = page(&origin)?;
-                self.take_change(client_id)?;
-                self.write_logins(env, |vault| {
-                    Ok(vault.update_login(&page, &entry_id, &password)?)
-                })
-                .map_err(|e| reply_error(&e))?;
-                env.changed(Changed::Entries);
-                Ok(to_json(&SavedReply {
-                    entry_id,
-                    project: None,
-                }))
+            Action::Update { .. } | Action::Edit { .. } | Action::Remove { .. } => {
+                self.change(env, client_id, &action)
             }
-            Action::Edit { .. } | Action::Remove { .. } => self.change(env, client_id, &action),
             Action::Rekey { public_key } => {
                 let client_public = channel::decode(&public_key, PUBLIC_KEY_LEN)
                     .map_err(|_| ReplyError::Invalid)?;
@@ -758,8 +757,74 @@ impl Broker {
         }
     }
 
-    /// Edits or removes (to the recycle bin) a login of the page; returns
-    /// the JSON to seal.
+    /// The current 2FA code of a login of the page, once the user allowed
+    /// filling that login there: a yes covers its password and its codes.
+    /// Without `ask`, the user isn't asked, and a login they haven't allowed
+    /// is `NotAllowed`; nor does it count as activity, so an open popup that
+    /// keeps its codes current doesn't hold the vault open.
+    fn code(
+        &self,
+        env: &impl Env,
+        client_id: &str,
+        page: &Origin,
+        entry_id: &str,
+        ask: bool,
+    ) -> Result<CodeReply, ReplyError> {
+        // Before anyone is asked: does it belong to the page, and has it a
+        // code to give?
+        let offer = env
+            .read(false, |vault| Ok(vault.offer_for(page, entry_id)?))
+            .map_err(|e| reply_error(&e))?;
+        if !offer.otp {
+            return Err(ReplyError::NotFound);
+        }
+        if ask {
+            self.confirm_fill(env, client_id, page, entry_id)?;
+        } else if !self.allowed(env, client_id, page, entry_id)? {
+            return Err(ReplyError::NotAllowed);
+        }
+        env.read(ask, |vault| Ok(vault.code_for(page, entry_id)?))
+            .map_err(|e| reply_error(&e))
+    }
+
+    /// Saves a 2FA secret the user chose to save on the page, on one of its
+    /// logins or a new one; returns the JSON to seal. The user isn't asked in
+    /// the app, as for a password: it comes from the browser, and one it
+    /// replaces stays in the entry's history.
+    fn add_otp(
+        &self,
+        env: &impl Env,
+        client_id: &str,
+        action: &Action,
+    ) -> Result<Zeroizing<Vec<u8>>, ReplyError> {
+        let Action::AddOtp {
+            origin,
+            otp,
+            entry_id,
+            username,
+            replace,
+        } = action
+        else {
+            return Err(ReplyError::Invalid);
+        };
+        let page = page(origin)?;
+        self.take_change(client_id)?;
+        let added = self
+            .write_logins(env, |vault| {
+                Ok(vault.add_otp(&page, entry_id.as_deref(), username, otp, *replace)?)
+            })
+            .map_err(|e| reply_error(&e))?;
+        if let AddedOtp::Saved { project, .. } = &added {
+            env.changed(Changed::Entries);
+            if project.is_some() {
+                env.changed(Changed::Projects);
+            }
+        }
+        Ok(to_json(&added))
+    }
+
+    /// Sets a new password on a login of the page, edits it or removes it (to
+    /// the recycle bin); returns the JSON to seal.
     fn change(
         &self,
         env: &impl Env,
@@ -767,7 +832,10 @@ impl Broker {
         action: &Action,
     ) -> Result<Zeroizing<Vec<u8>>, ReplyError> {
         let (origin, entry_id) = match action {
-            Action::Edit {
+            Action::Update {
+                origin, entry_id, ..
+            }
+            | Action::Edit {
                 origin, entry_id, ..
             }
             | Action::Remove { origin, entry_id } => (origin.as_str(), entry_id.clone()),
@@ -777,6 +845,9 @@ impl Broker {
         self.take_change(client_id)?;
         self.write_logins(env, |vault| {
             match action {
+                Action::Update { password, .. } => {
+                    vault.update_login(&page, &entry_id, password)?;
+                }
                 Action::Edit {
                     username, password, ..
                 } => vault.edit_login(&page, &entry_id, username.as_deref(), password.as_ref())?,
@@ -952,6 +1023,36 @@ impl Broker {
         }
     }
 
+    /// Whether the user allowed `client_id` to fill `entry_id` on `page`
+    /// already, by the vault's [`AskBeforeFill`], without asking them.
+    fn allowed(
+        &self,
+        env: &impl Env,
+        client_id: &str,
+        page: &Origin,
+        entry_id: &str,
+    ) -> Result<bool, ReplyError> {
+        // Before the level, as in `confirm_fill`.
+        let generation = lock(&self.fills.state).generation;
+        let ask = env
+            .read(false, |vault| Ok(vault.ask_before_fill()))
+            .map_err(|e| reply_error(&e))?;
+        let key = FillKey {
+            client: client_id.to_owned(),
+            entry: entry_id.to_owned(),
+            page: page.to_string(),
+        };
+        let mut state = lock(&self.fills.state);
+        // The level changed since it was read: `ask` may be the old one.
+        if state.generation != generation {
+            return Ok(false);
+        }
+        if state.level_read(ask) {
+            self.fills.answered.notify_all();
+        }
+        Ok(state.allows(&key, ask, When::now(env)))
+    }
+
     /// The user disconnected a browser in the app: forgets what it was
     /// allowed to fill, one login or all of them.
     pub fn forget_browser(&self, client_id: &str) {
@@ -996,6 +1097,7 @@ fn fill_prompt(
         site: address
             .strip_prefix("https://")
             .map_or_else(|| address.clone(), str::to_owned),
+        otp: offer.otp,
         whole_browser: false,
     })
 }

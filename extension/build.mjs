@@ -57,6 +57,8 @@ for (const target of ['chromium', 'firefox']) {
   await cp(bundles, out, { recursive: true });
   for (const page of PAGES) await cp(join(root, 'src', page), join(out, page));
   await cp(join(root, 'icons'), join(out, 'icons'), { recursive: true });
+  // The QR code decoder in the bundles asks for its licence to come along.
+  await cp(join(root, '../node_modules/qr/LICENSE-MIT'), join(out, 'licenses/qr.txt'));
   await cp(join(root, '_locales'), join(out, '_locales'), { recursive: true });
   await writeFile(
     join(out, 'manifest.json'),

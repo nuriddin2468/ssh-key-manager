@@ -825,16 +825,22 @@ Settings then asks to move the app to Applications.
 **What the extension can get.**
 
 - The app answers these questions, each about one page:
-  - which logins belong to it: titles and usernames only;
+  - which logins belong to it: titles, usernames and whether each has 2FA;
   - the username and password of the one login the user picked there;
+  - that login's current 2FA code, with how long it lasts. The app makes the code; the
+    secret it is made from never goes to the browser;
   - whether a login the user typed there is new, changed or already saved;
   - saving or updating that login;
+  - saving a 2FA secret the page showed to one of its logins, or as a new one. The app
+    answers whether it is saved, was there already, or would replace another, and never
+    with a secret;
   - changing the username or password of one of its logins, or moving one to the
     vault's recycle bin (the popup, and the "couldn't sign in?" banner).
-- Saving, updating, changing or removing a login sends no secret back and asks nothing
-  in the app: the old version stays in the entry's history, and a removed login stays
+- Saving, updating, changing or removing a login, and saving its 2FA, sends no secret
+  back and asks nothing in the app: the old version stays in the entry's history, and a removed login stays
   in the recycle bin, where the app restores it. Nothing is ever deleted for good from
-  the browser. The extension asks the user before it removes one. A browser may save,
+  the browser. The extension asks the user before it removes one, or replaces the 2FA a
+  login has; the app replaces a 2FA secret only if told to. A browser may save,
   update, change or remove at most ten logins a minute, so a program holding its keys
   can't clear out a site's logins at once. Changes from the browsers back the vault up
   at most once an hour, so a burst of them doesn't push the older backups out; keeping
@@ -854,13 +860,22 @@ Settings then asks to move the app to Applications.
   - IP addresses and single-label names must match exactly.
 - Look-alike and punycode domains get nothing. A login picked by its id is checked
   again, so a browser cannot ask for another site's password by naming its id.
-- Before a login first fills a page, the app asks the user: with Touch ID or Windows
-  Hello where the computer has it, otherwise in a native dialog. The question names
+- Before a login first fills a page, the app asks the user, once for its password and
+  its 2FA code together: with Touch ID or Windows Hello where the computer has it, otherwise in a native dialog. The question names
   the browser, the login and the page, and its text comes from the vault and the app;
   the page only picked the login. The system draws it outside the browser, so neither
   a page nor a program holding the extension's keys can answer it. (A program running
   as the user can click a plain dialog on Windows and under X11; macOS asks the user
   before it lets one, and Wayland doesn't let one.)
+  - A yes covers both halves of the sign-in: the login's password and, if it has 2FA,
+    its codes. The question says so if the login has 2FA when it is asked; a yes given
+    before that covers the codes of 2FA added later, for as long as the yes lasts. **So a
+    program holding the extension's keys gets both after that yes**, and can sign in with
+    them; 2FA kept in the vault next to the password protects against a password that
+    leaks elsewhere, not against this. The
+    extension can also ask for a code without a question; the app then gives it only
+    where the user allowed that login on that page already, and otherwise says that it
+    would have to ask. The popup shows codes this way.
   - The answer covers that login on that page from that browser for the rest of the
     user's session: until the vault is locked by hand, the screen locks, the computer
     sleeps or the vault changes, and for at most 12 hours. Locking after inactivity or
@@ -878,15 +893,15 @@ Settings then asks to move the app to Applications.
     - **Once after each unlock**: the first fill of each browser after the vault
       unlocks asks once, naming the browser, the login and the site (in the dialog and
       in the Touch ID or Windows Hello reason) and saying that a yes covers every
-      login of that browser until the vault or the screen locks. A yes covers every
-      login and page for that browser until the vault locks for any reason, after
+      login and 2FA code of that browser until the vault or the screen locks. A yes
+      covers every login and page for that browser until the vault locks for any reason, after
       inactivity and on minimise included, or the session ends, and for at most 12
       hours: being broader, it lasts less than a yes to one login. Each paired browser
       asks for itself. This gives up the question for every other login: a program
-      holding that browser's keys gets any password, each on its own site, once the
-      user allowed the browser after unlocking.
+      holding that browser's keys gets any password and 2FA code, each on its own
+      site, once the user allowed the browser after unlocking.
     - **Never**: no question. A program holding a paired browser's keys gets any
-      password while the vault is unlocked. Everything else here still holds: the
+      password and 2FA code while the vault is unlocked. Everything else here still holds: the
       vault must be unlocked, the origin and look-alike checks, the limits on checks,
       questions and changes, and a copy of the keys is still caught when the browser
       changes them.
@@ -923,8 +938,51 @@ Settings then asks to move the app to Applications.
     session aren't asked about.
   - Fields that are nearly transparent, smaller than 8 pixels, or outside the window get
     no menu.
+- On a field for a 2FA code the menu works the same way: it opens and takes a pick by
+  the same rules, and only that pick has the extension ask for the code, which goes
+  into the field and nowhere else. The menu names the login and never shows the digits,
+  since the page could read them off a surface it covers or measures. The form is never
+  sent by itself. A field counts as one by `autocomplete="one-time-code"`, its name or
+  label, or as six to ten one-character fields side by side; what the page says about it
+  is read only so far, and changes nothing about which logins are offered.
 - Nothing else of the vault is reachable: not other entries, 2FA secrets, notes, key
   passphrases or the vault's settings.
+
+**Saving 2FA a page sets up.**
+
+- When a page shows an `otpauth://` link, a QR code with one, or a setup key next to words
+  about setting an authenticator app up, the top frame's banner asks whether to save it,
+  and to which login. Nothing goes to the app before the user chooses **Save** there, by
+  the same rules as a pick in the menu. If the page shows that key no more by then, the
+  banner asks again; if it shows another one, or says only now whose it is, the banner
+  offers it anew. The secret goes one way, from the page to the app; the banner doesn't
+  show it.
+- What the page says is untrusted. Only so much of its text is read, on the page
+  itself. An address must be a TOTP one of at most 2048 characters, with one secret of
+  16 to 256 base32 characters, 6 to 10 digits, a period of 1 to 300 seconds and a known
+  algorithm. It is written anew from those parts, so nothing else in it gets into the
+  vault. The background script and the app each check it again. A link goes before a QR
+  code, and either before a bare key. With several different ones of a kind there is no
+  banner, and the next kind isn't looked at.
+- For a QR code, the content script draws a few square pictures that stand near words
+  about 2FA (at most 30 at a time, 512 pixels a side, in grey), and the background script,
+  which has the decoder, reads those of two shades, at most six at a time: only from the
+  top frame, with their size checked, and a limited number per tab. It answers only with a
+  2FA address, built as above; what any other QR code says goes nowhere. The pictures
+  aren't kept. Nothing is fetched for this, and a picture from another site can't be read,
+  as the browser doesn't let a page's scripts see its pixels.
+- The name the page gives the account only suggests which login to choose; if it is none
+  of the logins', none is chosen. The logins listed are this site's, by the origin the
+  browser reports, and are drawn as in the menu. After a "not now", the page isn't asked
+  about that key again until it loads anew.
+- If the login has another 2FA secret, the banner asks separately before it replaces
+  it, and the old one stays in the entry's history.
+- Once saved, **Fill code** puts the first code in the page's field, under the same
+  question in the app as any code.
+- In the popup, **Scan QR code** takes a picture of what the tab shows, only when the
+  user chooses it, with the `activeTab` permission that opening the popup gives. The
+  picture is read in the popup by a decoder that ships with the extension, and dropped.
+  Once saved there, the page's banner offers **Fill code** if the page has a field for it.
 
 **Unlocking for the browser.**
 
@@ -1010,9 +1068,15 @@ password field; **Remove from vault** asks first, and the background moves only 
 login that banner named, on that page, to the recycle bin.
 
 **The popup's logins.** With `activeTab`, the popup reads the address of the tab it was
-opened on and lists that site's logins. The origin comes from the browser, and the app
+opened on and lists that site's logins. Of the tab's content it sees only the picture
+taken for **Scan QR code**, above. The origin comes from the browser, and the app
 checks each change against it like any other lookup, so the popup can't touch another
-site's login either. A new password is sent only if the user typed one.
+site's login either. A new password is sent only if the user typed one. A login with 2FA
+shows its current code there if the user allowed that login on the page already;
+otherwise **Show 2FA code** has the app ask. **Copy** puts the code on the system
+clipboard, where other programs, and a clipboard history, can read it: it isn't cleared
+or marked as a secret, as the browser gives an extension no way to. It is good for the
+seconds the popup shows.
 
 **The browser's own suggestions.** The popup can turn off the browser's "Offer to save
 passwords" (and in Chromium its address and earlier-entry suggestions) with the
@@ -1103,11 +1167,13 @@ user's organization or another extension controls is left alone.
 
 - Malware running as the same user can read the browser profile, including the
   extension's pairing keys. With them, while the vault is open, it learns the titles
-  and usernames of the logins of any site it names, and gets the passwords the user
-  allowed that browser to fill in this session; any other password needs the user's
-  yes. With **Ask before filling** set to **Once after each unlock**, that is every
-  password once the user allowed the browser since the vault last unlocked; set to
-  **Never**, every password while the vault is unlocked. The setting is in the vault,
+  and usernames of the logins of any site it names and which have 2FA, and gets the
+  passwords and 2FA codes of the logins the user allowed that browser to fill in this
+  session (a yes to one gives both); any other login needs the user's yes. With **Ask
+  before filling** set to **Once after each unlock**, that is every password and code
+  once the user allowed the browser since the vault last unlocked; set to **Never**,
+  every one while the vault is unlocked. It never gets a 2FA secret, so the codes end
+  with the user's session. The setting is in the vault,
   so the malware can't loosen it without the unlocked vault and the user's yes in the
   app's dialog.
   Once the extension changed its keys, using the copy revokes the pairing, as
@@ -1117,10 +1183,13 @@ user's organization or another extension controls is left alone.
   parent) or click the app's dialog, it gets more. No password manager's browser integration
   protects fully against malware running as the user.
 - A compromised browser renderer for a site can ask for that site's logins without a
-  click, but no other site's, and gets a password only after the user allowed it in
-  the app. It can also have typed logins checked against that site's, at most ten a
-  minute, and learn from the banner whether one is saved.
-- A site you log in to sees the password you fill there, as it would if you typed it.
+  click, but no other site's, and gets a password or a 2FA code only after the user
+  allowed that login in the app. It can also have typed logins checked against that site's, at most ten a
+  minute, and learn from the banner whether one is saved. It can save 2FA of its
+  own to that site's logins without a click, too, within the ten changes a minute; 2FA
+  it replaces stays in the entry's history.
+- A site you log in to sees the password and the 2FA code you fill there, as it would
+  if you typed them.
 
 ## Nearby
 

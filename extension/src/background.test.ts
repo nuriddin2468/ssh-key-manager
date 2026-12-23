@@ -15,6 +15,8 @@ const world = vi.hoisted(() => {
     session: {} as Record<string, unknown>,
     /** The tabs the background opened. */
     opened: [] as string[],
+    /** What the background told tabs, by tab. */
+    told: [] as [number, unknown][],
   };
   (globalThis as { chrome?: unknown }).chrome = {
     runtime: {
@@ -40,7 +42,9 @@ const world = vi.hoisted(() => {
       },
     },
     tabs: {
-      sendMessage: async () => undefined,
+      sendMessage: async (tabId: number, message: unknown) => {
+        state.told.push([tabId, message]);
+      },
       create: async ({ url }: { url: string }) => {
         state.opened.push(url);
       },
@@ -60,10 +64,14 @@ const client = vi.hoisted(() => ({
   showApp: vi.fn(),
   unlockVault: vi.fn(),
   changeLogin: vi.fn(),
+  codeFor: vi.fn(),
+  addOtp: vi.fn(),
   wasDisconnected: vi.fn(async () => false),
   whyUnknown: vi.fn(async () => 'unknown'),
 }));
 vi.mock('./shared/client', () => client);
+const qr = vi.hoisted(() => ({ setupInPicture: vi.fn() }));
+vi.mock('./qr', () => qr);
 
 /** Sends a message from a content script; resolves with its answer, or `'refused'`. */
 function send(message: unknown, sender: WebExt.MessageSender): Promise<unknown> {
@@ -422,6 +430,204 @@ describe('the menu', () => {
     world.opened.length = 0;
     expect(await send({ kind: 'connect' }, bank)).toBeNull();
     expect(world.opened).toEqual(['chrome-extension://ext/connect.html']);
+  });
+});
+
+describe('2FA codes', () => {
+  const page = { origin: 'https://code.example', url: 'https://code.example/2fa' };
+  const login = (id: string, otp: boolean) => ({
+    id,
+    title: 'Code',
+    username: id,
+    exact: true,
+    otp,
+  });
+
+  beforeEach(() => client.codeFor.mockReset());
+
+  it('list only logins with 2FA, the one filled in this tab first', async () => {
+    const logins = [login('a', true), login('b', false), login('c', true)];
+    client.request.mockResolvedValue({ ok: true, value: { logins } });
+    const ids = async (sender: WebExt.MessageSender) => {
+      const reply = (await send({ kind: 'codeLogins' }, sender)) as { logins: { id: string }[] };
+      return reply.logins.map(({ id }) => id);
+    };
+    expect(await ids(page)).toEqual(['a', 'c']);
+    await send({ kind: 'filled', entryId: 'c' }, page);
+    expect(await ids(page)).toEqual(['c', 'a']);
+    // Another tab goes by its own fills.
+    expect(await ids({ ...page, tab: { id: 2 } })).toEqual(['a', 'c']);
+  });
+
+  it('are not known to an app that doesn’t say which logins have 2FA', async () => {
+    const old = {
+      origin: 'https://old-app.example',
+      url: 'https://old-app.example/',
+      tab: { id: 3 },
+    };
+    client.request.mockResolvedValue({
+      ok: true,
+      value: { logins: [{ id: 'a', title: 'A', username: 'x', exact: true }] },
+    });
+    expect(await send({ kind: 'codeLogins' }, old)).toEqual({ state: 'outdatedApp' });
+    expect(await send({ kind: 'logins' }, old)).toMatchObject({ state: 'ready' });
+  });
+
+  it('come from the app for the origin the browser reports, the code alone', async () => {
+    client.codeFor.mockResolvedValue({
+      ok: true,
+      value: { code: '123456', validFor: 12, period: 30 },
+    });
+    expect(
+      await send({ kind: 'code', entryId: 'a', origin: 'https://evil.example' }, page),
+    ).toEqual({ ok: true, code: '123456' });
+    expect(client.codeFor.mock.calls).toEqual([['https://code.example', 'a', true]]);
+  });
+
+  it('that the app refuses come back as why', async () => {
+    client.codeFor.mockResolvedValue({ ok: false, problem: 'denied' });
+    expect(await send({ kind: 'code', entryId: 'a' }, page)).toEqual({
+      ok: false,
+      problem: 'denied',
+    });
+    expect(await send({ kind: 'code', entryId: 'x'.repeat(65) }, page)).toEqual({
+      ok: false,
+      problem: 'invalid',
+    });
+    expect(client.codeFor).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('2FA to save', () => {
+  const page = { origin: 'https://setup.example', url: 'https://setup.example/2fa' };
+  const KEY = 'JBSWY3DPEHPK3PXP';
+  const login = (id: string) => ({ id, title: 'Setup', username: id, exact: true, otp: false });
+
+  beforeEach(() => {
+    client.addOtp.mockReset();
+    client.addOtp.mockResolvedValue({ ok: true, value: { status: 'saved', entryId: 'b' } });
+    client.request.mockResolvedValue({ ok: true, value: { logins: [login('a'), login('b')] } });
+  });
+
+  it('goes to the app for the origin the browser reports, written anew', async () => {
+    const reply = await send(
+      {
+        kind: 'addOtp',
+        otp: `otpauth://totp/x:nina?secret=${KEY}&junk=1`,
+        entryId: 'b',
+        origin: 'https://evil.example',
+      },
+      page,
+    );
+    expect(reply).toEqual({ ok: true, added: { status: 'saved', entryId: 'b' } });
+    expect(client.addOtp.mock.calls).toEqual([
+      [
+        'https://setup.example',
+        {
+          otp: `otpauth://totp/x%3Anina?secret=${KEY}&period=30&digits=6&algorithm=SHA1&issuer=x`,
+          entryId: 'b',
+          replace: false,
+        },
+      ],
+    ]);
+  });
+
+  it('puts the login it went to first, there and among those with a code', async () => {
+    const other = { ...page, origin: 'https://setup2.example' };
+    expect(await send({ kind: 'setupLogins' }, other)).toMatchObject({
+      logins: [{ id: 'a' }, { id: 'b' }],
+      last: false,
+    });
+    client.request.mockResolvedValue({
+      ok: true,
+      value: { logins: [login('a'), login('b')].map((l) => ({ ...l, otp: true })) },
+    });
+    await send({ kind: 'addOtp', otp: KEY, entryId: 'b' }, other);
+    expect(await send({ kind: 'setupLogins' }, other)).toMatchObject({
+      logins: [{ id: 'b' }, { id: 'a' }],
+      last: true,
+    });
+    expect(await send({ kind: 'codeLogins' }, other)).toMatchObject({
+      logins: [{ id: 'b' }, { id: 'a' }],
+    });
+  });
+
+  it('saved in the popup is offered on its page, first among those with a code', async () => {
+    const other = { origin: 'https://setup3.example', url: 'https://setup3.example/2fa' };
+    client.request.mockResolvedValue({
+      ok: true,
+      value: { logins: [login('a'), login('b')].map((l) => ({ ...l, otp: true })) },
+    });
+    world.told.length = 0;
+    const said = { kind: 'loginsChanged', origin: other.origin, otp: { tabId: 5, entryId: 'b' } };
+    // Only the extension's own pages may say so.
+    await send(said, other);
+    expect(world.told).toEqual([]);
+    world.listener?.(
+      said,
+      { id: 'ext', url: 'chrome-extension://ext/popup.html' } as WebExt.MessageSender,
+      () => undefined,
+    );
+    await vi.waitFor(() => expect(world.told).toEqual([[5, { kind: 'otpSaved', entryId: 'b' }]]));
+    expect(await send({ kind: 'codeLogins' }, { ...other, tab: { id: 5 } })).toMatchObject({
+      logins: [{ id: 'b' }, { id: 'a' }],
+    });
+  });
+
+  it('is refused from a frame, or when it isn’t 2FA the app can use', async () => {
+    const refused = { ok: false, problem: 'invalid' };
+    const good = { kind: 'addOtp', otp: KEY, entryId: 'b' };
+    expect(await send(good, { ...page, frameId: 3 })).toEqual(refused);
+    expect(await send({ kind: 'setupLogins' }, { ...page, frameId: 3 })).toEqual({ state: 'off' });
+    for (const bad of [
+      { otp: 'hello' },
+      { otp: 7 },
+      { otp: `otpauth://hotp/x?secret=${KEY}` },
+      { entryId: 'x'.repeat(65) },
+      { entryId: undefined, username: 'x'.repeat(257) },
+    ]) {
+      expect(await send({ ...good, ...bad }, page), JSON.stringify(bad)).toEqual(refused);
+    }
+    expect(client.addOtp).not.toHaveBeenCalled();
+  });
+
+  it('that a login has other 2FA than comes back as that, and changes nothing here', async () => {
+    client.addOtp.mockResolvedValue({ ok: true, value: { status: 'exists' } });
+    expect(await send({ kind: 'addOtp', otp: KEY, entryId: 'b', replace: 'yes' }, page)).toEqual({
+      ok: true,
+      added: { status: 'exists' },
+    });
+    // Only a plain yes replaces.
+    expect(client.addOtp.mock.calls[0]?.[1]).toMatchObject({ replace: false });
+    expect(world.session.filled).toBeUndefined();
+  });
+});
+
+describe('a picture with a QR code', () => {
+  const page = { origin: 'https://qr.example', url: 'https://qr.example/2fa' };
+  const picture = { kind: 'readQr', width: 21, height: 21, grey: 'AAAA' };
+
+  beforeEach(() => {
+    qr.setupInPicture.mockReset();
+    qr.setupInPicture.mockResolvedValue({ otp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP' });
+  });
+
+  it('is read for the top page only, a few at a time', async () => {
+    const tab = { id: 31 };
+    expect(await send(picture, { ...page, tab })).toEqual({
+      otp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP',
+    });
+    expect(await send(picture, { ...page, tab, frameId: 2 })).toBeNull();
+    expect(qr.setupInPicture).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 30; i += 1) await send(picture, { ...page, tab });
+    expect(qr.setupInPicture.mock.calls.length).toBeLessThan(16);
+    // Nothing of it goes to the app.
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('without one gives nothing', async () => {
+    qr.setupInPicture.mockResolvedValue(null);
+    expect(await send(picture, { ...page, tab: { id: 32 } })).toEqual({ otp: null });
   });
 });
 

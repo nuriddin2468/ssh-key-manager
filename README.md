@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://github.com/nuriddin2468/ssh-key-manager/releases/latest"><b>Download</b></a> ·
-  <a href="https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml">Latest builds</a> ·
   <a href="#what-it-does">Features</a> ·
   <a href="#privacy-and-safety">Privacy</a>
 </p>
@@ -48,10 +47,7 @@ SSH Key Manager is a desktop app for the SSH setup you already have.
 
 The browser extension for autofill is in the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) (Chrome, Edge, Brave and other Chromium browsers) and on [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/); turn it on in **Settings → Browser autofill**.
 
-Want the newest version before a release? Every change to the `main` branch is built automatically.
-
-1. Open the [latest builds](https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml) and pick the top green run.
-2. Download your system's file from **Artifacts**. You need to be signed in to GitHub, and the files are kept for 30 days.
+Between releases there are sometimes [test builds](https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml): open the top green run and download your system's file from **Artifacts**. You need to be signed in to GitHub, and the files are kept for 30 days.
 
 Once installed, the desktop app keeps itself up to date: it offers new versions as they are released, and checks every update's signature before installing it. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -156,9 +152,9 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 - Import from Bitwarden, 1Password, Chrome, Edge, Firefox, Apple Passwords or KeePassXC; export as a KeePass copy or CSV. The Audit points out weak, reused and old passwords.
 
 **Browser autofill** (optional)
-- The SSH Key Manager extension for Chrome, Edge and Firefox fills a site's saved logins on that site only, and offers to save new ones. Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/) and turn it on in **Settings → Browser autofill**.
+- The SSH Key Manager extension for Chrome, Edge and Firefox fills a site's saved logins and their 2FA codes on that site only, and offers to save new ones, with the 2FA a site sets up. Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/) and turn it on in **Settings → Browser autofill**.
 - Each browser is connected once, with a code you compare in the app.
-- Before a login fills a page for the first time, the app asks you with Touch ID, Windows Hello or a system dialog, so a web page can't say yes for you. Your yes lasts until you lock the vault, the screen locks or the computer sleeps, and 12 hours at most.
+- Before a login fills a page for the first time, the app asks you, once for the password and the 2FA code, with Touch ID, Windows Hello or a system dialog, so a web page can't say yes for you. Your yes lasts until you lock the vault, the screen locks or the computer sleeps, and 12 hours at most.
 - Vault locked? Unlock it from the browser: the app asks with Touch ID or Windows Hello, or in a small window of its own. You never type the master password in the browser.
 - The keys between the browser and the app change every day. If someone uses a copy of old keys, the app disconnects that browser and tells you.
 

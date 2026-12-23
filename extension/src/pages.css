@@ -203,7 +203,8 @@ p {
   outline: 2px solid var(--accent-fg);
   outline-offset: 2px;
 }
-.btn[disabled] {
+.btn[disabled],
+.btn[aria-disabled="true"] {
   opacity: 0.5;
   pointer-events: none;
 }
@@ -445,6 +446,78 @@ p {
   font-style: italic;
   color: var(--subtle);
 }
+/* Its 2FA code, on a line of its own under the login. */
+.login:has(.login-code) {
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+}
+.login-code {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 28px;
+}
+.login-code .digits {
+  font:
+    600 16px / 24px ui-monospace,
+    "Geist Mono",
+    Menlo,
+    monospace;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+/* Under Edit, at the row's right edge. */
+.login-code .countdown + .btn {
+  margin-left: auto;
+}
+/* Under the button, across the row: beside it, a sentence breaks into slivers. */
+.login-code .waiting,
+.login-code .problem {
+  flex: 1 0 100%;
+  font-size: 12px;
+  line-height: 17px;
+}
+.login-code .waiting:empty,
+.login-code .problem:empty {
+  display: none;
+}
+.setting .login-code .waiting {
+  color: var(--fg-2);
+}
+.setting .login-code .problem {
+  color: var(--warning);
+}
+.countdown {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  font-size: 9.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-fg);
+}
+.countdown.ending {
+  color: var(--warning);
+}
+.countdown svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.countdown circle {
+  stroke-width: 2;
+  stroke: rgb(var(--ink-rgb) / 0.16);
+}
+.countdown .left {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
 .btn.small {
   height: 28px;
   padding: 0 10px;
@@ -476,7 +549,8 @@ p {
   font-weight: 500;
   color: var(--fg-2);
 }
-.field input {
+.field input,
+.field select {
   appearance: none;
   width: 100%;
   height: 32px;
@@ -494,14 +568,17 @@ p {
   caret-color: var(--accent-fg);
   outline: none;
 }
-.field input:hover {
+.field input:hover,
+.field select:hover {
   border-color: var(--field-line-hover);
 }
-.field input:focus {
+.field input:focus,
+.field select:focus {
   border-color: var(--accent-fg);
   box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.22);
 }
-.field input:disabled {
+.field input:disabled,
+.field select:disabled {
   opacity: 0.6;
 }
 .input-wrap {
@@ -544,6 +621,24 @@ p {
   font-size: 12px;
   line-height: 17px;
 }
+/* The card's own text colour is stronger than `.problem`'s. */
+.setting .login-edit .problem {
+  color: var(--warning);
+}
+.field input[aria-invalid="true"] {
+  border-color: var(--warning);
+}
+.setting .form-title {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+/* A form of its own, apart from the logins above. */
+.add-2fa:has(.form-title) {
+  padding-top: 10px;
+  border-top: 1px solid rgb(var(--ink-rgb) / 0.07);
+}
 .login-edit .problem:empty,
 .logins-status:empty {
   display: none;
@@ -577,6 +672,40 @@ p {
   height: 30px;
   padding: 0 12px;
   font-size: 12.5px;
+}
+/* An arrow of its own: the fields drop the browser's look. */
+.field select {
+  padding-right: 30px;
+  font-family: inherit;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--muted) 50%);
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.field[hidden] {
+  display: none;
+}
+.add-2fa:empty,
+.setting .found:empty {
+  display: none;
+}
+/* Its text starts where the logins' does. */
+.btn.outdent {
+  margin-left: -11px;
+}
+.btn.wide {
+  width: 100%;
+}
+.setting .found {
+  color: var(--ok);
+  font-size: 12px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
 }
 .remove-row {
   padding-top: 8px;

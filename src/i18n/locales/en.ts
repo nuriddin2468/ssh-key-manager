@@ -4913,11 +4913,11 @@ const en = {
     askOnceAfterUnlock: 'Once after each unlock',
     askNever: 'Never',
     askEachLoginHint:
-      'Asks the first time a browser fills each login on a site, and again after you lock the vault or the screen.',
+      'Asks once per login and site, for the password and 2FA code together, and again after you lock the vault or the screen.',
     askOnceAfterUnlockHint:
-      'Asks once for each browser after you unlock the vault. That browser then fills any login until the vault or the screen locks.',
+      'Asks once for each browser after you unlock the vault. That browser then fills any login and 2FA code until the vault or the screen locks.',
     askNeverHint:
-      'Connected browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords.',
+      'Connected browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords and 2FA codes.',
     connected: 'Connected browsers',
     connectedNone:
       'No browser is connected yet. Install the extension, open it and choose Connect.',

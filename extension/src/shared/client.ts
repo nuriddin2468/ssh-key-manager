@@ -52,6 +52,8 @@ export type Problem =
   | 'noVault'
   | 'unknownClient'
   | 'denied'
+  /** The user hasn't allowed this login on this page yet, and the request said not to ask. */
+  | 'notAllowed'
   | 'expired'
   | 'busy'
   | 'notFound'
@@ -81,7 +83,34 @@ export interface LoginOffer {
   username: string;
   /** Saved for this very host, not just the same site. */
   exact: boolean;
+  /** The app can make 2FA codes for it; an older app doesn't say. */
+  otp?: boolean;
 }
+
+/** A login's 2FA code as the app gives it. */
+export interface Code {
+  code: string;
+  /** Seconds until the next one. */
+  validFor: number;
+  /** Seconds each code lasts. */
+  period: number;
+}
+
+/** A 2FA secret to save: on the login `entryId`, else on a new one with `username`. */
+export interface NewOtp {
+  /** An `otpauth://` address or a bare key, as `readSetup` gives it. */
+  otp: string;
+  entryId?: string;
+  username?: string;
+  /** Replace the one the login has: only after the user was asked. */
+  replace?: boolean;
+}
+
+export type AddedOtp =
+  /** `kept`: the login had this very secret already. `project`: where a new login went. */
+  | { status: 'saved' | 'kept'; entryId: string; project?: string }
+  /** Not saved: the login has another one. */
+  | { status: 'exists' };
 
 export type CheckResult =
   | { status: 'new' }
@@ -94,6 +123,8 @@ export type Action =
   | 'disconnect'
   | { logins: { origin: string } }
   | { fill: { origin: string; entryId: string } }
+  | { code: { origin: string; entryId: string; ask: boolean } }
+  | { addOtp: { origin: string } & NewOtp }
   | { check: { origin: string; username: string; password: string } }
   | { save: { origin: string; username: string; password: string } }
   | { update: { origin: string; entryId: string; password: string } }
@@ -451,6 +482,42 @@ export async function changeLogin(origin: string, change: LoginChange): Promise<
   const result = await request<{ entryId: string }>(action);
   if (result.ok) return { ok: true, value: undefined };
   return { ok: false, problem: result.problem === 'invalid' ? 'outdatedApp' : result.problem };
+}
+
+/**
+ * The 2FA code of a login of `origin`'s site; never the secret it is made
+ * from. The app asks the user first, as for the password: one yes covers
+ * both. With `ask` false it asks nobody, and answers `notAllowed` where it
+ * would have to. An app from before codes can't read the request and
+ * answers `invalid`: that is `outdatedApp`.
+ */
+export async function codeFor(
+  origin: string,
+  entryId: string,
+  ask: boolean,
+): Promise<Result<Code>> {
+  const result = await request<Code>({ code: { origin, entryId, ask } });
+  if (!result.ok) {
+    return result.problem === 'invalid' ? { ok: false, problem: 'outdatedApp' } : result;
+  }
+  const { code, validFor, period } = result.value;
+  const sound =
+    typeof code === 'string' &&
+    /^\d{6,10}$/.test(code) &&
+    Number.isFinite(validFor) &&
+    Number.isFinite(period);
+  return sound ? { ok: true, value: { code, validFor, period } } : { ok: false, problem: 'failed' };
+}
+
+/**
+ * Saves a 2FA secret a page or the user gave, for `origin`'s site. The secret
+ * only goes to the app; what comes back later is its codes. An app from
+ * before this can't read the request: that is `outdatedApp`.
+ */
+export async function addOtp(origin: string, added: NewOtp): Promise<Result<AddedOtp>> {
+  const result = await request<AddedOtp>({ addOtp: { origin, ...added } });
+  if (result.ok || result.problem !== 'invalid') return result;
+  return { ok: false, problem: 'outdatedApp' };
 }
 
 /**

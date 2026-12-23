@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type Confirmed, SetupBanner, type SetupHandlers } from './content/setupBanner';
 import {
   type BannerHandlers,
   LoginMenu,
@@ -224,6 +225,397 @@ describe('the menu', () => {
     pass.focus();
     await settle();
     expect(kinds()).not.toContain('logins');
+  });
+});
+
+describe('a page that sets 2FA up', () => {
+  const KEYS = [
+    'JBSWY3DPEHPK3PXP',
+    'KRSXG5CTMVRXEZLU',
+    'MFRGGZDFMZTWQ2LK',
+    'NBSWY3DPEB3W64TM',
+    'GEZDGNBVGY3TQOJQ',
+  ];
+  const alice = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false };
+  const bob = { ...alice, id: 'e2', username: 'bob' };
+  const PLAIN: Confirmed = { login: true, replace: false, gone: false };
+
+  /** A page with a setup link for `key`, and what the user does that brings it up. */
+  const setupPage = (key: string | undefined, more = '') => {
+    page(
+      `<a href="otpauth://totp/Bank:bob?secret=${key}">Set up</a><button id="next">Next</button>${more}`,
+    );
+    const next = document.querySelector('#next') as HTMLElement;
+    fireTrusted(next, new MouseEvent('click', { bubbles: true, composed: true }));
+  };
+  const app = (replies: Record<string, unknown>) => {
+    world.answer = ({ kind }) => replies[kind] ?? null;
+  };
+  const banners = () => vi.spyOn(SetupBanner.prototype, 'show').mockClear();
+  const handlersOf = (show: ReturnType<typeof banners>) =>
+    (show.mock.contexts.at(-1) as unknown as { handlers: SetupHandlers }).handlers;
+
+  afterEach(() => {
+    for (const node of [...document.documentElement.children]) {
+      if (node !== document.head && node !== document.body) node.remove();
+    }
+  });
+
+  it('gets the banner after a click, once, and the key stays in the page till Save', async () => {
+    app({ setupLogins: { state: 'ready', logins: [alice, bob], last: false } });
+    const show = banners();
+    setupPage(KEYS[0]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    // The login the address names is chosen.
+    expect(show.mock.calls).toEqual([
+      [{ key: KEYS[0], site: location.host, account: 'bob', logins: [alice, bob], chosen: 'e2' }],
+    ]);
+    expect(kinds()).toEqual(['setupLogins']);
+    expect(JSON.stringify(world.sent)).not.toContain(KEYS[0]);
+
+    app({ addOtp: { ok: true, added: { status: 'saved', entryId: 'e2' } } });
+    expect(await handlersOf(show).onSave('e2', PLAIN)).toEqual({ done: 'saved', fill: false });
+    expect(world.sent.at(-1)).toMatchObject({ kind: 'addOtp', entryId: 'e2', replace: false });
+    expect(JSON.stringify(world.sent.at(-1))).toContain(KEYS[0]);
+
+    // Answered: a later click asks nothing more about it.
+    world.sent.length = 0;
+    setupPage(KEYS[0]);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(kinds()).toEqual([]);
+  });
+
+  it('gets its first code filled when the user says so', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: true } });
+    const show = banners();
+    setupPage(KEYS[1], '<label>Code <input id="code" autocomplete="one-time-code"></label>');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave, onFill } = handlersOf(show);
+    app({
+      addOtp: { ok: true, added: { status: 'kept', entryId: 'e2' } },
+      code: { ok: false, problem: 'denied' },
+    });
+    expect(await onSave('e2', PLAIN)).toEqual({ done: 'kept', fill: true });
+    expect(await onFill(() => undefined)).toBe(t('fillDenied'));
+    const code = document.querySelector('#code') as HTMLInputElement;
+    expect(code.value).toBe('');
+    app({ code: { ok: true, code: '135790' } });
+    expect(await onFill(() => undefined)).toBeNull();
+    await settle();
+    expect(code.value).toBe('135790');
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+  });
+
+  it('offers the first code once the popup saved the 2FA it shows', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: false } });
+    const show = banners();
+    const saved = vi.spyOn(SetupBanner.prototype, 'showSaved');
+    const tell = () => world.told?.({ kind: 'otpSaved', entryId: 'e2' }, { id: 'ext' });
+    setupPage(KEYS[4]);
+    tell();
+    // No field for a code: nothing to offer.
+    expect(saved).not.toHaveBeenCalled();
+    setupPage(KEYS[4], '<label>Code <input id="code" autocomplete="one-time-code"></label>');
+    world.told?.({ kind: 'otpSaved', entryId: 'e2' }, { id: 'other' });
+    expect(saved).not.toHaveBeenCalled();
+    tell();
+    expect(saved).toHaveBeenCalledExactlyOnceWith(false, true);
+    app({ code: { ok: true, code: '246802' } });
+    const { onFill } = (saved.mock.contexts[0] as unknown as { handlers: SetupHandlers }).handlers;
+    expect(await onFill(() => undefined)).toBeNull();
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+    // The page isn't asked about what was just saved.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('asks to unlock the vault first, and nothing of a browser that isn’t connected', async () => {
+    const show = banners();
+    app({ setupLogins: { state: 'off' } });
+    setupPage(KEYS[2]);
+    await vi.waitFor(() => expect(kinds()).toEqual(['setupLogins']), { timeout: 3000 });
+    await settle();
+    expect(show).not.toHaveBeenCalled();
+
+    app({ setupLogins: { state: 'locked' } });
+    setupPage(KEYS[2]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    expect(show.mock.calls[0]?.[0]).toMatchObject({ logins: null, state: 'locked' });
+    handlersOf(show).onUnlock();
+    app({ setupLogins: { state: 'ready', logins: [], last: false } });
+    world.ports.at(-1)?.tell({ unlocked: true });
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    expect(show.mock.calls[1]?.[0]).toMatchObject({ logins: [], chosen: 'new' });
+  });
+
+  const bankLink = (key: string, account: string) =>
+    `<a href="otpauth://totp/Bank:${account}?secret=${key}">Set up</a>`;
+  const click = (id: string) =>
+    fireTrusted(
+      document.querySelector(id) as HTMLElement,
+      new MouseEvent('click', { bubbles: true, composed: true }),
+    );
+
+  it('gets the banner though a link comes up while the app is asked, with its login', async () => {
+    const key = 'ONSWG4TFOQQHG5DS';
+    let answer = (_: unknown) => {};
+    world.answer = () => new Promise((resolve) => (answer = resolve));
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(kinds()).toEqual(['setupLogins']), { timeout: 3000 });
+    document.body.insertAdjacentHTML('beforeend', bankLink(key, 'bob'));
+    await new Promise((resolve) => setTimeout(resolve, 1800));
+    expect(show).not.toHaveBeenCalled();
+    answer({ state: 'ready', logins: [alice, bob], last: true });
+    await vi.waitFor(() => expect(show).toHaveBeenCalled());
+    expect(show.mock.calls).toEqual([[expect.objectContaining({ account: 'bob', chosen: 'e2' })]]);
+  });
+
+  it('is drawn anew when a link says whose the key is, unless the user chose', async () => {
+    const key = 'OBQXG43XN5ZGI2LO';
+    app({ setupLogins: { state: 'ready', logins: [alice, bob], last: true } });
+    const show = banners();
+    const choosing = vi.spyOn(SetupBanner.prototype, 'choosing', 'get');
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(show.mock.calls[0]?.[0]).toMatchObject({ account: '', chosen: 'e1' });
+    document.body.insertAdjacentHTML('beforeend', bankLink(key, 'bob'));
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(show.mock.calls[1]?.[0]).toMatchObject({ account: 'bob', chosen: 'e2' });
+
+    choosing.mockReturnValue(false);
+    (document.querySelector('a') as HTMLElement).outerHTML = bankLink(key, 'alice');
+    click('#next');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).toHaveBeenCalledTimes(2);
+    choosing.mockRestore();
+  });
+
+  it('is looked at again on Save, which takes nothing the page no longer shows', async () => {
+    const [first, second] = ['PFXXKIDJOMQHI2DF', 'MZUXE43UEBXG63RA'] as const;
+    app({
+      setupLogins: { state: 'ready', logins: [bob], last: false },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e2' } },
+    });
+    const show = banners();
+    setupPage(first);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave } = handlersOf(show);
+    world.sent.length = 0;
+
+    document.body.innerHTML = '<p>Enter the code</p>';
+    expect(await onSave('e2', PLAIN)).toEqual({ done: 'gone' });
+    document.body.innerHTML = bankLink(second, 'bob');
+    expect(await onSave('e2', PLAIN)).toMatchObject({
+      done: 'show',
+      offer: { key: second, chosen: 'e2' },
+      message: t('setupChanged'),
+    });
+    expect(kinds()).toEqual(['setupLogins']);
+    // The new one is what is saved then; one that went, once the user confirms it.
+    document.body.innerHTML = '';
+    expect(await onSave('e2', { ...PLAIN, gone: true })).toMatchObject({ done: 'saved' });
+    expect(JSON.stringify(world.sent.at(-1))).toContain(second);
+    expect(JSON.stringify(world.sent)).not.toContain(first);
+  });
+
+  it('isn’t saved to the login suggested when the page says only on Save whose it is', async () => {
+    const key = 'NZSXOZLSEBZXI33S';
+    app({
+      setupLogins: { state: 'ready', logins: [alice, bob], last: true },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e1' } },
+    });
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave } = handlersOf(show);
+    document.body.innerHTML = bankLink(key, 'bob');
+    expect(await onSave('e1', { ...PLAIN, login: false })).toMatchObject({
+      done: 'show',
+      offer: { key, account: 'bob', chosen: 'e2' },
+    });
+    expect(kinds()).not.toContain('addOtp');
+    // A login the user chose is theirs to choose.
+    expect(await onSave('e1', PLAIN)).toMatchObject({ done: 'saved' });
+  });
+
+  it('is saved with all the page says by then, to the login the user chose', async () => {
+    const key = 'KRUGS4ZANFZSAYJA';
+    app({
+      setupLogins: { state: 'ready', logins: [alice, bob], last: true },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e1' } },
+    });
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    document.body.innerHTML = `<a href="otpauth://totp/Bank:bob?secret=${key}&digits=8">Set up</a>`;
+    expect(await handlersOf(show).onSave('e1', PLAIN)).toMatchObject({ done: 'saved' });
+    expect(world.sent.at(-1)).toMatchObject({
+      kind: 'addOtp',
+      entryId: 'e1',
+      otp: expect.stringContaining('digits=8'),
+    });
+  });
+
+  it('isn’t asked about again once the user said not now', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: false } });
+    const show = banners();
+    setupPage(KEYS[3]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    handlersOf(show).onDismiss();
+    show.mockClear();
+    setupPage(KEYS[3]);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).not.toHaveBeenCalled();
+  });
+});
+
+describe('a field for a 2FA code', () => {
+  const picked = { id: 'e2', title: 'Bank', username: 'bob', exact: true, otp: true };
+  const other = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: true };
+
+  const codeForm = (html = '<input id="code" autocomplete="one-time-code">') =>
+    page(`<form>${html}<button>Verify</button></form>`);
+
+  /** The app's side: these logins, and `code` for the one picked. */
+  function app(code: unknown, logins: unknown = { state: 'ready', logins: [picked, other] }) {
+    world.answer = ({ kind }) => (kind === 'codeLogins' ? logins : kind === 'code' ? code : null);
+  }
+
+  /** What the menu shows from now on, and a way to pick from it. */
+  function watch() {
+    const codes = vi.spyOn(LoginMenu.prototype, 'showCodes').mockClear();
+    const states = vi.spyOn(LoginMenu.prototype, 'showState').mockClear();
+    const notices = vi.spyOn(LoginMenu.prototype, 'showNotice').mockClear();
+    const pick = async () => {
+      const menu = codes.mock.contexts.at(-1) as unknown as { handlers: MenuHandlers };
+      menu.handlers.onPick(picked);
+      await settle();
+    };
+    return { codes, states, notices, pick };
+  }
+
+  it('lists the logins with 2FA as the background sorted them, and asks for no code yet', async () => {
+    app({ ok: true, code: '123456' });
+    const { codes } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(kinds()).toEqual(['codeLogins']);
+    expect(codes).toHaveBeenCalledWith(code, [picked, other]);
+    expect(code.value).toBe('');
+  });
+
+  it('gets the code of the login the user picks, and nothing is sent or saved', async () => {
+    app({ ok: true, code: '012345' });
+    const { pick } = watch();
+    const code = codeForm();
+    let submitted = 0;
+    code.form?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submitted += 1;
+    });
+    click(code);
+    await settle();
+    await pick();
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+    expect(code.value).toBe('012345');
+    expect(submitted).toBe(0);
+    press(code, 'Enter');
+    await settle();
+    expect(kinds()).toEqual(['codeLogins', 'code']);
+  });
+
+  it('split over one-digit fields is filled whole', async () => {
+    app({ ok: true, code: '908172' });
+    const { pick } = watch();
+    click(codeForm(`<div>${'<input maxlength="1">'.repeat(6)}</div>`));
+    await settle();
+    await pick();
+    await vi.waitFor(() =>
+      expect([...document.querySelectorAll('input')].map((input) => input.value).join('')).toBe(
+        '908172',
+      ),
+    );
+  });
+
+  it('too short for the code gets none, and the menu says where it is', async () => {
+    app({ ok: true, code: '12345678' });
+    const { pick, notices } = watch();
+    const code = codeForm('<input autocomplete="one-time-code" maxlength="6">');
+    click(code);
+    await settle();
+    await pick();
+    expect(code.value).toBe('');
+    expect(notices).toHaveBeenCalledWith(code, t('codeDoesntFit'), 'problem');
+  });
+
+  it('says why nothing was filled', async () => {
+    app({ ok: false, problem: 'denied' });
+    const { pick, notices } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    await pick();
+    expect(code.value).toBe('');
+    expect(notices).toHaveBeenCalledWith(code, t('fillDenied'), 'problem');
+  });
+
+  it('says to update an app from before codes, on a field surely for one', async () => {
+    app(null, { state: 'outdatedApp' });
+    const { codes, notices } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(codes).not.toHaveBeenCalled();
+    expect(notices).toHaveBeenCalledWith(code, t('codesOutdatedApp'), 'problem');
+    notices.mockClear();
+    click(codeForm('<input name="code" maxlength="6">'));
+    await settle();
+    expect(notices).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing for the page’s own focus, nor over a code already there', async () => {
+    app({ ok: true, code: '123456' });
+    const code = codeForm();
+    code.focus();
+    await settle();
+    expect(kinds()).toEqual([]);
+    code.blur();
+    code.value = '111111';
+    click(code);
+    await settle();
+    expect(kinds()).toEqual([]);
+    press(code, 'ArrowDown');
+    await settle();
+    expect(kinds()).toEqual(['codeLogins']);
+  });
+
+  it('offers to unlock the vault only where it is surely one', async () => {
+    app(null, { state: 'locked' });
+    const { states } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(states).toHaveBeenCalledWith(code, 'locked');
+    states.mockClear();
+    click(codeForm('<input name="code" maxlength="6">'));
+    await settle();
+    expect(kinds()).toEqual(['codeLogins', 'codeLogins']);
+    expect(states).not.toHaveBeenCalled();
+  });
+
+  it('is a login’s when it may be one of a login form’s', async () => {
+    document.body.innerHTML = `<form>
+      <input id="user" name="login_code" maxlength="8"><input type="password">
+    </form>`;
+    click(document.querySelector('#user') as HTMLInputElement);
+    await settle();
+    expect(kinds()).toEqual(['logins']);
   });
 });
 

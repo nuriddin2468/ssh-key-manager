@@ -353,6 +353,31 @@ const BAD_OTP_URIS: [&str; 10] = [
 ];
 
 #[test]
+fn an_otp_uri_without_a_number_of_digits_makes_six() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    for (uri, digits) in [
+        (
+            "otpauth://totp/Bank:nina?secret=JBSWY3DPEHPK3PXP&issuer=Bank",
+            6,
+        ),
+        (
+            "otpauth://totp/Bank:nina?secret=JBSWY3DPEHPK3PXP&digits=8",
+            8,
+        ),
+    ] {
+        let id = vault
+            .add_entry(&EntryInput {
+                title: "Bank".into(),
+                otp: Some(uri.to_owned().into()),
+                ..EntryInput::default()
+            })
+            .unwrap();
+        assert_eq!(vault.otp_code(&id).unwrap().0.len(), digits, "{uri}");
+    }
+}
+
+#[test]
 fn otp_uris_no_code_can_be_made_for_are_refused() {
     let fx = Fixture::new();
     let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();

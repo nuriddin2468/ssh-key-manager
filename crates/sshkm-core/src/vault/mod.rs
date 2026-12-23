@@ -1442,7 +1442,12 @@ fn parse_totp(uri: &str) -> Option<TOTP> {
     {
         return None;
     }
-    let totp: TOTP = uri.parse().ok()?;
+    let mut totp: TOTP = uri.parse().ok()?;
+    // Without a number of digits it means six, as authenticator apps and
+    // KeePassXC read it; the KeePass crate takes eight.
+    if !parsed.query_pairs().any(|(name, _)| name == "digits") {
+        totp.digits = 6;
+    }
     let usable = OTP_PERIODS.contains(&totp.period)
         && OTP_DIGITS.contains(&totp.digits)
         && !Zeroizing::new(totp.get_secret()).is_empty();

@@ -9,15 +9,24 @@
 import { MAX_PICTURE, type Picture, type ReadQrReply } from '../shared/messages';
 import { readSetup, type Setup } from '../shared/otpauth';
 import { isVisible } from './fields';
-import { isAbout2fa } from './setup';
+import { type Found, only } from './setup';
+import { textIn } from './words';
 
 /**
  * Pictures measured in one go (a page may have hundreds of icons before the
- * dialog with the code), those whose surroundings are read, and those read.
+ * dialog with the code), those whose surroundings are read, those drawn, and
+ * those the background is asked to read.
  */
 const MAX_MEASURED = 2000;
 const MAX_LOOKED = 60;
+const MAX_DRAWN = 30;
 const MAX_READ = 6;
+/** How far up, and in how much text, the words about 2FA may be. */
+const NEAR_DEPTH = 7;
+const NEAR_TEXT = 4000;
+/** What a page says around a QR code to set 2FA up with: the code tells itself what it is for. */
+const NEAR =
+  /authenticat(?:or|ion app)|\b(?:2fa|mfa|totp|otp)\b|(?:two|2|multi)[- ]?(?:factor|step)|one[- ]time (?:code|pass)|\bqr\b|\bscan\b|аутентификатор|двухфактор|двухэтап|одноразов|сканир|autentifikator|ikki (?:bosqich|faktor)|skaner/i;
 /** Sides of a QR code on the page, in CSS pixels, and how far from a square it may be. */
 const MIN_SHOWN = 70;
 const MAX_SHOWN = 700;
@@ -36,15 +45,39 @@ type Source = HTMLImageElement | HTMLCanvasElement | SVGSVGElement;
 /** Has the background read a picture; `null` if it wouldn't, for now. */
 export type ReadPicture = (picture: Picture) => Promise<ReadQrReply | null>;
 
-/** The colour behind `element`, for a picture that is see-through. */
-function backgroundOf(element: Element): string {
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    const { backgroundColor } = getComputedStyle(node);
-    if (backgroundColor && !/^transparent$|, 0\)$|\/ 0\)$/.test(backgroundColor)) {
-      return backgroundColor;
-    }
+/** Whether the text around `element` is about 2FA, or about scanning a code. */
+function isNearWords(element: Element): boolean {
+  let node: Element | null = element;
+  for (let depth = 0; node && depth < NEAR_DEPTH; depth += 1) {
+    const text = textIn(node, NEAR_TEXT);
+    if (text === null) return false;
+    if (NEAR.test(text)) return true;
+    node = node.parentElement;
   }
-  return '#fff';
+  return false;
+}
+
+/**
+ * Paints what is behind `element`, for a picture that is see-through: the
+ * page's white and each background on it, the outermost first, as they may be
+ * see-through, too.
+ */
+function paintBehind(
+  element: Element,
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+): void {
+  const colors = ['#fff'];
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    colors.splice(1, 0, getComputedStyle(node).backgroundColor);
+  }
+  for (const color of colors) {
+    // A colour the canvas doesn't know changes nothing: not the last one again.
+    context.fillStyle = 'transparent';
+    context.fillStyle = color;
+    context.fillRect(0, 0, width, height);
+  }
 }
 
 function looksSquare(element: Element): boolean {
@@ -120,8 +153,7 @@ async function pictureOf(source: Source): Promise<Picture | null> {
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) return null;
-  context.fillStyle = backgroundOf(source);
-  context.fillRect(0, 0, width, height);
+  paintBehind(source, context, width, height);
   context.drawImage(drawn.image, margin, margin, w, h);
   const { data } = context.getImageData(0, 0, width, height);
   const grey = new Uint8Array(width * height);
@@ -173,30 +205,34 @@ export class SetupQr {
 
   constructor(private readonly read: ReadPicture) {}
 
-  /** What the QR code the page shows sets 2FA up with; `null` for none, or several. */
-  async find(doc: Document = document): Promise<Setup | null> {
+  /** What the QR codes the page shows set 2FA up with. */
+  async find(doc: Document = document): Promise<Found> {
     const found: Setup[] = [];
     const sources = [...doc.querySelectorAll<Source>('img, canvas, svg')]
       .slice(0, MAX_MEASURED)
       .filter((source) => looksSquare(source) && isVisible(source))
       .slice(0, MAX_LOOKED)
-      .filter((source) => isAbout2fa(source, true))
-      .slice(0, MAX_READ);
+      .filter(isNearWords)
+      .slice(0, MAX_DRAWN);
+    // Logos before the code don't count: only what the background has to read.
+    let reads = 0;
     for (const source of sources) {
-      const setup = await this.setupOf(source);
+      // Another site's picture, or one that doesn't draw: not for us.
+      const picture = await pictureOf(source).catch(() => null);
+      if (!picture) continue;
+      const name = hash(picture);
+      let setup = this.known.get(name);
+      if (setup === undefined && reads < MAX_READ) {
+        reads += 1;
+        setup = await this.setupIn(picture, name);
+      }
       if (setup) found.push(setup);
     }
-    const [first] = found;
-    return first && found.every(({ key }) => key === first.key) ? first : null;
+    return only(found);
   }
 
-  private async setupOf(source: Source): Promise<Setup | null> {
-    // Another site's picture, or one that doesn't draw: not for us.
-    const picture = await pictureOf(source).catch(() => null);
-    if (!picture) return null;
-    const name = hash(picture);
-    const known = this.known.get(name);
-    if (known !== undefined) return known;
+  /** Has `picture` read, and remembers what it is by its `name`. */
+  private async setupIn(picture: Picture, name: string): Promise<Setup | null> {
     const reply = await this.read(picture);
     if (!reply) return null;
     const { otp } = reply;

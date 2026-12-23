@@ -8,21 +8,30 @@ const OTHER = 'otpauth://totp/Shop:nina?secret=KRSXG5CTMVRXEZLU';
 /** What is drawn, for jsdom, which draws nothing: half dark, half light, `shade` for the dark. */
 let shade = 0;
 let tainted = false;
+/** The colours painted, in order. */
+let painted: string[] = [];
 
 beforeEach(() => {
   shade = 0;
   tainted = false;
+  painted = [];
+  let own: string | undefined;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const [width, height] = (this.getAttribute('data-size') ?? '180x180').split('x').map(Number);
     return new DOMRect(0, 0, width, height);
   });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
-    fillRect: () => undefined,
-    drawImage: () => undefined,
+    fillStyle: '',
+    fillRect(this: { fillStyle: string }) {
+      painted.push(this.fillStyle);
+    },
+    drawImage: (source: HTMLElement) => {
+      own = source.dataset.shade;
+    },
     getImageData: (_x: number, _y: number, width: number, height: number) => {
       if (tainted) throw new DOMException('tainted', 'SecurityError');
       const data = new Uint8ClampedArray(width * height * 4).fill(255);
-      data.fill(shade, 0, data.length / 2);
+      data.fill(Number(own ?? shade), 0, data.length / 2);
       return { data };
     },
   } as never);
@@ -103,8 +112,37 @@ describe('a QR code on the page', () => {
       return { otp: at === 1 ? LINK : OTHER };
     });
     const page = `<p>Authenticator app</p>${canvas().repeat(20)}`;
-    expect(await on(page, read)).toBeNull();
+    expect(await on(page, read)).toBe('several');
     expect(read).toHaveBeenCalledTimes(6);
+  });
+
+  it('is found after logos, which count only when they had to be read', async () => {
+    const at = (tone: number) => canvas(`data-shade="${tone}"`);
+    const read = vi.fn(async ({ grey }: Picture) => ({
+      otp: atob(grey).charCodeAt(0) === 90 ? LINK : null,
+    }));
+    // Pale logos don't look like a code: none is sent.
+    const pale = `<p>Authenticator app</p>${at(230).repeat(10)}${at(90)}`;
+    expect(await on(pale, read)).toMatchObject({ issuer: 'Bank' });
+    expect(read).toHaveBeenCalledTimes(1);
+    // Six that do take this look's share; the next look knows them.
+    document.body.innerHTML = `<p>Authenticator app</p>${[1, 2, 3, 4, 5, 6, 90].map(at).join('')}`;
+    const qr = new SetupQr(read);
+    expect(await qr.find()).toBeNull();
+    expect(await qr.find()).toMatchObject({ issuer: 'Bank' });
+  });
+
+  it('is drawn on what is behind it, see-through colours and all', async () => {
+    await on(
+      `<div style="background: rgb(250, 250, 250)"><p>Authenticator app</p>
+        <div style="background: rgba(0, 0, 0, 0.05)">${canvas()}</div></div>`,
+      async () => ({ otp: LINK }),
+    );
+    expect(painted[0]).toBe('#fff');
+    expect(painted.filter((color) => !['#fff', '', 'rgba(0, 0, 0, 0)'].includes(color))).toEqual([
+      'rgb(250, 250, 250)',
+      'rgba(0, 0, 0, 0.05)',
+    ]);
   });
 });
 

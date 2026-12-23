@@ -99,6 +99,27 @@ describe('adding 2FA in the popup', () => {
     expect(other.username.parentElement?.hidden).toBe(true);
   });
 
+  it('names a new login by the address given last, unless the user typed a name', () => {
+    const form = open([]);
+    const paste = (account: string) => form.type(`otpauth://totp/Bank:${account}?secret=${KEY}`);
+    paste('alice');
+    paste('bob');
+    expect(form.username.value).toBe('bob');
+    // A key that names nobody isn't bob's.
+    form.type(KEY);
+    expect(form.username.value).toBe('');
+    const name = (value: string) => {
+      form.username.value = value;
+      form.username.dispatchEvent(new Event('input'));
+    };
+    name('carol');
+    paste('alice');
+    expect(form.username.value).toBe('carol');
+    name('');
+    paste('alice');
+    expect(form.username.value).toBe('alice');
+  });
+
   it('says what isn’t a key', async () => {
     const form = open();
     form.choose('e2');

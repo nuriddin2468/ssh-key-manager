@@ -320,9 +320,25 @@ function start(): void {
   const setupHere = () => findSetup(() => setupQr.find());
 
   const setupBanner = new SetupBanner({
-    onSave: async (chosen, replace) => {
+    onSave: async (chosen, { replace, gone }) => {
       const saving = setup;
       if (!saving) return { done: 'failed', message: t('changeFailed') };
+      if (!gone) {
+        // The page may have moved on, or made a new key, since the last look.
+        const now = await setupHere();
+        // Closed, or about another one meanwhile: then this isn't what the user sees.
+        if (setup?.key !== saving.key) return { done: 'failed', message: t('changeFailed') };
+        if (!now || (now.key !== saving.key && answeredSetups.has(now.key))) {
+          return { done: 'gone' };
+        }
+        if (now.key !== saving.key) {
+          setup = now;
+          const offer = await offerNow();
+          return offer
+            ? { done: 'show', offer, message: t('setupChanged') }
+            : { done: 'failed', message: t('changeFailed') };
+        }
+      }
       const reply = await send<AddOtpReply>({
         kind: 'addOtp',
         otp: saving.otp,
@@ -332,10 +348,7 @@ function start(): void {
       if (!reply?.ok) {
         const problem = reply?.problem;
         if (problem === 'locked' || problem === 'notRunning') {
-          return {
-            done: 'show',
-            offer: { ...setupOffer(saving, { state: problem }), chosen },
-          };
+          return { done: 'show', offer: setupOffer(saving, { state: problem }) };
         }
         return { done: 'failed', message: t(setupProblem(problem)) };
       }
@@ -372,29 +385,62 @@ function start(): void {
 
   /** What the banner offers for `found`, by the background's `reply`. */
   function setupOffer(found: Setup, reply: SetupLoginsReply | { state: 'notRunning' }): SetupOffer {
-    const offer = { site: location.host, account: found.account, logins: null, chosen: null };
+    const { key, account } = found;
+    const offer = { key, site: location.host, account, logins: null, chosen: null };
     if (reply.state !== 'ready') {
       return { ...offer, state: reply.state === 'notRunning' ? 'notRunning' : 'locked' };
     }
     const { logins } = reply;
-    const chosen = likelyLogin(logins, found.account, reply.last ? logins[0]?.id : undefined);
+    const chosen = likelyLogin(logins, account, reply.last ? logins[0]?.id : undefined);
     return { ...offer, logins, chosen };
   }
 
-  /** Shows the banner for `setup`, or again with the logins once the vault opened. */
-  async function showSetup(): Promise<void> {
-    const found = setup;
-    if (!found) return;
+  /** What to offer for `setup` now; `null` if nothing, or if it was changed for another meanwhile. */
+  async function offerNow(): Promise<SetupOffer | null> {
+    const key = setup?.key;
     const reply = await send<SetupLoginsReply>({ kind: 'setupLogins' });
-    if (setup !== found || banner.shown || signIn.shown) return;
+    // By its key: a look meanwhile may have found out more about the same one.
+    if (!setup || setup.key !== key) return null;
     const states = ['ready', 'locked', 'notRunning'];
     if (!reply || !states.includes(reply.state)) {
       setup = null;
       setupBanner.hide();
+      return null;
+    }
+    return setupOffer(setup, reply);
+  }
+
+  /**
+   * Shows the banner for `setup`, or again: with the logins once the vault
+   * opened, or, with more known about it (`more`), while the user is choosing.
+   */
+  async function showSetup(more = false): Promise<void> {
+    const offer = await offerNow();
+    if (!offer || (more && !setupBanner.choosing)) return;
+    if (banner.shown || signIn.shown) {
+      // Asked about again once that one is answered.
+      setup = null;
       return;
     }
     setupSavedTo = null;
-    setupBanner.show(setupOffer(found, reply));
+    setupBanner.show(offer);
+  }
+
+  /** The page shows `found`: offers to save it, unless the user answered about it already. */
+  function noteSetup(found: Setup): void {
+    if (answeredSetups.has(found.key)) return;
+    if (found.key === setup?.key) {
+      // An address that came up after the bare key says whose it is.
+      if (found.otp === found.key || found.otp === setup.otp) return;
+      setup = found;
+      if (setupBanner.choosing) void showSetup(true);
+      return;
+    }
+    stopBannerWait();
+    // What is shown is about another key.
+    setupBanner.hide();
+    setup = found;
+    void showSetup();
   }
 
   /**
@@ -426,15 +472,7 @@ function start(): void {
         if (banner.shown || signIn.shown) return;
         const found = await setupHere();
         if (round !== setupRound || banner.shown || signIn.shown) return;
-        if (!found || answeredSetups.has(found.key)) return;
-        if (found.key === setup?.key) {
-          // The QR code came up after the key: it says more.
-          if (found.otp !== found.key) setup = found;
-          return;
-        }
-        stopBannerWait();
-        setup = found;
-        void showSetup();
+        if (found) noteSetup(found);
       }, delay),
     );
   }
@@ -510,6 +548,8 @@ function start(): void {
       (forCode ? into.sure : into.password || isSignInStep(input))
     )
       menu.showState(input, reply.state);
+    else if (reply?.state === 'outdatedApp' && forCode && into.sure)
+      showNotice(input, t('codesOutdatedApp'));
     else menu.hide();
   }
 

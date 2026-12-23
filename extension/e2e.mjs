@@ -123,6 +123,7 @@ const SHOP_SECRETS = [
   'ONSWG4TFOQZXEZLUONSWG4TFOQZXEZLU',
   'PFXXKIDGN5XTEMZVPFXXKIDGN5XTEMZV',
   'OB2XE5DPMYQGCZDBOB2XE5DPMYQGCZDB',
+  'MNQXE33OMFWXE33NMNQXE33OMFWXE33N',
 ];
 const shopSetup = (secret, account) =>
   `otpauth://totp/Shop:${account}?secret=${secret}&issuer=Shop`;
@@ -140,7 +141,22 @@ const qrRows = encodeQR(shopSetup(SHOP_SECRETS[5], 'lea'), 'raw');
 const qrShapes = qrRows
   .flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : [])))
   .join('');
+const qrDrawn = `<svg viewBox="0 0 ${qrRows.length} ${qrRows.length}" width="200" height="200"><path d="${qrShapes}"/></svg>`;
+// Logos of two shades, each its own: what a QR code is told from only by reading it.
+const logos = [1, 2, 3, 4, 5, 6]
+  .map(
+    (at) =>
+      `<svg viewBox="0 0 12 12" width="72" height="72"><rect width="12" height="12" fill="#fff"/><path d="M0 0h${at + 2}v12h-${at + 2}z"/></svg>`,
+  )
+  .join('');
 const PAGES = {
+  // A see-through code on a see-through tint, after the logos of some apps.
+  '/setup-qr-tinted': setUp(`<div>${logos}</div>
+    <div style="background:rgba(0,0,0,.05);width:200px">${qrDrawn}</div>`),
+  // The key at once, whose it is only in the code that comes up later.
+  '/setup-late': setUp(`<p id="key">${SHOP_SECRETS[6]}</p><div id="late" style="width:180px"></div>
+    <script>setTimeout(() => { document.querySelector('#late').innerHTML =
+      ${JSON.stringify(encodeQR(shopSetup(SHOP_SECRETS[6], 'lea'), 'svg'))}; }, 2500);</script>`),
   '/setup-qr-image': setUp('<img src="/qr.gif" width="180" height="180" alt="">'),
   '/setup-qr-canvas': setUp(`<canvas id="qr" style="width:180px"></canvas><script>
     const rows = ${qrModules}, canvas = document.querySelector('#qr');
@@ -686,7 +702,7 @@ try {
   // A QR code is noticed without the popup, however the page draws it.
   await shop.goto(`${shopSite}/setup-qr-other`);
   check('no banner for other QR codes, nor another site’s', !(await surface(shop, 5000)));
-  for (const kind of ['canvas', 'svg', 'image']) {
+  for (const kind of ['tinted', 'canvas', 'svg', 'image']) {
     await shop.goto(`${shopSite}/setup-qr-${kind}`);
     check(`a 2FA QR code gets the banner by itself (${kind})`, await surface(shop));
     await sleep(SETTLE);
@@ -695,6 +711,33 @@ try {
   await clickBannerSave(shop);
   await next('changed', 15_000, 'entries');
   check('and Save puts it in the login it names', (await otpOf('lea')).includes(SHOP_SECRETS[3]));
+
+  // A key at first, and the code that says whose it is after the banner came;
+  // both are gone when the user saves.
+  await shop.goto(`${shopSite}/setup-late`);
+  check('a key gets the banner before its QR code is there', await surface(shop, 2400));
+  await shop.waitForSelector('#late svg', { timeout: 10_000 });
+  await sleep(4000);
+  await shot(shop, 'banner-setup-late');
+  await shop.evaluate(() => {
+    for (const id of ['key', 'late']) document.querySelector(`#${id}`).remove();
+  });
+  await clickBannerSave(shop);
+  await sleep(SETTLE);
+  await shot(shop, 'banner-setup-gone');
+  const [mia, lea] = [await otpOf('mia'), await otpOf('lea')];
+  check(
+    'a key the page shows no more isn’t saved without asking',
+    ![mia, lea].some((otp) => otp.includes(SHOP_SECRETS[6])),
+  );
+  await clickBannerSave(shop);
+  await sleep(SETTLE);
+  await clickBannerSave(shop);
+  await next('changed', 15_000, 'entries');
+  check(
+    'and then goes to the login the QR code named',
+    (await otpOf('lea')).includes(SHOP_SECRETS[6]) && (await otpOf('mia')) === mia,
+  );
 
   // The popup reads a QR code off the page, once asked to.
   if (!firefox) {

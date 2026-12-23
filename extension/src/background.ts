@@ -428,7 +428,8 @@ async function rememberFilled(tabId: number, origin: string, entryId: string): P
  * The logins with 2FA for the page at `origin`, the one last filled in this
  * tab first: a page that asks for a code comes after the one with the
  * password. The list is this origin's own, so the order says nothing about
- * another site's logins.
+ * another site's logins. An app from before codes doesn't say which logins
+ * have 2FA: it needs an update.
  */
 async function codeLogins(tabId: number, origin: string): Promise<LoginsReply> {
   const reply = await setupLogins(tabId, origin);
@@ -447,6 +448,7 @@ async function otpSaved(tabId: number, origin: string, entryId: string): Promise
 async function setupLogins(tabId: number, origin: string): Promise<SetupLoginsReply> {
   const reply = await loginsFor(origin);
   if (reply.state !== 'ready') return reply;
+  if (reply.logins.some((login) => login.otp === undefined)) return { state: 'outdatedApp' };
   const filled = (await loadFilled())[tabId];
   const last = filled && Date.now() - filled.at <= FILLED_TTL ? filled.entryId : null;
   const first = reply.logins.filter((login) => login.id === last);

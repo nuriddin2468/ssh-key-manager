@@ -45,8 +45,8 @@ pub struct RecoveryTold {
     /// How many new ones were made before it, and it.
     #[serde(default)]
     pub made: u32,
-    /// Made in a folder that a lost device may have too, and the key with
-    /// it: none of `after` counts ([`Vault::recovery_told`]).
+    /// Its vault is or was in a folder that a lost device may have too, and
+    /// the key with it: none of `after` counts ([`Vault::recovery_told`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared_folder: bool,
 }
@@ -114,11 +114,11 @@ impl RecoveryTold {
     }
 
     /// Whether a device under `other` takes this one, as far as can be told
-    /// from here: it [`beats`](Self::beats) that, and `other` wasn't made
-    /// without a device that the user there may have marked lost and this
-    /// one wasn't.
+    /// from here: it [`beats`](Self::beats) that, and was made without every
+    /// device `other` was. The user there may have marked those lost, whatever
+    /// this one's says of them.
     pub(crate) fn reaches(&self, other: &Self, lost: &LostHere) -> bool {
-        self.beats(other, lost) && !other.without_one_of(&lost.heard, self)
+        self.beats(other, lost) && other.after.is_subset(&self.after)
     }
 
     /// Whether it was made without one of `devices` that `other` wasn't made
@@ -155,8 +155,8 @@ pub struct LostHere {
 }
 
 impl Vault {
-    /// What this device tells the others of its recovery key: one made in a
-    /// folder that a lost device may have too was made without none of them.
+    /// What this device tells the others of its recovery key. One from a
+    /// folder that a lost device may have too counts as made without none.
     pub fn recovery_told(&self) -> RecoveryTold {
         let mut told = self.recovery_made();
         if std::mem::take(&mut told.shared_folder) {
@@ -209,6 +209,32 @@ impl Vault {
             told.write(&mut self.db)?;
         }
         Ok(())
+    }
+
+    /// Another device told `theirs` of the key it is under: when that is this
+    /// vault's too, a device it was made without there no more has it by now.
+    /// Returns whether the vault changed.
+    pub(crate) fn recovery_known_to(&mut self, theirs: &RecoveryTold) -> Result<bool> {
+        let mut told = self.recovery_made();
+        if told.id != theirs.id || told.after.is_subset(&theirs.after) {
+            return Ok(false);
+        }
+        told.after.retain(|device| theirs.after.contains(device));
+        told.write(&mut self.db)?;
+        Ok(true)
+    }
+
+    /// The vault is in a folder that a lost device may have too: it may have
+    /// the key by now, wherever that was made. Returns whether the vault
+    /// changed.
+    pub(crate) fn recovery_in_shared_folder(&mut self) -> Result<bool> {
+        let mut told = self.recovery_made();
+        if told.after.is_empty() || told.shared_folder {
+            return Ok(false);
+        }
+        told.shared_folder = true;
+        told.write(&mut self.db)?;
+        Ok(true)
     }
 
     /// The lost devices, as this one knows them.

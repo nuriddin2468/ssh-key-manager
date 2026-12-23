@@ -935,8 +935,9 @@ impl Vault {
             .and_then(|()| serialize(&self.db, secret));
         let db = std::mem::replace(&mut self.db, before);
         let bytes = changed?;
-        // From here on only this secret and the next: one left by a change
-        // cut short before opens nothing.
+        // From here on only this secret and the next. One left by a change
+        // cut short before opens nothing here, and stays only if this change
+        // fails: another computer's database may still come under it.
         let slots_before = self.slots.clone();
         let mut slots = slots_before.clone();
         if slots.two_passwords() {
@@ -957,7 +958,7 @@ impl Vault {
         self.db = db;
         let old = std::mem::replace(&mut self.secret, duplicate(secret));
         self.reencrypt_kept(&old, kept);
-        self.drop_old_secret(master);
+        self.drop_old_secret(master, true);
         Ok(())
     }
 
@@ -965,15 +966,20 @@ impl Vault {
     /// the new secret by now: not a reason to fail, and the next unlock does
     /// it. But where another computer uses the same files, its slots may have
     /// come in between: those that don't open to that secret are replaced.
-    fn drop_old_secret(&mut self, master: &SecretString) {
+    ///
+    /// What slots under another master password hold can't be told. Two are
+    /// left alone, as they have this secret too. One is replaced only right
+    /// after the change (`changed`): a master password changed before the
+    /// change came there would open nothing.
+    fn drop_old_secret(&mut self, master: &SecretString, changed: bool) {
         if self.only_this_secret(master).is_ok() {
             return;
         }
-        let opens = self
-            .slots
-            .open_passwords(master)
-            .is_ok_and(|secrets| secrets.iter().any(|secret| same(secret, &self.secret)));
-        if !opens {
+        let lacks = match self.slots.open_passwords(master) {
+            Ok(secrets) => !secrets.iter().any(|secret| same(secret, &self.secret)),
+            Err(_) => changed && !self.slots.two_passwords(),
+        };
+        if lacks {
             let _ = self.only_this_secret(master);
         }
     }
@@ -998,7 +1004,7 @@ impl Vault {
             && !same(old, new)
         {
             self.reencrypt_kept(old, kept);
-            self.drop_old_secret(master);
+            self.drop_old_secret(master, false);
             return Ok(true);
         }
         Ok(false)

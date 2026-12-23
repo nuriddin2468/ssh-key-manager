@@ -92,10 +92,11 @@ fn devices_end_on_the_same_of_two_keys() {
 #[test]
 fn a_key_made_without_other_lost_devices_replaces_none() {
     let dir = tempfile::tempdir().unwrap();
-    let (laptop, phone, tablet) = (device(), device(), device());
+    let (laptop, phone, tablet, peer) = (device(), device(), device(), device());
     let mut here = vault(&dir, "here");
     lose(&mut here, &laptop);
     lose(&mut here, &phone);
+    lose(&mut here, &tablet);
     // The laptop may have the other, however many more that was made without.
     let mine = told('1', &[&laptop], 1);
     for theirs in [
@@ -106,7 +107,7 @@ fn a_key_made_without_other_lost_devices_replaces_none() {
         assert!(!here.recovery_beats(&theirs, &mine));
         assert!(!here.recovery_beats(&mine, &theirs));
     }
-    // One made now is made without both.
+    // One made now is made without all of them.
     let next = here.next_recovery(RecoveryMaking::default());
     assert!(here.recovery_beats(&next, &mine));
     assert!(here.recovery_beats(&next, &told('2', &[&phone], 9)));
@@ -114,10 +115,10 @@ fn a_key_made_without_other_lost_devices_replaces_none() {
     // The same for losses only heard of.
     let mut heard = vault(&dir, "heard");
     heard
-        .merge_own_devices(&here.device_records(), &tablet, &UserAdded::new())
+        .merge_own_devices(&here.device_records(), &peer, &UserAdded::new())
         .unwrap();
-    assert_eq!(heard.lost_here().heard.len(), 2);
-    assert!(!heard.recovery_beats(&told('2', &[&phone], 2), &mine));
+    assert_eq!(heard.lost_here().heard.len(), 3);
+    assert!(!heard.recovery_beats(&told('2', &[&phone, &tablet], 2), &mine));
 }
 
 #[test]

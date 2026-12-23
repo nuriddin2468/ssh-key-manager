@@ -402,14 +402,6 @@ pub struct KeysHere {
 }
 
 impl KeysHere {
-    pub fn of(vault: &Vault) -> Self {
-        Self {
-            shared: vault.own_key_told(),
-            recovery: vault.recovery_told(),
-            lost: vault.lost_here(),
-        }
-    }
-
     /// What to say of the device whose last sync left `state`. Of the
     /// recovery key only once it has the shared one, which goes first.
     pub fn note(&self, state: &SyncState) -> Option<KeyNote> {
@@ -464,18 +456,31 @@ pub struct Hearing {
 impl Here<'_> {
     /// What this device tells the others.
     pub fn told(&self, vault: &Vault) -> Told {
-        let mut recovery = vault.recovery_told();
-        if !self.renews {
-            // A lost device with the same folder may have it, whenever it was
-            // made.
-            recovery.after.clear();
-        }
         Told {
             key: vault.own_key_told(),
             lost: lost_records(&vault.device_records()),
             keeps: !self.renews,
-            recovery: Some(recovery),
+            recovery: Some(self.recovery_told(vault)),
         }
+    }
+
+    /// The keys `vault` has, to tell which of the user's others hasn't.
+    pub fn keys(&self, vault: &Vault) -> KeysHere {
+        KeysHere {
+            shared: vault.own_key_told(),
+            recovery: self.recovery_told(vault),
+            lost: vault.lost_here(),
+        }
+    }
+
+    fn recovery_told(&self, vault: &Vault) -> RecoveryTold {
+        let mut told = vault.recovery_told();
+        if !self.renews {
+            // A lost device with the same folder may have it, whenever it was
+            // made.
+            told.after.clear();
+        }
+        told
     }
 
     /// Hears what `peer` told: takes the losses that need no question, keeps
@@ -518,6 +523,9 @@ impl Here<'_> {
         }
         if !takes {
             changed |= self.renew_overdue(vault)?;
+        }
+        if let Some(theirs) = &told.recovery {
+            changed |= self.hear_recovery(vault, theirs)?;
         }
         let takes_recovery = !asks
             && told

@@ -694,15 +694,45 @@ fn a_new_recovery_key_stays_with_the_password_when_older_slots_come_in_between()
     // The folder's other computer put back the slots it had.
     std::fs::write(&fx.paths.keys, &before.0).unwrap();
     assert!(Vault::unlock(&fx.paths, &s("master")).is_err());
-    vault.drop_old_secret(&s("master"));
+    vault.drop_old_secret(&s("master"), false);
     let mut vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
     assert!(!vault.recovery_cut_short());
     // Both of those of its own change are no better.
     std::fs::write(&fx.paths.keys, &before.0).unwrap();
     both(&fx, &recovery::generate());
-    vault.drop_old_secret(&s("master"));
+    vault.drop_old_secret(&s("master"), false);
     let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
     assert!(!vault.recovery_cut_short());
+}
+
+#[test]
+fn a_new_recovery_key_leaves_a_master_password_changed_in_between() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let old = vault.share_secret();
+    let opens = |password: &str| Vault::unlock(&fx.paths, &s(password)).is_ok();
+    let theirs = |secrets: &[SecretString]| {
+        let mut slots = KeySlots::load(&fx.paths.keys).unwrap().unwrap();
+        slots.set_passwords(secrets, &s("next")).unwrap();
+        slots.save(&fx.paths.keys).unwrap();
+    };
+    vault.new_recovery_key(&s("master"), &fx.backups()).unwrap();
+    let new = vault.share_secret();
+    // The folder's other computer had both when its user changed it.
+    for changed in [true, false] {
+        theirs(&[duplicate(&old), duplicate(&new)]);
+        vault.drop_old_secret(&s("master"), changed);
+        assert!(opens("next") && !opens("master"));
+    }
+    // It had only one: right after the change that is the one before.
+    theirs(&[duplicate(&new)]);
+    vault.drop_old_secret(&s("master"), false);
+    assert!(opens("next") && !opens("master"));
+    theirs(&[duplicate(&old)]);
+    assert!(!opens("next"));
+    vault.drop_old_secret(&s("master"), true);
+    assert!(opens("master"));
 }
 
 #[test]
@@ -721,8 +751,26 @@ fn a_new_master_password_opens_a_vault_whose_new_slots_came_first() {
         .unwrap();
     assert!(Vault::unlock(&fx.paths, &s("next")).is_ok());
     std::fs::write(&fx.paths.database, &after.1).unwrap();
-    let vault = Vault::unlock(&fx.paths, &s("next")).unwrap();
-    assert!(vault.recovery_cut_short(), "the next unlock finishes it");
+    let mut vault = Vault::unlock(&fx.paths, &s("next")).unwrap();
+    assert!(vault.recovery_cut_short());
+    let backups = fx.backups();
+    let kept = KeptCopies {
+        backup_dir: &backups,
+        data_dir: None,
+    };
+    assert!(vault.settle_recovery_key(&s("next"), kept).unwrap());
+    // Two that are both another computer's: this vault's goes first.
+    let mut slots = KeySlots::load(&fx.paths.keys).unwrap().unwrap();
+    let theirs = [recovery::generate(), recovery::generate()];
+    slots.set_passwords(&theirs, &s("next")).unwrap();
+    slots.save(&fx.paths.keys).unwrap();
+    vault.refresh().unwrap();
+    vault
+        .change_master_password(&s("next"), &s("last"))
+        .unwrap();
+    assert!(Vault::unlock(&fx.paths, &s("last")).is_ok());
+    let secrets = vault.slots.open_passwords(&s("last")).unwrap();
+    assert!(same(&secrets[0], &vault.secret) && same(&secrets[1], &theirs[1]));
 }
 
 #[test]

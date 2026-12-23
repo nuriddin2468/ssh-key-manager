@@ -70,7 +70,7 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
-use sshkm_core::p2p::conversation::losses::{Heard, KeyNote, KeysHere, Told, came_through};
+use sshkm_core::p2p::conversation::losses::{Heard, KeyNote, Told, came_through};
 use sshkm_core::p2p::conversation::recovery::WAITING_LABEL;
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
@@ -1348,13 +1348,13 @@ impl Nearby {
     /// The user's devices, this computer among them.
     pub fn my_devices(&self) -> AppResult<Vec<MyDevice>> {
         let state = self.state()?;
-        let me = self.identity()?.public().to_string();
+        let me = self.identity()?.public();
         let found = self.status().own_found;
         let (devices, lost, keys, unsaved) = state.vault.with_quietly(self.app()?, |vault| {
             Ok((
                 vault.own_devices(),
                 vault.lost_devices(),
-                KeysHere::of(vault),
+                self.here(me, vault).keys(vault),
                 state.vault.is_recovery_key_unsaved(vault),
             ))
         })?;
@@ -1375,7 +1375,7 @@ impl Nearby {
                     .map(|key| store::load(&self.data_dir, key))
                     .unwrap_or_default();
                 let reachable = found.contains(&device.key);
-                let mine = device.key == me;
+                let mine = key.as_ref() == Some(&me);
                 let phone = device.kind == vault::DeviceKind::Phone;
                 let waits = sync
                     .waits
@@ -1403,7 +1403,7 @@ impl Nearby {
                     key_state: device
                         .ssh_key
                         .as_ref()
-                        .filter(|_| phone && device.key != me)
+                        .filter(|_| phone && !mine)
                         .map(|key| phone_keys::key_state(&seen, &device.key, &key.fingerprint)),
                     ssh_key: device.ssh_key,
                     ssh_keys: device.ssh_keys,

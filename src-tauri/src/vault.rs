@@ -521,14 +521,19 @@ impl VaultRuntime {
         vault: &mut Vault,
         make: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T> {
-        let before = self.is_recovery_key_unsaved(vault);
+        let path = self.data_dir.join(UNSAVED_RECOVERY_KEY);
+        let before = std::fs::read(&path).ok();
         self.note_unsaved(vault)?;
         let result = make(vault);
-        if result.is_err()
-            && !before
-            && let Err(error) = self.recovery_key_saved()
-        {
-            log::warn!("vault: the note of an unsaved recovery key stays: {error}");
+        if result.is_err() {
+            // As it was: it may be another vault's.
+            let undone = match before {
+                Some(note) => fsutil::atomic_write(&path, &note, 0o600).map_err(AppError::from),
+                None => self.recovery_key_saved(),
+            };
+            if let Err(error) = undone {
+                log::warn!("vault: the note of an unsaved recovery key stays: {error}");
+            }
         }
         result
     }
@@ -1375,6 +1380,13 @@ mod tests {
         assert!(rt.is_recovery_key_unsaved(&vault));
         // Nor does it take the one of a key made before.
         let _: AppResult<()> = rt.making_recovery_key(&mut vault, |_| {
+            Err(AppError::new(ErrorCode::WrongPassphrase, "wrong"))
+        });
+        assert!(rt.is_recovery_key_unsaved(&vault));
+        // Nor that of another vault's.
+        let elsewhere = VaultPaths::new(dir.path().join("elsewhere.kdbx"));
+        let (mut other, _) = Vault::create(&elsewhere, &s("master")).unwrap();
+        let _: AppResult<()> = rt.making_recovery_key(&mut other, |_| {
             Err(AppError::new(ErrorCode::WrongPassphrase, "wrong"))
         });
         assert!(rt.is_recovery_key_unsaved(&vault));

@@ -433,7 +433,7 @@ impl PhoneDevice {
                 .into_iter()
                 .map(|device| device.key)
                 .collect();
-            Ok((vault.own_devices(), lost, losses::KeysHere::of(vault)))
+            Ok((vault.own_devices(), lost, self.here().keys(vault)))
         })?;
         let known = store::known(&self.folder, &devices);
         Ok(devices

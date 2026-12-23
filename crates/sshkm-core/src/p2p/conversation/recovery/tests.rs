@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::p2p::conversation::PairingPhase;
 use crate::p2p::conversation::losses::tests::{Device, devices, sync, sync_as_older_with, synced};
-use crate::p2p::conversation::losses::{KeyNote, KeysHere, LossAnswer};
+use crate::p2p::conversation::losses::{KeyNote, LossAnswer};
 use crate::p2p::conversation::script::SEAL;
 use crate::p2p::protocol::EntrySync;
-use crate::vault::{EntryInput, VaultPaths};
+use crate::vault::{EntryInput, LostHere, VaultPaths};
 
 fn master() -> SecretString {
     SecretString::from("master")
@@ -88,7 +88,7 @@ fn titles(device: &Device) -> Vec<String> {
 
 fn note(device: &Device, of: &Device) -> Option<KeyNote> {
     let state = store::load(&device.data_dir(), &of.key);
-    KeysHere::of(&device.vault()).note(&state)
+    device.here().keys(&device.vault()).note(&state)
 }
 
 fn taken(from: &str, switched: Result<Switched>) -> bool {
@@ -255,6 +255,93 @@ fn keys_made_after_different_losses_both_stay_until_the_next() {
 }
 
 #[test]
+fn of_two_devices_that_want_each_others_key_one_goes_over() {
+    let [mut desktop, mut mini, mut imac, mut studio, laptop, phone] =
+        with_entries(["Desktop", "Mini", "iMac", "Studio", "Laptop", "Phone"]);
+    // Each makes its key after a loss it only heard of.
+    desktop.vault().remove_own_device(&laptop.id()).unwrap();
+    imac.mark_lost(&laptop);
+    assert!(synced(&sync(&mut imac, &mut desktop)));
+    let desktops = renew(&desktop);
+    mini.vault().remove_own_device(&phone.id()).unwrap();
+    studio.mark_lost(&phone);
+    assert!(synced(&sync(&mut studio, &mut mini)));
+    let minis = renew(&mini);
+    // Its own user says so only of the other's.
+    desktop.mark_lost(&phone);
+    mini.mark_lost(&laptop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    let waiting = |device: &Device| waits(&device.data_dir(), &device.vault());
+    let (goes, stays, key) = if waiting(&desktop) {
+        (&desktop, &mini, minis)
+    } else {
+        (&mini, &desktop, desktops)
+    };
+    assert!(waiting(goes) && !waiting(stays));
+    assert!(matches!(
+        lock_and_unlock(goes, &master()),
+        Ok(Switched::Taken(_))
+    ));
+    assert!(opens(goes, &key) && opens(stays, &key));
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(!waiting(&desktop) && !waiting(&mini));
+}
+
+#[test]
+fn a_key_a_found_device_has_counts_as_made_without_it_nowhere() {
+    let [mut desktop, mut mini, mut imac, laptop] =
+        with_entries(["Desktop", "Mini", "iMac", "Laptop"]);
+    for device in [&desktop, &mini, &imac] {
+        device.mark_lost(&laptop);
+    }
+    renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(synced(&sync(&mut desktop, &mut imac)));
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+    // The laptop is found, and Mini gives it the vault.
+    let marked = BTreeSet::from([laptop.key.to_string()]);
+    let known = RecoveryTold {
+        after: BTreeSet::new(),
+        ..mini.vault().recovery_told()
+    };
+    assert_eq!(desktop.vault().recovery_told().after, marked);
+    assert!(mini.vault().recovery_known_to(&known).unwrap());
+    // iMac waits for a key it wasn't made without any more: with none better
+    // it still takes it, but as what it is.
+    assert!(waits(&imac.data_dir(), &imac.vault()));
+    imac.here()
+        .hear_recovery(&mut imac.vault(), &known)
+        .unwrap();
+    assert!(!waits(&imac.data_dir(), &imac.vault()));
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert_eq!(desktop.vault().recovery_told(), known);
+    // It never takes back what it knows.
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert_eq!(mini.vault().recovery_told(), known);
+}
+
+#[test]
+fn a_key_from_a_vault_that_was_in_a_shared_folder_counts_as_made_after_no_loss() {
+    let [mut desktop, mut mini, laptop] = with_entries(["Desktop", "Mini", "Laptop"]);
+    mini.mark_lost(&laptop);
+    desktop.mark_lost(&laptop);
+    renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    renew(&mini);
+    assert_eq!(note(&mini, &desktop), Some(KeyNote::Recovery));
+    mini.script.as_mut().unwrap().shared_folder = true;
+    assert_eq!(note(&mini, &desktop), None);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    // Desktop doesn't take the later one, and My devices doesn't say it would.
+    assert!(!waits(&desktop.data_dir(), &desktop.vault()));
+    assert_ne!(note(&mini, &desktop), Some(KeyNote::Recovery));
+    mini.script.as_mut().unwrap().shared_folder = false;
+    let told = mini.here().told(&mini.vault()).recovery.unwrap();
+    assert!(told.after.is_empty());
+}
+
+#[test]
 fn a_device_that_may_know_of_another_loss_isnt_told_to_take_the_key() {
     let [mut desktop, mut mini, laptop, phone] =
         with_entries(["Desktop", "Mini", "Laptop", "Phone"]);
@@ -272,6 +359,17 @@ fn a_device_that_may_know_of_another_loss_isnt_told_to_take_the_key() {
     assert!(!waits(&mini.data_dir(), &mini.vault()));
     assert_eq!(note(&desktop, &mini), None);
     assert_eq!(note(&mini, &desktop), None);
+    // Nor when it isn't lost here at all.
+    let (one, two) = (
+        desktop.vault().recovery_told(),
+        mini.vault().recovery_told(),
+    );
+    let later = RecoveryTold {
+        made: two.made + 1,
+        ..one
+    };
+    assert!(later.beats(&two, &LostHere::default()));
+    assert!(!later.reaches(&two, &LostHere::default()));
 }
 
 #[test]
@@ -347,7 +445,7 @@ fn a_key_from_a_shared_folder_doesnt_count_as_made_after_a_loss() {
     assert_eq!(mini.vault().recovery_made().after, marked);
     assert!(told(&mini).after.is_empty());
     assert!(takes(&told(&mini)));
-    // Nor once the vault is moved out of there.
+    // Nor once the vault is moved out of there, wherever a key was made.
     mini.script.as_mut().unwrap().shared_folder = false;
     assert!(told(&mini).after.is_empty());
     mini.script.as_mut().unwrap().shared_folder = true;

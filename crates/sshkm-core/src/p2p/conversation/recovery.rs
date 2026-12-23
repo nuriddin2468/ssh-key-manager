@@ -63,9 +63,9 @@ pub(super) fn hand_over(
 ) -> std::result::Result<(), PairingFailure> {
     let (takes, gives) = match (takes, gives) {
         (false, false) => return Ok(()),
-        // Each knows of a loss the other's key was made after and its own
-        // wasn't: both go by the same order then, for one of the two to
-        // cross and not both.
+        // Each side's user knows of a loss the other's key was made after and
+        // its own wasn't: both go by the same order, for one of the two to
+        // cross in this sync and not both.
         (true, true) => {
             let mine_stays = mine.order() > theirs.order();
             (!mine_stays, mine_stays)
@@ -210,6 +210,22 @@ impl Here<'_> {
             && self
                 .waiting(vault)
                 .is_none_or(|waiting| vault.recovery_beats(told, &waiting.told))
+    }
+
+    /// Another device told `theirs` of its recovery key. Of the same one, here
+    /// or waiting, it may know that a device this one counts it as made
+    /// without has it by now. Returns whether the vault needs saving.
+    pub(super) fn hear_recovery(&self, vault: &mut Vault, theirs: &RecoveryTold) -> Result<bool> {
+        let mut kept = Kept::load(self.data_dir);
+        if kept.waiting.as_ref().is_some_and(|waiting| {
+            waiting.told.id == theirs.id && !waiting.told.after.is_subset(&theirs.after)
+        }) {
+            // Still taken, it comes again, with what was told now.
+            kept.waiting = None;
+            kept.save(self.data_dir)?;
+        }
+        let shared = !self.renews && vault.recovery_in_shared_folder()?;
+        Ok(vault.recovery_known_to(theirs)? || shared)
     }
 
     /// The key that waits for this device's master password, if `vault` still

@@ -87,6 +87,8 @@ export type LoginsReply =
    * leave the first vault's connection behind).
    */
   | { state: 'otherVault' }
+  /** To `codeLogins`: the app is from before it made codes for the browser. */
+  | { state: 'outdatedApp' }
   /** Never connected, or disconnected here, app not reachable, or anything else: show nothing. */
   | { state: 'off' };
 

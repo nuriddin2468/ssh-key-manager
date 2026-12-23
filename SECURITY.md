@@ -861,9 +861,11 @@ Settings then asks to move the app to Applications.
   as the user can click a plain dialog on Windows and under X11; macOS asks the user
   before it lets one, and Wayland doesn't let one.)
   - A yes covers both halves of the sign-in: the login's password and, if it has 2FA,
-    its codes. The question says so. **So a program holding the extension's keys gets
-    both after that yes**, and can sign in with them; 2FA kept in the vault next to the
-    password protects against a password that leaks elsewhere, not against this. The
+    its codes. The question says so if the login has 2FA when it is asked; a yes given
+    before that covers the codes of 2FA added later, for as long as the yes lasts. **So a
+    program holding the extension's keys gets both after that yes**, and can sign in with
+    them; 2FA kept in the vault next to the password protects against a password that
+    leaks elsewhere, not against this. The
     extension can also ask for a code without a question; the app then gives it only
     where the user allowed that login on that page already, and otherwise says that it
     would have to ask. The popup shows codes this way.

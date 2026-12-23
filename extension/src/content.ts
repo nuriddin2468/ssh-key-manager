@@ -492,6 +492,8 @@ function start(): void {
       (forCode ? into.sure : into.password || isSignInStep(input))
     )
       menu.showState(input, reply.state);
+    else if (reply?.state === 'outdatedApp' && forCode && into.sure)
+      showNotice(input, t('codesOutdatedApp'));
     else menu.hide();
   }
 

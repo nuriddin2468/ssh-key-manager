@@ -433,18 +433,18 @@ describe('the menu', () => {
 
 describe('2FA codes', () => {
   const page = { origin: 'https://code.example', url: 'https://code.example/2fa' };
-  const login = (id: string, otp?: boolean) => ({
+  const login = (id: string, otp: boolean) => ({
     id,
     title: 'Code',
     username: id,
     exact: true,
-    ...(otp === undefined ? {} : { otp }),
+    otp,
   });
 
   beforeEach(() => client.codeFor.mockReset());
 
   it('list only logins with 2FA, the one filled in this tab first', async () => {
-    const logins = [login('a', true), login('b', false), login('c', true), login('old-app')];
+    const logins = [login('a', true), login('b', false), login('c', true)];
     client.request.mockResolvedValue({ ok: true, value: { logins } });
     const ids = async (sender: WebExt.MessageSender) => {
       const reply = (await send({ kind: 'codeLogins' }, sender)) as { logins: { id: string }[] };
@@ -455,6 +455,20 @@ describe('2FA codes', () => {
     expect(await ids(page)).toEqual(['c', 'a']);
     // Another tab goes by its own fills.
     expect(await ids({ ...page, tab: { id: 2 } })).toEqual(['a', 'c']);
+  });
+
+  it('are not known to an app that doesn’t say which logins have 2FA', async () => {
+    const old = {
+      origin: 'https://old-app.example',
+      url: 'https://old-app.example/',
+      tab: { id: 3 },
+    };
+    client.request.mockResolvedValue({
+      ok: true,
+      value: { logins: [{ id: 'a', title: 'A', username: 'x', exact: true }] },
+    });
+    expect(await send({ kind: 'codeLogins' }, old)).toEqual({ state: 'outdatedApp' });
+    expect(await send({ kind: 'logins' }, old)).toMatchObject({ state: 'ready' });
   });
 
   it('come from the app for the origin the browser reports, the code alone', async () => {

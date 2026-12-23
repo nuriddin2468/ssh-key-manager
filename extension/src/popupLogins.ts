@@ -168,7 +168,12 @@ export function siteLogins(origin: string): HTMLElement {
       if (code) codes.push(code);
       list.append(row(login, code));
     }
-    offerAdding(reply.value.logins);
+    // An app from before codes doesn't say which logins have 2FA, nor can it save one.
+    if (reply.value.logins.some((login) => login.otp === undefined)) {
+      list.append(h('li', { className: 'empty' }, t('codesOutdatedApp')));
+    } else {
+      offerAdding(reply.value.logins);
+    }
     const added = onCode ? reply.value.logins.findIndex(({ id }) => id === focusId) : -1;
     if (added >= 0) {
       const code = list.children[added]?.querySelector<HTMLElement>('.login-code');

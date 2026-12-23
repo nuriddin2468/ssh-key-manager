@@ -16,8 +16,8 @@ vi.mock('./shared/ext', () => ({ ext }));
 import { siteLogins, tabOrigin } from './popupLogins';
 
 const LOGINS = [
-  { id: 'e1', title: 'Bank', username: 'alice', exact: true },
-  { id: 'e2', title: 'Bank (old)', username: '', exact: false },
+  { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false },
+  { id: 'e2', title: 'Bank (old)', username: '', exact: false, otp: false },
 ];
 
 async function settle(): Promise<void> {
@@ -82,6 +82,16 @@ describe("the site's logins", () => {
       ['alice', 'Bank'],
       ['Bank (old)', 'No username'],
     ]);
+  });
+
+  it('say to update an app that doesn’t know of their 2FA', async () => {
+    const hint = 'Update SSH Key Manager to fill 2FA codes.';
+    expect((await shown()).textContent).not.toContain(hint);
+    const old = LOGINS.map(({ otp: _, ...login }) => login);
+    client.request.mockResolvedValue({ ok: true, value: { logins: old } });
+    const section = await shown();
+    expect(section.textContent).toContain(hint);
+    expect(section.querySelectorAll('li.login')).toHaveLength(2);
   });
 
   it('have their 2FA code under them, asked for one after another without a question', async () => {

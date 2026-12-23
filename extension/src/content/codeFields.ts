@@ -8,37 +8,42 @@
 //   factors. Not a postal, promo, card or country code, nor one sent by SMS
 //   or email, nor a recovery code;
 // - or six to ten one-character fields side by side: a code split over them.
+//   Fields that are only narrow need the text around them to say "code": a
+//   timesheet's days and an order's quantities are narrow, too.
 //
 // Only what helps tell a code field apart is read, and only so much of it.
 
-import { autocomplete, fill, isVisible, usable, wordsOf } from './fields';
+import { autocomplete, fill, isPassword, isVisible, usable } from './fields';
+import { APP, describe, ONE_TIME, textIn, words, wordsOf } from './words';
 
 /** Digits in a code an app makes: `TOTP` allows six to ten. */
 const MIN_DIGITS = 6;
 const MAX_DIGITS = 10;
 /** How far up a split code's fields may have their common box. */
 const SPLIT_DEPTH = 5;
-/** The most a page gets to say about one field. */
-const MAX_WORDS = 300;
 /** The most fields of a page looked at for one that takes a code. */
 const MAX_INPUTS = 200;
 /** Wider than this, a field isn't for one character. */
 const ONE_CHARACTER_WIDTH = 80;
+/** How far around narrow fields, and in how much text, the word "code" may be. */
+const NEAR_DEPTH = 3;
+const NEAR_TEXT = 400;
 
 const TYPES = new Set(['text', 'tel', 'number']);
 
-/** Words for the app that makes the codes: whatever else the page says, a code from it. */
-const APP = /(?<![a-z])totp|authenticator|аутентификатор|autentifikator/;
-/** Words a one-time code goes by. */
-const SURE =
-  /(?<![a-z])(?:otp|2fa|mfa|tfa|2sv)|(?<![a-z])(?:two|2|multi)[-_ ]?(?:factor|step)|(?<![a-z])auth(?:entication)?[-_ ]?code|one[-_ ]?time[-_ ]?(?:code|pass|pin|token)|двухфактор|двухэтап|одноразов|ikki (?:bosqich|faktor)|bir martalik/;
 /** Words a 2FA code often goes by, and other things too. */
 const MAYBE = /code|token|(?<![a-z])pin(?![a-z])|код|kod/;
 /** Other codes, and codes that don't come from the app. */
 const OTHER =
-  /postal|post[-_ ]?code|zip|promo|coupon|discount|voucher|gift|invit|referr|card|cvv|cvc|csc|country|(?<![a-z])area|dial|sms|e-?mail|recovery|backup|captcha|currency|language|product|order|track|licen[cs]e|serial|bank|sort[-_ ]?code|swift|routing|(?<![a-z])tax|source|индекс|промо|купон|скидк|карт|страны|смс|почт|резерв|восстанов|pochta|chegirma|karta|zaxira/;
+  /postal|post[-_ ]?code|zip|promo|coupon|discount|voucher|gift|invit|referr|card|cvv|cvc|csc|country|(?<![a-z])area|dial|sms|e-?mail|recovery|backup|captcha|currency|language|product|project|order|track|licen[cs]e|serial|bank|sort[-_ ]?code|swift|routing|(?<![a-z])(?:tax|pincode)|source|индекс|промо|купон|скидк|карт|страны|смс|почт|резерв|восстанов|pochta|chegirma|karta|zaxira/;
 /** A name for a code sent to a phone. In a label, a phone may be where the app is. */
 const PHONE = /phone|mobile/;
+/** A label that asks for the phone's number, to send a code to. */
+const PHONE_NUMBER =
+  /(?:phone|mobile|cell)[-_ ]?(?:number|no(?![a-z]))|номер\S* (?:мобильн\S* )?телефон|telefon raqam/;
+/** `autocomplete` hints for something else. */
+const OTHER_HINT =
+  /^(?:cc-|tel(?:-|$)|postal-code$|username$|email$|address-|country|bday|transaction-|street-)/;
 /** What a page about a second factor calls itself in its path. */
 const TWO_FACTOR_PAGE =
   /(?<![a-z])(?:t?otp|2fa|mfa|tfa|2sv)(?![a-z])|(?:two|2|multi)[-_ ]?(?:factor|step)|challenge|verif/;
@@ -51,36 +56,37 @@ export interface CodeFields {
   sure: boolean;
 }
 
+/** Marked for a 2FA code; not a password field marked so to keep autofill away. */
 function isMarked(input: HTMLInputElement): boolean {
-  return autocomplete(input).includes('one-time-code');
-}
-
-/** `texts` as words in lower case, only so much of each. */
-function words(texts: (string | null | undefined)[]): string {
-  return wordsOf(texts.map((text) => (text ?? '').trim().slice(0, MAX_WORDS)).join(' '));
-}
-
-/** What the page calls a field in its code, and what it says of it to people. */
-function describe(input: HTMLInputElement): { name: string; label: string } {
-  const doc = input.ownerDocument;
-  const labelled = (input.getAttribute('aria-labelledby') ?? '')
-    .split(/\s+/, 4)
-    .map((id) => (id ? doc.getElementById(id)?.textContent : null));
-  const labels = [...(input.labels ?? [])].slice(0, 2).map((label) => label.textContent);
-  return {
-    name: words([input.name, input.id]),
-    label: words([input.placeholder, input.getAttribute('aria-label'), ...labelled, ...labels]),
-  };
+  return autocomplete(input).includes('one-time-code') && !isPassword(input);
 }
 
 /** What a field's words say it takes: surely a code from the app, maybe one, or something else. */
 function said(input: HTMLInputElement): 'code' | 'maybe' | 'other' | 'nothing' {
+  if (autocomplete(input).some((hint) => OTHER_HINT.test(hint))) return 'other';
   const { name, label } = describe(input);
   const all = `${name} ${label}`;
+  if (PHONE_NUMBER.test(label)) return 'other';
   if (APP.test(all)) return 'code';
   if (OTHER.test(all) || PHONE.test(name)) return 'other';
-  if (SURE.test(all)) return 'code';
+  if (ONE_TIME.test(all)) return 'code';
   return MAYBE.test(all) ? 'maybe' : 'nothing';
+}
+
+/** What the page says closest around the box `fields` share, as `said` does of one field. */
+function saidAround(box: Element): 'code' | 'maybe' | 'other' | 'nothing' {
+  let node: Element | null = box;
+  for (let depth = 0; node && depth <= NEAR_DEPTH; depth += 1) {
+    const text = textIn(node, NEAR_TEXT);
+    if (text === null) break;
+    const all = wordsOf(text);
+    // Around a code, a way without the app is often named, too.
+    if (APP.test(all) || ONE_TIME.test(all)) return 'code';
+    if (OTHER.test(all)) return 'other';
+    if (MAYBE.test(all)) return 'maybe';
+    node = node.parentElement;
+  }
+  return 'nothing';
 }
 
 /** Whether `input` takes a short number: by its type, keyboard, pattern or length. */
@@ -96,13 +102,13 @@ function isShortNumber(input: HTMLInputElement): boolean {
 /** Whether `input` is for one character: it takes no more, or has no room for more. */
 function isOneCharacter(input: HTMLInputElement): boolean {
   if (!TYPES.has(input.type) && input.type !== 'password') return false;
-  if (input.maxLength === 1) return true;
+  if (input.maxLength > 0) return input.maxLength === 1;
   const { width, height } = input.getBoundingClientRect();
   return width > 0 && width <= ONE_CHARACTER_WIDTH && width <= height * 1.6;
 }
 
-/** The fields of a code split over one-character fields that `input` is one of, or `null`. */
-function splitFields(input: HTMLInputElement): HTMLInputElement[] | null {
+/** The one-character fields side by side that `input` is one of, and the box they share. */
+function splitFields(input: HTMLInputElement): { box: Element; fields: HTMLInputElement[] } | null {
   const partOf = (field: HTMLInputElement) => isOneCharacter(field) || isMarked(field);
   if (!partOf(input)) return null;
   let box = input.parentElement;
@@ -110,7 +116,7 @@ function splitFields(input: HTMLInputElement): HTMLInputElement[] | null {
     const fields = [...box.querySelectorAll('input')].filter(
       (field) => usable(field) && partOf(field),
     );
-    if (fields.length >= MIN_DIGITS) return fields.length <= MAX_DIGITS ? fields : null;
+    if (fields.length >= MIN_DIGITS) return fields.length <= MAX_DIGITS ? { box, fields } : null;
     box = box.parentElement;
   }
   return null;
@@ -132,8 +138,17 @@ export function codeFieldsFor(
   if (!usable(input)) return null;
   const split = splitFields(input);
   if (split) {
-    const taken = split.some(isMarked) || said(input) !== 'other';
-    return taken ? { inputs: split, sure: true } : null;
+    const { box, fields: inputs } = split;
+    if (inputs.some(isMarked)) return { inputs, sure: true };
+    const own = said(input);
+    if (own === 'other') return null;
+    // Made for one character each, or said to be a code.
+    if (own === 'code' || inputs.every((field) => field.maxLength === 1)) {
+      return { inputs, sure: true };
+    }
+    const around = own === 'maybe' ? own : saidAround(box);
+    if (around === 'other' || (around === 'nothing' && !about2fa)) return null;
+    return { inputs, sure: around === 'code' };
   }
   // One digit of something that isn't six to ten long.
   if (input.maxLength === 1) return null;

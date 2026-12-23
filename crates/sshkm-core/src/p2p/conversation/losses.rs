@@ -524,7 +524,10 @@ impl Here<'_> {
         if !takes {
             changed |= self.renew_overdue(vault)?;
         }
-        if let Some(theirs) = &told.recovery {
+        if !self.renews {
+            changed |= vault.recovery_in_shared_folder()?;
+        }
+        if let Some(theirs) = told.recovery.as_ref().filter(|_| !asks) {
             changed |= self.hear_recovery(vault, theirs)?;
         }
         let takes_recovery = !asks

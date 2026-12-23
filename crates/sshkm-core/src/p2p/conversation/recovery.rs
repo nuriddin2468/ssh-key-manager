@@ -205,11 +205,32 @@ impl Here<'_> {
     /// Whether this device takes the key `told` of: not one that waits here
     /// already, nor one that comes before that.
     pub(super) fn takes_recovery(&self, vault: &Vault, told: &RecoveryTold) -> bool {
+        let told = &self.as_all_told(vault, told);
         self.renews
             && vault.takes_recovery(told)
             && self
                 .waiting(vault)
                 .is_none_or(|waiting| vault.recovery_beats(told, &waiting.told))
+    }
+
+    /// `told` of a recovery key, less what another of the user's devices last
+    /// told of the same one: the one that tells now may not have heard yet
+    /// that a device it was made without has it.
+    fn as_all_told(&self, vault: &Vault, told: &RecoveryTold) -> RecoveryTold {
+        let mut told = told.clone();
+        for device in vault.own_devices() {
+            if told.after.is_empty() {
+                break;
+            }
+            let last = PeerKey::from_base64(&device.key)
+                .ok()
+                .and_then(|key| store::load(self.data_dir, &key).recovery)
+                .filter(|last| last.id == told.id);
+            if let Some(last) = last {
+                told.after.retain(|device| last.after.contains(device));
+            }
+        }
+        told
     }
 
     /// Another device told `theirs` of its recovery key. Of the same one, here
@@ -224,8 +245,7 @@ impl Here<'_> {
             kept.waiting = None;
             kept.save(self.data_dir)?;
         }
-        let shared = !self.renews && vault.recovery_in_shared_folder()?;
-        Ok(vault.recovery_known_to(theirs)? || shared)
+        vault.recovery_known_to(theirs)
     }
 
     /// The key that waits for this device's master password, if `vault` still
@@ -281,11 +301,12 @@ impl Here<'_> {
         }
         let key = canonical_recovery_key(&SecretString::from(key.expose().to_owned()))
             .ok_or_else(|| Error::invalid("not a recovery key"))?;
+        let told = self.as_all_told(vault, told);
         let (from, id) = (peer.to_string(), vault.root_id());
-        let sealed = seal(seal_with, &key, &Waiting::purpose(told, &from, &id)?)?;
+        let sealed = seal(seal_with, &key, &Waiting::purpose(&told, &from, &id)?)?;
         Kept {
             waiting: Some(Waiting {
-                told: told.clone(),
+                told,
                 from,
                 vault: id,
                 key: sealed,

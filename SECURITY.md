@@ -1355,11 +1355,12 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     that the other was made without, and at least one more. Those this device's own user
     marked or confirmed lost count first, then those it only heard are lost. Where that
     doesn't tell them apart, the later one stays. Two keys each made without a lost device
-    that may have the other both stay, until the user makes one more. Only where the user of
-    each device marked or confirmed the loss that the other's key was made after does one of
-    the two go over. While a question about the device that gave it waits for an answer, the
-    key isn't used; once that device is removed or lost, it is dropped. It is passed on only
-    by a device whose own vault is under it.
+    that may have the other both stay, until the user makes one more. A device goes over all
+    the same where its own user marked or confirmed the loss the other's key was made after,
+    and it only heard of the one its own was. Where that is so on both, one of the two goes
+    over. While a question about the device that gave it waits for an answer, the key isn't
+    used; once that device is removed or lost, it is dropped. It is passed on only by a device
+    whose own vault is under it.
   - The copies of the vault a sync exchanges are encrypted for that session, so devices under
     different recovery keys still sync. With a version before this they are encrypted with the
     recovery key, as before: between devices under different ones a sync with entries ends
@@ -1368,7 +1369,7 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     computer with the folder. One made there, or whose vault synced from there, goes to the
     others, but never counts as made after a loss, also once the vault is moved: the lost
     computer may have the same folder. The same goes for a device that is found and added
-    again: the others hear in their next sync that it has the key.
+    again: the others hear that it has the key in their next sync with one that knows.
 - **A lost device's SSH keys.** Marking a device lost changes nothing on a server by itself.
   The dialog lists the keys it told, those this computer saw in its record before, and any
   the user finds on a server or pastes, and takes the ticked ones off the servers the user

@@ -294,30 +294,53 @@ fn a_key_a_found_device_has_counts_as_made_without_it_nowhere() {
     for device in [&desktop, &mini, &imac] {
         device.mark_lost(&laptop);
     }
+    let own = renew(&imac);
+    renew(&desktop);
     renew(&desktop);
     assert!(synced(&sync(&mut desktop, &mut mini)));
-    assert!(synced(&sync(&mut desktop, &mut imac)));
     assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
-    // The laptop is found, and Mini gives it the vault.
-    let marked = BTreeSet::from([laptop.key.to_string()]);
+    // The laptop is found, and gets the vault from Mini.
     let known = RecoveryTold {
         after: BTreeSet::new(),
         ..mini.vault().recovery_told()
     };
-    assert_eq!(desktop.vault().recovery_told().after, marked);
     assert!(mini.vault().recovery_known_to(&known).unwrap());
-    // iMac waits for a key it wasn't made without any more: with none better
-    // it still takes it, but as what it is.
+    // Desktop doesn't know, so iMac would go over to a key the laptop has.
+    assert!(synced(&sync(&mut desktop, &mut imac)));
     assert!(waits(&imac.data_dir(), &imac.vault()));
-    imac.here()
-        .hear_recovery(&mut imac.vault(), &known)
-        .unwrap();
+    assert!(synced(&sync(&mut mini, &mut imac)));
     assert!(!waits(&imac.data_dir(), &imac.vault()));
+    // Nor does it come again from Desktop.
+    assert!(synced(&sync(&mut desktop, &mut imac)));
+    assert!(!waits(&imac.data_dir(), &imac.vault()));
+    assert!(opens(&imac, &own));
+
+    assert_eq!(desktop.vault().recovery_told().after.len(), 1);
     assert!(synced(&sync(&mut desktop, &mut mini)));
     assert_eq!(desktop.vault().recovery_told(), known);
-    // It never takes back what it knows.
-    assert!(synced(&sync(&mut desktop, &mut mini)));
     assert_eq!(mini.vault().recovery_told(), known);
+}
+
+#[test]
+fn a_device_this_user_is_asked_about_has_no_say_on_the_recovery_key() {
+    let [mut desktop, mut mini, laptop, phone] =
+        with_entries(["Desktop", "Mini", "Laptop", "Phone"]);
+    desktop.mark_lost(&phone);
+    mini.mark_lost(&phone);
+    renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+    let known = RecoveryTold {
+        after: BTreeSet::new(),
+        ..mini.vault().recovery_told()
+    };
+    assert!(mini.vault().recovery_known_to(&known).unwrap());
+    mini.mark_lost(&laptop);
+    sync(&mut desktop, &mut mini);
+    assert_eq!(desktop.vault().recovery_told().after.len(), 1);
+    desktop.answer(&laptop, &mini, LossAnswer::Device).unwrap();
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert_eq!(desktop.vault().recovery_told(), known);
 }
 
 #[test]
@@ -445,6 +468,12 @@ fn a_key_from_a_shared_folder_doesnt_count_as_made_after_a_loss() {
     assert_eq!(mini.vault().recovery_made().after, marked);
     assert!(told(&mini).after.is_empty());
     assert!(takes(&told(&mini)));
+    // Another computer with the folder tells the same: this one's user isn't
+    // asked for one more.
+    let theirs = told(&mini);
+    let changed = mini.here().hear_recovery(&mut mini.vault(), &theirs);
+    assert!(!changed.unwrap());
+    assert_eq!(mini.vault().recovery_made().after, marked);
     // Nor once the vault is moved out of there, wherever a key was made.
     mini.script.as_mut().unwrap().shared_folder = false;
     assert!(told(&mini).after.is_empty());

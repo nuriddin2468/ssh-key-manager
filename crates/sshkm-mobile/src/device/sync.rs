@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use sshkm_core::p2p::conversation::losses::{self, came_through};
+use sshkm_core::p2p::conversation::losses::came_through;
 use sshkm_core::p2p::conversation::{
     IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, Review, SyncDecisions, SyncSummary,
     VaultOff, conversation, conversation_after, says_auto, store,

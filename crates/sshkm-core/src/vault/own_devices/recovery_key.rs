@@ -9,8 +9,9 @@
 //! ([`Vault::takes_recovery`]). Any of the devices can write what it likes
 //! there, so the devices this device's own user says are lost count first,
 //! whatever else a key names. Two keys each made without a lost device that
-//! may have the other both stay, until the user makes one more: that is made
-//! without either.
+//! may have the other both stay, until the user makes one more without
+//! either; but a device whose own user marked only the loss the other's key
+//! was made after goes over.
 
 use std::collections::BTreeSet;
 
@@ -213,10 +214,11 @@ impl Vault {
 
     /// Another device told `theirs` of the key it is under: when that is this
     /// vault's too, a device it was made without there no more has it by now.
+    /// One from a shared folder counts for none of the others as it is.
     /// Returns whether the vault changed.
     pub(crate) fn recovery_known_to(&mut self, theirs: &RecoveryTold) -> Result<bool> {
         let mut told = self.recovery_made();
-        if told.id != theirs.id || told.after.is_subset(&theirs.after) {
+        if told.shared_folder || told.id != theirs.id || told.after.is_subset(&theirs.after) {
             return Ok(false);
         }
         told.after.retain(|device| theirs.after.contains(device));

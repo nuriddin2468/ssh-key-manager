@@ -4,9 +4,11 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { keys, queryClient } from '@/api/queries';
+import type { MyDevice } from '@/bindings/MyDevice';
 import type { VaultStatus } from '@/bindings/VaultStatus';
 import { Dialog } from '@/components/ui/Dialog';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { nearbyKeys } from '@/features/nearby/queries';
 import { RecoveryKeyScreen, UnsavedRecoveryKey } from './CreateVault';
 import { NewRecoveryKeyDialog } from './SecurityDialogs';
 import {
@@ -24,6 +26,8 @@ const api = vi.hoisted(() => ({
   vaultRecoveryKeyPending: vi.fn(),
   vaultUnsavedRecoveryKey: vi.fn(),
   vaultRecoveryKeySaved: vi.fn(),
+  nearbyDevices: vi.fn(),
+  nearbyVaultCloud: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 
@@ -56,6 +60,25 @@ function status(): VaultStatus {
   };
 }
 
+function device(key: string, me: boolean): MyDevice {
+  return {
+    key,
+    name: key,
+    this: me,
+    phone: false,
+    sshKey: null,
+    keyState: null,
+    sshKeys: null,
+    added: '2026-12-01T10:00:00Z',
+    reachable: false,
+    learned: null,
+    keyNote: null,
+    lastSync: null,
+    waits: null,
+    auto: null,
+  };
+}
+
 function wrap(children: ReactNode) {
   return (
     <QueryClientProvider client={queryClient}>
@@ -75,6 +98,8 @@ describe('a new recovery key', () => {
     api.vaultRecoveryKeyPending.mockResolvedValue(true);
     api.vaultUnsavedRecoveryKey.mockResolvedValue(KEY);
     api.vaultRecoveryKeySaved.mockResolvedValue(undefined);
+    api.nearbyDevices.mockResolvedValue([device('this', true)]);
+    api.nearbyVaultCloud.mockResolvedValue(null);
   });
 
   it('leaves the screen when the vault locks', () => {
@@ -159,6 +184,41 @@ describe('a new recovery key', () => {
     expect(screen.queryByTestId('recovery-key')).not.toBeInTheDocument();
     // Not confirmed: it comes back after the next unlock.
     expect(api.vaultRecoveryKeySaved).not.toHaveBeenCalled();
+  });
+
+  it('says that the other devices stop syncing, when there are any', async () => {
+    queryClient.setQueryData(keys.vaultStatus, status());
+    // Known before the dialog opens, so what it leaves out isn't just late.
+    queryClient.setQueryData(nearbyKeys.devices, [device('this', true)]);
+    const dialog = wrap(
+      <Dialog open>
+        <NewRecoveryKeyDialog onDone={vi.fn()} />
+      </Dialog>,
+    );
+    const master = () => screen.getByLabelText('Master password');
+    const alone = render(dialog);
+    expect(screen.queryByText(/will stop syncing/)).not.toBeInTheDocument();
+    expect(master()).not.toHaveAccessibleDescription(/new key/);
+    alone.unmount();
+
+    const both = [device('this', true), device('laptop', false)];
+    queryClient.setQueryData(nearbyKeys.devices, both);
+    api.nearbyDevices.mockResolvedValue(both);
+    const { unmount } = render(dialog);
+    expect(
+      screen.getByText('Your other devices will stop syncing with this computer'),
+    ).toBeInTheDocument();
+    // Focus starts in the field, and Enter there is enough to go on.
+    expect(master()).toHaveAccessibleDescription(/can’t give them the new key/);
+    expect(master()).not.toHaveAccessibleDescription(/same file/);
+    unmount();
+
+    queryClient.setQueryData(nearbyKeys.vaultCloud, 'iCloudDrive');
+    api.nearbyVaultCloud.mockResolvedValue('iCloudDrive');
+    render(dialog);
+    expect(master()).toHaveAccessibleDescription(
+      /this same file in iCloud Drive only need your master password again/,
+    );
   });
 
   it('made in Settings replaces one not yet saved, and is confirmed with Done', async () => {

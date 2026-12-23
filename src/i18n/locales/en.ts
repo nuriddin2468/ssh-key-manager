@@ -812,8 +812,7 @@ const en = {
       passwords: 'Change the passwords that were in it, the important ones first.',
       showPasswords: 'Show them',
       accounts: 'Sign it out of your accounts too: it had browser sessions, tokens and .env files.',
-      recovery:
-        'Then create a new recovery key: the old one still opens the vault. Your other devices need the vault again after that.',
+      recovery: 'Then create a new recovery key: the old one still opens the vault.',
       people:
         'People you shared with still trust it: ask them to remove it from their paired computers.',
       noticeText: 'See what’s left to do: its keys on servers, your passwords.',
@@ -3135,6 +3134,11 @@ const en = {
     newRecoveryText:
       'The current recovery key stops opening this vault and the backups the app keeps. Copies made elsewhere, such as exports, cloud versions or Time Machine, still open with it. Enter your master password to continue.',
     newRecoveryDevice: 'If you unlock with {{method}}, turn it on again afterwards.',
+    newRecoveryDevicesTitle: 'Your other devices will stop syncing with this computer',
+    newRecoveryDevices:
+      'This version of the app can’t give them the new key, and you can’t add them again while they keep their old copy of the vault.',
+    newRecoveryDevicesCloud:
+      'Computers that open this same file in {{service}} only need your master password again.',
     newRecoverySubmit: 'Create new key',
     newRecoveryDone: 'Done',
     newRecoveryBusy:

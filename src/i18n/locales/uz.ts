@@ -833,8 +833,7 @@ const uz = {
       showPasswords: 'Ularni koʻrsatish',
       accounts:
         'Hisoblaringizda ham uning seanslarini tugating: unda brauzer seanslari, tokenlar va .env fayllari bor edi.',
-      recovery:
-        'Soʻng yangi tiklash kalitini yarating: eskisi omborni hali ham ochadi. Shundan keyin boshqa qurilmalaringiz omborni qaytadan olishi kerak boʻladi.',
+      recovery: 'Soʻng yangi tiklash kalitini yarating: eskisi omborni hali ham ochadi.',
       people:
         'Siz almashgan odamlar unga hali ham ishonadi: uni ulangan kompyuterlaridan oʻchirishni soʻrang.',
       noticeText: 'Nima qolganini koʻring: serverlardagi kalitlari, parollaringiz.',
@@ -3194,6 +3193,11 @@ const uz = {
     newRecoveryText:
       'Joriy tiklash kaliti bu omborni va ilova saqlaydigan zaxira nusxalarni endi ochmaydi. Boshqa joylardagi nusxalar, masalan eksport, bulutdagi versiyalar yoki Time Machine, u bilan ochilaveradi. Davom etish uchun asosiy parolni kiriting.',
     newRecoveryDevice: 'Agar omborni {{method}} bilan ochsangiz, uni qayta yoqing.',
+    newRecoveryDevicesTitle: 'Boshqa qurilmalaringiz bu kompyuter bilan sinxronlanmay qoʻyadi',
+    newRecoveryDevices:
+      'Ilovaning bu versiyasi ularga yangi kalitni bera olmaydi. Ularda omborning eski nusxasi turar ekan, ularni qaytadan qoʻshib ham boʻlmaydi.',
+    newRecoveryDevicesCloud:
+      'Shu faylning oʻzini {{service}}da ochadigan kompyuterlarda faqat asosiy parolni qayta kiritish kerak boʻladi.',
     newRecoverySubmit: 'Kalit yaratish',
     newRecoveryDone: 'Tayyor',
     newRecoveryBusy:

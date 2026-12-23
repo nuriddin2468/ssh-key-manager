@@ -67,7 +67,7 @@ class PairingTest {
     }
 
     private fun model(bridge: PairingBridge, onReceived: suspend () -> Unit = {}) =
-        PairingViewModel(bridge, Home, onReceived, Dispatchers.IO)
+        main.ending(PairingViewModel(bridge, Home, onReceived, Dispatchers.IO))
 
     /** Waits in real time: the core's thread is a real one, which the test's virtual clock doesn't wait for. */
     private suspend fun PairingViewModel.reaches(predicate: (PairingState) -> Boolean): PairingState =
@@ -211,7 +211,8 @@ class PairingTest {
         assertNull(QrDecoder.decode(ByteArray(10), stride, width, height))
     }
 
-    private fun giving(bridge: PairingBridge) = PairingViewModel(bridge, Home, onReceived = {}, io = Dispatchers.IO, giving = true)
+    private fun giving(bridge: PairingBridge) =
+        main.ending(PairingViewModel(bridge, Home, onReceived = {}, io = Dispatchers.IO, giving = true))
 
     /** Waits for the user's yes to giving, as the core does. */
     private fun ConversationUi.waitForYes(): Authorization {

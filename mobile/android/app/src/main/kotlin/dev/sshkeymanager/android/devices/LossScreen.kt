@@ -79,7 +79,7 @@ internal fun LossScreen(loss: LossState, confirm: UserConfirm, answers: LossAnsw
                     Text(stringResource(R.string.loss_effect, lost.name), style = MaterialTheme.typography.bodyMedium)
                     ConfirmFields(
                         confirm = confirm,
-                        title = stringResource(R.string.loss_prompt_title, lost.name),
+                        title = stringResource(R.string.loss_prompt_title, promptName(lost)),
                         error = loss.error?.let { stringResource(it) },
                         onKey = { slotId, key -> answers.onKey(chosen, slotId, key) },
                         onPassword = { answers.onPassword(chosen, it) },
@@ -91,9 +91,14 @@ internal fun LossScreen(loss: LossState, confirm: UserConfirm, answers: LossAnsw
     }
 }
 
+/** The device as the system's prompt names it, where no [origin] shows: by its first name too, if it goes by another now. */
+@Composable
+internal fun promptName(device: DeviceKnown): String =
+    device.firstName?.let { stringResource(R.string.loss_first_now, it, device.name) } ?: device.name
+
 /** How this phone knows a device: what tells it from one that only took its name. */
 @Composable
-private fun origin(device: DeviceKnown): String {
+internal fun origin(device: DeviceKnown): String {
     val kind = stringResource(if (device.phone) R.string.devices_phone else R.string.loss_computer)
     val context = LocalContext.current
     val date =
@@ -104,8 +109,14 @@ private fun origin(device: DeviceKnown): String {
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
             )
         }.getOrDefault(device.since)
+    val from = device.from
     val origin =
-        device.from?.let { stringResource(R.string.loss_came_from, kind, it, date) }
-            ?: stringResource(if (device.addedHere) R.string.loss_added_here else R.string.loss_in_vault, kind, date)
+        when {
+            // Removed before this phone had the vault: nothing says when it came.
+            device.since.isEmpty() -> kind
+            from != null -> stringResource(R.string.loss_came_from, kind, from, date)
+            device.addedHere -> stringResource(R.string.loss_added_here, kind, date)
+            else -> stringResource(R.string.loss_in_vault, kind, date)
+        }
     return device.firstName?.let { stringResource(R.string.loss_first_name, origin, it) } ?: origin
 }

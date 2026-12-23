@@ -722,3 +722,40 @@ mod test_hosts {
         assert_eq!(code(store.seed_test_hosts()), ErrorCode::AlreadyExists);
     }
 }
+
+#[test]
+fn git_services_are_told_by_the_servers_carried() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    assert_eq!(store.git_sites().unwrap(), []);
+    let config = "Host *\n    User git\n\nHost web\n    HostName web.example.com\n    User deploy\n\n\
+                  Host work\n    HostName ssh.GitHub.com\n    User git\n\n\
+                  Host github.com\n    User git\n\n\
+                  Host forge\n    HostName git.example.com\n    User git\n\n\
+                  Host notgithub.com\n    User me\n";
+    let mut known = KnownHosts::default();
+    known
+        .add_key("gitlab.com", 22, "ssh-ed25519", ED25519)
+        .unwrap();
+    known
+        .add_key("web.example.com", 22, "ssh-ed25519", ED25519)
+        .unwrap();
+    store
+        .replace(&write_both(&store, config, &known.to_string()))
+        .unwrap();
+    let sites: Vec<(String, bool)> = store
+        .git_sites()
+        .unwrap()
+        .into_iter()
+        .map(|site| (site.name, site.keys_page.is_some()))
+        .collect();
+    let named = |name: &str, page| (name.to_owned(), page);
+    assert_eq!(
+        sites,
+        [
+            named("GitHub", true),
+            named("git.example.com", false),
+            named("GitLab", true),
+        ]
+    );
+}

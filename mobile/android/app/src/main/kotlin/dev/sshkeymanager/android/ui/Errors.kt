@@ -19,6 +19,7 @@ fun messageFor(error: Throwable): Int =
         ErrorCode.WRONG_PASSPHRASE -> R.string.error_wrong_master
         ErrorCode.TOO_MANY_ATTEMPTS -> R.string.error_too_many
         ErrorCode.CONFLICT -> R.string.error_conflict
+        ErrorCode.KEYS_MISMATCH -> R.string.error_keys_mismatch
         ErrorCode.IO, ErrorCode.PERMISSION_DENIED -> R.string.error_storage
         else -> R.string.error_other
     }

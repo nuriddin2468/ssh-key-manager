@@ -767,6 +767,26 @@ pub fn described(devices: &[OwnDevice], known: &KnownDevices, key: &str) -> Opti
     })
 }
 
+/// The device `key` that the user marks lost, of their `devices` or those
+/// `removed`, and those of `also` to mark along with it, each once: `None`
+/// when one isn't there, or one of `also` came by no sync. That one the user
+/// marks by itself.
+pub fn to_mark(
+    devices: &[OwnDevice],
+    removed: &[OwnDevice],
+    known: &KnownDevices,
+    key: &str,
+    also: &[String],
+) -> Option<(DeviceKnown, Vec<DeviceKnown>)> {
+    let first = described(devices, known, key).or_else(|| described(removed, known, key))?;
+    let also: BTreeSet<&String> = also.iter().filter(|other| *other != key).collect();
+    let also = also
+        .into_iter()
+        .map(|key| described(devices, known, key).filter(|device| device.from.is_some()))
+        .collect::<Option<Vec<_>>>()?;
+    Some((first, also))
+}
+
 /// Whether the device `key` came here through one marked lost since (one of
 /// `lost`, by device key), itself or in a row: it may be that one's. Not
 /// once the user said that it is theirs ([`store::note_mine`]).

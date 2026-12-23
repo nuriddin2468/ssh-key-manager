@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -27,9 +29,13 @@ import dev.sshkeymanager.android.core.Counts
 import dev.sshkeymanager.android.core.DeviceKnown
 import dev.sshkeymanager.android.core.DeviceWaits
 import dev.sshkeymanager.android.core.Failure
+import dev.sshkeymanager.android.core.GitSite
 import dev.sshkeymanager.android.core.KeyNote
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAhead
 import dev.sshkeymanager.android.core.LossQuestion
+import dev.sshkeymanager.android.core.LostDevice
+import dev.sshkeymanager.android.core.LostKey
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PairingEnd
 import dev.sshkeymanager.android.core.Step
@@ -41,6 +47,11 @@ import dev.sshkeymanager.android.devices.DeviceRow
 import dev.sshkeymanager.android.devices.LossAnswers
 import dev.sshkeymanager.android.devices.LossScreen
 import dev.sshkeymanager.android.devices.LossState
+import dev.sshkeymanager.android.devices.LostScreen
+import dev.sshkeymanager.android.devices.LostState
+import dev.sshkeymanager.android.devices.MarkAnswers
+import dev.sshkeymanager.android.devices.MarkLostScreen
+import dev.sshkeymanager.android.devices.MarkState
 import dev.sshkeymanager.android.devices.SyncState
 import dev.sshkeymanager.android.devices.SyncStatus
 import dev.sshkeymanager.android.pairing.CheckedCode
@@ -259,6 +270,109 @@ class PhoneScreensTest {
         compose.onNodeWithContentDescription(string(R.string.devices_mine_named, "iMac")).performClick()
         assertEquals(1, mine)
         compose.onNodeWithContentDescription(string(R.string.devices_mine_named, "ThinkPad")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRowMarksItsDeviceLost() {
+        val lost = mutableListOf<String>()
+        compose.setContent {
+            Column {
+                DeviceRow(device("iMac"), here = true, busy = false, onSync = {}, onRename = {}, onLost = { lost += "iMac" })
+                DeviceRow(
+                    device("Pixel").copy(phone = true, throughLost = true),
+                    here = false,
+                    busy = false,
+                    onSync = {},
+                    onRename = {},
+                    onLost = { lost += "Pixel" },
+                )
+                DeviceRow(device("Mine").copy(`this` = true), here = false, busy = false, onSync = {}, onRename = {})
+            }
+        }
+        compose.onNodeWithContentDescription(string(R.string.devices_more, "iMac")).performClick()
+        compose.onNodeWithText(string(R.string.devices_lost_computer)).performClick()
+        compose.onNodeWithText(string(R.string.devices_lost_computer)).assertDoesNotExist()
+        // One that came through a lost device has it in sight; this phone has none.
+        compose.onNodeWithContentDescription(string(R.string.devices_more, "Pixel")).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.devices_removed_item, "Pixel")).performClick()
+        compose.onNodeWithContentDescription(string(R.string.devices_more, "Mine")).assertDoesNotExist()
+        assertEquals(listOf("iMac", "Pixel"), lost)
+    }
+
+    @Test
+    fun markingADeviceLostTakesThePasswordAndNamesTheOnesNotTheUsers() {
+        val said = mutableListOf<String>()
+        fun known(key: String, name: String, from: String?) = DeviceKnown(key, name, null, false, "2026-10-02T08:00:00Z", from, from == null)
+        val renamed = known("k1", "Laptop", null).copy(firstName = "Kitchen Mac")
+        val ahead = LossAhead(renamed, listOf(known("k2", "iMac", "Laptop"), known("k3", "Box", "Laptop")))
+        var mark by mutableStateOf(MarkState(ahead))
+        compose.setContent {
+            MarkLostScreen(
+                mark,
+                UserConfirm(fingerprint = false) { _, _ -> },
+                MarkAnswers(
+                    onKey = { _, _, _ -> said += "by key" },
+                    onPassword = { notMine, password -> said += "$notMine $password" },
+                    onCancel = { said += "cancel" },
+                ),
+            )
+        }
+        compose.onNodeWithText(string(R.string.lost_title, "Laptop")).assertIsDisplayed()
+        // Another device may go by its name now.
+        compose.onNodeWithText("Kitchen Mac", substring = true).assertIsDisplayed()
+        // Ticked at first: the user's.
+        compose.onNodeWithText("iMac").assertIsOn()
+        compose.onNodeWithText("Box").assertIsOn().performClick().assertIsOff()
+        compose.onNodeWithText(string(R.string.confirm_master)).performScrollTo().performTextInput("secret")
+        compose.onNodeWithText(string(R.string.confirm_with_master)).performScrollTo().performClick()
+        assertEquals(listOf("[k3] secret"), said)
+
+        // Wrong: said, the ticks kept.
+        mark = mark.copy(error = R.string.error_wrong_master)
+        compose.onNodeWithText(string(R.string.error_wrong_master)).assertExists()
+        compose.onNodeWithText("Box").assertIsOff()
+        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
+        assertEquals("cancel", said.last())
+
+        // Removed before this phone had the vault: no date to show.
+        mark = MarkState(LossAhead(known("k4", "Old iMac", null).copy(since = "", addedHere = false), emptyList()))
+        compose.onNodeWithText(string(R.string.lost_title, "Old iMac")).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.loss_computer)).assertIsDisplayed()
+    }
+
+    @Test
+    fun whatIsLeftToDoAboutALostDeviceNamesItsKeysAndWhoMayNeedThem() {
+        val said = mutableListOf<String>()
+        val key = LostKey("id_ed25519", "Ed25519", "SHA256:abc", listOf("iMac"), false)
+        val device =
+            LostDevice("k1", "Laptop", false, "2026-12-22T10:00:00Z", listOf(key), told = true, more = true, unheard = listOf("iMac", "Pixel"), recoveryRenewed = false)
+        var lost by mutableStateOf(LostState(device, listOf(GitSite("GitHub", "https://github.com/settings/keys"), GitSite("git.example.com", null))))
+        compose.setContent { LostScreen(lost, onDone = { said += "done" }, onLater = { said += "later" }) }
+        compose.onNodeWithText(string(R.string.lost_done_title, "Laptop")).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.lost_unheard, "iMac, Pixel")).assertIsDisplayed()
+        compose.onNodeWithText("SHA256:abc", substring = true).assertExists()
+        compose.onNodeWithText(string(R.string.lost_key_maybe, "iMac")).assertExists()
+        compose.onNodeWithText(string(R.string.lost_keys_more)).assertExists()
+        compose.onNodeWithText(string(R.string.lost_git_open, "GitHub")).assertExists()
+        compose.onNodeWithText("git.example.com").assertExists()
+        compose.onNodeWithText(string(R.string.lost_accounts)).assertExists()
+        compose.onNodeWithText(string(R.string.lost_recovery)).assertExists()
+        compose.onNodeWithText(string(R.string.update_later)).performScrollTo().performClick()
+        compose.onNodeWithText(string(R.string.pair_done)).performScrollTo().performClick()
+        assertEquals(listOf("later", "done"), said)
+
+        // It had none: nothing to take off anywhere. The recovery key is new already.
+        lost = LostState(device.copy(phone = true, keys = emptyList(), more = false, unheard = emptyList(), recoveryRenewed = true), lost.gitSites)
+        compose.onNodeWithText(string(R.string.lost_keys_none, "Laptop")).assertExists()
+        listOf(R.string.lost_keys, R.string.lost_git, R.string.lost_accounts, R.string.lost_recovery).forEach {
+            compose.onNodeWithText(string(it)).assertDoesNotExist()
+        }
+
+        // It never said: they may be anywhere.
+        lost = LostState(device.copy(keys = emptyList(), told = false, more = false), emptyList())
+        compose.onNodeWithText(string(R.string.lost_keys)).assertExists()
+        compose.onNodeWithText(string(R.string.lost_keys_unknown, "Laptop")).assertExists()
+        compose.onNodeWithText(string(R.string.lost_git_none)).assertExists()
     }
 
     @Test

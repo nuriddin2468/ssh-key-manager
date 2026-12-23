@@ -124,7 +124,7 @@
     <string name="devices_auto_off_there">Syncs only by hand: automatic sync is off there</string>
     <string name="devices_auto_old">Syncs only by hand: its app needs updating</string>
     <string name="devices_auto_learn">Syncs automatically after one sync by hand</string>
-    <string name="devices_through_lost">Added through a device that’s now lost. If it isn’t yours, remove it on a computer.</string>
+    <string name="devices_through_lost">Added through a device that’s now lost. If it isn’t yours, mark it lost too.</string>
     <string name="devices_mine">It’s mine</string>
     <string name="devices_mine_named">%1$s is mine</string>
     <string name="devices_key_behind">Doesn’t have the new sync key yet. Open the app on it.</string>
@@ -146,10 +146,40 @@
     <string name="loss_came_from">%1$s · added through %2$s on %3$s</string>
     <string name="loss_first_name">%1$s as “%2$s”</string>
     <string name="loss_effect">%1$s stops syncing with your devices; this can’t be undone. Its copy of the vault stays on it.</string>
+    <string name="loss_first_now">“%1$s” (now “%2$s”)</string>
     <string name="loss_prompt_title">Mark %1$s as lost</string>
     <string name="loss_keep">Keep both</string>
     <string name="loss_marked">%1$s is marked lost.</string>
     <string name="loss_gone">This question is closed already.</string>
+    <string name="devices_more">More for %1$s</string>
+    <string name="devices_lost">Lost…</string>
+    <string name="devices_lost_phone">Phone lost…</string>
+    <string name="devices_lost_computer">Computer lost…</string>
+    <string name="devices_removed">Removed devices</string>
+    <string name="devices_removed_item">%1$s is lost…</string>
+    <string name="lost_title">Mark %1$s as lost?</string>
+    <string name="lost_text">It stops syncing at once; this can’t be undone. Each of your other devices asks you about it once.</string>
+    <string name="lost_brought">Are these devices yours?</string>
+    <string name="lost_brought_hint">They came in syncs. Any you untick is marked lost too.</string>
+    <string name="lost_prompt_many">Mark as lost: %1$s</string>
+    <string name="lost_done_title">%1$s is marked lost</string>
+    <string name="lost_unheard">Now sync with your other devices: %1$s.</string>
+    <string name="lost_keys">Take its keys off your servers on a computer</string>
+    <string name="lost_key_maybe">May also be on %1$s. If so, replace it there first.</string>
+    <string name="lost_key_agent">Another computer may have it too.</string>
+    <string name="lost_keys_more">It may have had other keys too.</string>
+    <string name="lost_keys_none">%1$s had no SSH keys.</string>
+    <string name="lost_keys_unknown">%1$s never said which SSH keys it has.</string>
+    <string name="lost_git">Remove its keys on these sites too</string>
+    <string name="lost_git_open">Open the keys page on %1$s</string>
+    <string name="lost_git_none">If its keys are on GitHub or another git service, remove them there too.</string>
+    <string name="lost_next_title">%1$s had your vault</string>
+    <string name="lost_passwords">Change the passwords that were in it, the important ones first.</string>
+    <string name="lost_accounts">Sign it out of your accounts too: it had browser sessions, tokens and .env files.</string>
+    <string name="lost_recovery">Then create a new recovery key on a computer: the old one still opens the vault.</string>
+    <string name="lost_left">See what’s left to do: its keys on servers, your passwords.</string>
+    <string name="lost_continue">Continue…</string>
+    <string name="lost_skip">Skip</string>
     <!-- After an automatic sync, on whichever screen is in front -->
     <plurals name="auto_synced">
         <item quantity="one">Synced with %1$s: %2$d change</item>
@@ -420,6 +450,7 @@
     <!-- Errors -->
     <string name="error_conflict">The vault changed meanwhile, so this wasn’t saved. Try again.</string>
     <string name="error_storage">Couldn’t write to the phone’s storage. Free up some space and try again.</string>
+    <string name="error_keys_mismatch">This vault’s files don’t go together. If a computer has the vault too, reinstall the app and add this phone again.</string>
     <string name="error_other">Something went wrong. Try again.</string>
     <string name="pair_again_title">Add this phone again</string>
     <string name="pair_again_body">On a computer that’s one of your devices, show a code for a phone, then scan it here. This phone keeps its vault.</string>

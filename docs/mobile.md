@@ -236,6 +236,12 @@ about the loss (built since: `own-key/1`, "Renewing the shared key" in
 [SECURITY.md](../SECURITY.md)), and "Device lost" for computers (built since: one dialog
 for both, `LostDeviceDialog.tsx`; "A lost device's SSH keys" there).
 
+The phone marks devices lost too (`device/lost.rs`, `devices/LostScreens.kt`), computers and
+other phones: with the fingerprint or the master password it refuses the device and renews
+the shared key. It takes no key off a server, having no list of a server's keys: it names the
+lost ones, and a computer, also one added later, offers to take them off, since the tombstone
+keeps them. A new recovery key is made on a computer.
+
 ### K. Release
 
 Decided with the user on 2026-12-04: the APK goes to **GitHub Releases** for now, with the

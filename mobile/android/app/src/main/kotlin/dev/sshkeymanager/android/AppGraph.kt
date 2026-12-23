@@ -186,7 +186,7 @@ class AppGraph(private val app: Application) {
     /** Made-up devices in place of the real ones (debug builds only, DebugTools.devices). */
     private val sampleDevices = DebugTools.devices(app) { prefs.autoSync }
 
-    val syncing: SyncBridge = sampleDevices?.first ?: RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys)
+    val syncing: SyncBridge = sampleDevices?.first ?: RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys, hostStore::gitSites)
 
     /** The sync history and its Undo (docs/sync-history.md); a debug build's may be made-up (DebugTools). */
     val history: HistoryBridge = DebugTools.history(app) ?: RustHistory({ device }, ::madeDevice)

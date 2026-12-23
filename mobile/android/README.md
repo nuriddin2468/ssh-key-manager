@@ -143,6 +143,10 @@ master password.
   - After a sync the card says what changed on this phone and on the other
     device, as that device said (`SyncReport.there`), or that it didn't say
     (an older version, or its writes failed).
+  - A device's ⋮ marks it lost ("Computer lost…", "Phone lost…"), with the
+    fingerprint or the master password: it stops syncing, and the key the
+    others share is renewed. The screen after it names its SSH keys, for a
+    computer to take off the servers; My devices keeps it until "Done".
 - **Set up a new computer** (step I, on My devices): a computer without a
   vault shows a code under "Get it from my phone"; the phone scans it (an
   add code there, or a join code in the add flow, says which kind it is),

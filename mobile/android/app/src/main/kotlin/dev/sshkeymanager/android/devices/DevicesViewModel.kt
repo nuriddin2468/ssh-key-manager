@@ -6,15 +6,20 @@ import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.core.Authorization
 import dev.sshkeymanager.android.core.CoreException
+import dev.sshkeymanager.android.core.DeviceKnown
 import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
+import dev.sshkeymanager.android.core.GitSite
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAhead
 import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
+import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PhoneDevice
+import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.Retirement
 import dev.sshkeymanager.android.core.RiskyEnvironment
 import dev.sshkeymanager.android.core.RiskyHost
@@ -103,8 +108,32 @@ interface SyncBridge {
      */
     fun answerLoss(device: String, by: String, answer: LossAnswer, yes: Authorization?)
 
-    /** The user says this device, which a sync brought, is theirs. */
-    fun isMine(device: String)
+    /** The user says these devices, which syncs brought, are theirs. */
+    fun areMine(devices: List<String>)
+
+    /** What to ask before a device is marked lost. Throws [CoreException] when it isn't the user's any more. */
+    fun lossAhead(device: String): LossAhead
+
+    /**
+     * Marks a device lost, and those of `also`, which the user says aren't
+     * theirs, with their `yes`. Throws [CoreException].
+     */
+    fun markLost(device: String, also: List<String>, yes: Authorization)
+
+    /** The devices marked lost on this phone that the user isn't done with. */
+    fun lostDevices(): List<LostDevice>
+
+    /** What is left to do about a device; null when it isn't marked lost. */
+    fun lostDevice(device: String): LostDevice?
+
+    /** The user is done with a device lost at `lost`. */
+    fun lostHandled(device: String, lost: String)
+
+    /** The devices removed from the user's that can still be marked lost. */
+    fun removedDevices(): List<RemovedDevice>
+
+    /** The git services the user has, by the servers on this phone. */
+    fun gitSites(): List<GitSite>
 }
 
 /**
@@ -120,6 +149,7 @@ class RustSync(
     private val names: DeviceNames,
     private val identity: DeviceIdentity,
     private val keys: PhoneKeys,
+    private val sites: () -> List<GitSite> = { emptyList() },
 ) : SyncBridge {
     override fun myDevices(here: List<String>) = device().myDevices(here)
 
@@ -170,7 +200,21 @@ class RustSync(
     override fun answerLoss(device: String, by: String, answer: LossAnswer, yes: Authorization?) =
         device().answerLoss(device, by, answer, yes)
 
-    override fun isMine(device: String) = device().areMine(listOf(device))
+    override fun areMine(devices: List<String>) = device().areMine(devices)
+
+    override fun lossAhead(device: String) = device().lossAhead(device)
+
+    override fun markLost(device: String, also: List<String>, yes: Authorization) = device().markLost(device, also, yes)
+
+    override fun lostDevices() = device().lostDevices()
+
+    override fun lostDevice(device: String) = device().lostDevice(device)
+
+    override fun lostHandled(device: String, lost: String) = device().lostHandled(device, lost)
+
+    override fun removedDevices() = device().removedDevices()
+
+    override fun gitSites() = sites()
 
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
 
@@ -218,6 +262,18 @@ data class LossState(
     @param:StringRes val error: Int? = null,
 )
 
+/** A device the user is about to mark lost. */
+data class MarkState(
+    val ahead: LossAhead,
+    /** The core checks the user's yes. */
+    val sending: Boolean = false,
+    /** Why the last one didn't count. */
+    @param:StringRes val error: Int? = null,
+)
+
+/** What is left to do about a device marked lost, opened. */
+data class LostState(val device: LostDevice, val gitSites: List<GitSite>)
+
 data class DevicesState(
     val devices: List<MyDevice> = emptyList(),
     /** The list was read: [added] says something. */
@@ -243,6 +299,14 @@ data class DevicesState(
     val questions: List<LossQuestion> = emptyList(),
     /** The one of them the user opened. */
     val loss: LossState? = null,
+    /** The devices marked lost here that the user isn't done with. */
+    val left: List<LostDevice> = emptyList(),
+    /** The devices removed that can still be marked lost. */
+    val removed: List<RemovedDevice> = emptyList(),
+    /** The device the user is about to mark lost. */
+    val mark: MarkState? = null,
+    /** The lost device the user looks at. */
+    val lost: LostState? = null,
 ) {
     /** This phone is one of the user's devices: else it is added again from a computer. */
     val added: Boolean get() = !loaded || devices.any { it.`this` }
@@ -478,10 +542,10 @@ class DevicesViewModel(
                     }
                 }
             }
-        val questions = readQuestions()
+        val losses = readLosses()
         state.update {
             read.fold(
-                onSuccess = { devices -> it.copy(devices = devices, questions = questions, loaded = true, keyProblem = null) },
+                onSuccess = { devices -> it.copy(devices = devices, loaded = true, keyProblem = null).with(losses) },
                 onFailure = { error ->
                     when (error) {
                         is CoreException -> it.copy(devices = emptyList(), loaded = false)
@@ -495,13 +559,39 @@ class DevicesViewModel(
     /** What the rows say, read again: a device came or went, an automatic sync ended. */
     private suspend fun readRows() {
         val here = state.value.found.keys.toList()
-        val questions = readQuestions()
+        val losses = readLosses()
         withContext(io) { runCatching { bridge.myDevices(here) } }
-            .onSuccess { devices -> state.update { it.copy(devices = devices, questions = questions) } }
+            .onSuccess { devices -> state.update { it.copy(devices = devices).with(losses) } }
     }
 
-    private suspend fun readQuestions(): List<LossQuestion> =
-        withContext(io) { runCatching { bridge.lossQuestions() }.getOrDefault(emptyList()) }
+    /** What the screen shows of lost devices next to the user's. */
+    private class Losses(
+        val questions: List<LossQuestion>,
+        val left: List<LostDevice>,
+        val removed: List<RemovedDevice>,
+        /** The one the user looks at, read again. */
+        val open: LostDevice?,
+    )
+
+    private suspend fun readLosses(): Losses {
+        val open = state.value.lost?.device
+        return withContext(io) {
+            Losses(
+                questions = runCatching { bridge.lossQuestions() }.getOrDefault(emptyList()),
+                left = runCatching { bridge.lostDevices() }.getOrDefault(emptyList()),
+                removed = runCatching { bridge.removedDevices() }.getOrDefault(emptyList()),
+                open = open?.let { runCatching { bridge.lostDevice(it.key) }.getOrNull() },
+            )
+        }
+    }
+
+    private fun DevicesState.with(losses: Losses) =
+        copy(
+            questions = losses.questions,
+            left = losses.left,
+            removed = losses.removed,
+            lost = losses.open?.takeIf { it.key == lost?.device?.key }?.let { lost?.copy(device = it) } ?: lost,
+        )
 
     /** The user opened a question about a lost device. */
     fun openLoss(question: LossQuestion) = state.update { it.copy(loss = LossState(question)) }
@@ -522,7 +612,6 @@ class DevicesViewModel(
     fun markLostWithPassword(lost: LossAnswer, password: String) = answer(lost, Authorization.MasterPassword(password))
 
     private fun answer(answer: LossAnswer, yes: Authorization?) {
-        val key = (yes as? Authorization.DeviceKey)?.key
         var asked: LossQuestion? = null
         state.update {
             val loss = it.loss
@@ -530,27 +619,13 @@ class DevicesViewModel(
             if (asked == null) it else it.copy(loss = loss?.copy(sending = true, error = null))
         }
         // A second tap, or the question went: nothing to answer.
-        val question = asked
-        if (question == null) {
-            key?.fill(0)
-            return
-        }
-        // At once, so the key is wiped whatever becomes of the screen.
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val failure =
-                try {
-                    withContext(io) {
-                        runCatching { bridge.answerLoss(question.device.key, question.by.key, answer, yes) }.exceptionOrNull()
-                    }
-                } finally {
-                    key?.fill(0)
-                }
-            onUse()
+        val question = asked ?: return wipe(yes)
+        withYes(yes, { bridge.answerLoss(question.device.key, question.by.key, answer, yes) }) { failure ->
             // Gone: answered already, or its devices changed meanwhile.
             val gone = failure?.coreCode == ErrorCode.NOT_FOUND
             if (failure != null && !gone) {
                 state.update { it.copy(loss = it.loss?.copy(sending = false, error = messageFor(failure))) }
-                return@launch
+                return@withYes
             }
             auto.answered(setOf(question.by.key, question.device.key))
             if (gone) {
@@ -559,10 +634,11 @@ class DevicesViewModel(
                 // The other devices hear of it, and a sync that waited goes on.
                 auto.changed()
                 when (answer) {
-                    LossAnswer.DEVICE -> question.device.name
-                    LossAnswer.BY -> question.by.name
-                    LossAnswer.NEITHER -> null
-                }?.let { notices.send(Notice.Text(R.string.loss_marked, it)) }
+                    // Where it was marked first, the user has what is left to do.
+                    LossAnswer.DEVICE -> notices.send(Notice.Text(R.string.loss_marked, question.device.name))
+                    LossAnswer.BY -> return@withYes openLost(question.by)
+                    LossAnswer.NEITHER -> {}
+                }
             }
             // The list first: the question isn't in it when it shows again.
             readRows()
@@ -570,10 +646,131 @@ class DevicesViewModel(
         }
     }
 
+    /** Runs `work` with the user's `yes`, then `after` with what it threw. The yes's key is wiped whatever becomes of the screen. */
+    private fun withYes(yes: Authorization?, work: () -> Unit, after: suspend (Throwable?) -> Unit) {
+        // At once, for the same reason.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val failure =
+                try {
+                    withContext(io) { runCatching(work).exceptionOrNull() }
+                } finally {
+                    wipe(yes)
+                }
+            onUse()
+            after(failure)
+        }
+    }
+
+    private fun wipe(yes: Authorization?) {
+        (yes as? Authorization.DeviceKey)?.key?.fill(0)
+    }
+
+    /** The user says the device of `key` is lost: asks what goes with it first. */
+    fun openMark(key: String) {
+        viewModelScope.launch {
+            withContext(io) { runCatching { bridge.lossAhead(key) } }
+                .onSuccess { ahead -> state.update { if (it.mark == null) it.copy(mark = MarkState(ahead)) else it } }
+                .onFailure {
+                    notices.send(Notice.Text(messageFor(it)))
+                    readRows()
+                }
+        }
+    }
+
+    /** The user leaves it unmarked. */
+    fun closeMark() = state.update { if (it.mark?.sending == true) it else it.copy(mark = null) }
+
+    /**
+     * Marks the device lost, and those that syncs brought and the user says
+     * aren't theirs (`notMine`), confirmed with the fingerprint slot's key
+     * (copied here; the caller wipes its own).
+     */
+    fun markWithKey(notMine: Set<String>, slotId: String, key: ByteArray) =
+        mark(notMine, Authorization.DeviceKey(slotId, key.copyOf()))
+
+    /** [markWithKey], confirmed with the master password. */
+    fun markWithPassword(notMine: Set<String>, password: String) = mark(notMine, Authorization.MasterPassword(password))
+
+    private fun mark(notMine: Set<String>, yes: Authorization) {
+        var asked: LossAhead? = null
+        state.update {
+            val mark = it.mark
+            asked = mark?.takeIf { !mark.sending }?.ahead
+            if (asked == null) it else it.copy(mark = mark?.copy(sending = true, error = null))
+        }
+        // A second tap: it is being marked.
+        val ahead = asked ?: return wipe(yes)
+        val (also, mine) = ahead.brought.map { it.key }.partition { it in notMine }
+        withYes(yes, { bridge.markLost(ahead.device.key, also, yes) }) { failure ->
+            if (failure != null) {
+                // The user's devices changed meanwhile: what is asked is read again.
+                val again =
+                    if (failure.coreCode == ErrorCode.NOT_FOUND) {
+                        withContext(io) { runCatching { bridge.lossAhead(ahead.device.key) }.getOrNull() }
+                    } else {
+                        ahead
+                    }
+                val why = if (again === ahead) messageFor(failure) else R.string.error_conflict
+                state.update { it.copy(mark = again?.let { MarkState(again, error = why) }) }
+                if (again == null) {
+                    notices.send(Notice.Text(why))
+                    readRows()
+                }
+                return@withYes
+            }
+            // Marked here, a question about one of them is answered too.
+            val marked = also + ahead.device.key
+            state.value.questions
+                .map { setOf(it.by.key, it.device.key) }
+                .filter { asked -> marked.any { it in asked } }
+                .forEach(auto::answered)
+            // The other devices hear of it.
+            auto.changed()
+            // Not listed again the next time.
+            if (mine.isNotEmpty()) withContext(io) { runCatching { bridge.areMine(mine) } }
+            openLost(ahead.device)
+        }
+    }
+
+    /** What is left to do about `device`, just marked lost, or its notice where that can't be read. */
+    private suspend fun openLost(device: DeviceKnown) {
+        if (!showLost(device.key)) notices.send(Notice.Text(R.string.loss_marked, device.name))
+    }
+
+    /** The user goes on with a lost device. */
+    fun openLeft(device: LostDevice) {
+        viewModelScope.launch { showLost(device.key) }
+    }
+
+    private suspend fun showLost(key: String): Boolean {
+        val lost =
+            withContext(io) {
+                runCatching { bridge.lostDevice(key) }.getOrNull()?.let { device ->
+                    LostState(device, runCatching { bridge.gitSites() }.getOrDefault(emptyList()))
+                }
+            }
+        // The list first, as it is when it shows again.
+        readRows()
+        state.update { it.copy(loss = null, mark = null, lost = lost) }
+        return lost != null
+    }
+
+    /** The user leaves what is left to do for later. */
+    fun closeLost() = state.update { it.copy(lost = null) }
+
+    /** The user is done with a lost device, or skips the rest. */
+    fun lostDone(device: LostDevice) {
+        viewModelScope.launch {
+            withContext(io) { runCatching { bridge.lostHandled(device.key, device.lost) } }
+            readRows()
+            state.update { it.copy(lost = null) }
+        }
+    }
+
     /** The user says the device of `key`, which came through a device that is lost now, is theirs. */
     fun isMine(key: String) {
         viewModelScope.launch {
-            withContext(io) { runCatching { bridge.isMine(key) } }
+            withContext(io) { runCatching { bridge.areMine(listOf(key)) } }
             readRows()
         }
     }

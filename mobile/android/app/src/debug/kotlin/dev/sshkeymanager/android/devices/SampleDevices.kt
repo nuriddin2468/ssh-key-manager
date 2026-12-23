@@ -9,11 +9,16 @@ import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
+import dev.sshkeymanager.android.core.GitSite
 import dev.sshkeymanager.android.core.KeyNote
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAhead
 import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
+import dev.sshkeymanager.android.core.LostDevice
+import dev.sshkeymanager.android.core.LostKey
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncUi
 
@@ -23,8 +28,9 @@ import dev.sshkeymanager.android.core.SyncUi
  * each state a row can show with automatic sync on. Four are on the
  * network; a sync with any of them fails at once, as with a device that
  * left, except one with "iMac at home", which ends on a question about a
- * lost device; the master password "wrong" doesn't confirm it. Nothing is
- * read or written. As in the core, the notes on automatic sync show only
+ * lost device; the master password "wrong" doesn't confirm it. Any of them
+ * can be marked lost, with "ThinkPad" as one a sync brought, and "Old iMac"
+ * was removed before. Nothing is read or written. As in the core, the notes on automatic sync show only
  * while `autoOn`.
  */
 class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
@@ -50,6 +56,9 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
     private val mine = mutableSetOf<String>()
 
     private val lost = mutableSetOf<String>()
+
+    /** The lost ones the user isn't done with. */
+    private val left = mutableListOf<String>()
 
     private var questions =
         listOf(
@@ -94,15 +103,78 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
         if (yes == Authorization.MasterPassword("wrong")) throw CoreException.Failed(ErrorCode.WRONG_PASSPHRASE, "wrong")
         when (answer) {
             LossAnswer.DEVICE -> lost += device
-            LossAnswer.BY -> lost += by
+            LossAnswer.BY -> {
+                lost += by
+                left += by
+            }
             LossAnswer.NEITHER -> {}
         }
         questions = emptyList()
     }
 
-    override fun isMine(device: String) {
-        mine += device
+    override fun areMine(devices: List<String>) {
+        mine += devices
     }
+
+    private fun known(key: String, from: String? = null) =
+        DeviceKnown(
+            key,
+            samples.firstOrNull { it.key == key }?.name ?: OLD,
+            // One goes by another name than it was added by.
+            firstName = "Kitchen Mac".takeIf { key == "mini" },
+            phone = false,
+            // One removed before the phone had the vault: no word of when it came.
+            since = if (samples.any { it.key == key }) "2026-10-02T08:00:00Z" else "",
+            from = from,
+            addedHere = from == null,
+        )
+
+    override fun lossAhead(device: String) =
+        LossAhead(
+            known(device),
+            samples.filter { it.throughLost && it.key != device && it.key !in mine + lost }.map { known(it.key, "Mac mini") },
+        )
+
+    override fun markLost(device: String, also: List<String>, yes: Authorization) {
+        if (yes == Authorization.MasterPassword("wrong")) throw CoreException.Failed(ErrorCode.WRONG_PASSPHRASE, "wrong")
+        lost += also + device
+        left += also + device
+        questions = questions.filterNot { it.by.key in lost || it.device.key in lost }
+    }
+
+    override fun lostDevices() = left.map(::lostNow)
+
+    override fun lostDevice(device: String) = if (device in lost) lostNow(device) else null
+
+    /** "ThinkPad" never told its keys, "Old iMac" had none, and the others have two. */
+    private fun lostNow(device: String) =
+        LostDevice(
+            key = device,
+            name = known(device).name,
+            phone = false,
+            lost = "2026-12-22T10:00:00Z",
+            keys =
+                if (device == "thinkpad" || device == OLD) {
+                    emptyList()
+                } else {
+                    listOf(
+                        LostKey("id_ed25519", "Ed25519", "SHA256:4Nq1Q8mZ0tS0c0dYw5bXkE7hR2uJ9pLfT3vG6aWnB1o", emptyList(), false),
+                        LostKey("work", "ECDSA P-256", "SHA256:b7Hk2VxR9qLsD4mTzN8yPcW1eJ5gU0aFi3oKvXtQ6Zs", listOf("Office PC"), false),
+                    )
+                },
+            told = device != "thinkpad",
+            more = false,
+            unheard = samples.filter { it.key !in lost && it.keyNote == KeyNote.BEHIND }.map { it.name },
+            recoveryRenewed = false,
+        )
+
+    override fun lostHandled(device: String, lost: String) {
+        left -= device
+    }
+
+    override fun removedDevices() = if (OLD in lost) emptyList() else listOf(RemovedDevice(OLD, OLD, false))
+
+    override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"), GitSite("git.example.com", null))
 
     override fun listen(networks: List<LocalNetwork>, ui: SyncUi) = 4000
 
@@ -130,4 +202,8 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
     override fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit) = onResult(true)
 
     override fun withdraw() = Unit
+
+    private companion object {
+        const val OLD = "Old iMac"
+    }
 }

@@ -21,6 +21,9 @@ mod history_tests;
 mod losses;
 #[cfg(test)]
 mod losses_tests;
+mod lost;
+#[cfg(test)]
+mod lost_tests;
 mod pairing;
 mod recovery;
 #[cfg(test)]
@@ -46,6 +49,7 @@ use zeroize::Zeroizing;
 
 pub use self::auto::{AutoNext, AutoNote, DeviceWaits};
 pub use self::losses::{DeviceKnown, KeyNote, LossAnswer, LossQuestion};
+pub use self::lost::{LossAhead, LostDevice, LostKey, RemovedDevice};
 pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
@@ -272,6 +276,9 @@ pub struct PhoneDevice {
     current: Mutex<Option<sync::Current>>,
     /// Automatic syncs: the switch, the schedule and how they went.
     auto: auto::Auto,
+    /// Held while the list of what is left to do about lost devices
+    /// changes; taken before the vault, never after it.
+    leaving: Mutex<()>,
 }
 
 impl std::fmt::Debug for PhoneDevice {
@@ -312,6 +319,7 @@ impl PhoneDevice {
             pending: Arc::default(),
             current: Mutex::new(None),
             auto: auto::Auto::new(),
+            leaving: Mutex::new(()),
         }))
     }
 

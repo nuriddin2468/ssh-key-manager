@@ -13,7 +13,7 @@ use super::tests::PhoneUser;
 use super::*;
 
 /// The computer marks `device` lost, as its app does.
-fn marks_lost(computer: &PhoneDevice, device: &str) {
+pub(super) fn marks_lost(computer: &PhoneDevice, device: &str) {
     let here: Here<'_> = computer.here();
     computer
         .vault
@@ -23,7 +23,7 @@ fn marks_lost(computer: &PhoneDevice, device: &str) {
 
 /// The phone and the computer, both with a laptop of the user's, and the
 /// laptop's key.
-fn with_laptop() -> (Pair, String) {
+pub(super) fn with_laptop() -> (Pair, String) {
     let pair = paired();
     let laptop = Identity::generate().unwrap().public();
     pair.computer
@@ -35,7 +35,7 @@ fn with_laptop() -> (Pair, String) {
     (pair, laptop.to_string())
 }
 
-fn row(device: &PhoneDevice, key: &str) -> Option<MyDevice> {
+pub(super) fn row(device: &PhoneDevice, key: &str) -> Option<MyDevice> {
     device
         .my_devices(Vec::new())
         .unwrap()
@@ -43,14 +43,14 @@ fn row(device: &PhoneDevice, key: &str) -> Option<MyDevice> {
         .find(|device| device.key == key)
 }
 
-fn reason(end: &SyncEnd) -> Failure {
+pub(super) fn reason(end: &SyncEnd) -> Failure {
     match end {
         SyncEnd::Failed { reason, .. } => *reason,
         SyncEnd::Synced { .. } => panic!("synced"),
     }
 }
 
-fn password(password: &str) -> Authorization {
+pub(super) fn password(password: &str) -> Authorization {
     Authorization::MasterPassword {
         password: password.into(),
     }
@@ -74,7 +74,7 @@ fn a_new_computer_gets_no_key_a_lost_device_may_have() {
 
 /// The phone and the computer sync, the computer connecting: how it ended
 /// on the phone, and on the computer.
-fn sync_from_computer(pair: &Pair) -> (SyncEnd, SyncEnd) {
+pub(super) fn sync_from_computer(pair: &Pair) -> (SyncEnd, SyncEnd) {
     let (computer, phone) = sync(&pair.computer, Arc::default(), &pair.phone, Arc::default());
     (phone, computer)
 }

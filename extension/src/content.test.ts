@@ -442,6 +442,25 @@ describe('a page that sets 2FA up', () => {
     expect(await onSave('e1', PLAIN)).toMatchObject({ done: 'saved' });
   });
 
+  it('is saved with all the page says by then, to the login the user chose', async () => {
+    const key = 'KRUGS4ZANFZSAYJA';
+    app({
+      setupLogins: { state: 'ready', logins: [alice, bob], last: true },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e1' } },
+    });
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    document.body.innerHTML = `<a href="otpauth://totp/Bank:bob?secret=${key}&digits=8">Set up</a>`;
+    expect(await handlersOf(show).onSave('e1', PLAIN)).toMatchObject({ done: 'saved' });
+    expect(world.sent.at(-1)).toMatchObject({
+      kind: 'addOtp',
+      entryId: 'e1',
+      otp: expect.stringContaining('digits=8'),
+    });
+  });
+
   it('isn’t asked about again once the user said not now', async () => {
     app({ setupLogins: { state: 'ready', logins: [bob], last: false } });
     const show = banners();

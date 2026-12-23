@@ -943,19 +943,27 @@ Settings then asks to move the app to Applications.
 
 **Saving 2FA a page sets up.**
 
-- When a page shows an `otpauth://` link, or a setup key next to words about setting an
-  authenticator app up, the top frame's banner asks whether to save it, and to which
-  login. Nothing goes to the app before the user chooses **Save** there, by the same rules
-  as a pick in the menu. If the page shows that key no more by then, the banner asks
-  again; if it shows another one, or says only now whose it is, the banner offers it anew.
-  The secret goes one way, from the page to the app; the banner doesn't show it.
+- When a page shows an `otpauth://` link, a QR code with one, or a setup key next to words
+  about setting an authenticator app up, the top frame's banner asks whether to save it,
+  and to which login. Nothing goes to the app before the user chooses **Save** there, by
+  the same rules as a pick in the menu. If the page shows that key no more by then, the
+  banner asks again; if it shows another one, or says only now whose it is, the banner
+  offers it anew. The secret goes one way, from the page to the app; the banner doesn't
+  show it.
 - What the page says is untrusted. Only so much of its text is read, on the page
   itself. An address must be a TOTP one of at most 2048 characters, with one secret of
   16 to 256 base32 characters, 6 to 10 digits, a period of 1 to 300 seconds and a known
   algorithm. It is written anew from those parts, so nothing else in it gets into the
-  vault. The background script and the app each check it again. A link goes before a bare
-  key. With several different links, or without a link several different keys, there is no
-  banner.
+  vault. The background script and the app each check it again. A link goes before a QR
+  code, and either before a bare key. With several different ones of a kind there is no
+  banner, and the next kind isn't looked at.
+- For a QR code, the content script draws a few square pictures that stand near words
+  about 2FA (at most 30 at a time, 512 pixels a side, in grey), and the background script,
+  which has the decoder, reads those of two shades, at most six at a time: only from the
+  top frame, with their size checked, and a limited number per tab. It answers only with a
+  2FA address, built as above; what any other QR code says goes nowhere. The pictures
+  aren't kept. Nothing is fetched for this, and a picture from another site can't be read,
+  as the browser doesn't let a page's scripts see its pixels.
 - The name the page gives the account only suggests which login to choose; if it is none
   of the logins', none is chosen. The logins listed are this site's, by the origin the
   browser reports, and are drawn as in the menu. After a "not now", the page isn't asked

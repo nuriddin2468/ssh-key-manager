@@ -152,7 +152,7 @@ SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and off
 
 - Click a login field to see the logins saved for that site, and pick one to fill it.
 - Asked for a 2FA code? Pick the login under the code field to fill it in, or copy the code from the extension's button.
-- Turning 2FA on? Save it to a login when the site shows its link or setup key, or scan the QR code from the extension's button.
+- Turning 2FA on? Save it to a login when the site shows its QR code, link or setup key.
 - Signed in with a new or changed password? Choose Save or Update in the banner that appears.
 - If the vault is locked, the menu offers to unlock it in the app.
 - The extension's button shows whether this browser is connected and whether the vault is unlocked.
@@ -188,7 +188,7 @@ SSH Key Manager подставляет сохранённые логины и к
 
 - Нажмите на поле входа — появятся логины, сохранённые для этого сайта. Выберите нужный, и он заполнится.
 - Сайт просит код 2FA? Выберите логин под полем для кода или скопируйте код в окне расширения.
-- Включаете 2FA? Сохраните его в логин, когда сайт покажет ссылку или ключ настройки, либо отсканируйте QR-код в окне расширения.
+- Включаете 2FA? Сохраните его в логин, когда сайт покажет QR-код, ссылку или ключ настройки.
 - Вошли с новым или изменённым паролем? Нажмите «Сохранить» или «Обновить» в появившемся окне.
 - Если хранилище заблокировано, меню предложит разблокировать его в приложении.
 - Кнопка расширения показывает, подключён ли браузер и разблокировано ли хранилище.
@@ -241,5 +241,5 @@ The add-on needs the free SSH Key Manager desktop app (0.4.0 or later), which ho
 6. Open https://the-internet.herokuapp.com/login and click the Username field. A menu lists "Test"; pick it to fill both fields.
 7. To see saving: sign in on any other site with a login form. After sending the form, a "Save login for <site>?" banner appears; choose Save, and the login appears in the app under Passwords.
 8. Lock the vault in the app (the lock button in Passwords) and click a login field again: the menu offers to unlock SSH Key Manager instead.
-9. To see 2FA: unlock the vault, open the add-on's popup on the site from step 6 and choose Add 2FA. Paste JBSWY3DPEHPK3PXP as the setup key and choose Save: the login gets a "Show 2FA code" button. ("Scan QR code" there reads such a key from a QR code the tab shows, with tabs.captureVisibleTab and the bundled npm package qr.)
+9. To see 2FA: unlock the vault, open the add-on's popup on the site from step 6 and choose Add 2FA. Paste JBSWY3DPEHPK3PXP as the setup key and choose Save: the login gets a "Show 2FA code" button. ("Scan QR code" there reads such a key from a QR code the tab shows, with tabs.captureVisibleTab and the bundled npm package qr. The content script also finds such a QR code on the page by itself and offers to save it: it draws it on a canvas, and the background script reads it with the same package.)
 ```

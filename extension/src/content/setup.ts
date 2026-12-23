@@ -1,5 +1,6 @@
 // Finding what a page gives to set 2FA up with: a link to an `otpauth://`
-// address, or the setup key it shows for typing in by hand.
+// address, a QR code with one (setupQr.ts), or the setup key it shows for
+// typing in by hand.
 //
 // A key is told from other text by its shape (base32 with at least one digit,
 // in one piece or in groups, in one case) and by what stands around it: words
@@ -16,7 +17,7 @@ import { isVisible } from './fields';
 import { describe, textIn } from './words';
 
 /** What one way to give a setup has on the page: one, `several` different ones, or none. */
-type Found = Setup | 'several' | null;
+export type Found = Setup | 'several' | null;
 
 /** Pieces of text looked at in one go, and the longest that may hold a key. */
 const MAX_TEXTS = 6000;
@@ -132,7 +133,7 @@ function linkedSetup(doc: Document): Found {
 }
 
 /** The one setup of `all`, however often the page shows it. */
-function only(all: Setup[]): Found {
+export function only(all: Setup[]): Found {
   const [first] = all;
   if (!first) return null;
   return all.every(({ key }) => key === first.key) ? first : 'several';
@@ -178,10 +179,14 @@ function shownKey(doc: Document): Found {
 
 /**
  * What the page sets 2FA up with. A link says more than a bare key (whose it
- * is, how long the codes are), so it goes first. With several of either it
- * isn't clear which one is meant: then there is none.
+ * is, how long the codes are), and so does a QR code, which `qr` finds: they
+ * go first. With several of a kind it isn't clear which one is meant: then
+ * there is none.
  */
-export function findSetup(doc: Document = document): Setup | null {
-  const found = linkedSetup(doc) ?? shownKey(doc);
+export async function findSetup(
+  qr: () => Promise<Found>,
+  doc: Document = document,
+): Promise<Setup | null> {
+  const found = linkedSetup(doc) ?? (await qr()) ?? shownKey(doc);
   return found === 'several' ? null : found;
 }

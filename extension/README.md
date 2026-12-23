@@ -58,7 +58,7 @@ Installed apps in `/Applications` are not affected.
 ## End-to-end test
 
 `e2e.mjs` drives Chrome or Firefox through pairing, filling (and the app's question before it),
-2FA codes in one field and split over six, saving 2FA from a link, a key and (in Chrome) the popup's scan, exact-site matching, the daily key change, saving, updating, the locked vault and
+2FA codes in one field and split over six, saving 2FA from a link, a key, a QR code and (in Chrome) the popup's scan, exact-site matching, the daily key change, saving, updating, the locked vault and
 disconnecting. It runs against `src-tauri/examples/autofill_bridge.rs`, a bridge over a
 throwaway vault that approves pairings and fills by itself, with the browser in a
 temporary profile: your browser profile and your vault are never touched. The browser,

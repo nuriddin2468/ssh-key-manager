@@ -68,6 +68,7 @@ import {
 import { forUsername } from './content/logins';
 import { findSetup } from './content/setup';
 import { SetupBanner, type SetupOffer } from './content/setupBanner';
+import { SetupQr } from './content/setupQr';
 import {
   LoginMenu,
   type MenuState,
@@ -86,6 +87,7 @@ import {
   type FillReply,
   type LoginsReply,
   type PendingSaveReply,
+  type ReadQrReply,
   type RemoveReply,
   type SaveReply,
   type SetupLoginsReply,
@@ -312,6 +314,10 @@ function start(): void {
   /** Keys the user answered about on this page: not asked about again. */
   const answeredSetups = new Set<string>();
   let setupLooks: ReturnType<typeof setTimeout>[] = [];
+  /** Which looks count: one that takes a while may finish after these were called off. */
+  let setupRound = 0;
+  const setupQr = new SetupQr((picture) => send<ReadQrReply>({ kind: 'readQr', ...picture }));
+  const setupHere = () => findSetup(() => setupQr.find());
 
   const setupBanner = new SetupBanner({
     onSave: async (chosen, { login, replace, gone }) => {
@@ -319,16 +325,18 @@ function start(): void {
       if (!saving) return { done: 'failed', message: t('changeFailed') };
       if (!gone) {
         // The page may have moved on, or made a new key, since the last look.
-        const now = findSetup();
+        const now = await setupHere();
+        // Closed, or about another one meanwhile: then this isn't what the user sees.
+        if (setup?.key !== saving.key) return { done: 'failed', message: t('changeFailed') };
         const other = now?.key !== saving.key;
         if (!now || (other && answeredSetups.has(now.key))) return { done: 'gone' };
-        // Or it says only now whose the key is: the login suggested may be another's.
-        if (other || (!login && saysMore(now, saving))) {
+        if (other || saysMore(now, saving)) {
           setup = now;
           saving = now;
-          const offer = await offerNow();
-          if (!offer) return { done: 'failed', message: t('changeFailed') };
-          if (other || offer.chosen !== chosen) {
+          // Only now it says whose the key is: the login suggested may be another's.
+          const offer = other || !login ? await offerNow() : null;
+          if (!offer && (other || !login)) return { done: 'failed', message: t('changeFailed') };
+          if (offer && (other || offer.chosen !== chosen)) {
             return { done: 'show', offer, message: t('setupChanged') };
           }
         }
@@ -446,8 +454,8 @@ function start(): void {
    * page has a field for one, and asks no more about what the page shows.
    */
   function offerFirstCode(entryId: string): void {
-    const found = findSetup();
-    if (found) answeredSetups.add(found.key);
+    void setupHere().then((found) => found && answeredSetups.add(found.key));
+    stopSetupLooks();
     stopBannerWait();
     setup = null;
     setupBanner.hide();
@@ -457,20 +465,27 @@ function start(): void {
   }
 
   /**
-   * Looks, a few times from now, whether the page shows a link or a key to
-   * set 2FA up with, and offers to save it. Only in the top frame, whose
+   * Looks, a few times from now, whether the page shows a link, a QR code or
+   * a key to set 2FA up with, and offers to save it. Only in the top frame, whose
    * address the user sees, and not over the other banners.
    */
   function lookForSetup(): void {
     if (window !== window.top) return;
-    for (const look of setupLooks) clearTimeout(look);
+    stopSetupLooks();
+    const round = setupRound;
     setupLooks = SETUP_LOOKS.map((delay) =>
-      setTimeout(() => {
+      setTimeout(async () => {
         if (banner.shown || signIn.shown) return;
-        const found = findSetup();
+        const found = await setupHere();
+        if (round !== setupRound || banner.shown || signIn.shown) return;
         if (found) noteSetup(found);
       }, delay),
     );
+  }
+
+  function stopSetupLooks(): void {
+    for (const look of setupLooks) clearTimeout(look);
+    setupRound += 1;
   }
 
   /**

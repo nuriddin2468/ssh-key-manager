@@ -609,6 +609,25 @@ fn a_new_recovery_key_re_encrypts_backups_and_conflict_copies() {
     assert_eq!(std::fs::read(&stranger).unwrap(), bytes);
 }
 
+/// Not left to be read with the old key; a conflict copy is the user's to
+/// look at first.
+#[cfg(unix)]
+#[test]
+fn a_copy_that_cant_be_rewritten_goes_unless_it_is_to_stay() {
+    let fx = Fixture::new();
+    let (mut vault, old_key) = Vault::create(&fx.paths, &s("master")).unwrap();
+    // The new file next to it would have too long a name.
+    let copy = fx.backups().join("k".repeat(250));
+    std::fs::create_dir_all(fx.backups()).unwrap();
+    std::fs::copy(&fx.paths.database, &copy).unwrap();
+    let before = std::fs::read(&copy).unwrap();
+    vault.new_recovery_key(&s("master"), &fx.backups()).unwrap();
+    assert!(!vault.reencrypt_one(&copy, true, &[&old_key]));
+    assert_eq!(std::fs::read(&copy).unwrap(), before);
+    assert!(vault.reencrypt_one(&copy, false, &[&old_key]));
+    assert!(!copy.exists());
+}
+
 /// The vault's two files as they are now.
 fn files(fx: &Fixture) -> (Vec<u8>, Vec<u8>) {
     (

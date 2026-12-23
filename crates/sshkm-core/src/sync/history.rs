@@ -582,13 +582,13 @@ pub fn read_copy(data_dir: &Path, record: &SyncRecord) -> Option<Zeroizing<Vec<u
         .map(Zeroizing::new)
 }
 
-/// Rewrites each copy the history keeps with `rewrite`, for a new recovery
-/// key (each re-encrypted with the new secret, or deleted), holding the
-/// history's lock from listing them to the last rewrite: no copy is kept,
-/// pruned or read in between. Returns how many `rewrite` says it handled.
-pub fn reencrypt(data_dir: &Path, mut rewrite: impl FnMut(&Path) -> bool) -> usize {
+/// Has `rewrite` rewrite the copies the history keeps, for a new recovery key
+/// (each re-encrypted with the new secret, or deleted), holding the history's
+/// lock from listing them until it is done: no copy is kept, pruned or read in
+/// between.
+pub fn reencrypt(data_dir: &Path, rewrite: impl FnOnce(&[PathBuf])) {
     let _store = lock();
-    copies(data_dir).iter().filter(|copy| rewrite(copy)).count()
+    rewrite(&copies(data_dir));
 }
 
 /// The copies the history keeps; called with the lock held.

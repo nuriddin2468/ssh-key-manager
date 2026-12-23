@@ -72,10 +72,11 @@ pub(crate) fn check_argon2(memory_kib: u64, iterations: u64, lanes: u64) -> Resu
 /// with it or the KeePass reader parses it: the key derivation parameters of
 /// a KDBX 3 or 4 file, and the size of every value the reader takes as a
 /// fixed-size number. KeePass 1 files are refused; files that aren't KeePass
-/// files at all are left for the reader to refuse.
-pub(crate) fn check_kdbx(bytes: &[u8]) -> Result<()> {
+/// files at all are left for the reader to refuse. Returns the memory the key
+/// derivation takes, in bytes.
+pub(crate) fn check_kdbx(bytes: &[u8]) -> Result<u64> {
     if bytes.get(0..4) != Some(&KDBX_SIGNATURE[..]) {
-        return Ok(());
+        return Ok(0);
     }
     if bytes.get(4..8) != Some(&KDBX_VERSION_2[..]) {
         // The reader would derive a KeePass 1 file's key with however many
@@ -86,9 +87,9 @@ pub(crate) fn check_kdbx(bytes: &[u8]) -> Result<()> {
     }
     let major = bytes.get(10..12).map(|v| u16::from_le_bytes([v[0], v[1]]));
     match major {
-        Some(3) => check_kdbx3(bytes),
+        Some(3) => check_kdbx3(bytes).map(|()| 0),
         Some(4) => check_kdbx4(bytes),
-        _ => Ok(()),
+        _ => Ok(0),
     }
 }
 
@@ -193,18 +194,19 @@ fn check_kdbx3(bytes: &[u8]) -> Result<()> {
 
 /// KDBX 4: fields with 32-bit lengths; the KDF parameters are field 11, a
 /// variant dictionary. Every occurrence is checked, since a reader keeps the
-/// last one.
-fn check_kdbx4(bytes: &[u8]) -> Result<()> {
+/// last one. Returns the most memory one asks for, in bytes.
+fn check_kdbx4(bytes: &[u8]) -> Result<u64> {
     let mut pos = 12;
+    let mut memory = 0;
     loop {
         let id = *bytes.get(pos).ok_or_else(truncated)?;
         let len = length(u32::from_le_bytes(take(bytes, pos + 1)?))?;
         let value = bytes.get(pos + 5..pos + 5 + len).ok_or_else(truncated)?;
         pos += 5 + len;
         match id {
-            HEADER_END => return Ok(()),
+            HEADER_END => return Ok(memory),
             COMPRESSION if len != 4 => return Err(malformed()),
-            KDBX4_KDF_PARAMETERS => check_kdf_parameters(value)?,
+            KDBX4_KDF_PARAMETERS => memory = memory.max(check_kdf_parameters(value)?),
             KDBX4_PUBLIC_CUSTOM_DATA => drop(numbers(value)?),
             _ => {}
         }
@@ -213,7 +215,8 @@ fn check_kdbx4(bytes: &[u8]) -> Result<()> {
 
 /// The Argon2 (`M` bytes, `I`, `P`) or AES-KDF (`R`) cost in a variant
 /// dictionary. A reader keeps the last value of a repeated key, so does this.
-fn check_kdf_parameters(dict: &[u8]) -> Result<()> {
+/// Returns its memory in bytes.
+fn check_kdf_parameters(dict: &[u8]) -> Result<u64> {
     let (mut memory, mut iterations, mut lanes) = (None, None, None);
     for (key, number) in numbers(dict)? {
         match key {
@@ -231,7 +234,7 @@ fn check_kdf_parameters(dict: &[u8]) -> Result<()> {
             lanes.unwrap_or(1),
         )?;
     }
-    Ok(())
+    Ok(memory.unwrap_or(0) * 1024)
 }
 
 /// The unsigned numbers of a variant dictionary and their keys, in order,
@@ -384,10 +387,11 @@ mod tests {
             parallelism: 2,
             version: argon2::Version::Version13,
         });
-        assert!(check_kdbx(&argon).is_ok());
-        assert!(check_kdbx(&kdbx(KdfConfig::Aes { rounds: 60_000 })).is_ok());
+        assert_eq!(check_kdbx(&argon).unwrap(), 64 * 1024 * 1024);
+        let aes = kdbx(KdfConfig::Aes { rounds: 60_000 });
+        assert_eq!(check_kdbx(&aes).unwrap(), 0);
         // Not a KeePass file at all: left for the reader.
-        assert!(check_kdbx(b"name,url,username,password\n").is_ok());
+        assert_eq!(check_kdbx(b"name,url,username,password\n").unwrap(), 0);
     }
 
     #[test]

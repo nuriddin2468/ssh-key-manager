@@ -14,17 +14,15 @@
 //! What was marked lost here is also kept outside the vault, so an older
 //! vault file put back doesn't bring it back ([`super::computer_keys`]).
 
-use std::collections::BTreeSet;
 use std::sync::{Arc, PoisonError};
 
 use sshkm_core::SecretString;
 use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::losses::{
-    DeviceKnown, Hearing, Here, LossAnswer, LossQuestion, Told, described,
+    DeviceKnown, Hearing, Here, LossAnswer, LossQuestion, Told, to_mark,
 };
-use sshkm_core::p2p::conversation::store::KnownDevices;
 use sshkm_core::p2p::conversation::{PairingFailure, store};
-use sshkm_core::vault::{LostDevice, OwnDevice, Vault, VaultPaths};
+use sshkm_core::vault::{LostDevice, Vault, VaultPaths};
 use tauri::Emitter;
 
 use super::chat::prompt::{Prompt, shown};
@@ -148,25 +146,6 @@ fn question_text(question: &LossQuestion) -> Localized {
             by.uz, device.uz
         ),
     )
-}
-
-/// The device of `key`, of the user's `devices` or those `removed`, and those
-/// of `also`, each once, of the user's: `None` when one isn't there, or one
-/// of `also` came by no sync. That one the user marks by itself.
-fn to_mark(
-    devices: &[OwnDevice],
-    removed: &[OwnDevice],
-    known: &KnownDevices,
-    key: &str,
-    also: &[String],
-) -> Option<(DeviceKnown, Vec<DeviceKnown>)> {
-    let first = described(devices, known, key).or_else(|| described(removed, known, key))?;
-    let also: BTreeSet<&String> = also.iter().filter(|other| *other != key).collect();
-    let also = also
-        .into_iter()
-        .map(|key| described(devices, known, key).filter(|device| device.from.is_some()))
-        .collect::<Option<Vec<_>>>()?;
-    Some((first, also))
 }
 
 impl Nearby {
@@ -422,8 +401,6 @@ impl Nearby {
 
 #[cfg(test)]
 mod tests {
-    use sshkm_core::p2p::Identity;
-
     use super::*;
 
     fn device(name: &str, first_name: Option<&str>) -> DeviceKnown {
@@ -482,39 +459,5 @@ mod tests {
         let many = vec![device("iMac", None); NAMED + 3];
         assert!(lost_prompt(&phone, &many).body.en.ends_with(" and 3 more."));
         assert!(lost_reason(&phone, &many).en.ends_with(" and 4 more"));
-    }
-
-    #[test]
-    fn only_devices_that_syncs_brought_are_marked_along_with_another() {
-        let keys: Vec<PeerKey> = (0..3)
-            .map(|_| Identity::generate().unwrap().public())
-            .collect();
-        let dir = tempfile::tempdir().unwrap();
-        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
-        let mut vault = Vault::create(&paths, &"master".into()).unwrap().0;
-        for (key, name) in keys.iter().zip(["Pixel", "iMac", "Helper"]) {
-            vault.add_own_device(key, name).unwrap();
-        }
-        let devices = vault.own_devices();
-        let mut known = store::known(dir.path(), &devices);
-        let [phone, imac, helper] = [0, 1, 2].map(|n| keys[n].to_string());
-        known.get_mut(&helper).unwrap().from = Some("iMac".into());
-        let marks = |also: &[&String]| {
-            let also: Vec<String> = also.iter().map(|key| (*key).clone()).collect();
-            to_mark(&devices, &[], &known, &phone, &also)
-                .map(|(first, also)| (first.name, also.into_iter().map(|d| d.name).collect()))
-        };
-        let pixel = || "Pixel".to_owned();
-        assert_eq!(marks(&[]), Some((pixel(), vec![])));
-        // Each once.
-        assert_eq!(
-            marks(&[&helper, &phone, &helper]),
-            Some((pixel(), vec!["Helper".to_owned()]))
-        );
-        assert_eq!(marks(&[&helper, &imac]), None);
-        assert_eq!(
-            marks(&["nobody".to_owned()].iter().collect::<Vec<_>>()),
-            None
-        );
     }
 }

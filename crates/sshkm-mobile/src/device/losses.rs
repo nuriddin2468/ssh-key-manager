@@ -4,7 +4,7 @@
 //! Until the answer ([`PhoneDevice::answer_loss`]) it syncs with neither of
 //! the two. Marking one lost needs the fingerprint or the master password,
 //! as giving the vault does. What the core does about it is the same as on
-//! a computer ([`Here`]).
+//! a computer ([`Here`]). Marking one here first: [`super::lost`].
 
 use sshkm_core::ErrorCode;
 use sshkm_core::p2p::PeerKey;
@@ -141,19 +141,10 @@ impl PhoneDevice {
             let lost = self.here().answer(vault, device, by, answer.into())?;
             Ok((lost, marks))
         })?;
-        if let Some(lost) = lost
-            && let Ok(peer) = PeerKey::from_base64(&lost.key)
-        {
-            let _ = self.vault.read(|vault| {
-                self.here().settled(vault);
-                Ok(())
-            });
-            store::forget(&self.folder, &peer);
-            self.hang_up_on(&peer);
-        }
-        // Also after a "neither": the sync that ended on the question goes
-        // on.
-        self.auto_changed();
+        // The user marked `device` where they said so first, with what is
+        // left to do there; about the one that said it falsely, nowhere.
+        let left = answer == LossAnswer::By;
+        self.marked_lost(&lost.into_iter().collect::<Vec<_>>(), left);
         Ok(())
     }
 
@@ -184,7 +175,7 @@ impl PhoneDevice {
     }
 
     /// Checks the user's `yes` against the vault here.
-    fn confirmed(&self, yes: Option<Authorization>) -> Result<(), CoreError> {
+    pub(super) fn confirmed(&self, yes: Option<Authorization>) -> Result<(), CoreError> {
         match yes {
             Some(Authorization::DeviceKey { slot_id, key }) => {
                 self.vault.verify_device_unlock(&slot_id, key)
@@ -200,7 +191,7 @@ impl PhoneDevice {
     }
 
     /// Ends the sync going on with `peer`, if one is.
-    fn hang_up_on(&self, peer: &PeerKey) {
+    pub(super) fn hang_up_on(&self, peer: &PeerKey) {
         let with = lock(&self.current).as_ref().map(|current| current.peer);
         if with.as_ref() == Some(peer) {
             self.cancel();

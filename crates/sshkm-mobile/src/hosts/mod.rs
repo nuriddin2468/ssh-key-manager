@@ -46,6 +46,7 @@
 //! `android:process`). A component in a process of its own would need a
 //! file lock here first.
 
+mod git;
 #[cfg(feature = "test-hosts")]
 mod test_hosts;
 #[cfg(test)]
@@ -60,6 +61,7 @@ use sshkm_core::config::{MAX_CONFIG_SIZE, SshConfig};
 use sshkm_core::known_hosts::{HostMarker, KnownHosts, MAX_KNOWN_HOSTS_SIZE};
 use sshkm_core::{Error, fsutil};
 
+pub use self::git::GitSite;
 use crate::CoreError;
 
 /// The file naming the generation in use.

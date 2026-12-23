@@ -16,6 +16,7 @@ class ErrorsAndOtpTest {
         assertEquals(R.string.error_too_many, messageFor(failed(ErrorCode.TOO_MANY_ATTEMPTS)))
         assertEquals(R.string.error_conflict, messageFor(failed(ErrorCode.CONFLICT)))
         assertEquals(R.string.error_storage, messageFor(failed(ErrorCode.IO)))
+        assertEquals(R.string.error_keys_mismatch, messageFor(failed(ErrorCode.KEYS_MISMATCH)))
         assertEquals(R.string.error_other, messageFor(failed(ErrorCode.PARSE)))
         assertEquals(R.string.error_other, messageFor(InternalException("panic")))
     }

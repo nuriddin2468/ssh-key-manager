@@ -10,10 +10,14 @@ import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
+import dev.sshkeymanager.android.core.GitSite
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAhead
 import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
+import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.RiskyHost
 import dev.sshkeymanager.android.core.SyncChoices
 import dev.sshkeymanager.android.core.SyncEnd
@@ -174,12 +178,54 @@ class DevicesTest {
             answered += Triple(device to by, answer, if (yes is Authorization.DeviceKey) yes.copy(key = yes.key.copyOf()) else yes)
             refuses?.let { throw CoreException.Failed(it, "no") }
             questions = questions.filterNot { it.device.key == device && it.by.key == by }
+            if (answer == LossAnswer.BY) lose(by)
         }
 
-        override fun isMine(device: String) {
-            mine += device
-            devices = devices.map { if (it.key == device) it.copy(throughLost = false) else it }
+        override fun areMine(devices: List<String>) {
+            mine += devices
+            this.devices = this.devices.map { if (it.key in devices) it.copy(throughLost = false) else it }
         }
+
+        /** Of a device's marking: those that syncs brought. */
+        @Volatile var brought = emptyList<DeviceKnown>()
+
+        /** What was marked lost: the device, those along with it, the yes. */
+        val marked = CopyOnWriteArrayList<Triple<String, List<String>, Authorization>>()
+
+        /** Marked lost, whether the user is done with it or not. */
+        private val lost = CopyOnWriteArrayList<LostDevice>()
+        val left = CopyOnWriteArrayList<LostDevice>()
+
+        fun lose(key: String) {
+            val device = devices.first { it.key == key }
+            devices = devices - device
+            lost += lostDevice(key, device.name)
+            left += lost.last()
+        }
+
+        override fun lossAhead(device: String): LossAhead {
+            val row = devices.firstOrNull { it.key == device } ?: throw CoreException.Failed(ErrorCode.NOT_FOUND, "no")
+            return LossAhead(known(row.key, row.name), brought)
+        }
+
+        override fun markLost(device: String, also: List<String>, yes: Authorization) {
+            handed = (yes as? Authorization.DeviceKey)?.key
+            marked += Triple(device, also, if (yes is Authorization.DeviceKey) yes.copy(key = yes.key.copyOf()) else yes)
+            refuses?.let { throw CoreException.Failed(it, "no") }
+            (also + device).forEach(::lose)
+        }
+
+        override fun lostDevices() = left.toList()
+
+        override fun lostDevice(device: String) = lost.firstOrNull { it.key == device }
+
+        override fun lostHandled(device: String, lost: String) {
+            left.removeIf { it.key == device && it.lost == lost }
+        }
+
+        override fun removedDevices() = listOf(RemovedDevice("old", "Old iMac", false))
+
+        override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"))
 
         override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
             services.filter { it.name == "mac-presence" }.map { FoundDevice("mac", listOf("192.168.1.24:${it.port}")) }
@@ -595,6 +641,9 @@ class DevicesTest {
 
     private fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null, false)
 
+    private fun lostDevice(key: String, name: String) =
+        LostDevice(key, name, false, "2026-12-22T10:00:00Z", emptyList(), told = true, more = false, unheard = emptyList(), recoveryRenewed = false)
+
     private val question = LossQuestion(device = known("laptop", "Laptop"), by = known("mac", "MacBook Pro"))
 
     @Test
@@ -650,8 +699,10 @@ class DevicesTest {
             bridge.refuses = null
             val key = ByteArray(32) { 7 }
             model.markLostWithKey(LossAnswer.BY, "slot", key)
-            val state = model.reaches { it.loss == null && it.questions.isEmpty() }
+            // The one that said so falsely is marked nowhere else: what is left to do opens here.
+            val state = model.reaches { it.loss == null && it.lost != null }
             assertEquals(emptyList<LossQuestion>(), state.questions)
+            assertEquals("MacBook Pro", state.lost?.device?.name)
             assertEquals(2, bridge.answered.size)
             assertEquals(Triple("laptop" to "mac", LossAnswer.BY, Authorization.MasterPassword("not it")), bridge.answered[0])
             val (about, answer, yes) = bridge.answered[1]
@@ -663,7 +714,92 @@ class DevicesTest {
             assertTrue(key.all { it == 7.toByte() })
             // The other devices are to hear of it.
             assertEquals(1, auto.changes.get())
-            assertEquals(Notice.Text(R.string.loss_marked, "MacBook Pro"), model.notice.first())
+
+            // The one it named was marked there first, with what is left to do.
+            bridge.questions = listOf(question)
+            model.closeLost()
+            model.openLoss(question)
+            model.markLostWithPassword(LossAnswer.DEVICE, "master")
+            assertEquals(null, model.reaches { it.loss == null && it.questions.isEmpty() }.lost)
+            assertEquals(Notice.Text(R.string.loss_marked, "Laptop"), model.notice.first())
+            model.hide()
+        }
+
+    @Test
+    fun `a device is marked lost with those that aren't the user's, and what is left to do stays until done`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            val others = listOf("pc" to "Office PC", "box" to "Box")
+            bridge.devices = bridge.devices + others.map { (key, name) -> mac.copy(key = key, name = name) }
+            bridge.brought = others.map { (key, name) -> known(key, name).copy(from = "MacBook Pro") }
+            bridge.questions = listOf(question)
+            val auto = FakeAuto()
+            val model = model(bridge, FakeDiscovery(), auto = auto)
+            model.showAndSettle()
+            assertEquals(listOf("old"), model.uiState.value.removed.map { it.key })
+            model.openMark("mac")
+            val mark = model.reaches { it.mark != null }.mark!!
+            assertEquals("MacBook Pro" to bridge.brought, mark.ahead.device.name to mark.ahead.brought)
+
+            // Not without the right yes, and nothing is marked or noted.
+            bridge.refuses = ErrorCode.WRONG_PASSPHRASE
+            model.markWithPassword(setOf("box"), "not it")
+            assertEquals(MarkState(mark.ahead, error = R.string.error_wrong_master), model.reaches { it.mark?.error != null }.mark)
+            assertEquals(0, auto.changes.get() + bridge.mine.size)
+
+            bridge.refuses = null
+            val key = ByteArray(32) { 7 }
+            model.markWithKey(setOf("box"), "slot", key)
+            val state = model.reaches { it.mark == null && it.lost != null }
+            assertEquals("mac", state.lost?.device?.key)
+            assertEquals(listOf("GitHub"), state.lost?.gitSites?.map { it.name })
+            assertEquals(listOf("me", "pc"), state.devices.map { it.key })
+            assertEquals("mac" to listOf("box"), bridge.marked.last().let { it.first to it.second })
+            assertTrue((bridge.marked.last().third as Authorization.DeviceKey).key.all { it == 7.toByte() })
+            // The copy handed over is wiped; the caller's own is the caller's to wipe.
+            assertTrue(bridge.handed!!.all { it == 0.toByte() })
+            assertTrue(key.all { it == 7.toByte() })
+            // The one left ticked is the user's: not listed again.
+            assertEquals(listOf("pc"), bridge.mine.toList())
+            assertEquals(1, auto.changes.get())
+            // The open question about one of them is answered with it.
+            assertEquals(listOf(setOf("laptop", "mac")), auto.answered.toList())
+
+            // For later: both stay on My devices.
+            model.closeLost()
+            assertEquals(setOf("mac", "box"), model.uiState.value.left.map { it.key }.toSet())
+            model.openLeft(model.uiState.value.left.first { it.key == "box" })
+            val box = model.reaches { it.lost != null }.lost!!.device
+            assertEquals("Box", box.name)
+            model.lostDone(box)
+            assertEquals(listOf("mac"), model.reaches { it.lost == null }.left.map { it.key })
+            model.hide()
+        }
+
+    @Test
+    fun `a device to mark that went meanwhile is asked about anew, or no more`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.brought = listOf(known("pc", "Office PC").copy(from = "MacBook Pro"))
+            val model = model(bridge, FakeDiscovery())
+            model.showAndSettle()
+            model.openMark("mac")
+            model.reaches { it.mark != null }
+            // The one along with it isn't the user's any more.
+            bridge.brought = emptyList()
+            bridge.refuses = ErrorCode.NOT_FOUND
+            model.markWithPassword(setOf("pc"), "master")
+            val again = model.reaches { it.mark?.error != null }.mark!!
+            assertEquals(R.string.error_conflict to emptyList<DeviceKnown>(), again.error to again.ahead.brought)
+            // Nor is the device itself.
+            bridge.devices = bridge.devices.filterNot { it.key == "mac" }
+            model.markWithPassword(emptySet(), "master")
+            model.reaches { it.mark == null }
+            assertEquals(Notice.Text(R.string.error_conflict), model.notice.first())
+            // Nothing open: nothing is sent.
+            val sent = bridge.marked.size
+            model.markWithKey(emptySet(), "slot", ByteArray(32) { 7 })
+            assertEquals(sent, bridge.marked.size)
             model.hide()
         }
 

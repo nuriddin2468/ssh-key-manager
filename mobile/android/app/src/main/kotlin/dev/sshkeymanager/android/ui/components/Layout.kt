@@ -242,6 +242,6 @@ fun SecondaryButton(
             ),
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
-        Text(text, color = color)
+        Text(text, color = color, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }

@@ -9,13 +9,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
@@ -24,7 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +51,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -76,8 +74,13 @@ import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.VaultItemConflict
 import dev.sshkeymanager.android.core.VaultNotSynced
+import dev.sshkeymanager.android.ui.components.ActionCard
+import dev.sshkeymanager.android.ui.components.CardAction
+import dev.sshkeymanager.android.ui.components.CheckRow
 import dev.sshkeymanager.android.ui.components.ChoiceRow
-import dev.sshkeymanager.android.ui.components.Heading
+import dev.sshkeymanager.android.ui.components.Menu
+import dev.sshkeymanager.android.ui.components.MenuItem
+import dev.sshkeymanager.android.ui.components.OverflowMenu
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.InboxIcon
@@ -135,6 +138,8 @@ fun DevicesScreen(
         ReviewScreen(sync.peer, sync.review, viewModel, onDecide = viewModel::decide)
         return
     }
+    // Over any screen here: the sync waits for the answer.
+    RiskyQuestions(sync, viewModel)
     state.loss?.let { loss ->
         LossScreen(
             loss,
@@ -146,6 +151,18 @@ fun DevicesScreen(
                 onLater = viewModel::closeLoss,
             ),
         )
+        return
+    }
+    state.mark?.let { mark ->
+        MarkLostScreen(
+            mark,
+            confirm,
+            MarkAnswers(onKey = viewModel::markWithKey, onPassword = viewModel::markWithPassword, onCancel = viewModel::closeMark),
+        )
+        return
+    }
+    state.lost?.let { lost ->
+        LostScreen(lost, onDone = { viewModel.lostDone(lost.device) }, onLater = viewModel::closeLost)
         return
     }
     Scaffold(
@@ -178,6 +195,16 @@ fun DevicesScreen(
                     action = stringResource(R.string.loss_answer),
                     onAction = { viewModel.openLoss(question) },
                 )
+            }
+            state.left.forEach { device ->
+                ActionCard(
+                    title = stringResource(R.string.lost_done_title, device.name),
+                    body = stringResource(R.string.lost_left),
+                    margins = PaddingValues(0.dp),
+                ) {
+                    CardAction(stringResource(R.string.lost_skip)) { viewModel.lostDone(device) }
+                    CardAction(stringResource(R.string.lost_continue)) { viewModel.openLeft(device) }
+                }
             }
             Text(
                 text =
@@ -232,6 +259,7 @@ fun DevicesScreen(
                     onSync = { viewModel.sync(device.key) },
                     onRename = { renaming = true },
                     onMine = { viewModel.isMine(device.key) },
+                    onLost = { viewModel.openMark(device.key) },
                 )
             }
             if (others.isNotEmpty() && state.found.isEmpty() && !state.denied && state.onLocalNetwork) {
@@ -253,6 +281,17 @@ fun DevicesScreen(
                     Text(stringResource(R.string.devices_add_again))
                 }
             }
+            if (state.removed.isNotEmpty()) {
+                val lost =
+                    state.removed.map { device ->
+                        MenuItem(stringResource(R.string.devices_removed_item, device.name)) { viewModel.openMark(device.key) }
+                    }
+                Menu(lost) { open ->
+                    TextButton(onClick = open, enabled = !sync.busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.devices_removed))
+                    }
+                }
+            }
         }
     }
     if (renaming) {
@@ -262,6 +301,11 @@ fun DevicesScreen(
             if (name != null) viewModel.rename(name)
         })
     }
+}
+
+/** What a sync would bring that can run commands here: asked before it does. */
+@Composable
+private fun RiskyQuestions(sync: SyncState, viewModel: DevicesViewModel) {
     when (sync) {
         is SyncState.AskHosts ->
             Ask(
@@ -381,6 +425,7 @@ internal fun DeviceRow(
     onSync: () -> Unit,
     onRename: () -> Unit,
     onMine: () -> Unit = {},
+    onLost: () -> Unit = {},
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -389,8 +434,14 @@ internal fun DeviceRow(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         TextThenAction(
-            // "It's mine" under it brings room of its own.
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (device.throughLost) 0.dp else 16.dp),
+            // The ⋮ brings room of its own at the end, the actions under a row theirs.
+            modifier =
+                Modifier.padding(
+                    start = 16.dp,
+                    end = if (device.`this` || device.throughLost) 16.dp else 4.dp,
+                    top = 16.dp,
+                    bottom = if (device.throughLost) 0.dp else 16.dp,
+                ),
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (device.phone) {
@@ -426,38 +477,54 @@ internal fun DeviceRow(
                     // Named with the device: five buttons don't all say "Sync".
                     val waits = device.waits.total() > 0
                     val described = stringResource(if (waits) R.string.devices_review_with else R.string.devices_sync_with, device.name)
-                    OutlinedButton(
-                        onClick = onSync,
-                        enabled = here && !busy,
-                        modifier =
-                            Modifier
-                                .heightIn(min = 48.dp)
-                                .semantics { contentDescription = described },
-                    ) {
-                        Text(stringResource(if (waits) R.string.devices_review else R.string.devices_sync))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = onSync,
+                            enabled = here && !busy,
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = described },
+                        ) {
+                            Text(stringResource(if (waits) R.string.devices_review else R.string.devices_sync))
+                        }
+                        // One that came through a lost device has it under the row.
+                        if (!device.throughLost) {
+                            val lost = if (device.phone) R.string.devices_lost_phone else R.string.devices_lost_computer
+                            OverflowMenu(
+                                stringResource(R.string.devices_more, device.name),
+                                listOf(MenuItem(stringResource(lost), onLost)),
+                                enabled = !busy,
+                            )
+                        }
                     }
                 }
             },
         )
         if (device.throughLost) {
-            val described = stringResource(R.string.devices_mine_named, device.name)
-            TextButton(
-                onClick = onMine,
-                modifier =
-                    Modifier
-                        .align(Alignment.End)
-                        .padding(end = 4.dp, bottom = 4.dp)
-                        .heightIn(min = 48.dp)
-                        .semantics { contentDescription = described },
-            ) { Text(stringResource(R.string.devices_mine)) }
+            FlowRow(modifier = Modifier.align(Alignment.End).padding(horizontal = 4.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                RowAction(stringResource(R.string.devices_lost), stringResource(R.string.devices_removed_item, device.name), onLost, enabled = !busy)
+                RowAction(stringResource(R.string.devices_mine), stringResource(R.string.devices_mine_named, device.name), onMine)
+            }
         }
     }
 }
 
+/** An action under a row; `described` names its device too, for a screen reader. */
+@Composable
+private fun RowAction(label: String, described: String, onClick: () -> Unit, enabled: Boolean = true) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = described },
+    ) { Text(label) }
+}
+
 /**
  * A row's text with its button at the end, or under it once the text
- * would be squeezed past its longest word (large text sizes, narrow
- * screens), so no word breaks in two.
+ * would be squeezed: past its longest word, so no word breaks in two, or
+ * into a narrow column of many lines (large text sizes, narrow screens,
+ * longer languages).
  */
 @Composable
 private fun TextThenAction(text: @Composable () -> Unit, action: @Composable () -> Unit, modifier: Modifier = Modifier) {
@@ -467,7 +534,9 @@ private fun TextThenAction(text: @Composable () -> Unit, action: @Composable () 
         val button = actions.first().measure(Constraints(maxWidth = width))
         val textMeasurable = texts.first()
         val beside = width - button.width - gap
-        val fits = beside >= maxOf(textMeasurable.minIntrinsicWidth(Constraints.Infinity), MIN_TEXT.roundToPx())
+        val wraps = textMeasurable.maxIntrinsicWidth(Constraints.Infinity) > beside
+        val least = (if (wraps) MIN_WRAPPED else MIN_TEXT).roundToPx()
+        val fits = beside >= maxOf(textMeasurable.minIntrinsicWidth(Constraints.Infinity), least)
         if (fits) {
             val placed = textMeasurable.measure(Constraints(maxWidth = beside))
             val height = maxOf(placed.height, button.height)
@@ -485,8 +554,9 @@ private fun TextThenAction(text: @Composable () -> Unit, action: @Composable () 
     }
 }
 
-/** Least room a row's text gets beside its button. */
+/** Least room a row's text gets beside its button, and one that goes onto more lines there. */
 private val MIN_TEXT = 120.dp
+private val MIN_WRAPPED = 160.dp
 
 /** How many changes from a device wait for this user. */
 private fun DeviceWaits?.total(): Long = this?.let { it.changes.toLong() + it.conflicts.toLong() } ?: 0
@@ -761,17 +831,19 @@ private fun ReviewScreen(
             if (review.riskyHosts.isNotEmpty() || review.riskyVault.isNotEmpty()) {
                 SectionHeading(stringResource(R.string.review_risky))
                 review.riskyHosts.forEach { host ->
-                    Toggle(
+                    CheckRow(
                         label = host.host,
-                        detail = host.lines.joinToString("\n"),
                         checked = apply[host.host] == true,
+                        detail = host.lines.joinToString("\n"),
+                        code = true,
                     ) { apply[host.host] = it }
                 }
                 review.riskyVault.forEach { item ->
-                    Toggle(
+                    CheckRow(
                         label = item.label,
-                        detail = stringResource(R.string.review_loads_code, item.risky.joinToString(", ")),
                         checked = apply[item.id] == true,
+                        detail = stringResource(R.string.review_loads_code, item.risky.joinToString(", ")),
+                        code = true,
                     ) { apply[item.id] = it }
                 }
             }
@@ -781,7 +853,7 @@ private fun ReviewScreen(
                 (review.hostDeletions + review.vaultDeletions.map { it.label }).forEach {
                     Text(it, style = MaterialTheme.typography.bodyMedium)
                 }
-                Toggle(label = stringResource(R.string.review_delete_too), detail = null, checked = delete) { delete = it }
+                CheckRow(label = stringResource(R.string.review_delete_too), checked = delete) { delete = it }
             }
             Button(
                 onClick = {
@@ -884,21 +956,6 @@ private fun VaultConflictCard(
             },
             confirmButton = { TextButton(onClick = { shown = null }) { Text(stringResource(R.string.pair_done)) } },
         )
-    }
-}
-
-@Composable
-private fun Toggle(label: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Checkbox(checked = checked, onCheckedChange = null)
-        Column {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-        }
     }
 }
 

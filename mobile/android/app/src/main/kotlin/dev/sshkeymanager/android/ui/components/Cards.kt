@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -26,8 +27,9 @@ import androidx.compose.ui.unit.dp
  * A card at the top of a list that offers something: a title, a line or
  * two, anything else (a progress bar), and its actions at the end, wrapping
  * onto another line when they don't fit (large fonts, longer languages).
- * The fingerprint offer and the update banner on the logins list. With
- * [live], a screen reader says the title and body again when they change.
+ * The fingerprint offer and the update banner on the logins list, a lost
+ * device on My devices, whose column has [margins] of its own. With [live], a
+ * screen reader says the title and body again when they change.
  */
 @Composable
 fun ActionCard(
@@ -35,11 +37,12 @@ fun ActionCard(
     body: String?,
     modifier: Modifier = Modifier,
     live: Boolean = false,
+    margins: PaddingValues = PaddingValues(horizontal = ScreenGutter, vertical = 8.dp),
     extra: @Composable ColumnScope.() -> Unit = {},
     actions: @Composable FlowRowScope.() -> Unit = {},
 ) {
     Card(
-        modifier = modifier.fillMaxWidth().padding(horizontal = ScreenGutter, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(margins),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),

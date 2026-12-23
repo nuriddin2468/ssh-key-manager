@@ -4,9 +4,7 @@ import dev.sshkeymanager.android.ui.rememberAppSnackbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,10 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -40,9 +35,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,8 +57,8 @@ import dev.sshkeymanager.android.ui.components.CardAction
 import dev.sshkeymanager.android.ui.components.ContentMaxWidth
 import dev.sshkeymanager.android.ui.components.EmptyState
 import dev.sshkeymanager.android.ui.components.ErrorText
-import dev.sshkeymanager.android.ui.components.LocalUse
-import dev.sshkeymanager.android.ui.components.countsAsUse
+import dev.sshkeymanager.android.ui.components.MenuItem
+import dev.sshkeymanager.android.ui.components.OverflowMenu
 import dev.sshkeymanager.android.ui.components.ScreenGutter
 import dev.sshkeymanager.android.ui.components.VaultTopBar
 import dev.sshkeymanager.android.ui.theme.AppTheme
@@ -109,12 +101,15 @@ fun LoginsScreen(
                     IconButton(onClick = viewModel::lock) {
                         Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock))
                     }
-                    Overflow(
-                        onGenerator = onGenerator,
-                        onSettings = onSettings,
-                        onServers = onServers,
-                        onEnvironments = onEnvironments,
-                        onDevices = onDevices,
+                    OverflowMenu(
+                        stringResource(R.string.action_more),
+                        listOf(
+                            MenuItem(stringResource(R.string.menu_servers), onServers),
+                            MenuItem(stringResource(R.string.menu_environments), onEnvironments),
+                            MenuItem(stringResource(R.string.menu_generator), onGenerator),
+                            MenuItem(stringResource(R.string.devices_title), onDevices),
+                            MenuItem(stringResource(R.string.menu_settings), onSettings),
+                        ),
                     )
                 },
             )
@@ -163,63 +158,6 @@ fun LoginsScreen(
                     HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun Overflow(
-    onGenerator: () -> Unit,
-    onSettings: () -> Unit,
-    onServers: () -> Unit,
-    onEnvironments: () -> Unit,
-    onDevices: () -> Unit,
-) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.action_more))
-        }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier.countsAsUse(LocalUse.current),
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_servers)) },
-                onClick = {
-                    open = false
-                    onServers()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_environments)) },
-                onClick = {
-                    open = false
-                    onEnvironments()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_generator)) },
-                onClick = {
-                    open = false
-                    onGenerator()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.devices_title)) },
-                onClick = {
-                    open = false
-                    onDevices()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.menu_settings)) },
-                onClick = {
-                    open = false
-                    onSettings()
-                },
-            )
         }
     }
 }

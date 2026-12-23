@@ -1332,3 +1332,54 @@ fn any_order_of_losses_and_syncs_ends_on_a_key_no_lost_device_has() {
         }
     }
 }
+
+#[test]
+fn only_devices_that_syncs_brought_are_marked_along_with_another() {
+    let keys: Vec<PeerKey> = (0..3)
+        .map(|_| Identity::generate().unwrap().public())
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+    let mut vault = Vault::create(&paths, &"master".into()).unwrap().0;
+    for (key, name) in keys.iter().zip(["Pixel", "iMac", "Helper"]) {
+        vault.add_own_device(key, name).unwrap();
+    }
+    let devices = vault.own_devices();
+    let mut known = store::known(dir.path(), &devices);
+    let [phone, imac, helper] = [0, 1, 2].map(|n| keys[n].to_string());
+    known.get_mut(&helper).unwrap().from = Some("iMac".into());
+    let marks = |key: &str, also: &[&str]| {
+        let also: Vec<String> = also.iter().map(|key| (*key).to_owned()).collect();
+        let removed = vault.removed_devices();
+        to_mark(&vault.own_devices(), &removed, &known, key, &also)
+            .map(|(first, also)| (first.name, also.into_iter().map(|d| d.name).collect()))
+    };
+    let named = |first: &str, also: &[&str]| {
+        let also: Vec<String> = also.iter().map(|name| (*name).to_owned()).collect();
+        Some((first.to_owned(), also))
+    };
+    assert_eq!(marks(&phone, &[]), named("Pixel", &[]));
+    // Each once.
+    assert_eq!(
+        marks(&phone, &[&helper, &phone, &helper]),
+        named("Pixel", &["Helper"])
+    );
+    assert_eq!(marks(&phone, &[&helper, &imac]), None);
+    assert_eq!(marks(&phone, &["nobody"]), None);
+    assert_eq!(marks("nobody", &[]), None);
+    // One removed before can be marked, but not along with another.
+    let mut vault = vault;
+    vault.remove_own_device(&helper).unwrap();
+    let marks = |key: &str, also: &[String]| {
+        to_mark(
+            &vault.own_devices(),
+            &vault.removed_devices(),
+            &known,
+            key,
+            also,
+        )
+        .map(|(first, _)| first.name)
+    };
+    assert_eq!(marks(&helper, &[]).as_deref(), Some("Helper"));
+    assert_eq!(marks(&phone, std::slice::from_ref(&helper)), None);
+}

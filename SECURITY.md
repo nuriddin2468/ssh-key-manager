@@ -1504,6 +1504,9 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   - The file is read back after the change: a lost key still in it counts as not removed.
   - Git services, whose keys aren't in an `authorized_keys`, are listed with their pages.
   - Which losses this computer is done with stays in its own `nearby.json`.
+  - The phone marks a device lost too, with the fingerprint or the master password, but
+    changes no server. It shows the keys' fingerprints and which other devices' records tell
+    the same key, for the user to take them off on a computer.
 - **Adding a device.** The computer with the vault connects to the other. Both users
   compare the code, always, even between contacts; then the first user confirms with
   Touch ID / Windows Hello or the master password. Only the app's own check of either

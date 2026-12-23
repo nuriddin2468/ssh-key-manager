@@ -24,7 +24,7 @@ use sshkm_core::p2p::conversation::{
 use sshkm_core::p2p::protocol::SecretText;
 use sshkm_core::p2p::{Message, PeerKey, accept_own, connect_own};
 use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
-use sshkm_core::vault::{EntryInput, KeyTold, Vault};
+use sshkm_core::vault::{EntryInput, KeyTold, RecoveryTold, Vault};
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 use zeroize::Zeroizing;

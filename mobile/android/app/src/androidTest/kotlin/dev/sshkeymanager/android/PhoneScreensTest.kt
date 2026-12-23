@@ -248,11 +248,13 @@ class PhoneScreensTest {
                     onMine = { mine++ },
                 )
                 DeviceRow(device("ThinkPad").copy(keyNote = KeyNote.OLD), here = false, busy = false, onSync = {}, onRename = {})
+                DeviceRow(device("Office").copy(keyNote = KeyNote.RECOVERY), here = true, busy = false, onSync = {}, onRename = {})
             }
         }
         compose.onNodeWithText(string(R.string.devices_through_lost)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.devices_key_behind_here)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.devices_key_old)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.devices_key_recovery)).assertIsDisplayed()
         // One button, named with its device.
         compose.onNodeWithContentDescription(string(R.string.devices_mine_named, "iMac")).performClick()
         assertEquals(1, mine)

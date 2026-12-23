@@ -51,6 +51,7 @@ import {
   useSyncHistory,
   useVaultCloud,
 } from './queries';
+import { WaitingRecoveryKey } from './RecoveryKey';
 import { openSyncHistory } from './syncHistory';
 
 /**
@@ -146,6 +147,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       </div>
 
       <LossQuestions />
+      <WaitingRecoveryKey />
       <DeviceNotices
         phones={others.filter(
           (device) => device.keyState === 'new' || device.keyState === 'changed',
@@ -492,12 +494,12 @@ function deviceNotes(t: TFunction, device: MyDevice, here: boolean): Note[] {
   }
   if (device.keyNote) {
     const old = device.keyNote === 'old';
-    const behind = here ? 'nearby.devices.keyBehindHere' : 'nearby.devices.keyBehind';
-    notes.push({
-      key: 'key',
-      icon: KeyRound,
-      text: t(old ? 'nearby.devices.keyOld' : behind),
-    });
+    const text = {
+      old: 'nearby.devices.keyOld',
+      behind: here ? 'nearby.devices.keyBehindHere' : 'nearby.devices.keyBehind',
+      recovery: 'nearby.devices.keyRecovery',
+    } as const;
+    notes.push({ key: 'key', icon: KeyRound, text: t(text[device.keyNote]) });
     // Its app needs updating: said already.
     if (old && device.auto?.type === 'old') return notes;
   }

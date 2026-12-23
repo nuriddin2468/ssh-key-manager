@@ -42,7 +42,7 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
         listOf(
             Sample("imac", "iMac at home", here = true, waits = DeviceWaits(3u, 0u)),
             Sample("mini", "Mac mini", here = true, auto = AutoNote.Failing(Failure.TIMED_OUT), keyNote = KeyNote.BEHIND),
-            Sample("air", "MacBook Air", here = true, auto = AutoNote.Learn),
+            Sample("air", "MacBook Air", here = true, auto = AutoNote.Learn, keyNote = KeyNote.RECOVERY),
             Sample("thinkpad", "ThinkPad", here = false, auto = AutoNote.Off, throughLost = true),
             Sample("office", "Office PC", here = true, auto = AutoNote.Old, keyNote = KeyNote.OLD),
         )

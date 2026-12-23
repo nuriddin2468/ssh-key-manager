@@ -24,6 +24,7 @@ use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::conversation::losses::{Heard, Told};
+use sshkm_core::p2p::conversation::recovery::WAITING_LABEL;
 use sshkm_core::p2p::conversation::sync::deletes;
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, RiskyChange, RiskyVariables, Stored, SyncDecisions,
@@ -36,7 +37,7 @@ use sshkm_core::sync::host_keys::ServerKey;
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{KeyTold, Vault};
+use sshkm_core::vault::{KeyTold, RecoveryTold, Vault};
 use sshkm_core::{ExposeSecret, SecretString, fsutil};
 use zeroize::Zeroizing;
 
@@ -391,15 +392,15 @@ impl Device for PhoneSide<'_> {
         // Checked already by the conversation (`check_moved`); kept in
         // memory until this phone's master password is set.
         let secret = SecretString::from(secret.expose().to_owned());
-        let (devices, key) = self
+        let (devices, has) = self
             .device
             .vault
             .receive_from(file, secret, self.peer())
             .map_err(|_| PairingFailure::NotSaved)?;
         // Best effort, as the vault isn't kept before the master password.
         let _ = store::note_joined(&self.device.folder, &devices);
-        if let Some(key) = key {
-            let _ = store::note_giver(&self.device.folder, &peer, key);
+        if let Some(has) = has {
+            let _ = store::note_giver(&self.device.folder, &peer, has);
         }
         Ok(())
     }
@@ -443,6 +444,31 @@ impl SyncStore for PhoneSide<'_> {
                 Ok(((), true))
             })
             .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn give_recovery_key(
+        &self,
+        peer: PeerKey,
+        on: &str,
+        id: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        self.vault(|vault| self.device.here().give_recovery(vault, &peer, on, id))?
+            .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_recovery_key(
+        &self,
+        peer: PeerKey,
+        told: &RecoveryTold,
+        key: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        // Kept until this phone's master password is typed.
+        let seal = self.device.identity.derive_key(WAITING_LABEL);
+        self.vault(|vault| {
+            let here = self.device.here();
+            here.take_recovery(vault, &peer, told, key, &seal)
+        })?
+        .map_err(|_| PairingFailure::NotSaved)
     }
 
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
@@ -524,12 +550,17 @@ impl SyncStore for PhoneSide<'_> {
         store::load_unattended(&self.device.folder).ok_or(PairingFailure::NotSaved)
     }
 
-    fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
-        self.vault(Vault::sync_copy)?
+    fn vault_copy(&self, key: Option<&SecretString>) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+        self.vault(|vault| vault.sync_copy_under(key))?
             .map_err(|_| PairingFailure::NotSaved)
     }
 
-    fn vault_plan(&self, copy: &[u8], base: &VaultBase) -> Result<VaultPlan, PairingFailure> {
+    fn vault_plan(
+        &self,
+        copy: &[u8],
+        key: Option<&SecretString>,
+        base: &VaultBase,
+    ) -> Result<VaultPlan, PairingFailure> {
         let hasher = self.vault_hasher();
         // The file is read again first, as before any change.
         let (plan, peer) = self
@@ -537,7 +568,7 @@ impl SyncStore for PhoneSide<'_> {
             .vault
             .work(|vault| {
                 vault.refresh()?;
-                let peer = vault.open_sync_copy(copy)?;
+                let peer = vault.open_sync_copy_under(copy, key)?;
                 Ok((vault.plan_sync(&peer, base, &hasher), peer))
             })
             .map_err(|_| PairingFailure::Broken)?;

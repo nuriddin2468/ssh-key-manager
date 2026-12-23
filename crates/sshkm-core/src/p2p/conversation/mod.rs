@@ -25,6 +25,7 @@
 
 pub mod losses;
 pub mod own;
+pub mod recovery;
 #[cfg(test)]
 mod script;
 pub mod side;
@@ -232,6 +233,10 @@ pub enum PairingFailure {
     LossAsked,
     /// The same on the other side: its user has to answer there.
     PeerLossAsked,
+    /// The other device's vault is still under the recovery key from before
+    /// this one's, and its version can't take the new one ([`recovery`]):
+    /// its app needs the new version.
+    OldRecoveryKey,
 }
 
 /// What the side that connected came for.

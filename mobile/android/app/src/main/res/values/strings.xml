@@ -130,6 +130,7 @@
     <string name="devices_key_behind">Doesn’t have the new sync key yet. Open the app on it.</string>
     <string name="devices_key_behind_here">Doesn’t have the new sync key yet. Sync with it.</string>
     <string name="devices_key_old">Update the app on it so it can get the new sync key.</string>
+    <string name="devices_key_recovery">On the old recovery key: sync, then enter the master password there.</string>
     <!-- Another device says one is lost: which one is, this user says (as the desktop's nearby.loss) -->
     <string name="loss_notice">%1$s says %2$s is lost</string>
     <string name="loss_notice_body">Syncing with both is paused until you answer.</string>
@@ -267,6 +268,7 @@
     <string name="offer_title">Unlock with your fingerprint?</string>
     <string name="offer_body">Open the vault with a touch instead of typing the master password.</string>
     <string name="offer_body_again">Fingerprint unlock turned off when a fingerprint was added. Turn it on again?</string>
+    <string name="offer_body_new_key">Fingerprint unlock turned off when the recovery key changed. Turn it on again?</string>
     <string name="offer_turn_on">Turn on</string>
     <string name="offer_not_now">Not now</string>
     <string name="fingerprint_on">Fingerprint unlock is on.</string>
@@ -443,6 +445,7 @@
     <string name="sync_failure_not_own">This phone isn’t one of your devices any more, or that device isn’t. Add this phone again from a computer that’s one of your devices.</string>
     <string name="sync_failure_loss_asked">Answer about the lost device in My devices, then sync again.</string>
     <string name="sync_failure_peer_loss_asked">It asks about a lost device. Answer there, then sync again.</string>
+    <string name="sync_failure_old_recovery_key">It’s still on the old recovery key. Update the app on it.</string>
 
     <!-- Servers -->
     <string name="menu_servers">Servers</string>

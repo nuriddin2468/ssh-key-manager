@@ -76,6 +76,7 @@ export function autoFailure(reason: PairingFailure): AutoReason {
       return 'broken';
     case 'version':
     case 'peerUnsupported':
+    case 'oldRecoveryKey':
       return 'version';
     case 'vaultLocked':
       return 'locked';
@@ -115,6 +116,8 @@ export function canRetry(reason: PairingFailure): boolean {
     'peerLossAsked',
     'unsupported',
     'peerUnsupported',
+    // Again once the app there is updated.
+    'oldRecoveryKey',
   ].includes(reason);
 }
 

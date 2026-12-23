@@ -173,10 +173,12 @@ impl Nearby {
     /// This computer for what the core does about losses, with `vault` and
     /// `me`, its own key.
     pub(super) fn here(&self, me: PeerKey, vault: &Vault) -> Here<'_> {
+        let folder = self.folder_of(vault.paths());
         Here {
             data_dir: &self.data_dir,
             me,
-            renews: self.folder_of(vault.paths()).is_own(),
+            renews: folder.is_own(),
+            synced_folder: folder != VaultFolder::Own,
         }
     }
 

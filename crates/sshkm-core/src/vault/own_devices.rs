@@ -27,7 +27,8 @@
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`; it is renewed once a device is
-//! lost ([`shared_key`]).
+//! lost ([`shared_key`]). What goes with the vault's recovery key is kept
+//! there too ([`recovery_key`]).
 //!
 //! A record may carry the device's SSH key or, for a computer, its keys
 //! ([`computer_keys`]), and a tombstone whether the device was lost
@@ -52,10 +53,11 @@ use crate::{Error, Result};
 
 mod computer_keys;
 mod keys;
+mod recovery_key;
 mod shared_key;
 pub use computer_keys::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, told_keys};
 pub use keys::{DeviceSshKey, LostDevice, ssh_key};
-pub(super) use shared_key::replace_all as replace_own_keys;
+pub use recovery_key::{LostHere, RecoveryMaking, RecoveryTold};
 pub use shared_key::{KeyStep, KeyTold};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
@@ -210,12 +212,8 @@ impl Vault {
         let before = self.record(&key);
         if before.is_none() {
             self.make_room()?;
-        } else if before
-            .as_ref()
-            .is_some_and(|stored| stored.lost().is_some())
-        {
-            self.own_key_found(&key)?;
         }
+        self.found(&key)?;
         let mut stored = match before {
             Some(stored)
                 if stored.removed.is_none()
@@ -241,6 +239,13 @@ impl Vault {
         }
         self.put(&key, &stored)?;
         Ok(true)
+    }
+
+    /// `device` is one of the user's now, maybe marked lost before: no key
+    /// it has or gets was made without it any more.
+    fn found(&mut self, device: &str) -> Result<()> {
+        self.own_key_found(device)?;
+        self.recovery_found(device)
     }
 
     /// Removes one of the user's devices, leaving a tombstone that keeps its
@@ -337,7 +342,10 @@ impl Vault {
                 if (incoming.removed.is_some() && room > MAX_RECORDS - LEARN_RECORDS)
                     || learned.contains(&record.key)
                 {
-                    self.put(&record.key, &incoming)?;
+                    if incoming.removed.is_none() {
+                        self.found(&record.key)?;
+                    }
+                    self.put(&record.key, &incoming.heard())?;
                     room = room.saturating_sub(1);
                     changed = true;
                 }
@@ -358,7 +366,9 @@ impl Vault {
 
     /// The losses among the records another own device sent that this
     /// device's user has to be asked about: of devices that are the user's
-    /// here, unless the user added one here after it was lost (`added`).
+    /// here, unless the user added one here after it was lost (`added`). One
+    /// the other device only heard of itself isn't its word, and asks
+    /// nothing.
     pub fn losses_told(&self, theirs: &[DeviceRecord], added: &UserAdded) -> Vec<LostDevice> {
         let latest = OffsetDateTime::now_utc() + MAX_AHEAD;
         theirs
@@ -367,7 +377,7 @@ impl Vault {
             .filter_map(|record| {
                 let incoming = parse(&record.key, &record.record)?;
                 let lost = incoming.lost()?.to_owned();
-                if incoming.times().any(|time| time > latest) {
+                if incoming.only_heard() || incoming.times().any(|time| time > latest) {
                     return None;
                 }
                 let mine = self.record(&record.key).filter(|s| s.removed.is_none())?;
@@ -383,10 +393,10 @@ impl Vault {
             .collect()
     }
 
-    /// Whether the device `key` was marked lost.
-    pub fn is_lost_device(&self, key: &str) -> bool {
+    /// Whether the device `key` is one of the user's now.
+    pub(super) fn is_live_device(&self, key: &str) -> bool {
         self.record(key)
-            .is_some_and(|stored| stored.lost().is_some())
+            .is_some_and(|stored| stored.removed.is_none())
     }
 
     fn record_count(&self) -> usize {
@@ -400,7 +410,7 @@ impl Vault {
 
     /// Makes room for one more record when there are as many as a sync
     /// takes: the device removed longest ago is forgotten, never one of the
-    /// user's or a lost one.
+    /// user's, nor a lost one unless this device only heard of it.
     fn make_room(&mut self) -> Result<()> {
         if self.record_count() < MAX_RECORDS {
             return Ok(());
@@ -412,7 +422,9 @@ impl Vault {
             .keys()
             .filter_map(|name| name.strip_prefix(DEVICE_PREFIX))
             .filter_map(|key| {
-                let stored = self.record(key).filter(|s| s.lost().is_none())?;
+                let stored = self
+                    .record(key)
+                    .filter(|s| s.lost().is_none() || s.only_heard())?;
                 Some((stored.removed?, key.to_owned()))
             })
             .min();
@@ -618,6 +630,9 @@ impl Stored {
         if let Some(lost) = self.lost() {
             rest.insert(keys::LOST.to_owned(), lost.into());
         }
+        if self.only_heard() {
+            rest.insert(keys::HEARD.to_owned(), true.into());
+        }
         Self {
             name: clean_name(&self.name),
             kind: self.known_kind(),
@@ -719,7 +734,7 @@ fn taken(
     if mine.removed.is_some() {
         // Only a loss replaces a plain removal: it carries the key to take
         // off servers.
-        return (incoming.lost().is_some() && mine.lost().is_none()).then_some(incoming);
+        return (incoming.lost().is_some() && mine.lost().is_none()).then(|| incoming.heard());
     }
     if incoming.lost().is_some() {
         return None;
@@ -1376,7 +1391,7 @@ mod tests {
                 .verify(&hash, true, &proof_of_first)
         );
 
-        // A new recovery key makes a new one.
+        // A new recovery key makes a new one where no other device has it.
         here.new_recovery_key(&s("master"), &backups).unwrap();
         let renewed = here.own_key().unwrap();
         assert!(!renewed.verify(&hash, false, &proof));

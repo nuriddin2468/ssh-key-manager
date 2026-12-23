@@ -138,7 +138,7 @@ fn hand_on(from: &Vault, to: &mut Vault) -> bool {
 }
 
 #[test]
-fn a_key_is_taken_only_once_every_loss_behind_it_is_one_here() {
+fn a_key_made_without_a_device_of_the_users_here_is_not_taken() {
     let dir = tempfile::tempdir().unwrap();
     let (laptop, phone) = (device(), device());
     let (mut a, mut b) = two(&dir, &[&laptop, &phone], &[&laptop]);
@@ -155,9 +155,11 @@ fn a_key_is_taken_only_once_every_loss_behind_it_is_one_here() {
     assert_eq!(b.own_key_step(&told), KeyStep::Keep);
     assert!(!hand_on(&a, &mut b));
     b.remove_own_device(&phone.to_string()).unwrap();
-    assert_eq!(b.own_key_step(&told), KeyStep::Keep, "removed isn't lost");
-    b.mark_lost(&phone.to_string()).unwrap().unwrap();
     assert_eq!(b.own_key_step(&told), KeyStep::Take);
+    // Nor does a device this vault never knew stand against it.
+    let mut unknown = told.clone();
+    unknown.after.insert(device().to_string());
+    assert_eq!(b.own_key_step(&unknown), KeyStep::Take);
     // Another value than the one told of.
     assert!(b.take_own_key(&told, &new_seed(), &[]).is_err());
     let old = b.own_key().unwrap().name();
@@ -237,21 +239,27 @@ fn two_new_keys_end_as_one() {
     assert_eq!(names(from)[0], names(to)[0]);
 
     // One lost here, another there: neither key is safe for both. A fresh
-    // one after both losses is, once each knows of the other's.
+    // one after both losses is, once neither is the user's on either.
     let dir = tempfile::tempdir().unwrap();
     let (mut a, mut b) = two(&dir, &[&laptop], &[&phone]);
     a.renew_own_key(&[]).unwrap();
     b.renew_own_key(&[]).unwrap();
-    assert_eq!(a.own_key_step(&b.own_key_told().unwrap()), KeyStep::Keep);
     a.add_own_device(&phone, "Phone").unwrap();
-    a.mark_lost(&phone.to_string()).unwrap().unwrap();
-    assert_eq!(a.own_key_step(&b.own_key_told().unwrap()), KeyStep::Renew);
-    a.renew_own_key(&[]).unwrap();
-    b.add_own_device(&laptop, "Laptop").unwrap();
-    b.mark_lost(&laptop.to_string()).unwrap().unwrap();
-    assert_eq!(a.own_key_step(&b.own_key_told().unwrap()), KeyStep::Keep);
+    let theirs = b.own_key_told().unwrap();
+    assert_eq!(a.own_key_step(&theirs), KeyStep::Keep);
+    a.remove_own_device(&phone.to_string()).unwrap();
+    assert_eq!(a.own_key_step(&theirs), KeyStep::Renew);
+    a.renew_own_key_over(&theirs, &[]).unwrap();
+    let both = BTreeSet::from([laptop.to_string(), phone.to_string()]);
+    assert_eq!(a.own_key_told().unwrap().after, both);
+    assert_eq!(a.own_key_step(&theirs), KeyStep::Keep);
+    // B doesn't know the laptop at all.
     assert!(hand_on(&a, &mut b));
     assert_eq!(names(&a)[0], names(&b)[0]);
+    // Added there, it gets the vault, and that key with it.
+    b.add_own_device(&laptop, "Laptop").unwrap();
+    let after = b.own_key_told().unwrap().after;
+    assert_eq!(after, BTreeSet::from([phone.to_string()]));
 }
 
 #[test]

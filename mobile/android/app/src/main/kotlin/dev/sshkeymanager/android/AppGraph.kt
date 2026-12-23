@@ -104,6 +104,10 @@ class AppGraph(private val app: Application) {
             onLock = clipboard::clearSecret,
             // Made below: called only once the user changed something.
             onChange = { autoSync.changed() },
+            // Without one that waits, the device key isn't read for it.
+            useRecoveryKey = { master ->
+                phoneVault.recoveryWaits(deviceFolder(app).path) && device.useRecoveryKey(master)
+            },
         )
 
     /** The phone's own SSH key, in Keystore. */

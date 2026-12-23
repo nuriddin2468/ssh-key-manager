@@ -93,11 +93,45 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
   - A 2FA secret the app can't make codes for (HOTP, a period of 0 or over 5 minutes,
     fewer than 6 or more than 10 digits), from an import, a contact or a KeePass file,
     is refused or kept as unreadable instead of crashing the app.
-  - A new recovery key re-encrypts the app's backups and conflict copies, so the old key
-    stops opening them. Exports, cloud versions and Time Machine copies made before still
-    open with the old key. Changing the master password doesn't change the recovery
-    key: an old copy of `vault.keys` still opens with the old master password, so make a
-    new recovery key if the password may have leaked.
+  - A new recovery key re-encrypts the app's backups, conflict copies and the copies its
+    sync history keeps, so the old key stops opening them. While that goes on, `vault.keys`
+    holds both keys, each encrypted under the master password, so a change cut short leaves
+    a vault that opens with it; the next unlock with the master password finishes the
+    change. In the app's own folder the old key then goes from `vault.keys`.
+    - In any other folder it stays there until the next change, marked as the one before:
+      another computer with that folder, offline meanwhile, may still save the vault under
+      it. The vault then opens all the same, and the next save puts it back under the new
+      key; until then the old key opens that file. A backup a sync took of it meanwhile goes
+      under the new key with the next change. An unlock alone writes nothing: the file may
+      also be the one from before the change, with the new one still on its way.
+    - After a loss a file under the old key may be the lost device's. So a key made without a
+      lost device that has the one before ends that one: `vault.keys` then holds it
+      only under the new one, to know it by, and the master password opens no file under it.
+      The app takes such a file only from a user who types the old key, each time.
+    - Nobody gets to read anything new. The old key is encrypted there under the master
+      password, and with a key derived (HKDF) from the new one: only those two, and device
+      unlock through the new one, get to it. The old key never leads to the new one. But
+      until the next change, unless the new key was made after a loss, whoever has the old
+      key and can write to the folder can still put a vault of theirs there, which opens as
+      such a late save.
+    - The app can't tell a folder that Syncthing or a network drive shares from any other,
+      so every folder but its own counts as shared here. If the folder brings only one of
+      the two files, or an older `vault.keys`, the app says that they may still be syncing;
+      the recovery key the vault is under opens it, so save a new one right away. If the app
+      ended before it showed that key, only the newer `vault.keys` helps.
+    - The vault can go back under the old key, and nothing says so: for example if both files
+      come from before the change, if the user opens a late save with the old key and sets
+      another master password, if a late save comes after the last step of the change failed
+      (a full disk) and before the next unlock with the master password, or if version 0.13.0
+      writes `vault.keys` in between, which knows nothing of all this.
+    - Another computer with that folder re-encrypts none of the copies it keeps itself: the
+      old key still opens those, until a new one is made there, and after two changes even
+      then.
+    - The user's other devices take the new key (see "The recovery key, on the other
+      devices"). Exports, cloud versions and Time Machine copies made before still open with
+      the old key. Changing the master password doesn't change the recovery key: an old copy
+      of `vault.keys` still opens with the old master password, so make a new recovery key
+      if the password may have leaked.
   - Turning off or loosening auto-lock, lock on sleep, screen lock or minimise, or
     clipboard clearing; turning off device unlock; and moving the vault or switching to
     another file are each confirmed in a system dialog, which the page can't answer or
@@ -1326,8 +1360,11 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   data), this computer included, so every copy of the vault knows all of them; a
   removed one stays as a tombstone, which is final: a sync never brings it back, and
   neither does the removed computer asking to be added; only adding it again from a
-  computer that still is one of the user's devices does. Record times are checked as RFC 3339 UTC, and
-  a record dated more than five minutes ahead of this computer's clock is not taken.
+  computer that still is one of the user's devices does. That holds on the devices whose user
+  added it: the dates in records aren't trusted, so on one that only heard of it, an older
+  removal that a third device still passes on can take it off again. Record times are checked
+  as RFC 3339 UTC, and a record dated more than five minutes ahead of this computer's clock is
+  not taken.
   A device a sync makes one of the user's is named in that sync's summary, and My
   devices says which device the sync was with. A device's name and kind change only by its
   own word, and a sync never fills the list (it stops at 224 of the 256 records). The "own device"
@@ -1340,8 +1377,8 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   file. They never come from the vault secret or a password, so a peer learns nothing
   from the proof, not even something to test a guessed KeePass password against. A
   peer with the same vault checks it in constant time, and it can't be replayed in
-  another session. The key is renewed when a device is marked lost (below) and with a new
-  recovery key. In a sync only the key the session is under counts. When a device is added,
+  another session. The key is renewed when a device is marked lost (below), or with a new
+  recovery key if a lost device may still have it. In a sync only the key the session is under counts. When a device is added,
   one of the earlier keys kept counts too, so that a device that missed a new one is not taken
   for one with another vault; the code and both users' confirmation (below) decide, as always.
 - **The keys a computer has.** Each computer writes into its own record the public halves
@@ -1374,11 +1411,12 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   a third. Only the date noted as this device's user added a device stands against its loss.
   Marking one lost takes Touch ID / Windows Hello, the phone's fingerprint or the master
   password, checked by the app or the core. A loss of a device that isn't the user's here is
-  taken without a question.
+  taken without a question, and passed on as one only heard of, which asks nobody anything:
+  a device tells as its own word only what its user marked or confirmed.
 - **Renewing the shared key.** Each device on which one is marked lost makes a new
   `sshkm.own.key` at once, 32 new random bytes. In a sync another device gets it, inside
-  the encrypted session, only if it has every device lost that the key was made without;
-  what goes before that is the key's name, an HMAC of it. Of the keys made after the same
+  the encrypted session, only if none of the devices the key was made without is the user's
+  there; what goes before that is the key's name, an HMAC of it. Of the keys made after the same
   losses all devices end on one, and when neither of two was made without both lost devices, on
   a fresh one. An earlier key is never taken back, as a device found and lost again since may
   have got it: where it would stay, a fresh one takes its place. Two devices whose users
@@ -1387,11 +1425,57 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   device that hasn't got the new one yet is still met. None of this is in the copy a sync
   exchanges. My devices says which devices don't have the new key yet, and which came through
   one that is lost now. No key is made or taken this way while the vault's file is in a synced
-  folder, where it would go to every computer with that folder; a new recovery key still
-  replaces it. A key older than a loss (a version before this marked it, the file was in such
+  folder, where it would go to every computer with that folder; there a new recovery key
+  replaces one a lost device may have. A key older than a loss (a version before this marked it, the file was in such
   a folder then, or an older file was put back) is renewed later: by a computer once its
   vault is unlocked or changes, by any device in a sync, and by a phone before it gives its
   vault to a new computer. Versions before this keep the key they have and are met under it.
+- **The recovery key, on the other devices.** Each device's vault file is its own, so a new
+  recovery key made on one first puts only that file under it. The others get it in their next
+  sync, inside the encrypted session and from a device that is the user's there, after both
+  proved the same vault and settled what is lost.
+  - Nothing changes there yet. The key waits in the app's data folder (`sync/recovery.json`),
+    encrypted with XChaCha20-Poly1305 under a key derived from the device's own key, bound to the device
+    that gave it, to the vault and to what was told of it. It is used once the master password
+    is typed on that device, at an unlock or from My devices: the vault's file and the copies
+    the app keeps are then re-encrypted. Touch ID / Windows Hello or the fingerprint goes off
+    with the old key; a computer turns it on again itself when the password was typed in My
+    devices. A computer then says which device the key came from.
+  - The computer that made a key gives it only once the user confirmed it as saved: until then
+    the others stay under the one the user has. A device added meanwhile, or another computer
+    with the same synced folder, has the new one with the vault, and doesn't know that.
+  - What goes before the key says only its id, how many were made before it, and which
+    devices were marked lost by then (`sshkm.recovery.key` in the vault's custom data). The
+    id is 128 bits derived (HKDF-SHA256) from the key, which is 256 random bits: nothing
+    leads back from it, and it can't be guessed. A vault under a password the user chose, as
+    one from KeePass, tells no id. The id ties what is told to the key: where an older
+    version made a new one and left the note as it was, the note counts for nothing, and a
+    key other than the one told isn't taken. The vault also notes the id of the key before,
+    to know which of two is the newer (see `vault.keys` above); no sync tells the others that.
+    A device takes no key made without a device that is the user's there. Of two keys, the
+    lost devices decide which stays: the one made without all of them that the other was
+    made without, and at least one more. Those this device's own user marked or confirmed
+    lost count first, then those it only heard are lost. Where that doesn't tell them apart,
+    the later one stays. Two keys each made without a lost device that may have the other
+    both stay, until the user makes one more. A device goes over all the same where its own
+    user marked or confirmed the loss the other's key was made after, and it only heard of
+    the one its own was. Where that is so on both, one of the two goes over. While a
+    question about the device that gave it waits for an answer, the key isn't used; once
+    that device is removed or lost, it is dropped. It is passed on only by a device whose
+    own vault is under it.
+  - The copies of the vault a sync exchanges are encrypted for that session, so devices under
+    different recovery keys still sync. With a version before this they are encrypted with the
+    recovery key, as before: between devices under different ones a sync with entries ends
+    before anything changes, and says to update the app there.
+  - A vault in a cloud service's folder, or one the user said a lost device has too, takes
+    no key this way, as its file would change for every computer with the folder. The app
+    can't tell one that Syncthing or a network drive shares: there a key that waits is taken
+    as on any computer, and the others with that folder get it with the files. One that was
+    offline can still save the vault under the old key (see `vault.keys` above). A key made
+    in a synced folder, or whose vault synced from there, goes to the others, but never
+    counts as made after a loss, also once the vault is moved: the lost computer may have
+    the same folder. The same goes for a device that is found and added again: the others
+    hear that it has the key in their next sync with one that knows.
 - **A lost device's SSH keys.** Marking a device lost changes nothing on a server by itself.
   The dialog lists the keys it told, those this computer saw in its record before, and any
   the user finds on a server or pastes, and takes the ticked ones off the servers the user

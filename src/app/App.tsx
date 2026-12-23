@@ -20,6 +20,7 @@ import { LostDeviceDialog } from '@/features/nearby/LostDeviceDialog';
 import { NearbyPage } from '@/features/nearby/NearbyPage';
 import { PairingDialog } from '@/features/nearby/PairingDialog';
 import { useNearbyEvents } from '@/features/nearby/queries';
+import { useRecoverySwitch } from '@/features/nearby/RecoveryKey';
 import { SyncDialog } from '@/features/nearby/SyncDialog';
 import { SyncHistoryDialog } from '@/features/nearby/SyncHistoryDialog';
 import { CommandPalette } from '@/features/palette/CommandPalette';
@@ -84,6 +85,7 @@ function Shell() {
   useVaultEvents();
   useVaultFileEvents();
   useNearbyEvents();
+  useRecoverySwitch();
   useChatEvents();
   useAutomaticUpdates(useSettings().autoUpdate);
   useKeysFromVault();

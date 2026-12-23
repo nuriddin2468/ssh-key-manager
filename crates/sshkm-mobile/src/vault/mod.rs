@@ -34,11 +34,12 @@ mod test_vault;
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sshkm_core::p2p::conversation::recovery;
 use sshkm_core::sync::history::undo::Pending;
-use sshkm_core::vault::{self, OwnDevice, Vault, VaultPaths};
+use sshkm_core::vault::{self, OwnDevice, RecoveryTold, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
@@ -58,6 +59,11 @@ use crate::CoreError;
 const DATABASE_FILE: &str = "vault.kdbx";
 /// Backups of the database, one per change, in the vault's folder.
 const BACKUPS_DIR: &str = "backups";
+
+/// The name of the key the user's devices share, and what goes with the
+/// recovery key, in a vault a computer gave; `None` for one without the
+/// former.
+pub(crate) type GivenKeys = Option<(String, RecoveryTold)>;
 
 /// Where the phone's vault stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -254,6 +260,19 @@ impl PhoneVault {
         Ok(())
     }
 
+    /// Whether a new recovery key, or the rest of a change to one, waits for
+    /// the master password: [`PhoneDevice::use_recovery_key`] then puts the
+    /// open vault under it. `folder` is the one the phone's device keeps its
+    /// files in ([`PhoneDevice::new`]). `false` while the vault is locked.
+    ///
+    /// [`PhoneDevice::use_recovery_key`]: crate::PhoneDevice::use_recovery_key
+    /// [`PhoneDevice::new`]: crate::PhoneDevice::new
+    pub fn recovery_waits(&self, folder: &str) -> bool {
+        lock(&self.open)
+            .as_ref()
+            .is_some_and(|vault| recovery::waits(Path::new(folder), vault))
+    }
+
     /// Locks the vault: the open database and its secret are dropped from
     /// memory. Locking a locked vault does nothing.
     pub fn lock(&self) {
@@ -319,13 +338,13 @@ impl PhoneVault {
     }
 
     /// [`Self::receive`] from the computer named `from`; returns the user's
-    /// devices the vault has, and the name of the key they share.
+    /// devices the vault has, and which keys it came with.
     pub(crate) fn receive_from(
         &self,
         database: Zeroizing<Vec<u8>>,
         secret: SecretString,
         from: Option<String>,
-    ) -> Result<(Vec<OwnDevice>, Option<String>), CoreError> {
+    ) -> Result<(Vec<OwnDevice>, GivenKeys), CoreError> {
         if self.paths.database.exists() {
             return Err(failed(
                 ErrorCode::AlreadyExists,
@@ -333,9 +352,10 @@ impl PhoneVault {
             ));
         }
         let mut contents = vault::describe_shared(&database, &secret)?;
+        let recovery = std::mem::take(&mut contents.recovery);
         let given = (
             std::mem::take(&mut contents.devices),
-            contents.own_key.take(),
+            contents.own_key.take().map(|key| (key, recovery)),
         );
         *lock(&self.received) = Some(Received {
             database,
@@ -351,11 +371,11 @@ impl PhoneVault {
         lock(&self.received).is_some()
     }
 
-    fn folder(&self) -> &std::path::Path {
+    fn folder(&self) -> &Path {
         self.paths
             .database
             .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
+            .unwrap_or_else(|| Path::new("."))
     }
 
     /// Runs `work` on the open vault.
@@ -393,6 +413,18 @@ impl PhoneVault {
             return Err(error.into());
         }
         Ok(result)
+    }
+
+    /// Runs `work`, which puts the open vault under another recovery key, on
+    /// it and the folder of its backups. It writes the files itself and
+    /// leaves the vault as they are, also when it fails.
+    pub(crate) fn rekey<T>(
+        &self,
+        work: impl FnOnce(&mut Vault, &Path) -> sshkm_core::Result<T>,
+    ) -> Result<T, CoreError> {
+        let mut open = lock(&self.open);
+        let vault = open.as_mut().ok_or_else(locked)?;
+        Ok(work(vault, &self.backups)?)
     }
 
     /// Runs `work` on the open vault, which may change it in memory only
@@ -489,7 +521,7 @@ impl PhoneVault {
     }
 
     /// The database file and the folder of its backups.
-    pub(crate) fn files(&self) -> (&std::path::Path, &std::path::Path) {
+    pub(crate) fn files(&self) -> (&Path, &Path) {
         (&self.paths.database, &self.backups)
     }
 

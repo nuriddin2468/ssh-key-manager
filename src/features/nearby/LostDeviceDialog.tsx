@@ -52,6 +52,7 @@ import { failedHosts } from './phoneKeys';
 import {
   nearbyKeys,
   useContacts,
+  useLostDevices,
   useLostKeys,
   useMyDevices,
   useVaultCloud,
@@ -536,7 +537,8 @@ function StillReached({ device, others }: { device: DeviceToLose; others: readon
   // lost one has too gets none, so there it is all of them.
   const cloud = useVaultCloud().data ?? null;
   const shared = useVaultFolder().data === 'shared';
-  const unheard = others.filter((other) => cloud !== null || shared || other.keyNote !== null);
+  const lacksKey = (other: MyDevice) => other.keyNote !== null && other.keyNote !== 'recovery';
+  const unheard = others.filter((other) => cloud !== null || shared || lacksKey(other));
   const name = device.name;
   return (
     <>
@@ -569,6 +571,9 @@ function HadTheVault({
   const { t } = useTranslation();
   const id = useId();
   const contacts = useContacts().data?.length ?? 0;
+  // The recovery key was made since, here or on another of the user's devices.
+  const renewed =
+    useLostDevices().data?.find((lost) => lost.key === device.key)?.recoveryRenewed ?? false;
   const line = 'text-[12.5px] leading-[18px] text-fg-2';
   /** What to do, and the button for it beside it while there is room. */
   const step = (text: string, action: string, onAction: () => void) => (
@@ -588,7 +593,9 @@ function HadTheVault({
         {t('nearby.lost.nextTitle', { name: device.name })}
       </h3>
       {step(t('nearby.lost.passwords'), t('nearby.lost.showPasswords'), onPasswords)}
-      {step(t('nearby.lost.recovery'), t('passwords.newRecoveryTitle'), onRecovery)}
+      {renewed
+        ? null
+        : step(t('nearby.lost.recovery'), t('passwords.newRecoveryTitle'), onRecovery)}
       {device.phone ? null : <p className={line}>{t('nearby.lost.accounts')}</p>}
       {contacts ? <p className={line}>{t('nearby.lost.people')}</p> : null}
     </section>

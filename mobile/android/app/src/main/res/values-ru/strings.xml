@@ -135,6 +135,7 @@
     <string name="devices_key_behind">Ещё не получило новый ключ синхронизации. Откройте на нём приложение.</string>
     <string name="devices_key_behind_here">Ещё не получило новый ключ синхронизации. Синхронизируйте с ним.</string>
     <string name="devices_key_old">Обновите на нём приложение, чтобы оно получило новый ключ синхронизации.</string>
+    <string name="devices_key_recovery">Старый ключ восстановления: синхронизируйте и введите там мастер-пароль.</string>
     <string name="loss_notice">%1$s сообщает, что устройство %2$s потеряно</string>
     <string name="loss_notice_body">Синхронизация с обоими приостановлена, пока вы не ответите.</string>
     <string name="loss_answer">Ответить…</string>
@@ -280,6 +281,7 @@
     <string name="offer_title">Разблокировать отпечатком?</string>
     <string name="offer_body">Открывайте хранилище касанием, без ввода мастер-пароля.</string>
     <string name="offer_body_again">Разблокировка отпечатком выключилась, когда добавили отпечаток. Включить её снова?</string>
+    <string name="offer_body_new_key">Разблокировка отпечатком выключилась при смене ключа восстановления. Включить её снова?</string>
     <string name="offer_turn_on">Включить</string>
     <string name="offer_not_now">Не сейчас</string>
     <string name="fingerprint_on">Разблокировка отпечатком включена.</string>
@@ -458,6 +460,7 @@
     <string name="sync_failure_not_own">Этот телефон больше не входит в ваши устройства или то устройство не входит. Добавьте телефон снова с компьютера, который входит в ваши устройства.</string>
     <string name="sync_failure_loss_asked">Ответьте о потерянном устройстве в «Моих устройствах» и синхронизируйте снова.</string>
     <string name="sync_failure_peer_loss_asked">Оно спрашивает о потерянном устройстве. Ответьте на нём и синхронизируйте снова.</string>
+    <string name="sync_failure_old_recovery_key">Оно ещё на старом ключе восстановления. Обновите на нём приложение.</string>
 
     <!-- Servers -->
     <string name="menu_servers">Серверы</string>

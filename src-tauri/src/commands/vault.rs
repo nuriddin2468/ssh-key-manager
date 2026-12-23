@@ -82,11 +82,20 @@ pub async fn vault_create(state: State<'_, Shared>, master: SecretString) -> App
 }
 
 #[tauri::command]
-pub async fn vault_unlock(state: State<'_, Shared>, master: SecretString) -> AppResult<()> {
+pub async fn vault_unlock(
+    state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
+    master: SecretString,
+) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         let mut vault = Vault::unlock(&state.vault.paths(), &master)?;
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
+        let switched = nearby.after_master(state, &mut vault, &master);
         state.vault.set_unlocked(vault);
+        if switched {
+            nearby.recovery_renewed();
+        }
         Ok(())
     })
     .await
@@ -228,17 +237,20 @@ fn turn_off_words(kind: Option<BiometricKind>) -> (Localized, Localized) {
 #[tauri::command]
 pub async fn vault_recover(
     state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
     recovery_key: SecretString,
     new_master: SecretString,
 ) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         let mut vault = Vault::recover(&state.vault.paths(), &recovery_key, &new_master)?;
-        // Whoever typed the recovery key has it saved.
-        if let Err(error) = state.vault.recovery_key_saved() {
-            log::warn!("vault: the note of an unsaved recovery key stays: {error}");
-        }
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
+        nearby.after_master(state, &mut vault, &new_master);
+        // After a change that was only finished now: its key may be the one.
+        state.vault.recovery_key_typed(&vault, &recovery_key);
         state.vault.set_unlocked(vault);
+        // The user's other devices may have waited for the key to be saved.
+        nearby.recovery_renewed();
         Ok(())
     })
     .await
@@ -532,17 +544,15 @@ pub async fn vault_new_recovery_key(
         // the old secret and kept after would stay readable with it.
         let _hold = nearby.hold(crate::nearby::Busy::RecoveryKey)?;
         let key = state.vault.with(&app, |vault| {
-            // The sync history's copies are re-encrypted too.
-            let key = vault.new_recovery_key_with(
-                &master,
-                &state.backup_dir,
-                Some(state.vault.data_dir()),
-            )?;
-            state.vault.recovery_key_unsaved(vault);
-            Ok(key)
+            // The sync history's copies are re-encrypted too, and the user's
+            // other devices take it from here.
+            state.vault.making_recovery_key(vault, |vault| {
+                nearby.new_recovery_key(state, vault, &master)
+            })
         })?;
-        // So did the keys the user's devices share.
-        nearby.presence_due();
+        // The key the user's devices share may be a new one too, and they are
+        // due to get it; this one follows once the user saved it.
+        nearby.recovery_renewed();
         // Every device slot went with the old key.
         if let Some(link) = device_unlock::load_link(state.vault.data_dir()) {
             device_unlock::disable(state.vault.data_dir(), &link)?;
@@ -606,10 +616,20 @@ pub async fn vault_unsaved_recovery_key(
     .await
 }
 
-/// The user confirmed the recovery key made last as saved.
+/// The user confirmed the recovery key made last as saved: their other
+/// devices get it now.
 #[tauri::command]
-pub async fn vault_recovery_key_saved(state: State<'_, Shared>) -> AppResult<()> {
-    blocking(&state, |state| state.vault.recovery_key_saved()).await
+pub async fn vault_recovery_key_saved(
+    state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
+) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
+    blocking(&state, move |state| {
+        state.vault.recovery_key_saved()?;
+        nearby.recovery_renewed();
+        Ok(())
+    })
+    .await
 }
 
 /// Saves the vault's preferences. A change that weakens its protection

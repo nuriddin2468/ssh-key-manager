@@ -51,7 +51,7 @@ use super::{
 use crate::config::SshConfig;
 use crate::known_hosts::KnownHosts;
 use crate::p2p::connection::Connection;
-use crate::p2p::protocol::{AUTO_SYNC, EntrySync, OWN_KEY, VaultDecisions};
+use crate::p2p::protocol::{AUTO_SYNC, EntrySync, OWN_KEY, VAULT_KEY, VaultDecisions};
 use crate::p2p::{Message, PeerKey, Session};
 use crate::sync::history::{self, Settled, SettledConflict, SyncRecord};
 use crate::sync::host_keys::{self, KeysDiffer, ServerKey};
@@ -65,7 +65,7 @@ use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
 };
-use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, learned_devices};
+use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, RecoveryTold, learned_devices};
 
 /// More deletions than this within [`DELETION_WINDOW`] from the user's
 /// other devices, all of them together, need the user's yes: a device
@@ -146,6 +146,11 @@ pub struct SyncState {
     /// with it; `None` until the first one since this version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_key: Option<OnKey>,
+    /// The recovery key that device's vault was under at the last sync with
+    /// it, as it told, or as a sync showed for a version that doesn't tell;
+    /// `None` until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<RecoveryTold>,
 }
 
 /// The key own devices share that another of them is on, as this device
@@ -288,6 +293,9 @@ pub struct Knows {
     /// Telling losses and renewing the key own devices share
     /// ([`super::losses`]).
     pub own_key: bool,
+    /// Telling of the recovery key, and copies of the vault encrypted for
+    /// the session ([`super::recovery`]).
+    pub recovery: bool,
 }
 
 impl Knows {
@@ -297,6 +305,7 @@ impl Knows {
         Self {
             auto: names(AUTO_SYNC),
             own_key: names(OWN_KEY),
+            recovery: names(OWN_KEY) && names(VAULT_KEY),
         }
     }
 }
@@ -584,14 +593,19 @@ fn begin(
 ) -> Result<Begun, PairingFailure> {
     // Losses and the shared key come first: with one of the user's devices
     // that may be lost, nothing else is said.
-    let on_key = losses::settle(session, side, peer, knows.own_key)?;
+    let (on_key, recovery) = losses::settle(session, side, peer, knows)?;
     let mut local = side.sync_load(peer)?;
     local.state.unasked = unasked(side);
     local.state.unattended = unattended(side);
     // The vault's items now, when its entries sync: their digest goes in
     // the manifest, and when both are alike no copy crosses.
     let items = match EntrySync::agreed(entries.mine, entries.theirs) {
-        Some(_) => Some(side.vault_items(&local.state.vault.pairs, shared)?),
+        Some(_) => {
+            if !knows.recovery && !same_recovery(side, &local.state)? {
+                return Err(PairingFailure::OldRecoveryKey);
+            }
+            Some(side.vault_items(&local.state.vault.pairs, shared)?)
+        }
         None => None,
     };
     let (mine, theirs) = swap_manifests(session, &local, items.as_ref())?;
@@ -600,8 +614,14 @@ fn begin(
     }
     let vault = match items {
         Some(items) if alike(&mine, &theirs) => VaultPart::Alike(items),
-        Some(_) => VaultPart::Plan(swap_vault(session, side, &local.state.vault)?),
+        Some(_) => VaultPart::Plan(swap_vault(session, side, &local.state.vault, knows)?),
         None => VaultPart::Off,
+    };
+    local.state.recovery = match &vault {
+        _ if knows.recovery => recovery,
+        // Its copy opened with this vault's recovery key.
+        VaultPart::Plan(_) => side.losses()?.recovery,
+        _ => local.state.recovery,
     };
     Ok(Begun {
         on_key,
@@ -610,6 +630,18 @@ fn begin(
         mine,
         theirs,
     })
+}
+
+/// Whether a device whose version doesn't tell of its recovery key is under
+/// this one's, for all this side knows from `state`.
+fn same_recovery(side: &impl Side, state: &SyncState) -> Result<bool, PairingFailure> {
+    let Some(theirs) = &state.recovery else {
+        return Ok(true);
+    };
+    Ok(side
+        .losses()?
+        .recovery
+        .is_none_or(|mine| mine.id == theirs.id))
 }
 
 fn talk(
@@ -1087,15 +1119,23 @@ fn remember_vault(
 /// Sends this side's copy of the vault and reads the other's (the side
 /// that connected first), then works out what to take from it. The side
 /// that didn't connect reads before it makes its own copy, so the other
-/// isn't left writing while it does; writes may take as long as a step.
+/// isn't left writing while it does; writes may take as long as a step. The
+/// copies are encrypted for the session when the other's version does that
+/// too, and with the recovery key of both otherwise.
 fn swap_vault(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     base: &VaultBase,
+    knows: Knows,
 ) -> Result<VaultPlan, PairingFailure> {
+    let key = session
+        .own_key()
+        .filter(|_| knows.recovery)
+        .map(|key| key.copy_secret(session.handshake_hash()));
+    let key = key.as_ref();
     let _ = session.stream().set_write_timeout(Some(STEP_TIMEOUT));
     let theirs = if session.is_initiator() {
-        let copy = side.vault_copy()?;
+        let copy = side.vault_copy(key)?;
         session.send_bytes(&copy, &mut |_, _| {}).map_err(broken)?;
         session
             .recv_bytes(MAX_DATABASE_SIZE, &mut |_, _| {})
@@ -1104,12 +1144,12 @@ fn swap_vault(
         let theirs = session
             .recv_bytes(MAX_DATABASE_SIZE, &mut |_, _| {})
             .map_err(broken)?;
-        let copy = side.vault_copy()?;
+        let copy = side.vault_copy(key)?;
         session.send_bytes(&copy, &mut |_, _| {}).map_err(broken)?;
         theirs
     };
     let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
-    side.vault_plan(&Zeroizing::new(theirs.to_vec()), base)
+    side.vault_plan(&Zeroizing::new(theirs.to_vec()), key, base)
 }
 
 /// What the users decided: on the side that connected, its user's choices

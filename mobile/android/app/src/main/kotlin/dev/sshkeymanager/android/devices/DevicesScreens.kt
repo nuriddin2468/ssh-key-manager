@@ -494,7 +494,7 @@ private fun DeviceWaits?.total(): Long = this?.let { it.changes.toLong() + it.co
 /**
  * What a device's row says under its name: that it came through a device
  * that is lost now, that it isn't on the key the user's devices share since
- * one was lost, what waits for the user, then what automatic syncs with it say (the core says it only while the switch
+ * one was lost, or on their new recovery key, what waits for the user, then what automatic syncs with it say (the core says it only while the switch
  * is on, and a failure only while the device is here). Words, never colour
  * alone; the icons repeat them.
  */
@@ -505,6 +505,7 @@ private fun DeviceNotes(device: MyDevice, here: Boolean) {
         KeyNote.BEHIND ->
             RowNote(Icons.Filled.Info, stringResource(if (here) R.string.devices_key_behind_here else R.string.devices_key_behind))
         KeyNote.OLD -> RowNote(Icons.Filled.Info, stringResource(R.string.devices_key_old))
+        KeyNote.RECOVERY -> RowNote(Icons.Filled.Info, stringResource(R.string.devices_key_recovery))
         null -> {}
     }
     val waits = device.waits.total()
@@ -532,7 +533,7 @@ private fun autoReason(reason: Failure): Int =
         Failure.NOT_REACHED -> R.string.devices_auto_reason_unreachable
         Failure.TIMED_OUT -> R.string.devices_auto_reason_timed_out
         Failure.PEER_LEFT, Failure.BROKEN -> R.string.devices_auto_reason_broken
-        Failure.VERSION, Failure.UNSUPPORTED -> R.string.devices_auto_reason_version
+        Failure.VERSION, Failure.UNSUPPORTED, Failure.OLD_RECOVERY_KEY -> R.string.devices_auto_reason_version
         Failure.VAULT_LOCKED -> R.string.devices_auto_reason_locked
         else -> R.string.devices_auto_reason_other
     }
@@ -920,6 +921,7 @@ fun syncFailureText(reason: Failure): Int =
         Failure.NOT_OWN -> R.string.sync_failure_not_own
         Failure.LOSS_ASKED -> R.string.sync_failure_loss_asked
         Failure.PEER_LOSS_ASKED -> R.string.sync_failure_peer_loss_asked
+        Failure.OLD_RECOVERY_KEY -> R.string.sync_failure_old_recovery_key
     }
 
 /** None added, changed or removed. */

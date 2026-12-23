@@ -47,6 +47,8 @@ export const nearbyKeys = {
   removed: ['nearby', 'devices', 'removed'] as const,
   /** Under `devices` too: marking one lost may say that it has the folder. */
   vaultFolder: ['nearby', 'devices', 'vaultFolder'] as const,
+  /** Under `devices` too: a sync may bring a new recovery key. */
+  recovery: ['nearby', 'devices', 'recovery'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
   history: ['nearby', 'history'] as const,
   record: (id: string) => ['nearby', 'history', id] as const,
@@ -125,6 +127,16 @@ export function useLossQuestions() {
   return useQuery({
     queryKey: nearbyKeys.losses,
     queryFn: api.nearbyLossQuestions,
+    enabled: unlocked,
+  });
+}
+
+/** What there is to say of a recovery key made on another of the user's devices. */
+export function useRecoveryNews() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.recovery,
+    queryFn: api.nearbyRecoveryNews,
     enabled: unlocked,
   });
 }

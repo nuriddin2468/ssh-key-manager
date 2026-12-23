@@ -1,0 +1,6 @@
+{
+  "kind": "improved",
+  "en": "A new recovery key now reaches your other devices when they sync. Each one switches to it once you enter the master password there; until then its old key still works. Update the app on all of them first.",
+  "ru": "Новый ключ восстановления теперь получают и другие ваши устройства при синхронизации. Каждое перейдёт на него, когда вы введёте там мастер-пароль; до этого на нём действует старый ключ. Сначала обновите приложение на всех устройствах.",
+  "uz": "Yangi tiklash kalitini endi boshqa qurilmalaringiz ham sinxronlashda oladi. Har biri unda asosiy parolni kiritganingizda unga oʻtadi; ungacha unda eski kalit ishlaydi. Avval ilovani barcha qurilmalaringizda yangilang."
+}

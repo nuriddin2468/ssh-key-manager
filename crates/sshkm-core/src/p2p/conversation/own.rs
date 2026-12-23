@@ -109,8 +109,8 @@ fn give(
 }
 
 /// Notes that `peer` got this side's vault, and with it the key own devices
-/// share now, as far as it can: until their first sync it would look like
-/// one that missed the key.
+/// share now and the recovery key, as far as it can: until their first sync
+/// it would look like one that missed them.
 fn note_key(side: &impl Side, peer: PeerKey) {
     let Some(VaultHere::Open(keys)) = side.vault() else {
         return;
@@ -120,6 +120,7 @@ fn note_key(side: &impl Side, peer: PeerKey) {
     {
         let state = SyncState {
             own_key: Some(OnKey::new(key.name())),
+            recovery: side.losses().ok().and_then(|told| told.recovery),
             ..local.state
         };
         let _ = side.sync_keep(peer, &state);

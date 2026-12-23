@@ -802,11 +802,42 @@ fn a_new_recovery_key_reencrypts_the_copies() {
     .unwrap();
     let old = b.vault.share_secret();
     b.vault
-        .new_recovery_key_with(&s("master"), &b.backups, Some(&data))
+        .new_recovery_key_with(
+            &s("master"),
+            crate::vault::KeptCopies {
+                backup_dir: &b.backups,
+                data_dir: Some(&data),
+                synced_folder: false,
+            },
+            crate::vault::RecoveryMaking::default(),
+        )
         .unwrap();
     let bytes = history::read_copy(&data, &record).unwrap();
     assert!(crate::vault::parse_database(&bytes, &old).is_err());
     let copy = b.vault.open_undo_copy(&bytes).unwrap();
+    assert_eq!(copy.db.iter_all_entries().count(), 3);
+}
+
+/// The other computer with the folder made it: this one's history, in its own
+/// data folder, is still under the key before.
+#[test]
+fn a_new_recovery_key_made_elsewhere_leaves_the_copies_open() {
+    let (_dir, _a, mut b, history, _) = a_sync_with_every_kind_of_change();
+    let paths = b.vault.paths().clone();
+    let kept = crate::vault::KeptCopies {
+        backup_dir: &b.backups,
+        data_dir: None,
+        synced_folder: true,
+    };
+    Vault::unlock(&paths, &s("master"))
+        .unwrap()
+        .new_recovery_key_with(&s("master"), kept, crate::vault::RecoveryMaking::default())
+        .unwrap();
+    b.vault = Vault::unlock(&paths, &s("master")).unwrap();
+    let copy = b
+        .vault
+        .open_undo_copy(history.copy.as_ref().unwrap())
+        .unwrap();
     assert_eq!(copy.db.iter_all_entries().count(), 3);
 }
 

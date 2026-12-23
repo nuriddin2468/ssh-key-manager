@@ -54,6 +54,15 @@ impl Vault {
     /// [`super::LOCAL`], and without removal records older than
     /// [`KEEP_REMOVED_MS`].
     pub fn sync_copy(&self) -> Result<Zeroizing<Vec<u8>>> {
+        self.sync_copy_under(None)
+    }
+
+    /// [`Self::sync_copy`], encrypted with `key` if there is one: for a
+    /// device that may be under another recovery key
+    /// ([`OwnKey::copy_secret`]).
+    ///
+    /// [`OwnKey::copy_secret`]: crate::p2p::own::OwnKey::copy_secret
+    pub fn sync_copy_under(&self, key: Option<&SecretString>) -> Result<Zeroizing<Vec<u8>>> {
         let local = local_set(&self.db);
         let mut db = self.db.clone();
         strip(&mut db);
@@ -72,7 +81,7 @@ impl Vault {
                 },
             );
         }
-        Ok(Zeroizing::new(serialize(&db, &self.secret)?))
+        Ok(Zeroizing::new(serialize(&db, key.unwrap_or(&self.secret))?))
     }
 
     /// Opens a copy another of the user's devices sent: it must be this
@@ -82,7 +91,19 @@ impl Vault {
     /// ([`read_bounded`]). Times ahead of this clock count as now, and each
     /// entry keeps only its newest [`MAX_VERSIONS`] earlier versions.
     pub fn open_sync_copy(&self, bytes: &[u8]) -> Result<PeerVault> {
-        let mut db = read_bounded(bytes, &self.secret).map_err(|error| match error {
+        self.open_sync_copy_under(bytes, None)
+    }
+
+    /// [`Self::open_sync_copy`] for one made with
+    /// [`Self::sync_copy_under`] the same `key`. That it is this vault, the
+    /// session has shown then, and its root.
+    pub fn open_sync_copy_under(
+        &self,
+        bytes: &[u8],
+        key: Option<&SecretString>,
+    ) -> Result<PeerVault> {
+        let secret = key.unwrap_or(&self.secret);
+        let mut db = read_bounded(bytes, secret).map_err(|error| match error {
             Error::WrongPassphrase => Error::invalid("another vault"),
             other => other,
         })?;

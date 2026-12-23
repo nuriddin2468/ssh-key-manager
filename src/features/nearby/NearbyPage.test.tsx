@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   nearbyVaultCloud: vi.fn(),
   nearbyHistory: vi.fn(),
   nearbyLostDevices: vi.fn(),
+  nearbyRecoveryNews: vi.fn(),
   nearbyRemovedDevices: vi.fn(),
   nearbyPair: vi.fn(),
   nearbyAddDevice: vi.fn(),

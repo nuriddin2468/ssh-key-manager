@@ -73,6 +73,10 @@ pub const AUTO_SYNC: &str = "auto-sync/1";
 /// It tells of devices marked lost before a sync, and hands on the key own
 /// devices share once it is renewed ([`super::conversation::losses`]).
 pub const OWN_KEY: &str = "own-key/1";
+/// It tells which recovery key its vault is under and hands on a new one,
+/// and it encrypts the copies of the vault for the session
+/// ([`super::conversation::recovery`]).
+pub const VAULT_KEY: &str = "vault-key/1";
 /// What this version can do beyond version 1, as its `Hello` says.
 pub const FEATURES: &[&str] = &[
     CHAT,
@@ -81,6 +85,7 @@ pub const FEATURES: &[&str] = &[
     ENV_CODE_VARS,
     AUTO_SYNC,
     OWN_KEY,
+    VAULT_KEY,
 ];
 
 /// [`FEATURES`], as a `Hello` carries them.
@@ -152,6 +157,12 @@ pub enum Message {
     OwnKey {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seed: Option<SecretText>,
+    },
+    /// The recovery key the sender told of, for a receiver that takes it;
+    /// none when it has another by now.
+    RecoveryKey {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<SecretText>,
     },
     /// What the sender has to sync.
     Manifest { manifest: Manifest },
@@ -1357,7 +1368,7 @@ mod tests {
         let json = serde_json::to_string(&hello).unwrap();
         assert_eq!(
             json,
-            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1","auto-sync/1","own-key/1"]}"#
+            r#"{"type":"hello","version":1,"name":"MacBook","known":true,"features":["chat/1","personal-env/1","server-password/1","env-code-vars/1","auto-sync/1","own-key/1","vault-key/1"]}"#
         );
         assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), hello);
         // An older version reads it as it always did, and its Hello has none.
@@ -1393,7 +1404,7 @@ mod tests {
     fn what_is_said_of_losses_and_the_shared_key_travels() {
         use std::collections::BTreeSet;
 
-        use crate::vault::{DeviceRecord, KeyTold};
+        use crate::vault::{DeviceRecord, KeyTold, RecoveryTold};
 
         let told = Told {
             key: Some(KeyTold {
@@ -1405,10 +1416,16 @@ mod tests {
                 record: "{}".into(),
             }],
             keeps: true,
+            recovery: Some(RecoveryTold {
+                id: "0a".into(),
+                after: BTreeSet::from(["d1".to_owned()]),
+                made: 2,
+                ..RecoveryTold::default()
+            }),
         };
         let heard = Heard {
             asks: true,
-            takes: false,
+            ..Heard::default()
         };
         for message in [
             Message::Lost { told },
@@ -1420,6 +1437,10 @@ mod tests {
                 seed: Some(SecretText::new("c2VlZA==")),
             },
             Message::OwnKey { seed: None },
+            Message::RecoveryKey {
+                key: Some(SecretText::new("7K3M")),
+            },
+            Message::RecoveryKey { key: None },
         ] {
             let json = serde_json::to_string(&message).unwrap();
             assert_eq!(serde_json::from_str::<Message>(&json).unwrap(), message);
@@ -1429,6 +1450,10 @@ mod tests {
             seed: Some(SecretText::new("c2VlZA==")),
         };
         assert!(!format!("{message:?}").contains("c2VlZA"));
+        let message = Message::RecoveryKey {
+            key: Some(SecretText::new("7K3M")),
+        };
+        assert!(!format!("{message:?}").contains("7K3M"));
         // Nothing said is nothing heard of.
         let none = r#"{"type":"heard","heard":{}}"#;
         assert_eq!(

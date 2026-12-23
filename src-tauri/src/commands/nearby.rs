@@ -15,6 +15,7 @@ use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::history::{HistoryItem, RecordView, UndoChoices, UndoDone, UndoPreview};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
+use crate::nearby::recovery::RecoveryNews;
 use crate::nearby::{
     GetApp, InviteCode, LostKeys, MyDevice, MyLostDevice, Nearby, NearbyStatus, RemovedDevice,
     SharedNearby, VaultFolder,
@@ -293,6 +294,29 @@ pub async fn nearby_answer_loss(
         nearby.answer_loss(&device, &by, answer, shared, master.as_ref())
     })
     .await
+}
+
+/// What there is to say of a recovery key made on another of the user's
+/// devices.
+#[tauri::command]
+pub async fn nearby_recovery_news(nearby: State<'_, SharedNearby>) -> AppResult<RecoveryNews> {
+    on_nearby(&nearby, |nearby| nearby.recovery_news()).await
+}
+
+/// The user has read that the vault went over to another recovery key.
+#[tauri::command]
+pub async fn nearby_recovery_read(nearby: State<'_, SharedNearby>) -> AppResult<()> {
+    on_nearby(&nearby, |nearby| nearby.recovery_read()).await
+}
+
+/// Puts the vault under the recovery key that waits, after the `master`
+/// password.
+#[tauri::command]
+pub async fn nearby_use_recovery_key(
+    nearby: State<'_, SharedNearby>,
+    master: SecretString,
+) -> AppResult<()> {
+    on_nearby(&nearby, move |nearby| nearby.use_recovery_key(&master)).await
 }
 
 /// The devices marked lost whose SSH keys this computer hasn't dealt with.

@@ -11,6 +11,10 @@
 //!   fingerprint can produce ([`bound_device_key`]). A vault in a synced folder
 //!   can have several.
 //!
+//! There is one password slot, but while the vault goes over to a new recovery
+//! key: then a second one holds the new secret, under the same master
+//! password, so it opens the database whichever of the two it is under.
+//!
 //! Losing this file loses no data: the recovery key opens the database alone.
 
 use std::path::Path;
@@ -31,6 +35,9 @@ use crate::{Error, Result, fsutil};
 const FORMAT: &str = "sshkm-vault-keys";
 const VERSION: u32 = 1;
 const MAX_SIZE: u64 = 64 * 1024;
+/// Most password slots tried: the file may come from anywhere, and each
+/// costs a key derivation.
+const MAX_PASSWORDS: usize = 2;
 
 /// Argon2id cost for the master password: 128 MiB, 3 passes, 4 lanes —
 /// a fraction of a second on a current laptop.
@@ -79,7 +86,7 @@ struct Kdf {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Sealed {
+pub(crate) struct Sealed {
     nonce: String,
     ciphertext: String,
 }
@@ -194,34 +201,57 @@ impl KeySlots {
         secret: &SecretString,
         master: &SecretString,
     ) -> Result<()> {
-        let mut salt = [0u8; 16];
-        OsRng.fill_bytes(&mut salt);
-        let kdf = Kdf {
-            algorithm: "argon2id".into(),
-            memory_kib,
-            iterations,
-            parallelism,
-            salt: Base64::encode_string(&salt),
-        };
-        let key = derive(master, &kdf)?;
-        let sealed = seal(&key, secret, b"password")?;
+        let slot = password_slot((memory_kib, iterations, parallelism), secret, master)?;
         self.slots.retain(|s| !matches!(s, Slot::Password { .. }));
-        self.slots.push(Slot::Password { kdf, sealed });
+        self.slots.push(slot);
         Ok(())
+    }
+
+    /// Adds a password slot for `master` that holds `secret`, after the one
+    /// there is: for a vault about to go over to that secret.
+    pub(crate) fn add_password(
+        &mut self,
+        secret: &SecretString,
+        master: &SecretString,
+    ) -> Result<()> {
+        self.slots.push(password_slot(KDF_COST, secret, master)?);
+        Ok(())
+    }
+
+    /// Whether there is more than one password slot: a change of the
+    /// recovery key was cut short.
+    pub(crate) fn two_passwords(&self) -> bool {
+        self.passwords().nth(1).is_some()
     }
 
     /// The vault secret, or [`Error::WrongPassphrase`].
     pub(crate) fn open_password(&self, master: &SecretString) -> Result<SecretString> {
-        let (kdf, sealed) = self
-            .slots
-            .iter()
-            .find_map(|s| match s {
-                Slot::Password { kdf, sealed } => Some((kdf, sealed)),
-                Slot::Device { .. } => None,
-            })
-            .ok_or_else(|| Error::NotFound("master password slot".into()))?;
-        let key = derive(master, kdf)?;
-        open(&key, sealed, b"password")
+        Ok(self.open_passwords(master)?.swap_remove(0))
+    }
+
+    /// The secrets that `master` opens, at least one, the earlier first: two
+    /// only when a change of the recovery key was cut short. Fails with
+    /// [`Error::WrongPassphrase`] when it opens none.
+    pub(crate) fn open_passwords(&self, master: &SecretString) -> Result<Vec<SecretString>> {
+        let mut opened = Vec::new();
+        let mut failed = None;
+        for (kdf, sealed) in self.passwords().take(MAX_PASSWORDS) {
+            match derive(master, kdf).and_then(|key| open(&key, sealed, b"password")) {
+                Ok(secret) => opened.push(secret),
+                Err(error) => failed = failed.or(Some(error)),
+            }
+        }
+        if opened.is_empty() {
+            return Err(failed.unwrap_or_else(|| Error::NotFound("master password slot".into())));
+        }
+        Ok(opened)
+    }
+
+    fn passwords(&self) -> impl Iterator<Item = (&Kdf, &Sealed)> {
+        self.slots.iter().filter_map(|s| match s {
+            Slot::Password { kdf, sealed } => Some((kdf, sealed)),
+            Slot::Device { .. } => None,
+        })
     }
 
     /// Adds a device slot and returns its id and new random key, to be kept
@@ -272,6 +302,27 @@ impl KeySlots {
     pub(crate) fn remove_all_devices(&mut self) {
         self.slots.retain(|s| !matches!(s, Slot::Device { .. }));
     }
+}
+
+/// A password slot with a key derived from `master` at a cost of its own
+/// (memory in KiB, passes, lanes).
+fn password_slot(
+    (memory_kib, iterations, parallelism): (u32, u32, u32),
+    secret: &SecretString,
+    master: &SecretString,
+) -> Result<Slot> {
+    let mut salt = [0u8; 16];
+    OsRng.fill_bytes(&mut salt);
+    let kdf = Kdf {
+        algorithm: "argon2id".into(),
+        memory_kib,
+        iterations,
+        parallelism,
+        salt: Base64::encode_string(&salt),
+    };
+    let key = derive(master, &kdf)?;
+    let sealed = seal(&key, secret, b"password")?;
+    Ok(Slot::Password { kdf, sealed })
 }
 
 /// SHA-256 of the key slots file as it is on disk now; `None` when there is
@@ -353,7 +404,8 @@ fn derive(master: &SecretString, kdf: &Kdf) -> Result<Zeroizing<[u8; 32]>> {
     Ok(key)
 }
 
-fn seal(key: &[u8; 32], secret: &SecretString, purpose: &[u8]) -> Result<Sealed> {
+/// Encrypts `secret` under `key`, for `purpose` only.
+pub(crate) fn seal(key: &[u8; 32], secret: &SecretString, purpose: &[u8]) -> Result<Sealed> {
     let cipher = XChaCha20Poly1305::new(key.into());
     let mut nonce = [0u8; 24];
     OsRng.fill_bytes(&mut nonce);
@@ -372,7 +424,8 @@ fn seal(key: &[u8; 32], secret: &SecretString, purpose: &[u8]) -> Result<Sealed>
     })
 }
 
-fn open(key: &[u8; 32], sealed: &Sealed, purpose: &[u8]) -> Result<SecretString> {
+/// What [`seal`] encrypted, or [`Error::WrongPassphrase`].
+pub(crate) fn open(key: &[u8; 32], sealed: &Sealed, purpose: &[u8]) -> Result<SecretString> {
     let cipher = XChaCha20Poly1305::new(key.into());
     let nonce: [u8; 24] = decode(&sealed.nonce)?
         .try_into()
@@ -543,5 +596,28 @@ mod tests {
         assert!(loaded.open_password(&SecretString::from("b")).is_ok());
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(!text.contains("ABCD"));
+    }
+
+    #[test]
+    fn while_the_secret_changes_the_password_opens_both() {
+        let master = SecretString::from("a");
+        let next = SecretString::from("WXYZ-1234");
+        let mut slots = KeySlots::new();
+        slots.set_password(&secret(), &master).unwrap();
+        assert!(!slots.two_passwords());
+        slots.add_password(&next, &master).unwrap();
+        assert!(slots.two_passwords());
+        let opened = |slots: &KeySlots| -> Vec<String> {
+            let opened = slots.open_passwords(&master).unwrap();
+            opened.iter().map(|s| s.expose_secret().into()).collect()
+        };
+        assert_eq!(opened(&slots), ["ABCD-EFGH", "WXYZ-1234"]);
+        let wrong = slots.open_passwords(&SecretString::from("b")).unwrap_err();
+        assert!(matches!(wrong, Error::WrongPassphrase));
+        // A planted third one is never tried.
+        slots.add_password(&next, &master).unwrap();
+        assert_eq!(opened(&slots).len(), 2);
+        slots.set_password(&next, &master).unwrap();
+        assert_eq!(opened(&slots), ["WXYZ-1234"]);
     }
 }

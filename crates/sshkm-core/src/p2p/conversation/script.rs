@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use secrecy::ExposeSecret;
+use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -33,7 +33,7 @@ use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use crate::vault::{ContactRecord, DeviceRecord, KeyTold};
+use crate::vault::{ContactRecord, DeviceRecord, KeyTold, RecoveryTold};
 
 /// The vault a script has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,9 @@ pub enum Vault {
     /// yet.
     Open(&'static str),
 }
+
+/// What a script seals a waiting recovery key with.
+pub const SEAL: [u8; 32] = [9; 32];
 
 /// The file a script without a real vault gives a new device.
 pub const VAULT_FILE: &[u8] = b"the vault file";
@@ -248,7 +251,6 @@ impl Script {
     /// A computer with a real vault (the key own devices share, and a
     /// login `Mail`) in a folder of its own, to give a new device.
     pub fn giving(name: &'static str) -> Self {
-        use crate::SecretString;
         use crate::vault::{EntryInput, VaultPaths};
 
         let folder = tempfile::tempdir().unwrap();
@@ -606,17 +608,22 @@ impl SyncStore for Script {
         Ok(self.sync_state.lock().unwrap().unattended.clone())
     }
 
-    fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+    fn vault_copy(&self, key: Option<&SecretString>) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
         *self.vault_copies.lock().unwrap() += 1;
         self.real_vault()
-            .sync_copy()
+            .sync_copy_under(key)
             .map_err(|_| PairingFailure::NotSaved)
     }
 
-    fn vault_plan(&self, copy: &[u8], base: &VaultBase) -> Result<VaultPlan, PairingFailure> {
+    fn vault_plan(
+        &self,
+        copy: &[u8],
+        key: Option<&SecretString>,
+        base: &VaultBase,
+    ) -> Result<VaultPlan, PairingFailure> {
         let vault = self.real_vault();
         let peer = vault
-            .open_sync_copy(copy)
+            .open_sync_copy_under(copy, key)
             .map_err(|_| PairingFailure::Broken)?;
         let plan = vault.plan_sync(&peer, base, &self.vault_hasher());
         *self.peer_vault.lock().unwrap() = Some(peer);
@@ -709,6 +716,28 @@ impl SyncStore for Script {
     ) -> Result<(), PairingFailure> {
         let here = self.losses_here().ok_or(PairingFailure::Broken)?;
         here.take(&mut self.real_vault(), &peer, told, seed)
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn give_recovery_key(
+        &self,
+        peer: PeerKey,
+        on: &str,
+        id: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        let here = self.losses_here().ok_or(PairingFailure::Broken)?;
+        here.give_recovery(&self.real_vault(), &peer, on, id)
+            .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_recovery_key(
+        &self,
+        peer: PeerKey,
+        told: &RecoveryTold,
+        key: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        let here = self.losses_here().ok_or(PairingFailure::Broken)?;
+        here.take_recovery(&self.real_vault(), &peer, told, key, &SEAL)
             .map_err(|_| PairingFailure::NotSaved)
     }
 

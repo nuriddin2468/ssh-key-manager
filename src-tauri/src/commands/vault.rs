@@ -82,10 +82,16 @@ pub async fn vault_create(state: State<'_, Shared>, master: SecretString) -> App
 }
 
 #[tauri::command]
-pub async fn vault_unlock(state: State<'_, Shared>, master: SecretString) -> AppResult<()> {
+pub async fn vault_unlock(
+    state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
+    master: SecretString,
+) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         let mut vault = Vault::unlock(&state.vault.paths(), &master)?;
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
+        nearby.after_master(state, &mut vault, &master);
         state.vault.set_unlocked(vault);
         Ok(())
     })
@@ -228,9 +234,11 @@ fn turn_off_words(kind: Option<BiometricKind>) -> (Localized, Localized) {
 #[tauri::command]
 pub async fn vault_recover(
     state: State<'_, Shared>,
+    nearby: State<'_, crate::nearby::SharedNearby>,
     recovery_key: SecretString,
     new_master: SecretString,
 ) -> AppResult<()> {
+    let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         let mut vault = Vault::recover(&state.vault.paths(), &recovery_key, &new_master)?;
         // Whoever typed the recovery key has it saved.
@@ -238,6 +246,7 @@ pub async fn vault_recover(
             log::warn!("vault: the note of an unsaved recovery key stays: {error}");
         }
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
+        nearby.after_master(state, &mut vault, &new_master);
         state.vault.set_unlocked(vault);
         Ok(())
     })
@@ -532,17 +541,15 @@ pub async fn vault_new_recovery_key(
         // the old secret and kept after would stay readable with it.
         let _hold = nearby.hold(crate::nearby::Busy::RecoveryKey)?;
         let key = state.vault.with(&app, |vault| {
-            // The sync history's copies are re-encrypted too.
-            let key = vault.new_recovery_key_with(
-                &master,
-                &state.backup_dir,
-                Some(state.vault.data_dir()),
-            )?;
+            // The sync history's copies are re-encrypted too, and the user's
+            // other devices take it from here.
+            let key = nearby.new_recovery_key(state, vault, &master)?;
             state.vault.recovery_key_unsaved(vault);
             Ok(key)
         })?;
-        // So did the keys the user's devices share.
-        nearby.presence_due();
+        // So may have the key the user's devices share, and they are due to
+        // hear of this one.
+        nearby.recovery_renewed();
         // Every device slot went with the old key.
         if let Some(link) = device_unlock::load_link(state.vault.data_dir()) {
             device_unlock::disable(state.vault.data_dir(), &link)?;

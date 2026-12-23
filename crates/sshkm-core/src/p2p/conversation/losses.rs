@@ -28,15 +28,15 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::store::{self, KnownDevices};
-use super::sync::{OnKey, swap};
-use super::{PairingFailure, Side, broken};
+use super::sync::{Knows, OnKey, SyncState, swap};
+use super::{PairingFailure, Side, broken, recovery};
 use crate::p2p::connection::Connection;
 use crate::p2p::own::{SEED_LEN, Seed};
 use crate::p2p::protocol::SecretText;
 use crate::p2p::{Message, PeerKey, Session};
 use crate::vault::{
-    DeviceKind, DeviceRecord, KeyStep, KeyTold, LostDevice, MAX_RECORDS, OwnDevice, UserAdded,
-    Vault, check_records, lost_records, without_removals,
+    DeviceKind, DeviceRecord, KeyStep, KeyTold, LostDevice, MAX_RECORDS, OwnDevice, RecoveryTold,
+    UserAdded, Vault, check_records, lost_records, without_removals,
 };
 use crate::{Error, Result};
 
@@ -60,6 +60,9 @@ pub struct Told {
     /// It stays on that key: its vault is in a cloud folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keeps: bool,
+    /// The recovery key its vault is under ([`super::recovery`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery: Option<RecoveryTold>,
 }
 
 /// What a device makes of what it was told.
@@ -72,36 +75,43 @@ pub struct Heard {
     /// It takes the other's key.
     #[serde(default)]
     pub takes: bool,
+    /// It takes the other's recovery key.
+    #[serde(default)]
+    pub takes_recovery: bool,
 }
 
 /// Tells what each side knows of losses, before a sync with `peer`, and
-/// hands on the key: returns the one `peer` can be met under next.
-/// `knows`: its version does this too.
+/// hands on the keys: returns the shared one `peer` can be met under next,
+/// and the recovery key it is under, if it tells and may take another. `knows`: what its version
+/// does of this too.
 pub(super) fn settle(
     session: &mut Session<impl Connection>,
     side: &impl Side,
     peer: PeerKey,
-    knows: bool,
-) -> std::result::Result<OnKey, PairingFailure> {
+    knows: Knows,
+) -> std::result::Result<(OnKey, Option<RecoveryTold>), PairingFailure> {
     let under = session.own_key().ok_or(PairingFailure::NotOwn)?.name();
-    let mut under = OnKey {
+    let under = OnKey {
         name: under,
-        renews: knows,
+        renews: knows.own_key,
         keeps: None,
     };
-    if !knows {
+    if !knows.own_key {
         // It can't tell of losses here, but a question may be open about it.
         return if side.hear_losses(peer, &Told::default())?.asks {
             Err(PairingFailure::LossAsked)
         } else {
-            Ok(under)
+            Ok((under, None))
         };
     }
     let mine = side.losses()?;
-    let my_key = mine.key.clone();
-    let Message::Lost { told: theirs } = swap(session, &Message::Lost { told: mine })? else {
+    let sent = Message::Lost { told: mine.clone() };
+    let Message::Lost { told: mut theirs } = swap(session, &sent)? else {
         return Err(PairingFailure::Broken);
     };
+    if !knows.recovery {
+        theirs.recovery = None;
+    }
     check_records(&theirs.lost).map_err(|_| PairingFailure::Broken)?;
     let heard = side.hear_losses(peer, &theirs)?;
     let Message::Heard { heard: there } = swap(session, &Message::Heard { heard })? else {
@@ -113,8 +123,42 @@ pub(super) fn settle(
     if there.asks {
         return Err(PairingFailure::PeerLossAsked);
     }
+    let on = share(
+        session,
+        side,
+        peer,
+        under,
+        ((mine.key, heard.takes), (&theirs, there.takes)),
+    )?;
+    if let (Some(mine), Some(theirs)) = (&mine.recovery, &theirs.recovery) {
+        recovery::hand_over(
+            session,
+            side,
+            peer,
+            &on,
+            (mine, heard.takes_recovery),
+            (theirs, there.takes_recovery),
+        )?;
+    }
+    // One that keeps its key isn't behind another: it never takes one.
+    let recovery = theirs.recovery.filter(|_| !theirs.keeps);
+    Ok((on, recovery))
+}
+
+/// Hands on the key own devices share, if one side takes the other's:
+/// returns the one `peer` can be met under next, `under` the session's
+/// otherwise. `mine` is this side's key and whether it takes the other's;
+/// `theirs`, what the other told, and the same.
+fn share(
+    session: &mut Session<impl Connection>,
+    side: &impl Side,
+    peer: PeerKey,
+    mut under: OnKey,
+    (mine, theirs): ((Option<KeyTold>, bool), (&Told, bool)),
+) -> std::result::Result<OnKey, PairingFailure> {
     let on = |key: &KeyTold| OnKey::new(key.name.clone());
-    match (heard.takes, there.takes, theirs.key, my_key) {
+    let ((my_key, takes), (theirs, gives)) = (mine, theirs);
+    match (takes, gives, &theirs.key, my_key) {
         (false, false, Some(key), Some(mine)) if key.name == mine.name => Ok(on(&mine)),
         (false, false, _, Some(mine)) => {
             let knows_of = |device: &String| theirs.lost.iter().any(|record| record.key == *device);
@@ -144,13 +188,13 @@ pub(super) fn settle(
                     .map_err(broken)?;
                 return Ok(under);
             };
-            let taken = side.take_own_key(peer, &theirs, &seed);
+            let kept = side.take_own_key(peer, theirs, &seed);
             session
                 .send(&Message::Received {
-                    saved: taken.is_ok(),
+                    saved: kept.is_ok(),
                 })
                 .map_err(broken)?;
-            taken.map(|()| on(&theirs))
+            kept.map(|()| on(theirs))
         }
         _ => Err(PairingFailure::Broken),
     }
@@ -343,6 +387,40 @@ pub enum KeyNote {
     Behind,
     /// Its version of the app can't take it.
     Old,
+    /// Its vault is still under the recovery key from before this one's: its
+    /// master password wasn't typed there since.
+    Recovery,
+}
+
+/// The keys this device has, to tell which of the user's others hasn't.
+#[derive(Debug, Clone)]
+pub struct KeysHere {
+    shared: Option<KeyTold>,
+    recovery: RecoveryTold,
+    lost: BTreeSet<String>,
+}
+
+impl KeysHere {
+    pub fn of(vault: &Vault) -> Self {
+        Self {
+            shared: vault.own_key_told(),
+            recovery: vault.recovery_told(),
+            lost: vault.confirmed_lost(),
+        }
+    }
+
+    /// What to say of the device whose last sync left `state`. Of the
+    /// recovery key only once it has the shared one, which goes first.
+    pub fn note(&self, state: &SyncState) -> Option<KeyNote> {
+        KeyNote::of(self.shared.as_ref(), state.own_key.as_ref()).or_else(|| {
+            let behind = |on| self.recovery.beats(on, &self.lost);
+            state
+                .recovery
+                .as_ref()
+                .is_some_and(behind)
+                .then_some(KeyNote::Recovery)
+        })
+    }
 }
 
 impl KeyNote {
@@ -385,10 +463,17 @@ pub struct Hearing {
 impl Here<'_> {
     /// What this device tells the others.
     pub fn told(&self, vault: &Vault) -> Told {
+        let mut recovery = vault.recovery_told();
+        if !self.renews {
+            // A lost device with the same folder may have it, whenever it was
+            // made.
+            recovery.after.clear();
+        }
         Told {
             key: vault.own_key_told(),
             lost: lost_records(&vault.device_records()),
             keeps: !self.renews,
+            recovery: Some(recovery),
         }
     }
 
@@ -433,14 +518,31 @@ impl Here<'_> {
         if !takes {
             changed |= self.renew_overdue(vault)?;
         }
+        let takes_recovery = !asks
+            && told
+                .recovery
+                .as_ref()
+                .is_some_and(|recovery| self.takes_recovery(vault, recovery));
         Ok(Hearing {
-            heard: Heard { asks, takes },
+            heard: Heard {
+                asks,
+                takes,
+                takes_recovery,
+            },
             changed,
             asked: questions
                 .into_iter()
                 .filter(|question| !open.contains(&question.device.key))
                 .collect(),
         })
+    }
+
+    /// Whether this user has to answer first about `device`, or about one it
+    /// says is lost.
+    pub(super) fn asked_about(&self, vault: &Vault, device: &str) -> bool {
+        self.questions(vault)
+            .iter()
+            .any(|question| question.device.key == device || question.by.key == device)
     }
 
     /// The questions open now.
@@ -608,7 +710,7 @@ impl Here<'_> {
     }
 
     /// The shared key each of the user's other devices was last on.
-    fn keys_on(&self, vault: &Vault) -> Vec<Option<String>> {
+    pub(super) fn keys_on(&self, vault: &Vault) -> Vec<Option<String>> {
         store::keys_on(self.data_dir, &vault.own_devices(), &self.me)
     }
 }
@@ -672,4 +774,4 @@ pub fn came_through(known: &KnownDevices, lost: &BTreeSet<String>, key: &str) ->
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

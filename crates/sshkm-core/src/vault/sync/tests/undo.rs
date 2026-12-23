@@ -802,7 +802,15 @@ fn a_new_recovery_key_reencrypts_the_copies() {
     .unwrap();
     let old = b.vault.share_secret();
     b.vault
-        .new_recovery_key_with(&s("master"), &b.backups, Some(&data))
+        .new_recovery_key_with(
+            &s("master"),
+            crate::vault::KeptCopies {
+                backup_dir: &b.backups,
+                data_dir: Some(&data),
+            },
+            None,
+            &[],
+        )
         .unwrap();
     let bytes = history::read_copy(&data, &record).unwrap();
     assert!(crate::vault::parse_database(&bytes, &old).is_err());

@@ -4,4 +4,4 @@
  * Why one of the user's devices isn't on the key they share since one of
  * them was marked lost.
  */
-export type KeyNote = "behind" | "old";
+export type KeyNote = "behind" | "old" | "recovery";

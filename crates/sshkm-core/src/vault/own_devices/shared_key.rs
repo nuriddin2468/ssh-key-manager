@@ -340,8 +340,8 @@ impl Vault {
         Ok(true)
     }
 
-    /// `device` is one of the user's now, maybe marked lost before: the
-    /// current key wasn't made without it any more.
+    /// `device` is one of the user's now ([`Self::found`]): the current key
+    /// wasn't made without it any more.
     pub(super) fn own_key_found(&mut self, device: &str) -> Result<()> {
         let mut kept = Kept::read(&self.db);
         if kept.after.remove(device) {
@@ -351,33 +351,37 @@ impl Vault {
     }
 
     /// The devices marked lost here, by device key.
-    fn lost_keys(&self) -> BTreeSet<String> {
+    pub(super) fn lost_keys(&self) -> BTreeSet<String> {
         self.lost_devices()
             .into_iter()
             .map(|device| device.key)
             .collect()
     }
-}
 
-/// Replaces the key the user's own devices share, if `db` has one, and
-/// keeps none of the earlier ones: for a new recovery key, so a computer
-/// that is gone fails their check too. So does every other device with a
-/// copy of its own, as it does with the old secret, until it gets the vault
-/// again; one that shares the file through a synced folder reads the new
-/// key from it.
-pub(in crate::vault) fn replace_all(db: &mut Database, lost: BTreeSet<String>) -> Result<()> {
-    if own_seed(db).is_none() {
-        return Ok(());
+    /// The shared key once the vault has a new recovery key: a device marked
+    /// lost that may have it doesn't keep it, wherever the vault's file is
+    /// ([`Self::renew_own_key`]). Where the user has no other device, no
+    /// earlier key stays either, so one that is gone fails their check.
+    pub(in crate::vault) fn own_key_for_recovery(&mut self, on: &[Option<String>]) -> Result<()> {
+        if self.own_devices().len() > 1 {
+            if self.own_key_overdue() {
+                self.renew_own_key(on)?;
+            }
+            return Ok(());
+        }
+        if own_seed(&self.db).is_none() {
+            return Ok(());
+        }
+        let seed = new_seed();
+        Kept {
+            key: OwnKey::from_seed(&seed).name(),
+            after: self.lost_keys(),
+            earlier: Vec::new(),
+        }
+        .write(&mut self.db)?;
+        put_own_seed(&mut self.db, &seed);
+        Ok(())
     }
-    let seed = new_seed();
-    Kept {
-        key: OwnKey::from_seed(&seed).name(),
-        after: lost,
-        earlier: Vec::new(),
-    }
-    .write(db)?;
-    put_own_seed(db, &seed);
-    Ok(())
 }
 
 /// Drops the key and all that goes with it, as a vault that has none.

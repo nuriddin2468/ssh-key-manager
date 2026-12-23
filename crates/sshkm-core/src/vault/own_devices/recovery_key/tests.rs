@@ -1,0 +1,138 @@
+use super::*;
+use crate::SecretString;
+use crate::p2p::{Identity, PeerKey};
+use crate::vault::own_devices::UserAdded;
+use crate::vault::{DeviceRecord, KeptCopies, VaultPaths};
+
+fn vault(dir: &tempfile::TempDir, name: &str) -> Vault {
+    let paths = VaultPaths::new(dir.path().join(format!("{name}.kdbx")));
+    Vault::create(&paths, &SecretString::from("master"))
+        .unwrap()
+        .0
+}
+
+fn device() -> PeerKey {
+    Identity::generate().unwrap().public()
+}
+
+fn lose(vault: &mut Vault, device: &PeerKey) {
+    vault.add_own_device(device, "Lost").unwrap();
+    vault.mark_lost(&device.to_string()).unwrap().unwrap();
+}
+
+/// A key as another device could tell of it.
+fn told(id: char, after: &[&PeerKey], made: u32) -> RecoveryTold {
+    RecoveryTold {
+        id: id.to_string().repeat(ID_LEN),
+        after: after.iter().map(ToString::to_string).collect(),
+        made,
+    }
+}
+
+#[test]
+fn a_new_key_is_told_of_by_an_id_and_goes_before_the_last() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let master = SecretString::from("master");
+    let mut here = vault(&dir, "here");
+    let there = vault(&dir, "there");
+    assert_eq!(here.recovery_told(), RecoveryTold::default());
+    // The one a vault was made with is nobody's to take.
+    assert!(!there.takes_recovery(&here.recovery_told()));
+
+    here.new_recovery_key(&master, &backups).unwrap();
+    let first = here.recovery_told();
+    assert_eq!((first.made, first.id.len()), (1, ID_LEN));
+    assert!(there.takes_recovery(&first));
+    assert!(!here.takes_recovery(&first), "it has it");
+    // It is in the file, and in no copy a sync sends.
+    let again = Vault::unlock(here.paths(), &master).unwrap();
+    assert_eq!(again.recovery_told(), first);
+    let copy = here.sync_copy().unwrap();
+    let copy = crate::vault::parse_database(&copy, &here.secret).unwrap();
+    assert_eq!(RecoveryTold::read(&copy), RecoveryTold::default());
+
+    here.new_recovery_key(&master, &backups).unwrap();
+    assert!(here.recovery_beats(&here.recovery_told(), &first));
+    // One made here goes before one that waited to be taken here.
+    let kept = KeptCopies {
+        backup_dir: &backups,
+        data_dir: None,
+    };
+    let waiting = told('f', &[], 7);
+    here.new_recovery_key_with(&master, kept, Some(&waiting), &[])
+        .unwrap();
+    assert!(here.recovery_beats(&here.recovery_told(), &waiting));
+    assert!(!here.takes_recovery(&waiting));
+}
+
+#[test]
+fn devices_end_on_the_same_of_two_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let laptop = device();
+    let mut here = vault(&dir, "here");
+    lose(&mut here, &laptop);
+    // Made without the lost laptop, then later, then by the id.
+    for (one, other) in [
+        (told('1', &[&laptop], 1), told('2', &[], 9)),
+        (told('1', &[], 2), told('2', &[], 1)),
+        (told('2', &[&laptop], 3), told('1', &[&laptop], 3)),
+    ] {
+        assert!(here.recovery_beats(&one, &other));
+        assert!(!here.recovery_beats(&other, &one));
+    }
+    // The same one, whatever is told of it.
+    assert!(!here.recovery_beats(&told('1', &[&laptop], 1), &told('1', &[], 1)));
+}
+
+#[test]
+fn a_lost_devices_word_moves_nobody_to_its_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (laptop, unknown) = (device(), device());
+    let mut here = vault(&dir, "here");
+    here.add_own_device(&laptop, "Laptop").unwrap();
+    // It names itself, to seem made without it.
+    assert!(!here.takes_recovery(&told('1', &[&laptop], 5)));
+    // It names devices nobody lost: they count for nothing, even once this
+    // device heard of their losses.
+    let theirs = told('1', &[&unknown], 5);
+    assert!(here.takes_recovery(&theirs));
+    let at = "2026-12-22T10:00:00Z";
+    let record = serde_json::json!({"modified": at, "removed": at, "lost": at});
+    let heard = DeviceRecord {
+        key: unknown.to_string(),
+        record: record.to_string(),
+    };
+    here.merge_own_devices(&[heard], &laptop, &UserAdded::new())
+        .unwrap();
+    assert_eq!(here.lost_devices().len(), 1);
+    here.mark_lost(&laptop.to_string()).unwrap().unwrap();
+    let mine = told('0', &[&laptop], 1);
+    assert!(here.recovery_beats(&mine, &theirs));
+    // Nor does a count so far ahead that nothing could follow it.
+    assert!(!here.takes_recovery(&told('1', &[&laptop], u32::MAX)));
+    assert!(!here.takes_recovery(&RecoveryTold {
+        id: "../1".into(),
+        ..mine
+    }));
+}
+
+#[test]
+fn a_loss_makes_the_key_overdue_until_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let master = SecretString::from("master");
+    let laptop = device();
+    let mut here = vault(&dir, "here");
+    assert!(!here.recovery_overdue());
+    lose(&mut here, &laptop);
+    assert!(here.recovery_overdue());
+    here.new_recovery_key(&master, &backups).unwrap();
+    assert!(!here.recovery_overdue());
+    assert!(here.recovery_told().after.contains(&laptop.to_string()));
+    // Found and added again, it gets the vault with this key.
+    here.add_own_device(&laptop, "Laptop").unwrap();
+    assert!(here.recovery_told().after.is_empty());
+    here.mark_lost(&laptop.to_string()).unwrap().unwrap();
+    assert!(here.recovery_overdue());
+}

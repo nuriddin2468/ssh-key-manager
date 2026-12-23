@@ -18,7 +18,7 @@ use sshkm_core::p2p::conversation::{
 use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::p2p::protocol::{Item, SecretText};
 use sshkm_core::p2p::{Identity, PeerKey, accept_invited, connect_invited};
-use sshkm_core::vault::{DeviceKind, EntryInput, KeyTold, Vault, VaultPaths};
+use sshkm_core::vault::{DeviceKind, EntryInput, KeyTold, RecoveryTold, Vault, VaultPaths};
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
@@ -53,6 +53,24 @@ macro_rules! only_adds_devices {
             _peer: PeerKey,
             _told: &KeyTold,
             _seed: &SecretText,
+        ) -> Result<(), PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+
+        fn give_recovery_key(
+            &self,
+            _peer: PeerKey,
+            _on: &str,
+            _id: &str,
+        ) -> Result<Option<SecretText>, PairingFailure> {
+            Err(PairingFailure::Unsupported)
+        }
+
+        fn take_recovery_key(
+            &self,
+            _peer: PeerKey,
+            _told: &RecoveryTold,
+            _key: &SecretText,
         ) -> Result<(), PairingFailure> {
             Err(PairingFailure::Unsupported)
         }

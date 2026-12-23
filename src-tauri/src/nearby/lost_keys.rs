@@ -28,7 +28,9 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use sshkm_core::p2p::PeerKey;
-use sshkm_core::vault::{ComputerKey, ComputerKeys, DeviceKind, LostDevice, OwnDevice};
+use sshkm_core::vault::{
+    ComputerKey, ComputerKeys, DeviceKind, LostDevice, OwnDevice, RecoveryTold,
+};
 use sshkm_core::{ErrorCode, SecretString};
 
 use super::computer_keys::{COMPUTERS_KEPT, ComputerKeysSeen, LossKept};
@@ -48,11 +50,17 @@ pub struct MyLostDevice {
     pub phone: bool,
     /// When it was marked lost: RFC 3339, UTC.
     pub lost: String,
+    /// The recovery key, or one that waits for the master password, was made
+    /// without it.
+    pub recovery_renewed: bool,
 }
 
-impl From<&LostDevice> for MyLostDevice {
-    fn from(device: &LostDevice) -> Self {
+impl MyLostDevice {
+    /// `device`, next to a vault under one of the `recovery` keys, or going
+    /// over to it.
+    pub(super) fn of(device: &LostDevice, recovery: &[RecoveryTold]) -> Self {
         Self {
+            recovery_renewed: recovery.iter().any(|key| key.after.contains(&device.key)),
             key: device.key.clone(),
             name: device.name.clone(),
             phone: device.kind == DeviceKind::Phone,
@@ -445,7 +453,12 @@ impl Nearby {
         for key in std::iter::once(key).chain(also.iter().map(String::as_str)) {
             not_me(&PeerKey::from_base64(key)?, &me)?;
         }
-        Ok((&self.mark_all_lost(key, also, shared, master)?).into())
+        let lost = self.mark_all_lost(key, also, shared, master)?;
+        let recovery = self
+            .state()?
+            .vault
+            .with_quietly(self.app()?, |vault| Ok(self.recovery_keys(me, vault)))?;
+        Ok(MyLostDevice::of(&lost, &recovery))
     }
 
     /// The devices removed from the user's that can still be marked lost.
@@ -472,7 +485,8 @@ impl Nearby {
     /// The devices marked lost that this computer isn't done with yet
     /// ([`Self::lost_handled`]): the latest first.
     pub fn lost_devices(&self) -> AppResult<Vec<MyLostDevice>> {
-        let (devices, removed, lost) = self.state()?.vault.with_quietly(self.app()?, |vault| {
+        let state = self.state()?;
+        let (devices, removed, lost) = state.vault.with_quietly(self.app()?, |vault| {
             Ok((
                 vault.own_devices(),
                 vault.removed_devices(),
@@ -482,7 +496,11 @@ impl Nearby {
         if lost.is_empty() {
             return Ok(Vec::new());
         }
-        let me = self.identity()?.public().to_string();
+        let me = self.identity()?.public();
+        let recovery = state
+            .vault
+            .with_quietly(self.app()?, |vault| Ok(self.recovery_keys(me, vault)))?;
+        let me = me.to_string();
         let settings = self.lock().settings.clone();
         let mine = self.my_keys();
         let known = Known {
@@ -500,7 +518,7 @@ impl Nearby {
                 let keys = keys_of(&Subject::lost(device), &known);
                 left_to_do(device, &keys, &settings.lost, &settings.handled_lost)
             })
-            .map(MyLostDevice::from)
+            .map(|device| MyLostDevice::of(device, &recovery))
             .collect())
     }
 

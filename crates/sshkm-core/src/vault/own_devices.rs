@@ -27,7 +27,8 @@
 //!
 //! The key own devices share ([`OwnKey`]) comes from 32 random bytes kept
 //! next to the records, as `sshkm.own.key`; it is renewed once a device is
-//! lost ([`shared_key`]).
+//! lost ([`shared_key`]). What goes with the vault's recovery key is kept
+//! there too ([`recovery_key`]).
 //!
 //! A record may carry the device's SSH key or, for a computer, its keys
 //! ([`computer_keys`]), and a tombstone whether the device was lost
@@ -52,10 +53,11 @@ use crate::{Error, Result};
 
 mod computer_keys;
 mod keys;
+mod recovery_key;
 mod shared_key;
 pub use computer_keys::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, told_keys};
 pub use keys::{DeviceSshKey, LostDevice, ssh_key};
-pub(super) use shared_key::replace_all as replace_own_keys;
+pub use recovery_key::RecoveryTold;
 pub use shared_key::{KeyStep, KeyTold};
 
 const DEVICE_PREFIX: &str = "sshkm.device.";
@@ -211,7 +213,7 @@ impl Vault {
         if before.is_none() {
             self.make_room()?;
         }
-        self.own_key_found(&key)?;
+        self.found(&key)?;
         let mut stored = match before {
             Some(stored)
                 if stored.removed.is_none()
@@ -237,6 +239,13 @@ impl Vault {
         }
         self.put(&key, &stored)?;
         Ok(true)
+    }
+
+    /// `device` is one of the user's now, maybe marked lost before: no key
+    /// it has or gets was made without it any more.
+    fn found(&mut self, device: &str) -> Result<()> {
+        self.own_key_found(device)?;
+        self.recovery_found(device)
     }
 
     /// Removes one of the user's devices, leaving a tombstone that keeps its
@@ -334,7 +343,7 @@ impl Vault {
                     || learned.contains(&record.key)
                 {
                     if incoming.removed.is_none() {
-                        self.own_key_found(&record.key)?;
+                        self.found(&record.key)?;
                     }
                     self.put(&record.key, &incoming.heard())?;
                     room = room.saturating_sub(1);
@@ -1382,7 +1391,7 @@ mod tests {
                 .verify(&hash, true, &proof_of_first)
         );
 
-        // A new recovery key makes a new one.
+        // A new recovery key makes a new one where no other device has it.
         here.new_recovery_key(&s("master"), &backups).unwrap();
         let renewed = here.own_key().unwrap();
         assert!(!renewed.verify(&hash, false, &proof));

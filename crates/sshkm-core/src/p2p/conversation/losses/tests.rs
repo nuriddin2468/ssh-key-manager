@@ -6,18 +6,20 @@ use crate::SecretString;
 use crate::p2p::connection::pipe;
 use crate::p2p::conversation::script::{Script, talk_as};
 use crate::p2p::conversation::{PairingPhase, Purpose, conversation};
-use crate::p2p::protocol::{Intent, OWN_KEY, Own, VERSION, VaultState, features};
+use crate::p2p::protocol::{
+    EntrySync, Intent, OWN_KEY, Own, VAULT_KEY, VERSION, VaultState, features,
+};
 use crate::p2p::{Identity, accept_own, connect_own};
 use crate::sync::Manifest;
 use crate::vault::VaultPaths;
 
-struct Device {
+pub(in crate::p2p::conversation) struct Device {
     name: &'static str,
     secret: SecretString,
-    key: PeerKey,
+    pub(in crate::p2p::conversation) key: PeerKey,
     dir: tempfile::TempDir,
     /// `None` only while it talks.
-    script: Option<Script>,
+    pub(in crate::p2p::conversation) script: Option<Script>,
 }
 
 impl Device {
@@ -38,23 +40,23 @@ impl Device {
         self.script.as_ref().unwrap()
     }
 
-    fn vault(&self) -> std::sync::MutexGuard<'_, Vault> {
+    pub(in crate::p2p::conversation) fn vault(&self) -> std::sync::MutexGuard<'_, Vault> {
         self.script().real_vault()
     }
 
-    fn here(&self) -> Here<'_> {
+    pub(in crate::p2p::conversation) fn here(&self) -> Here<'_> {
         self.script().losses_here().unwrap()
     }
 
-    fn id(&self) -> String {
+    pub(in crate::p2p::conversation) fn id(&self) -> String {
         self.key.to_string()
     }
 
-    fn data_dir(&self) -> std::path::PathBuf {
+    pub(in crate::p2p::conversation) fn data_dir(&self) -> std::path::PathBuf {
         self.dir.path().join("data")
     }
 
-    fn mark_lost(&self, device: &Device) {
+    pub(in crate::p2p::conversation) fn mark_lost(&self, device: &Device) {
         let lost = self
             .here()
             .mark_lost(&mut self.vault(), &[&device.id()])
@@ -85,7 +87,12 @@ impl Device {
             .collect()
     }
 
-    fn answer(&self, device: &Device, by: &Device, answer: LossAnswer) -> Option<LostDevice> {
+    pub(in crate::p2p::conversation) fn answer(
+        &self,
+        device: &Device,
+        by: &Device,
+        answer: LossAnswer,
+    ) -> Option<LostDevice> {
         let lost = self.answer_unsaved(device, by, answer);
         if lost.is_some() {
             self.here().settled(&self.vault());
@@ -105,7 +112,7 @@ impl Device {
             .unwrap()
     }
 
-    fn own_key(&self) -> String {
+    pub(in crate::p2p::conversation) fn own_key(&self) -> String {
         self.vault().own_key().unwrap().name()
     }
 
@@ -121,7 +128,9 @@ impl Device {
 }
 
 /// Devices with one vault, each of which has all of them as the user's.
-fn devices<const N: usize>(names: [&'static str; N]) -> [Device; N] {
+pub(in crate::p2p::conversation) fn devices<const N: usize>(
+    names: [&'static str; N],
+) -> [Device; N] {
     let master = SecretString::from("master");
     let identities = names.map(|_| Identity::generate().unwrap());
     let dirs = names.map(|_| tempfile::tempdir().unwrap());
@@ -150,7 +159,10 @@ fn devices<const N: usize>(names: [&'static str; N]) -> [Device; N] {
 }
 
 /// A sync `a` starts with `b`: how it ended on each.
-fn sync(a: &mut Device, b: &mut Device) -> (PairingPhase, PairingPhase) {
+pub(in crate::p2p::conversation) fn sync(
+    a: &mut Device,
+    b: &mut Device,
+) -> (PairingPhase, PairingPhase) {
     let identity = |device: &Device| Identity::from_secret(&device.secret).unwrap();
     let (left, right) = (
         (a.script.take().unwrap(), identity(a)),
@@ -162,7 +174,7 @@ fn sync(a: &mut Device, b: &mut Device) -> (PairingPhase, PairingPhase) {
     (left_end, right_end)
 }
 
-fn synced(ends: &(PairingPhase, PairingPhase)) -> bool {
+pub(in crate::p2p::conversation) fn synced(ends: &(PairingPhase, PairingPhase)) -> bool {
     matches!(
         ends,
         (PairingPhase::Synced { .. }, PairingPhase::Synced { .. })
@@ -957,6 +969,16 @@ fn pause() {
 /// says that its version is one before `own-key/1`; and how that ended
 /// there.
 fn sync_as_older(from: &Device, to: &Device) -> (Option<Message>, PairingPhase) {
+    sync_as_older_with(from, to, None)
+}
+
+/// [`sync_as_older`], from a version that says of its vault's entries what
+/// `entries` does.
+pub(in crate::p2p::conversation) fn sync_as_older_with(
+    from: &Device,
+    to: &Device,
+    entries: Option<EntrySync>,
+) -> (Option<Message>, PairingPhase) {
     let identity = |device: &Device| Identity::from_secret(&device.secret).unwrap();
     let key = from.vault().own_key().unwrap();
     let keys = to.vault().own_keys();
@@ -968,7 +990,7 @@ fn sync_as_older(from: &Device, to: &Device) -> (Option<Message>, PairingPhase) 
         });
         let mut session = connect_own(here, &identity(from), &key, to.key).unwrap();
         let mut features = features();
-        features.retain(|feature| feature != OWN_KEY);
+        features.retain(|feature| feature != OWN_KEY && feature != VAULT_KEY);
         let proof = key.proof(session.handshake_hash(), true);
         session
             .send(&Message::Hello {
@@ -981,7 +1003,7 @@ fn sync_as_older(from: &Device, to: &Device) -> (Option<Message>, PairingPhase) 
                         proof,
                         earlier: Vec::new(),
                     },
-                    entries: None,
+                    entries,
                     auto: false,
                 }),
                 features,

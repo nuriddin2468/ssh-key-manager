@@ -1,0 +1,105 @@
+//! A new recovery key made on a computer, on its way to the phone.
+
+use std::sync::Arc;
+
+use sshkm_core::{ExposeSecret, SecretString};
+
+use super::sync_tests::{MASTER, Pair, add_login, paired, report, sync, titles};
+use super::*;
+
+/// The computer's user makes a new recovery key.
+fn renew(computer: &PhoneDevice) -> SecretString {
+    computer
+        .vault
+        .rekey(|vault, backups| {
+            computer
+                .here()
+                .new_recovery_key(vault, &SecretString::from(MASTER), backups)
+        })
+        .unwrap()
+}
+
+fn sync_both(pair: &Pair) {
+    report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
+}
+
+/// The phone's vault is under the recovery key `key`.
+fn is_under(device: &PhoneDevice, key: &SecretString) -> bool {
+    let secret = device.vault.read(|vault| Ok(vault.share_secret())).unwrap();
+    secret.expose_secret().replace('-', "") == key.expose_secret().replace('-', "")
+}
+
+fn note(device: &PhoneDevice, of: &PhoneDevice) -> Option<KeyNote> {
+    device
+        .my_devices(Vec::new())
+        .unwrap()
+        .into_iter()
+        .find(|row| row.key == of.key())
+        .unwrap()
+        .key_note
+}
+
+fn waits(device: &PhoneDevice) -> bool {
+    device.vault.recovery_waits(device.folder.to_str().unwrap())
+}
+
+#[test]
+fn the_phone_goes_over_to_a_new_recovery_key_with_its_master_password() {
+    let pair = paired();
+    sync_both(&pair);
+    let slot = pair.phone.vault.enable_device_unlock().unwrap();
+    assert!(!waits(&pair.phone));
+    let new = renew(&pair.computer);
+    assert_eq!(note(&pair.computer, &pair.phone), Some(KeyNote::Recovery));
+
+    // It comes with a sync, and nothing changes until the password is typed.
+    sync_both(&pair);
+    assert!(waits(&pair.phone));
+    assert!(!is_under(&pair.phone, &new));
+    pair.phone.vault.lock();
+    assert!(!waits(&pair.phone), "locked");
+    pair.phone
+        .vault
+        .unlock_with_device(&slot.slot_id, slot.key.clone())
+        .unwrap();
+    assert!(waits(&pair.phone), "the fingerprint isn't enough");
+    // Entries sync meanwhile.
+    add_login(&pair.computer, "Mail", "p1");
+    sync_both(&pair);
+    assert_eq!(titles(&pair.phone), titles(&pair.computer));
+
+    pair.phone.vault.lock();
+    pair.phone.vault.unlock(MASTER.into()).unwrap();
+    assert!(pair.phone.use_recovery_key("wrong".into()).is_err());
+    assert!(!is_under(&pair.phone, &new));
+    // Not in the middle of a conversation.
+    let turn = pair.phone.turn();
+    assert!(!pair.phone.use_recovery_key(MASTER.into()).unwrap());
+    drop(turn);
+    assert!(pair.phone.use_recovery_key(MASTER.into()).unwrap());
+    assert!(is_under(&pair.phone, &new));
+    assert_eq!(
+        pair.phone.vault.info().unwrap().device_slots,
+        Vec::<String>::new()
+    );
+    assert!(!waits(&pair.phone));
+    assert!(!pair.phone.use_recovery_key(MASTER.into()).unwrap());
+
+    // What is on disk opens the same, and the computer hears of it.
+    pair.phone.vault.lock();
+    pair.phone.vault.unlock(MASTER.into()).unwrap();
+    assert!(is_under(&pair.phone, &new));
+    sync_both(&pair);
+    assert_eq!(note(&pair.computer, &pair.phone), None);
+    assert_eq!(note(&pair.phone, &pair.computer), None);
+}
+
+#[test]
+fn a_phone_added_later_has_the_key_already() {
+    // The computer's vault was given under its first key: as told by both.
+    let pair = paired();
+    assert_eq!(note(&pair.phone, &pair.computer), None);
+    sync_both(&pair);
+    assert!(!waits(&pair.phone));
+    assert_eq!(note(&pair.computer, &pair.phone), None);
+}

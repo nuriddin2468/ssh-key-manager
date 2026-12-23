@@ -71,10 +71,11 @@ pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
 pub use self::own_devices::{
     ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, KeyStep, KeyTold,
-    LostDevice, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, UserAdded, check_records,
+    LostDevice, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryTold, UserAdded, check_records,
     learned_devices, lost_records, ssh_key, told_keys, without_removals,
 };
 use self::slots::KeySlots;
+pub(crate) use self::slots::{Sealed, open as open_sealed, seal};
 use crate::{Error, Result, fsutil};
 
 /// Largest database file that is opened, or taken from another computer.
@@ -157,6 +158,18 @@ pub fn canonical_recovery_key(input: &SecretString) -> Option<SecretString> {
     recovery::normalize(input)
 }
 
+/// Where the app keeps copies of the vault, which a change of the recovery
+/// key re-encrypts; one that can't be rewritten is deleted, unless it is a
+/// conflict copy.
+#[derive(Debug, Clone, Copy)]
+pub struct KeptCopies<'a> {
+    /// The backups and conflict copies.
+    pub backup_dir: &'a Path,
+    /// The app's data folder, whose sync history has copies of its own,
+    /// rewritten under its lock ([`crate::sync::history::reencrypt`]).
+    pub data_dir: Option<&'a Path>,
+}
+
 /// A field name and its wanted value; `None` removes the field.
 type FieldChange = (&'static str, Option<Value<String>>);
 
@@ -211,14 +224,15 @@ pub fn check_shared(database: &[u8], secret: &SecretString) -> Result<()> {
 
 /// What a vault another device gave holds, for the user to tell it is
 /// theirs before keeping it: how many logins and how many servers'
-/// passwords (the recycle bin's too), the user's devices, and the name of
-/// the key they share.
+/// passwords (the recycle bin's too), the user's devices, the name of the
+/// key they share, and what goes with the recovery key.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SharedContents {
     pub logins: u32,
     pub servers: u32,
     pub devices: Vec<OwnDevice>,
     pub own_key: Option<String>,
+    pub recovery: RecoveryTold,
 }
 
 /// [`check_shared`], and what the vault holds.
@@ -230,6 +244,7 @@ pub fn describe_shared(database: &[u8], secret: &SecretString) -> Result<SharedC
     let mut contents = SharedContents {
         devices: own_devices::devices_in(&db),
         own_key: own_devices::own_key_in(&db).map(|key| key.name()),
+        recovery: RecoveryTold::read(&db),
         ..SharedContents::default()
     };
     for entry in db.iter_all_entries().filter(envs::is_login) {
@@ -457,8 +472,8 @@ impl Vault {
     /// Unlocks with the master password.
     pub fn unlock(paths: &VaultPaths, master: &SecretString) -> Result<Self> {
         let (slots, keys_hash) = load_slots(paths)?;
-        let secret = attempts::attempt(|| slots.open_password(master))?;
-        Self::open(paths, secret, slots, keys_hash)
+        let secrets = attempts::attempt(|| slots.open_passwords(master))?;
+        Self::open(paths, secrets, slots, keys_hash)
     }
 
     /// Unlocks with this computer's device key, released by Touch ID or
@@ -470,7 +485,13 @@ impl Vault {
     ) -> Result<Self> {
         let (slots, keys_hash) = load_slots(paths)?;
         let secret = slots.open_device(slot_id, device_key)?;
-        Self::open(paths, secret, slots, keys_hash)
+        let cut_short = slots.two_passwords();
+        Self::open(paths, vec![secret], slots, keys_hash).map_err(|error| match error {
+            // The database is under the next recovery key already, which no
+            // device slot holds: the master password opens it.
+            Error::Parse(_) if cut_short => Error::NotFound("device unlock slot".into()),
+            other => other,
+        })
     }
 
     /// Unlocks with the recovery key — or, for a KeePass database brought from
@@ -567,21 +588,33 @@ impl Vault {
         })
     }
 
+    /// Opens the database with the first of `secrets` that does: there are
+    /// two when a change of the recovery key was cut short.
     fn open(
         paths: &VaultPaths,
-        secret: SecretString,
+        secrets: Vec<SecretString>,
         slots: KeySlots,
         keys_hash: [u8; 32],
     ) -> Result<Self> {
         let bytes = read_database(&paths.database)?;
-        let db = parse_database(&bytes, &secret).map_err(|e| match e {
-            // The slot opened, so the keys file belongs to another database.
-            Error::WrongPassphrase => Error::Parse(format!(
+        let mut opened = None;
+        for secret in secrets {
+            match parse_database(&bytes, &secret) {
+                Ok(db) => {
+                    opened = Some((db, secret));
+                    break;
+                }
+                Err(Error::WrongPassphrase) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        // The slot opened, so the keys file belongs to another database.
+        let (db, secret) = opened.ok_or_else(|| {
+            Error::Parse(format!(
                 "{} does not belong to {}; unlock with the recovery key",
                 paths.keys.display(),
                 paths.database.display()
-            )),
-            other => other,
+            ))
         })?;
         Ok(Self {
             paths: paths.clone(),
@@ -596,6 +629,12 @@ impl Vault {
 
     pub fn paths(&self) -> &VaultPaths {
         &self.paths
+    }
+
+    /// The id of the database's root group: the same on every device that
+    /// has this vault.
+    pub(crate) fn root_id(&self) -> String {
+        self.db.root().id().uuid().to_string()
     }
 
     /// Random id of the vault; names its item in the OS credential store.
@@ -810,49 +849,157 @@ impl Vault {
     ///
     /// Device unlock is switched off on every computer, because those slots
     /// hold the old key: turn it on again and delete the old credential store
-    /// items. The key the user's own devices share is replaced as well, so a
-    /// computer that is gone fails their check.
+    /// items.
     pub fn new_recovery_key(
         &mut self,
         master: &SecretString,
         backup_dir: &Path,
     ) -> Result<SecretString> {
-        self.new_recovery_key_with(master, backup_dir, None)
+        let kept = KeptCopies {
+            backup_dir,
+            data_dir: None,
+        };
+        self.new_recovery_key_with(master, kept, None, &[])
     }
 
-    /// [`Self::new_recovery_key`], re-encrypting with the backups the sync
-    /// history's copies of the vault in `data_dir`, under the history's
-    /// lock ([`crate::sync::history::reencrypt`]). One that can't be
-    /// rewritten is deleted, as a backup is.
+    /// [`Self::new_recovery_key`], for a vault the user's other devices have
+    /// too: they take the new one ([`Self::takes_recovery`]) rather than
+    /// theirs or `waiting`, which this one was about to take. The key they
+    /// share is renewed with it if a lost one may have that; `on` as for
+    /// [`Self::own_keys_for`].
     pub fn new_recovery_key_with(
         &mut self,
         master: &SecretString,
-        backup_dir: &Path,
-        data_dir: Option<&Path>,
+        kept: KeptCopies<'_>,
+        waiting: Option<&RecoveryTold>,
+        on: &[Option<String>],
     ) -> Result<SecretString> {
         self.refresh()?;
         self.verify_master_password(master)?;
         let secret = recovery::generate();
-        let mut db = self.db.clone();
-        let lost = self.lost_devices().into_iter().map(|device| device.key);
-        own_devices::replace_own_keys(&mut db, lost.collect())?;
-        let bytes = serialize(&db, &secret)?;
+        let told = self.next_recovery(waiting);
+        self.rekey(&secret, &told, master, kept, |vault| {
+            vault.own_key_for_recovery(on)
+        })?;
+        Ok(secret)
+    }
+
+    /// Goes over to `key`, the recovery key another of the user's devices
+    /// made and `told` of, as [`Self::new_recovery_key`] does to one made
+    /// here. Returns whether it did: not when it wouldn't take it (any more).
+    pub fn take_recovery_key(
+        &mut self,
+        told: &RecoveryTold,
+        key: &SecretString,
+        master: &SecretString,
+        kept: KeptCopies<'_>,
+    ) -> Result<bool> {
+        let key = recovery::normalize(key).ok_or_else(|| Error::invalid("not a recovery key"))?;
+        self.refresh()?;
+        self.verify_master_password(master)?;
+        if !self.takes_recovery(told) {
+            return Ok(false);
+        }
+        self.rekey(&key, told, master, kept, |_| Ok(()))?;
+        Ok(true)
+    }
+
+    /// Puts the database, with what `change` does to it, under `secret`, and
+    /// then the copies of it. Cut short anywhere, it leaves a vault that
+    /// `master` opens, which it checked before: the key slots hold both
+    /// secrets until the database is under the new one and its copies are
+    /// ([`Self::settle_recovery_key`]).
+    fn rekey(
+        &mut self,
+        secret: &SecretString,
+        told: &RecoveryTold,
+        master: &SecretString,
+        kept: KeptCopies<'_>,
+        change: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let before = self.db.clone();
+        let changed = change(self)
+            .and_then(|()| told.write(&mut self.db))
+            .and_then(|()| serialize(&self.db, secret));
+        let db = std::mem::replace(&mut self.db, before);
+        let bytes = changed?;
+        // From here on only this secret and the next: one left by a change
+        // cut short before opens nothing.
         let mut slots = self.slots.clone();
-        slots.set_password(&secret, master)?;
-        slots.remove_all_devices();
-        // The keys first: on a crash in between, the old recovery key still
-        // opens the database and sets the master password again.
+        if slots.two_passwords() {
+            slots.set_password(&self.secret, master)?;
+        }
+        let one = slots.clone();
+        slots.add_password(secret, master)?;
         self.write_slots(slots)?;
-        self.write_database(&bytes, backup_dir, Backup::Rotating)?;
+        if let Err(error) = self.write_database(&bytes, kept.backup_dir, Backup::Rotating) {
+            // Still under the old one. If this fails too, the next unlock
+            // does it.
+            let _ = self.write_slots(one);
+            return Err(error);
+        }
         self.db = db;
-        let old = std::mem::replace(&mut self.secret, duplicate(&secret));
-        reencrypt_copies(&self.paths, backup_dir, &old, &secret);
-        if let Some(data_dir) = data_dir {
+        let old = std::mem::replace(&mut self.secret, duplicate(secret));
+        self.reencrypt_kept(&old, kept);
+        // The database is under the new secret: not a reason to fail, and
+        // the next unlock does it.
+        let _ = self.only_this_secret(master);
+        Ok(())
+    }
+
+    /// Finishes a change of the recovery key that was cut short, right after
+    /// `master` unlocked the vault. Returns whether the vault is under the
+    /// new one: then its copies are too, and device unlock is off
+    /// ([`Self::new_recovery_key`]). If the database hadn't got to it, the
+    /// new one is dropped.
+    pub fn settle_recovery_key(
+        &mut self,
+        master: &SecretString,
+        kept: KeptCopies<'_>,
+    ) -> Result<bool> {
+        if !self.slots.two_passwords() {
+            return Ok(false);
+        }
+        let same = |a: &SecretString, b: &SecretString| a.expose_secret() == b.expose_secret();
+        let secrets = attempts::attempt(|| self.slots.open_passwords(master))?;
+        if let [old, new] = secrets.as_slice()
+            && same(new, &self.secret)
+            && !same(old, new)
+        {
+            self.reencrypt_kept(old, kept);
+            self.only_this_secret(master)?;
+            return Ok(true);
+        }
+        let mut slots = self.slots.clone();
+        slots.set_password(&self.secret, master)?;
+        self.write_slots(slots)?;
+        Ok(false)
+    }
+
+    /// Whether a change of the recovery key was cut short, for
+    /// [`Self::settle_recovery_key`] to finish.
+    pub fn recovery_cut_short(&self) -> bool {
+        self.slots.two_passwords()
+    }
+
+    /// Leaves one password slot, with this vault's secret, and no device
+    /// slot: those hold the secret before it.
+    fn only_this_secret(&mut self, master: &SecretString) -> Result<()> {
+        let mut slots = self.slots.clone();
+        slots.set_password(&self.secret, master)?;
+        slots.remove_all_devices();
+        self.write_slots(slots)
+    }
+
+    /// Re-encrypts what the app keeps of the vault under `old`
+    /// ([`KeptCopies`]).
+    fn reencrypt_kept(&self, old: &SecretString, kept: KeptCopies<'_>) {
+        reencrypt_copies(&self.paths, kept.backup_dir, old, &self.secret);
+        if let Some(data_dir) = kept.data_dir {
             crate::sync::history::reencrypt(data_dir, |copy| {
-                reencrypt_copy(copy, false, &old, &secret)
+                reencrypt_copy(copy, false, old, &self.secret)
             });
         }
-        Ok(secret)
     }
 
     /// Adds Touch ID unlock for this computer, with a random key to be kept

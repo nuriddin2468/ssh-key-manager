@@ -46,6 +46,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use secrecy::SecretString;
 use zeroize::Zeroizing;
 
 use super::losses::{Heard, Told};
@@ -60,8 +61,8 @@ use crate::p2p::protocol::{EntrySync, Intent, Item, SecretText};
 use crate::sync::history::SyncRecord;
 use crate::sync::host_keys::ServerKey;
 use crate::sync::{Hasher, Hashes};
-use crate::vault::KeyTold;
 use crate::vault::sync::{Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan};
+use crate::vault::{KeyTold, RecoveryTold};
 
 /// Everything a conversation needs from the side it runs on.
 pub trait Side: User + Device + SyncStore {}
@@ -284,15 +285,25 @@ pub trait SyncStore {
     /// can't be read: the conversation then counts it at the limit for a
     /// day, and keeps that.
     fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure>;
-    /// This side's copy of the vault for a sync ([`Vault::sync_copy`]).
+    /// This side's copy of the vault for a sync, encrypted with `key`, or
+    /// with the vault's own ([`Vault::sync_copy_under`]).
     ///
-    /// [`Vault::sync_copy`]: crate::vault::Vault::sync_copy
-    fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+    /// [`Vault::sync_copy_under`]: crate::vault::Vault::sync_copy_under
+    fn vault_copy(
+        &self,
+        _key: Option<&SecretString>,
+    ) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
         Err(PairingFailure::NotSaved)
     }
-    /// Opens the other side's copy and works out what to take from it
-    /// against `base`; the copy stays open until the sync ends.
-    fn vault_plan(&self, _copy: &[u8], _base: &VaultBase) -> Result<VaultPlan, PairingFailure> {
+    /// Opens the other side's copy, encrypted with `key` as this side's is,
+    /// and works out what to take from it against `base`; the copy stays open
+    /// until the sync ends.
+    fn vault_plan(
+        &self,
+        _copy: &[u8],
+        _key: Option<&SecretString>,
+        _base: &VaultBase,
+    ) -> Result<VaultPlan, PairingFailure> {
         Err(PairingFailure::Broken)
     }
     /// Makes the changes of `plan` the `choices` name and settles its
@@ -339,6 +350,27 @@ pub trait SyncStore {
         peer: PeerKey,
         told: &KeyTold,
         seed: &SecretText,
+    ) -> Result<(), PairingFailure>;
+    /// The recovery key `id`, for `peer`, which takes it and is `on` that
+    /// shared key ([`Here::give_recovery`]); `None` when this device has
+    /// another by now.
+    ///
+    /// [`Here::give_recovery`]: super::losses::Here::give_recovery
+    fn give_recovery_key(
+        &self,
+        peer: PeerKey,
+        on: &str,
+        id: &str,
+    ) -> Result<Option<SecretText>, PairingFailure>;
+    /// Keeps the recovery key `peer` told of and gave until this device's
+    /// user types the master password ([`Here::take_recovery`]).
+    ///
+    /// [`Here::take_recovery`]: super::losses::Here::take_recovery
+    fn take_recovery_key(
+        &self,
+        peer: PeerKey,
+        told: &RecoveryTold,
+        key: &SecretText,
     ) -> Result<(), PairingFailure>;
     /// Keeps `record` in this device's sync history, sealed with a key
     /// derived from its key, with the vault's `copy` when given (one kept

@@ -45,6 +45,7 @@ mod lost_keys;
 mod phone_keys;
 mod presence;
 pub mod prompt;
+pub mod recovery;
 pub mod sync_prompt;
 
 pub use self::auto::AutoNote;
@@ -69,7 +70,8 @@ use rand_core::{OsRng, RngCore};
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
-use sshkm_core::p2p::conversation::losses::{Heard, KeyNote, Told, came_through};
+use sshkm_core::p2p::conversation::losses::{Heard, KeyNote, KeysHere, Told, came_through};
+use sshkm_core::p2p::conversation::recovery::WAITING_LABEL;
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::conversation::{
     self, Device, IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, RiskyChange, RiskyVariables,
@@ -89,7 +91,7 @@ use sshkm_core::vault::envs::files::{CloudRoots, CloudService};
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{self, KeyTold, Vault};
+use sshkm_core::vault::{self, KeyTold, RecoveryTold, Vault};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString, fsutil};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use time::OffsetDateTime;
@@ -1145,7 +1147,8 @@ impl Nearby {
                 let giver = self.slot(id).as_mut().and_then(|slot| slot.peer_key);
                 if let (Some(giver), Some(key)) = (giver, vault.own_key()) {
                     // Best effort: their first sync notes it too.
-                    let _ = store::note_giver(&self.data_dir, &giver, key.name());
+                    let has = (key.name(), vault.recovery_told());
+                    let _ = store::note_giver(&self.data_dir, &giver, has);
                 }
                 crate::device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
                 state.vault.set_unlocked(vault);
@@ -1339,11 +1342,11 @@ impl Nearby {
         let state = self.state()?;
         let me = self.identity()?.public().to_string();
         let found = self.status().own_found;
-        let (devices, lost, shared) = state.vault.with_quietly(self.app()?, |vault| {
+        let (devices, lost, keys) = state.vault.with_quietly(self.app()?, |vault| {
             Ok((
                 vault.own_devices(),
                 vault.lost_devices(),
-                vault.own_key_told(),
+                KeysHere::of(vault),
             ))
         })?;
         let known = store::known(&self.data_dir, &devices);
@@ -1392,7 +1395,7 @@ impl Nearby {
                     ssh_keys: device.ssh_keys,
                     reachable,
                     learned,
-                    key_note: KeyNote::of(shared.as_ref(), sync.own_key.as_ref()).filter(|_| !mine),
+                    key_note: keys.note(&sync).filter(|_| !mine),
                     key: device.key,
                     name: device.name,
                     added: device.added,
@@ -2922,6 +2925,38 @@ impl SyncStore for AppSide<'_> {
         Ok(())
     }
 
+    fn give_recovery_key(
+        &self,
+        peer: PeerKey,
+        on: &str,
+        id: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        let me = self.me()?;
+        self.read(|vault| {
+            self.nearby
+                .here(me, vault)
+                .give_recovery(vault, &peer, on, id)
+        })?
+        .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_recovery_key(
+        &self,
+        peer: PeerKey,
+        told: &RecoveryTold,
+        key: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        let identity = self.nearby.identity().map_err(|_| PairingFailure::Broken)?;
+        let seal = identity.derive_key(WAITING_LABEL);
+        self.read(|vault| {
+            let here = self.nearby.here(identity.public(), vault);
+            here.take_recovery(vault, &peer, told, key, &seal)
+        })?
+        .map_err(|_| PairingFailure::NotSaved)?;
+        self.nearby.devices_changed();
+        Ok(())
+    }
+
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         self.nearby.tend_for_sync();
         // Marked lost, or removed, since it was met.
@@ -3030,18 +3065,23 @@ impl SyncStore for AppSide<'_> {
         sshkm_core::sync::history::settle_undone_keys(&self.nearby.data_dir, known)
     }
 
-    fn vault_copy(&self) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
-        self.read(Vault::sync_copy)?
+    fn vault_copy(&self, key: Option<&SecretString>) -> Result<Zeroizing<Vec<u8>>, PairingFailure> {
+        self.read(|vault| vault.sync_copy_under(key))?
             .map_err(|_| PairingFailure::NotSaved)
     }
 
-    fn vault_plan(&self, copy: &[u8], base: &VaultBase) -> Result<VaultPlan, PairingFailure> {
+    fn vault_plan(
+        &self,
+        copy: &[u8],
+        key: Option<&SecretString>,
+        base: &VaultBase,
+    ) -> Result<VaultPlan, PairingFailure> {
         let hasher = self.vault_hasher()?;
         let mut planned = None;
         // Changed: the file is read again first, as before any change.
         self.write(|vault| {
             vault.refresh()?;
-            let peer = vault.open_sync_copy(copy)?;
+            let peer = vault.open_sync_copy_under(copy, key)?;
             planned = Some((vault.plan_sync(&peer, base, &hasher), peer));
             Ok(false)
         })

@@ -12,4 +12,9 @@ key: string, name: string, phone: boolean,
 /**
  * When it was marked lost: RFC 3339, UTC.
  */
-lost: string, };
+lost: string, 
+/**
+ * The recovery key, or one that waits for the master password, was made
+ * without it.
+ */
+recoveryRenewed: boolean, };

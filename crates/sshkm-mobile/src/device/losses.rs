@@ -76,8 +76,7 @@ impl From<LossAnswer> for losses::LossAnswer {
     }
 }
 
-/// Why one of the user's devices isn't on the key they share since one of
-/// them was marked lost.
+/// Why one of the user's devices isn't on the keys the others are on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum KeyNote {
     /// No sync with it brought it the key yet: it may not have heard of the
@@ -85,6 +84,9 @@ pub enum KeyNote {
     Behind,
     /// Its version of the app can't take it.
     Old,
+    /// Its vault is still under the recovery key this one's was under: it
+    /// goes over once its master password is typed there.
+    Recovery,
 }
 
 impl From<losses::KeyNote> for KeyNote {
@@ -92,6 +94,7 @@ impl From<losses::KeyNote> for KeyNote {
         match note {
             losses::KeyNote::Behind => Self::Behind,
             losses::KeyNote::Old => Self::Old,
+            losses::KeyNote::Recovery => Self::Recovery,
         }
     }
 }

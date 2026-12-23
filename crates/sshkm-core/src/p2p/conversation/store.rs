@@ -18,7 +18,7 @@ use time::format_description::well_known::Rfc3339;
 
 use super::{OnKey, SyncState};
 use crate::p2p::PeerKey;
-use crate::vault::{OwnDevice, UserAdded};
+use crate::vault::{OwnDevice, RecoveryTold, UserAdded};
 use crate::{Error, Result, fsutil};
 
 /// What the hashes of a sync's snapshots are keyed with, derived from the
@@ -158,7 +158,7 @@ pub struct Known {
 /// How each device came to be the user's here, by device key.
 pub type KnownDevices = BTreeMap<String, Known>;
 
-fn now() -> String {
+pub(super) fn now() -> String {
     OffsetDateTime::now_utc()
         .replace_nanosecond(0)
         .unwrap_or_else(|_| OffsetDateTime::now_utc())
@@ -271,12 +271,17 @@ pub fn note_learned(
     keep_known(data_dir, &mut all, &live)
 }
 
-/// Remembers that `giver`, which gave this device the vault, has the key
-/// named `key` as this one does: until their first sync it would look like
-/// one that missed it.
-pub fn note_giver(data_dir: &Path, giver: &PeerKey, key: String) -> Result<()> {
+/// Remembers that `giver`, which gave this device the vault, has the shared
+/// key named `key` and the `recovery` key as this one does: until their
+/// first sync it would look like one that missed them.
+pub fn note_giver(
+    data_dir: &Path,
+    giver: &PeerKey,
+    (key, recovery): (String, RecoveryTold),
+) -> Result<()> {
     let state = SyncState {
         own_key: Some(OnKey::new(key)),
+        recovery: Some(recovery),
         ..load(data_dir, giver)
     };
     save(data_dir, giver, &state)
@@ -467,7 +472,7 @@ mod tests {
             ..SyncState::default()
         };
         save(dir.path(), &key, &synced).unwrap();
-        note_giver(dir.path(), &key, "k".into()).unwrap();
+        note_giver(dir.path(), &key, ("k".into(), RecoveryTold::default())).unwrap();
         let on = Some(OnKey::new("k".into()));
         let state = load(dir.path(), &key);
         assert_eq!((state.synced, state.own_key), (synced.synced, on));

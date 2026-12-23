@@ -22,6 +22,9 @@ mod losses;
 #[cfg(test)]
 mod losses_tests;
 mod pairing;
+mod recovery;
+#[cfg(test)]
+mod recovery_tests;
 mod side;
 mod sync;
 #[cfg(test)]
@@ -191,6 +194,9 @@ pub enum Failure {
     LossAsked,
     /// The same, and the other device's user answers there.
     PeerLossAsked,
+    /// The vault here is under another recovery key than there, and the
+    /// other device's version can't sync its entries then.
+    OldRecoveryKey,
 }
 
 impl From<PairingFailure> for Failure {
@@ -217,6 +223,7 @@ impl From<PairingFailure> for Failure {
             PairingFailure::NotOwn => Self::NotOwn,
             PairingFailure::LossAsked => Self::LossAsked,
             PairingFailure::PeerLossAsked => Self::PeerLossAsked,
+            PairingFailure::OldRecoveryKey => Self::OldRecoveryKey,
         }
     }
 }

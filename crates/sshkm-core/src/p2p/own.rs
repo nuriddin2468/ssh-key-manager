@@ -11,8 +11,8 @@
 //! anything from what it makes. Nothing about it comes from the vault
 //! secret, which for a KeePass file opened here is the user's own password:
 //! a proof or a presence name is never something to test a guessed password
-//! against. A device marked lost, and a new recovery key, replace the key too,
-//! so a computer that is gone no longer has it.
+//! against. Once a device is marked lost the key is replaced too, so a computer
+//! that is gone no longer has it.
 //!
 //! - **Proof.** In its `Hello` a side sends an HMAC of the session's
 //!   handshake hash and its role. A peer with the same vault checks it; any
@@ -24,6 +24,9 @@
 //!   whose it is.
 //! - **Session.** Own devices mix a key from it into their handshake, so a
 //!   computer that connects to the port they announce learns nothing.
+//! - **Copies.** The copies of the vault a sync sends are encrypted with a
+//!   key for that session only, so two devices sync whichever recovery key
+//!   each is under.
 
 use std::fmt::{self, Write as _};
 
@@ -31,6 +34,7 @@ use base64ct::{Base64, Encoding};
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use rand_core::{OsRng, RngCore};
+use secrecy::SecretString;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
@@ -45,6 +49,7 @@ const PRESENCE_LABEL: &[u8] = b"sshkm presence";
 const SESSION_LABEL: &[u8] = b"sshkm own session";
 const DIGEST_LABEL: &[u8] = b"sshkm own sync digests";
 const NAME_LABEL: &[u8] = b"sshkm own key name";
+const COPY_LABEL: &[u8] = b"sshkm own sync copy";
 /// Hex digits of a presence name.
 const PRESENCE_LEN: usize = 16;
 /// Hex digits of a key's name.
@@ -133,6 +138,15 @@ impl OwnKey {
         key
     }
 
+    /// What the copies of the vault that cross in the session with this
+    /// handshake hash are encrypted with, on both sides.
+    pub fn copy_secret(&self, hash: &[u8]) -> SecretString {
+        let mut mac = self.mac(COPY_LABEL);
+        mac.update(hash);
+        let bytes = Zeroizing::new(<[u8; 32]>::from(mac.finalize().into_bytes()));
+        SecretString::from(Base64::encode_string(bytes.as_slice()))
+    }
+
     fn proof_mac(&self, hash: &[u8], initiator: bool) -> Hmac<Sha256> {
         let mut mac = self.mac(PROOF_LABEL);
         mac.update(hash);
@@ -187,6 +201,23 @@ mod tests {
             *key("vault one").digest_key(),
             *key("vault two").digest_key()
         );
+    }
+
+    #[test]
+    fn copies_have_a_key_of_the_vault_and_the_session() {
+        use secrecy::ExposeSecret;
+
+        let secret = |seed, hash: [u8; 32]| key(seed).copy_secret(&hash);
+        let ours = secret("vault one", [7; 32]);
+        assert_eq!(ours.expose_secret().len(), 44);
+        for (seed, hash, same) in [
+            ("vault one", [7; 32], true),
+            ("vault one", [8; 32], false),
+            ("vault two", [7; 32], false),
+        ] {
+            let other = secret(seed, hash);
+            assert_eq!(ours.expose_secret() == other.expose_secret(), same);
+        }
     }
 
     #[test]

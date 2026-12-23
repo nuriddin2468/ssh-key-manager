@@ -427,13 +427,13 @@ impl PhoneDevice {
     )]
     pub fn my_devices(&self, here: Vec<String>) -> Result<Vec<MyDevice>, CoreError> {
         let me = self.key();
-        let (devices, lost, shared) = self.vault.read(|vault| {
+        let (devices, lost, keys) = self.vault.read(|vault| {
             let lost: BTreeSet<String> = vault
                 .lost_devices()
                 .into_iter()
                 .map(|device| device.key)
                 .collect();
-            Ok((vault.own_devices(), lost, vault.own_key_told()))
+            Ok((vault.own_devices(), lost, losses::KeysHere::of(vault)))
         })?;
         let known = store::known(&self.folder, &devices);
         Ok(devices
@@ -457,9 +457,7 @@ impl PhoneDevice {
                     phone: device.kind == DeviceKind::Phone,
                     learned_from: known.get(&device.key).and_then(|known| known.from.clone()),
                     through_lost: !this && came_through(&known, &lost, &device.key),
-                    key_note: losses::KeyNote::of(shared.as_ref(), state.own_key.as_ref())
-                        .filter(|_| !this)
-                        .map(KeyNote::from),
+                    key_note: keys.note(&state).filter(|_| !this).map(KeyNote::from),
                     last_sync: state.synced,
                     waits,
                     auto,

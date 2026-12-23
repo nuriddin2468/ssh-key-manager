@@ -314,21 +314,23 @@ function start(): void {
   let setupLooks: ReturnType<typeof setTimeout>[] = [];
 
   const setupBanner = new SetupBanner({
-    onSave: async (chosen, { replace, gone }) => {
-      const saving = setup;
+    onSave: async (chosen, { login, replace, gone }) => {
+      let saving = setup;
       if (!saving) return { done: 'failed', message: t('changeFailed') };
       if (!gone) {
         // The page may have moved on, or made a new key, since the last look.
         const now = findSetup();
-        if (!now || (now.key !== saving.key && answeredSetups.has(now.key))) {
-          return { done: 'gone' };
-        }
-        if (now.key !== saving.key) {
+        const other = now?.key !== saving.key;
+        if (!now || (other && answeredSetups.has(now.key))) return { done: 'gone' };
+        // Or it says only now whose the key is: the login suggested may be another's.
+        if (other || (!login && saysMore(now, saving))) {
           setup = now;
+          saving = now;
           const offer = await offerNow();
-          return offer
-            ? { done: 'show', offer, message: t('setupChanged') }
-            : { done: 'failed', message: t('changeFailed') };
+          if (!offer) return { done: 'failed', message: t('changeFailed') };
+          if (other || offer.chosen !== chosen) {
+            return { done: 'show', offer, message: t('setupChanged') };
+          }
         }
       }
       const reply = await send<AddOtpReply>({
@@ -374,6 +376,11 @@ function start(): void {
       setup = null;
     },
   });
+
+  /** Whether `found` tells more of the same key than `known`: an address says whose it is. */
+  function saysMore(found: Setup, known: Setup): boolean {
+    return found.otp !== found.key && found.otp !== known.otp;
+  }
 
   /** What the banner offers for `found`, by the background's `reply`. */
   function setupOffer(found: Setup, reply: SetupLoginsReply | { state: 'notRunning' }): SetupOffer {
@@ -422,8 +429,7 @@ function start(): void {
   function noteSetup(found: Setup): void {
     if (answeredSetups.has(found.key)) return;
     if (found.key === setup?.key) {
-      // An address that came up after the bare key says whose it is.
-      if (found.otp === found.key || found.otp === setup.otp) return;
+      if (!saysMore(found, setup)) return;
       setup = found;
       if (setupBanner.choosing) void showSetup(true);
       return;

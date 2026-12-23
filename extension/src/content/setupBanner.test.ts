@@ -92,7 +92,11 @@ describe('the banner about 2FA to save', () => {
     expect(options().map((o) => o.tabIndex)).toEqual([-1, 0, -1]);
     expect(handlers.onSave).not.toHaveBeenCalled();
     await choose('Save');
-    expect(handlers.onSave).toHaveBeenCalledExactlyOnceWith('e2', { replace: false, gone: false });
+    expect(handlers.onSave).toHaveBeenCalledExactlyOnceWith('e2', {
+      login: true,
+      replace: false,
+      gone: false,
+    });
   });
 
   it('asks which login when nothing told', async () => {
@@ -161,7 +165,7 @@ describe('the banner about 2FA to save', () => {
     await choose('Save');
     now += 2 * SETTLE_MS;
     await choose('Replace');
-    expect(onSave).toHaveBeenLastCalledWith('e2', { replace: true, gone: false });
+    expect(onSave).toHaveBeenLastCalledWith('e2', { login: false, replace: true, gone: false });
     expect(title()).toBe('2FA saved');
   });
 
@@ -184,7 +188,7 @@ describe('the banner about 2FA to save', () => {
     await choose('Save');
     now += 2 * SETTLE_MS;
     await choose('Save');
-    expect(onSave).toHaveBeenLastCalledWith('e2', { replace: false, gone: true });
+    expect(onSave).toHaveBeenLastCalledWith('e2', { login: true, replace: false, gone: true });
     expect(title()).toBe('2FA saved');
   });
 
@@ -214,6 +218,20 @@ describe('the banner about 2FA to save', () => {
     banner.show({ ...OFFER, logins: LOGINS.slice(0, 1) });
     expect(checked()).toEqual(['e1']);
     expect(title()).toBe('Save 2FA for bank.example?');
+  });
+
+  it('takes the login only suggested back when more is known', async () => {
+    const named = { ...OFFER, chosen: 'e2' };
+    const { checked, choose, handlers } = shown(OFFER, {
+      onSave: vi.fn(async () => ({ done: 'show' as const, offer: named, message: 'Changed.' })),
+    });
+    await choose('Save');
+    expect(handlers.onSave).toHaveBeenCalledWith('e1', {
+      login: false,
+      replace: false,
+      gone: false,
+    });
+    expect(checked()).toEqual(['e2']);
   });
 
   it('can be drawn anew until the user chose a login or pressed Save', async () => {

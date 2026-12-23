@@ -238,7 +238,7 @@ describe('a page that sets 2FA up', () => {
   ];
   const alice = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false };
   const bob = { ...alice, id: 'e2', username: 'bob' };
-  const PLAIN: Confirmed = { replace: false, gone: false };
+  const PLAIN: Confirmed = { login: true, replace: false, gone: false };
 
   /** A page with a setup link for `key`, and what the user does that brings it up. */
   const setupPage = (key: string | undefined, more = '') => {
@@ -419,6 +419,27 @@ describe('a page that sets 2FA up', () => {
     expect(await onSave('e2', { ...PLAIN, gone: true })).toMatchObject({ done: 'saved' });
     expect(JSON.stringify(world.sent.at(-1))).toContain(second);
     expect(JSON.stringify(world.sent)).not.toContain(first);
+  });
+
+  it('isn’t saved to the login suggested when the page says only on Save whose it is', async () => {
+    const key = 'NZSXOZLSEBZXI33S';
+    app({
+      setupLogins: { state: 'ready', logins: [alice, bob], last: true },
+      addOtp: { ok: true, added: { status: 'saved', entryId: 'e1' } },
+    });
+    const show = banners();
+    page(`<p>Setup key: ${key}</p><button id="next">Next</button>`);
+    click('#next');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave } = handlersOf(show);
+    document.body.innerHTML = bankLink(key, 'bob');
+    expect(await onSave('e1', { ...PLAIN, login: false })).toMatchObject({
+      done: 'show',
+      offer: { key, account: 'bob', chosen: 'e2' },
+    });
+    expect(kinds()).not.toContain('addOtp');
+    // A login the user chose is theirs to choose.
+    expect(await onSave('e1', PLAIN)).toMatchObject({ done: 'saved' });
   });
 
   it('isn’t asked about again once the user said not now', async () => {

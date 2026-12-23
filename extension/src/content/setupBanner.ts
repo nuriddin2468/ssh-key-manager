@@ -35,12 +35,14 @@ export type SetupResult =
   | { done: 'exists' }
   /** The page shows the key no more: ask before saving it. */
   | { done: 'gone' }
-  /** The app can't save now, or the page shows another key: show this instead, and why. */
+  /** The app can't save now, or the page shows something else: show this instead, and why. */
   | { done: 'show'; offer: SetupOffer; message?: string }
   | { done: 'failed'; message: string };
 
-/** What the user said yes to when asked about it. */
+/** What the user decided, and said yes to when asked about it. */
 export interface Confirmed {
+  /** The login: they chose it, and didn't only leave the one suggested. */
+  login: boolean;
   /** To replace the 2FA the login has. */
   replace: boolean;
   /** To save a key the page no longer shows. */
@@ -137,9 +139,9 @@ export class SetupBanner extends Surface {
         say(status, t('setupChoose'), 'problem');
         return;
       }
-      this.picked = chosen;
       this.listed = false;
-      await this.save({ offer, chosen, confirmed: { replace: false, gone: false } }, status);
+      const confirmed = { login: this.picked !== null, replace: false, gone: false };
+      await this.save({ offer, chosen, confirmed }, status);
     });
   }
 

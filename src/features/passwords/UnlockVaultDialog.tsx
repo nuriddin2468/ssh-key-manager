@@ -46,7 +46,8 @@ interface VaultUnlockFormProps {
  * Device unlock's own failures are kept in `problem` (set up no more: the
  * device button goes, the message stays, and `masterField` gets the focus);
  * other failures are toasts, or with `inline` kept in `problem` too, for a
- * window without toasts.
+ * window without toasts. That the vault's files don't go together (yet) is
+ * kept there anyway: it says what to do.
  */
 export function useVaultUnlock({
   onUnlocked,
@@ -75,7 +76,7 @@ export function useVaultUnlock({
   }, [device, problem]);
 
   const keep = (error: AppError) => {
-    if (!inline) return false;
+    if (!inline && error.code !== 'keys_mismatch') return false;
     setProblem({ text: errorMessage(t, error), unavailable: false });
     return true;
   };

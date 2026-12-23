@@ -1316,6 +1316,8 @@ const en = {
     cancelled: 'Cancelled.',
     too_many_attempts: 'Too many failed attempts. Wait a moment and try again.',
     busy: 'Something else is under way. Try again when it ends.',
+    keys_mismatch:
+      'The vault’s files may still be syncing. Wait, or use a recovery key in Passwords.',
     unknown: 'Unexpected error.',
   },
   keys: {
@@ -2898,10 +2900,13 @@ const en = {
       'This computer opens the vault with the recovery key. Do that in Passwords.',
     unlock: 'Unlock',
     wrongMaster: 'Wrong master password',
+    // The vault's two files don't go together; next to the way in below.
+    stillSyncing: 'The vault’s files may still be syncing. Wait, or use a recovery key.',
     forgot: 'Forgot it? Use the recovery key',
     recoverTitle: 'Use your recovery key',
     recoverText:
       'Enter the recovery key you saved when you created the vault, then choose a new master password.',
+    recoverKnownText: 'Enter the new or the old one. The master password stays the same.',
     recoveryPlaceholder: 'XXXX-XXXX-XXXX-…',
     newMaster: 'New master password',
     repeatNewMaster: 'Repeat new master password',

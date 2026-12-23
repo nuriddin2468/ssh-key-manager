@@ -24,33 +24,42 @@ import { requestSearchFocus, takeSearchFocusRequest, useVaultMutation } from './
 /**
  * The lock screen: the master password, or the recovery key and a new master
  * password. A KeePass file without a master password on this computer opens
- * with the recovery key or the file's own password.
+ * with the recovery key or the file's own password. Where the master password
+ * was right but the vault's files don't go together, the recovery key is all
+ * it asks for.
  */
 export function UnlockVault({ files, device }: { files: VaultFiles; device: DeviceUnlockStatus }) {
-  const [recovering, setRecovering] = useState(!files.hasMasterPassword);
+  const [recovering, setRecovering] = useState<{ master?: string } | null>(null);
   return recovering || !files.hasMasterPassword ? (
     <RecoverForm
       setup={!files.hasMasterPassword}
-      onBack={files.hasMasterPassword ? () => setRecovering(false) : undefined}
+      known={recovering?.master}
+      onBack={files.hasMasterPassword ? () => setRecovering(null) : undefined}
     />
   ) : (
     <UnlockForm
       deviceKind={device.enabled ? device.kind : null}
-      onForgot={() => setRecovering(true)}
+      onRecover={(master) => setRecovering({ master })}
     />
   );
 }
 
 function UnlockForm({
   deviceKind,
-  onForgot,
+  onRecover,
 }: {
   deviceKind: BiometricKind | null;
-  onForgot: () => void;
+  /** With the master password, if that is known to be right. */
+  onRecover: (master?: string) => void;
 }) {
   const { t } = useTranslation();
   const [master, setMaster] = useState('');
   const [wrong, setWrong] = useState(false);
+  // This password was right, but the vault's two files don't go together: said
+  // next to the recovery key, which opens it all the same. Not of what was
+  // typed while it was checked.
+  const [right, setRight] = useState<string | null>(null);
+  const mismatch = right !== null && right === master;
   // Kept here, not in the device button: when unlocking finds device unlock
   // gone, the button goes and the message stays, and the master password
   // field takes the focus.
@@ -62,10 +71,14 @@ function UnlockForm({
   }, [deviceKind, problem]);
 
   const unlock = useVaultMutation(api.vaultUnlock, {
-    onError: (error) => {
+    onError: (error, checked) => {
       takeSearchFocusRequest();
-      if (error.code !== 'wrong_passphrase') return false;
-      setWrong(true);
+      if (error.code === 'keys_mismatch') {
+        setRight(checked);
+        // Of device unlock being off the user has read by now.
+        setProblem(null);
+      } else if (error.code === 'wrong_passphrase') setWrong(true);
+      else return false;
       return true;
     },
   });
@@ -73,6 +86,7 @@ function UnlockForm({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!master || unlock.isPending) return;
+    setRight(null);
     requestSearchFocus();
     unlock.mutate(master);
   };
@@ -110,6 +124,7 @@ function UnlockForm({
           onChange={(event) => {
             setMaster(event.target.value);
             setWrong(false);
+            setRight(null);
           }}
           error={wrong ? t('passwords.wrongMaster') : undefined}
           autoFocus={!deviceKind}
@@ -125,8 +140,18 @@ function UnlockForm({
           {t('passwords.unlock')}
         </Button>
       </form>
-      <Button variant="ghost" size="sm" className="self-center" onClick={onForgot}>
-        {t('passwords.forgot')}
+      {mismatch ? (
+        <p role="alert" className="text-pretty text-center text-[12.5px] text-warning">
+          {t('passwords.stillSyncing')}
+        </p>
+      ) : null}
+      <Button
+        variant="ghost"
+        size="sm"
+        className="self-center"
+        onClick={() => onRecover(mismatch ? right : undefined)}
+      >
+        {t(mismatch ? 'passwords.recoverTitle' : 'passwords.forgot')}
       </Button>
     </VaultCard>
   );
@@ -178,7 +203,16 @@ function DeviceUnlock({
   );
 }
 
-function RecoverForm({ setup, onBack }: { setup: boolean; onBack?: () => void }) {
+function RecoverForm({
+  setup,
+  known,
+  onBack,
+}: {
+  setup: boolean;
+  /** The master password, where it is right already: it stays. */
+  known?: string;
+  onBack?: () => void;
+}) {
   const { t } = useTranslation();
   const [recoveryKey, setRecoveryKey] = useState('');
   const [master, setMaster] = useState('');
@@ -198,19 +232,26 @@ function RecoverForm({ setup, onBack }: { setup: boolean; onBack?: () => void })
     },
   );
 
-  const ready = recoveryKey.trim().length > 0 && masterReady(master, repeat);
+  const ready =
+    recoveryKey.trim().length > 0 && (known !== undefined || masterReady(master, repeat));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || recover.isPending) return;
     requestSearchFocus();
-    recover.mutate({ recoveryKey, master });
+    recover.mutate({ recoveryKey, master: known ?? master });
   };
 
   return (
     <VaultCard
       icon={<FileKey className="size-[26px]" strokeWidth={1.9} />}
       title={setup ? t('passwords.setupTitle') : t('passwords.recoverTitle')}
-      text={setup ? t('passwords.setupText') : t('passwords.recoverText')}
+      text={t(
+        setup
+          ? 'passwords.setupText'
+          : known === undefined
+            ? 'passwords.recoverText'
+            : 'passwords.recoverKnownText',
+      )}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <TextField
@@ -235,13 +276,15 @@ function RecoverForm({ setup, onBack }: { setup: boolean; onBack?: () => void })
           }
           autoFocus
         />
-        <MasterPasswordFields
-          value={master}
-          repeat={repeat}
-          onChange={setMaster}
-          onRepeatChange={setRepeat}
-          replacing={!setup}
-        />
+        {known === undefined ? (
+          <MasterPasswordFields
+            value={master}
+            repeat={repeat}
+            onChange={setMaster}
+            onRepeatChange={setRepeat}
+            replacing={!setup}
+          />
+        ) : null}
         <Button
           type="submit"
           variant="primary"
@@ -250,7 +293,7 @@ function RecoverForm({ setup, onBack }: { setup: boolean; onBack?: () => void })
           loading={recover.isPending}
           disabled={!ready}
         >
-          {t('passwords.recover')}
+          {t(known === undefined ? 'passwords.recover' : 'passwords.unlock')}
         </Button>
       </form>
       {onBack ? (

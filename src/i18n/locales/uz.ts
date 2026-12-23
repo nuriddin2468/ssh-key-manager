@@ -1349,6 +1349,8 @@ const uz = {
     too_many_attempts:
       'Muvaffaqiyatsiz urinishlar juda koʻp. Biroz kuting va qayta urinib koʻring.',
     busy: 'Hozir boshqa ish ketmoqda. U tugagach, qayta urinib koʻring.',
+    keys_mismatch:
+      'Fayllar hali sinxronlanayotgan boʻlishi mumkin. Kuting yoki «Parollar»da tiklash kalitini kiriting.',
     unknown: 'Kutilmagan xato.',
   },
   keys: {
@@ -2956,10 +2958,14 @@ const uz = {
       'Bu kompyuterda ombor tiklash kaliti bilan ochiladi. Buni «Parollar» boʻlimida qiling.',
     unlock: 'Ochish',
     wrongMaster: 'Asosiy parol notoʻgʻri',
+    // The vault's two files don't go together; next to the way in below.
+    stillSyncing:
+      'Fayllar hali sinxronlanayotgan boʻlishi mumkin. Kuting yoki tiklash kalitini kiriting.',
     forgot: 'Unutdingizmi? Tiklash kalitidan foydalaning',
     recoverTitle: 'Tiklash kaliti bilan kirish',
     recoverText:
       'Ombor yaratilganda saqlab qoʻygan tiklash kalitini kiriting va yangi asosiy parol tanlang.',
+    recoverKnownText: 'Yangi yoki eski kalitni kiriting. Asosiy parol oʻzgarmaydi.',
     recoveryPlaceholder: 'XXXX-XXXX-XXXX-…',
     newMaster: 'Yangi asosiy parol',
     repeatNewMaster: 'Yangi asosiy parolni takrorlang',

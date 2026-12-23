@@ -3,6 +3,8 @@
 // - `missing`: no vault yet;
 // - `keepass`: a KeePass file without a master password on this computer
 //   (opens with the recovery key or the file's password, `keepass`);
+// - `syncing`: only one of the vault's two files came yet, so it opens with
+//   the recovery key alone;
 // - `unlocked`: already open.
 // `?device=` picks what device unlock offers (default `touchId`):
 // `windowsHello`, `systemPassword`, `fingerprint`, `none`, or a Linux blocker
@@ -63,6 +65,7 @@ let exists = START !== 'missing';
 let hasMaster = START !== 'keepass';
 let master = 'master';
 let unlocked = START === 'unlocked';
+let mismatch = START === 'syncing';
 /** Told of the master password that opened the vault, and of a new recovery key made here. */
 export const recoveryKey: {
   onMaster: (() => void) | null;
@@ -392,6 +395,7 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
   vault_unlock: ({ master: typed }) => {
     if (!hasMaster) return fail('not_found', 'vault.keys');
     if (typed !== master) return fail('wrong_passphrase', 'wrong passphrase');
+    if (mismatch) return fail('keys_mismatch', 'vault.keys and vault.kdbx');
     open();
     recoveryKey.onMaster?.();
   },
@@ -403,11 +407,13 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
     }
     master = newMaster as string;
     hasMaster = true;
+    mismatch = false;
     open();
   },
   vault_unlock_device: () => {
     if (!deviceEnabled) return fail('not_found', 'device unlock is not set up here');
-    if (DEVICE_FAILS === 'not_found') {
+    // Device unlock is of the key the vault was under before: it is off then.
+    if (DEVICE_FAILS === 'not_found' || mismatch) {
       deviceEnabled = false;
       return fail('not_found', 'the device key is gone');
     }

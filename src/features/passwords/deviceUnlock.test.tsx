@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   vaultStatus: vi.fn(),
   vaultUnlock: vi.fn(),
   vaultUnlockDevice: vi.fn(),
+  vaultRecover: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 
@@ -68,6 +69,107 @@ function LockScreen() {
   const data = useVaultStatus().data;
   return data ? <UnlockVault files={data.files} device={data.device} /> : null;
 }
+
+const MISMATCH = 'The vault’s files may still be syncing. Wait, or use a recovery key';
+
+describe('files that don’t go together', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queryClient.clear();
+    kind = 'touchId';
+    enabled = true;
+    blocker = null;
+    api.vaultStatus.mockImplementation(async () => status());
+    const mismatch = { code: 'keys_mismatch', message: 'vault.keys and vault.kdbx' };
+    api.vaultUnlock.mockRejectedValue(mismatch);
+  });
+
+  it('the lock screen says to wait or use a recovery key, until the next try', async () => {
+    render(wrap(<LockScreen />));
+    await userEvent.type(await screen.findByLabelText('Master password'), 'master');
+    await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(`${MISMATCH}.`);
+
+    // The password was right: the field doesn't say otherwise.
+    expect(screen.queryByText('Wrong master password')).toBeNull();
+    api.vaultUnlock.mockRejectedValue({ code: 'wrong_passphrase', message: 'wrong' });
+    await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByText('Wrong master password')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks for a recovery key alone then, as the password was right', async () => {
+    enabled = false;
+    api.vaultRecover.mockResolvedValue(undefined);
+    render(wrap(<LockScreen />));
+    const password = await screen.findByLabelText('Master password');
+    await userEvent.type(password, 'master');
+    await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    const useKey = await screen.findByRole('button', { name: 'Use your recovery key' });
+    // Another password typed since is not known to be right.
+    await userEvent.type(password, '2');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Forgot it? Use the recovery key' })).toBe(useKey);
+    await userEvent.type(password, '{Backspace}{Enter}');
+    await screen.findByRole('alert');
+
+    await userEvent.click(useKey);
+    expect(document.querySelectorAll('input')).toHaveLength(1);
+    await userEvent.type(screen.getByLabelText('Recovery key'), 'OLD{Enter}');
+    expect(api.vaultRecover).toHaveBeenCalledWith('OLD', 'master');
+  });
+
+  it('takes no password for right that was typed while another was checked', async () => {
+    enabled = false;
+    let refuse: (error: unknown) => void = () => {};
+    api.vaultUnlock.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(wrap(<LockScreen />));
+    const password = await screen.findByLabelText('Master password');
+    await userEvent.type(password, 'master{Enter}');
+    await waitFor(() => expect(api.vaultUnlock).toHaveBeenCalled());
+    await userEvent.type(password, '2');
+    refuse({ code: 'keys_mismatch', message: 'vault.keys and vault.kdbx' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Unlock' })).toBeEnabled());
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Forgot it? Use the recovery key' }));
+    // It asks for a new one.
+    expect(document.querySelectorAll('input')).toHaveLength(3);
+  });
+
+  it('the lock screen says it in place of device unlock being off', async () => {
+    render(wrap(<LockScreen />));
+    api.vaultUnlockDevice.mockImplementation(async () => {
+      enabled = false;
+      throw { code: 'not_found', message: 'the device key is gone' };
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Unlock with Touch ID' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Touch ID');
+
+    await userEvent.type(await screen.findByLabelText('Master password'), 'master');
+    await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByText(new RegExp(MISMATCH))).toBeInTheDocument();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('a dialog keeps it by the password, and says where the recovery key goes', async () => {
+    enabled = false;
+    render(
+      wrap(
+        <Dialog open>
+          <VaultUnlockForm title="Unlock the vault" submitLabel="Unlock" onUnlocked={() => {}} />
+        </Dialog>,
+      ),
+    );
+    await userEvent.type(await screen.findByLabelText('Master password'), 'master');
+    await userEvent.click(screen.getByRole('button', { name: 'Unlock' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(`${MISMATCH} in Passwords.`);
+  });
+});
 
 describe('device unlock that fails', () => {
   beforeEach(() => {

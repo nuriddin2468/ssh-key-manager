@@ -708,9 +708,7 @@ try {
     await sleep(SETTLE);
     await shot(shop, `banner-setup-qr-${kind}`);
   }
-  await clickBannerSave(shop);
-  await next('changed', 15_000, 'entries');
-  check('and Save puts it in the login it names', (await otpOf('lea')).includes(SHOP_SECRETS[3]));
+  check('and is saved nowhere by itself', (await otpOf('lea')) === '');
 
   // A key at first, and the code that says whose it is after the banner came;
   // both are gone when the user saves.
@@ -725,13 +723,11 @@ try {
   await clickBannerSave(shop);
   await sleep(SETTLE);
   await shot(shop, 'banner-setup-gone');
-  const [mia, lea] = [await otpOf('mia'), await otpOf('lea')];
+  const mia = await otpOf('mia');
   check(
     'a key the page shows no more isn’t saved without asking',
-    ![mia, lea].some((otp) => otp.includes(SHOP_SECRETS[6])),
+    (await otpOf('lea')) === '' && !mia.includes(SHOP_SECRETS[6]),
   );
-  await clickBannerSave(shop);
-  await sleep(SETTLE);
   await clickBannerSave(shop);
   await next('changed', 15_000, 'entries');
   check(

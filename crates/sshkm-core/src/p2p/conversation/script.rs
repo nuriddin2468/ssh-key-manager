@@ -245,6 +245,7 @@ impl Script {
             data_dir,
             me: *me,
             renews: !self.shared_folder,
+            synced_folder: self.shared_folder,
         })
     }
 

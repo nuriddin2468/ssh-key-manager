@@ -51,6 +51,10 @@ pub enum ErrorCode {
     /// the user's devices, an Undo of one, a new recovery key): try again
     /// once it ends.
     Busy,
+    /// The vault's two files don't go together: the password opens the key
+    /// slots, but nothing in them the database. In a synced folder one of the
+    /// two may still be on its way.
+    KeysMismatch,
 }
 
 impl ErrorCode {
@@ -73,6 +77,7 @@ impl ErrorCode {
             Self::Cancelled => "cancelled",
             Self::TooManyAttempts => "too_many_attempts",
             Self::Busy => "busy",
+            Self::KeysMismatch => "keys_mismatch",
         }
     }
 }
@@ -127,6 +132,9 @@ pub enum Error {
     /// See [`ErrorCode::Conflict`].
     #[error("changed on disk: {0}")]
     Conflict(String),
+    /// See [`ErrorCode::KeysMismatch`].
+    #[error("the vault's files don't go together: {0}")]
+    KeysMismatch(String),
     /// See [`ErrorCode::TooManyAttempts`].
     #[error("too many wrong passwords; try again in {retry_in_secs} s")]
     TooManyAttempts {
@@ -159,6 +167,7 @@ impl Error {
             Self::Parse(_) => ErrorCode::Parse,
             Self::PermissionDenied(_) => ErrorCode::PermissionDenied,
             Self::Conflict(_) => ErrorCode::Conflict,
+            Self::KeysMismatch(_) => ErrorCode::KeysMismatch,
             Self::TooManyAttempts { .. } => ErrorCode::TooManyAttempts,
             Self::Io { .. } => ErrorCode::Io,
         }
@@ -231,6 +240,8 @@ mod tests {
             ErrorCode::VaultLocked,
             ErrorCode::Cancelled,
             ErrorCode::TooManyAttempts,
+            ErrorCode::Busy,
+            ErrorCode::KeysMismatch,
         ];
         for code in all {
             let json = serde_json::to_value(code).unwrap();

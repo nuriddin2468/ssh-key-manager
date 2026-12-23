@@ -16,10 +16,12 @@
 //! before this encrypts them with the recovery key, so its entries sync only
 //! with a device under the same one ([`PairingFailure::OldRecoveryKey`]).
 //!
-//! A vault in a shared folder takes no key: the file would change under
-//! whoever else has the folder. Its own goes to the others, but never as one
-//! made without a lost device, which may have that folder too
-//! ([`Here::told`]).
+//! A vault in a folder known to be shared takes no key: the file would change
+//! under whoever else has the folder. Its own goes to the others, but never as
+//! one made without a lost device, which may have that folder too
+//! ([`Here::told`]). A folder that Syncthing or a network drive shares looks
+//! like any other: there one is taken, and the key before it stays in the slots
+//! for a computer that saves the vault late ([`KeptCopies::synced_folder`]).
 
 use std::path::Path;
 
@@ -35,8 +37,8 @@ use crate::p2p::connection::Connection;
 use crate::p2p::protocol::SecretText;
 use crate::p2p::{Message, PeerKey, Session};
 use crate::vault::{
-    KeptCopies, RecoveryMaking, RecoveryTold, Sealed, Vault, canonical_recovery_key, open_sealed,
-    seal,
+    KeptCopies, RecoveryMaking, RecoveryTold, Sealed, Settled, Vault, canonical_recovery_key,
+    open_sealed, seal,
 };
 use crate::{Error, Result};
 
@@ -176,10 +178,19 @@ pub enum Switched {
     Taken(RecoverySwitch),
 }
 
+impl From<Settled> for Switched {
+    fn from(settled: Settled) -> Self {
+        match settled {
+            Settled::Nothing => Self::No,
+            Settled::Finished => Self::Finished,
+        }
+    }
+}
+
 /// Whether anything waits for the master password in `data_dir`, or in
 /// `vault`: otherwise [`Here::switch`] does nothing.
 pub fn waits(data_dir: &Path, vault: &Vault) -> bool {
-    vault.recovery_cut_short() || Kept::load(data_dir).waiting.is_some()
+    vault.recovery_unsettled() || Kept::load(data_dir).waiting.is_some()
 }
 
 /// The recovery key this device's vault went over to, until the user has
@@ -300,7 +311,8 @@ impl Here<'_> {
             return Err(Error::NotFound("that recovery key".into()));
         }
         let key = canonical_recovery_key(&SecretString::from(key.expose().to_owned()))
-            .ok_or_else(|| Error::invalid("not a recovery key"))?;
+            .filter(|key| told.is_of(key))
+            .ok_or_else(|| Error::invalid("not that recovery key"))?;
         let told = self.as_all_told(vault, told);
         let (from, id) = (peer.to_string(), vault.root_id());
         let sealed = seal(seal_with, &key, &Waiting::purpose(&told, &from, &id)?)?;
@@ -317,9 +329,9 @@ impl Here<'_> {
     }
 
     /// Right after `master` opened `vault`, before anything else has it:
-    /// finishes a change of the recovery key that was cut short, and goes
-    /// over to the key that waits, with the copies in `backup_dir` and in the
-    /// sync history. Device unlock is off then ([`Vault::take_recovery_key`]).
+    /// finishes a change of the recovery key that was cut short
+    /// ([`Vault::settle_recovery_key`]), and goes over to the key that waits,
+    /// with the copies in `backup_dir` and in the sync history. Device unlock is off then ([`Vault::take_recovery_key`]).
     /// The key stays waiting while this user has to answer about the device
     /// that gave it, and is dropped once this device wouldn't take it.
     pub fn switch(
@@ -331,11 +343,7 @@ impl Here<'_> {
     ) -> Result<Switched> {
         let copies = self.copies(backup_dir);
         let device_unlock = !vault.device_slots().is_empty();
-        let otherwise = if vault.settle_recovery_key(master, copies)? {
-            Switched::Finished
-        } else {
-            Switched::No
-        };
+        let otherwise = Switched::from(vault.settle_recovery_key(master, copies)?);
         let mut kept = Kept::load(self.data_dir);
         let Some(waiting) = kept.waiting.take() else {
             return Ok(otherwise);
@@ -352,7 +360,8 @@ impl Here<'_> {
             return Ok(otherwise);
         }
         let purpose = Waiting::purpose(&waiting.told, &waiting.from, &waiting.vault)?;
-        let Ok(key) = open_sealed(seal_with, &waiting.key, &purpose) else {
+        let key = open_sealed(seal_with, &waiting.key, &purpose).ok();
+        let Some(key) = key.filter(|key| waiting.told.is_of(key)) else {
             // Another device key by now: the next sync brings it again.
             kept.save(self.data_dir)?;
             return Ok(otherwise);
@@ -443,6 +452,7 @@ impl Here<'_> {
         KeptCopies {
             backup_dir,
             data_dir: Some(self.data_dir),
+            synced_folder: self.synced_folder,
         }
     }
 }

@@ -95,6 +95,7 @@ impl Terminal {
             data_dir: self.dir()?,
             me: self.identity.public(),
             renews: true,
+            synced_folder: false,
         };
         self.with_vault(|vault| work(&here, vault))
     }
@@ -800,6 +801,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             data_dir: &dir,
             me: identity.public(),
             renews: true,
+            synced_folder: false,
         };
         let seal = identity.derive_key(WAITING_LABEL);
         if let Switched::Taken(switch) =

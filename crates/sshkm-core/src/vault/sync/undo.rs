@@ -337,10 +337,16 @@ impl Vault {
     }
 
     /// Opens the copy a sync history record keeps: it must be this vault's
-    /// (it opens with this secret and has this root) and within the bounds
-    /// a sync's copy is held to.
+    /// (it opens with this secret, or with the one before it where the change
+    /// was made on another computer with the same folder, and has this root)
+    /// and within the bounds a sync's copy is held to.
     pub fn open_undo_copy(&self, bytes: &[u8]) -> Result<PeerVault> {
-        self.open_sync_copy(bytes)
+        self.open_sync_copy(bytes).or_else(|error| {
+            let Some(beside) = &self.beside else {
+                return Err(error);
+            };
+            self.open_sync_copy_under(bytes, Some(&beside.secret))
+        })
     }
 
     /// What undoing a sync would do here: the items it touched, now,

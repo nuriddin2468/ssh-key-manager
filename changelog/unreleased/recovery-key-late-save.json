@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "After a new recovery key, the master password still opens a vault in a synced folder when another computer saves it late.",
+  "ru": "После создания нового ключа восстановления мастер-пароль по-прежнему открывает хранилище в синхронизируемой папке, даже если другой компьютер сохранит его с опозданием.",
+  "uz": "Yangi tiklash kaliti yaratilgach, sinxronlanadigan papkadagi ombor boshqa kompyuter uni kechikib saqlaganda ham asosiy parol bilan ochiladi."
+}

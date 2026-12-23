@@ -179,6 +179,7 @@ impl PhoneDevice {
             data_dir: &self.folder,
             me: self.identity.public(),
             renews: true,
+            synced_folder: false,
         }
     }
 

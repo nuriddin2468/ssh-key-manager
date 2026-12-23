@@ -843,6 +843,7 @@ mod tests {
             data_dir: dir.path(),
             me: me.public(),
             renews: true,
+            synced_folder: false,
         }
     }
 

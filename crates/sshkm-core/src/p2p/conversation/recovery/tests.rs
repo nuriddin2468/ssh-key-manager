@@ -509,6 +509,23 @@ fn a_waiting_key_with_anything_else_said_of_it_isnt_taken() {
 }
 
 #[test]
+fn a_key_that_isnt_the_one_told_of_isnt_kept() {
+    let [desktop, mini] = with_entries(["Desktop", "Mini"]);
+    let new = renew(&desktop);
+    let told = desktop.vault().recovery_told();
+    let take = |key: &str| {
+        let key = SecretText::new(key);
+        mini.here()
+            .take_recovery(&mini.vault(), &desktop.key, &told, &key, &SEAL)
+    };
+    let other = mini.vault().share_secret();
+    assert!(take(other.expose_secret()).is_err());
+    assert!(!waits(&mini.data_dir(), &mini.vault()));
+    assert!(take(new.expose_secret()).is_ok());
+    assert!(waits(&mini.data_dir(), &mini.vault()));
+}
+
+#[test]
 fn a_switch_cut_short_is_told_of_all_the_same() {
     let [mut desktop, mut mini] = with_entries(["Desktop", "Mini"]);
     let new = renew(&desktop);
@@ -537,4 +554,36 @@ fn a_version_before_it_syncs_entries_only_under_the_same_key() {
     assert_eq!(ended(entries), (false, PairingFailure::OldRecoveryKey));
     // Hosts and the rest go on without entries.
     assert!(ended(None).0);
+}
+
+#[test]
+fn a_vault_saved_late_goes_on_under_the_key_the_others_have() {
+    let [mut desktop, mut mini] = with_entries(["Desktop", "Mini"]);
+    let paths = paths(&desktop);
+    let backups = backups(&desktop);
+    desktop.vault().save(&backups).unwrap();
+    let late = std::fs::read(&paths.database).unwrap();
+    // Another computer may have the folder: the app can't tell.
+    let new = Here {
+        synced_folder: true,
+        ..desktop.here()
+    }
+    .new_recovery_key(&mut desktop.vault(), &master(), &backups)
+    .unwrap();
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+
+    std::fs::write(&paths.database, late).unwrap();
+    let vault = Vault::unlock(&paths, &master()).unwrap();
+    assert!(!waits(&desktop.data_dir(), &vault));
+    *desktop.vault() = vault;
+    assert!(!opens(&desktop, &new), "nothing is written yet");
+    // It is the key Mini is under: nothing goes over again.
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    desktop.vault().save(&backups).unwrap();
+    assert!(opens(&desktop, &new));
+    for (one, other) in [(&desktop, &mini), (&mini, &desktop)] {
+        assert!(!waits(&one.data_dir(), &one.vault()));
+        assert_eq!(note(one, other), None);
+    }
 }

@@ -244,12 +244,10 @@ pub async fn vault_recover(
     let nearby = Arc::clone(&nearby);
     blocking(&state, move |state| {
         let mut vault = Vault::recover(&state.vault.paths(), &recovery_key, &new_master)?;
-        // Whoever typed the recovery key has it saved.
-        if let Err(error) = state.vault.recovery_key_saved() {
-            log::warn!("vault: the note of an unsaved recovery key stays: {error}");
-        }
         device_unlock::after_other_unlock(state.vault.data_dir(), &mut vault);
         nearby.after_master(state, &mut vault, &new_master);
+        // After a change that was only finished now: its key may be the one.
+        state.vault.recovery_key_typed(&vault, &recovery_key);
         state.vault.set_unlocked(vault);
         // The user's other devices may have waited for the key to be saved.
         nearby.recovery_renewed();

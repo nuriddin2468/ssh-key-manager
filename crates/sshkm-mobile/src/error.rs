@@ -41,4 +41,5 @@ pub enum ErrorCode {
     Cancelled,
     TooManyAttempts,
     Busy,
+    KeysMismatch,
 }

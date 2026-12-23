@@ -15,7 +15,7 @@ use sshkm_core::p2p::conversation::recovery::{
 use sshkm_core::p2p::protocol::SecretText;
 use sshkm_core::vault::{KeptCopies, RecoveryMaking, RecoveryTold, Vault};
 
-use super::{Busy, Nearby};
+use super::{Busy, Nearby, VaultFolder};
 use crate::device_unlock;
 use crate::error::AppResult;
 use crate::state::AppState;
@@ -33,11 +33,11 @@ pub struct RecoveryNews {
 
 impl Nearby {
     /// Right after `master` opened `vault`, before anything else has it: puts
-    /// it under the recovery key that waits, if one does, and finishes a
-    /// change of the key that was cut short. A failure leaves the vault as
-    /// it is, open, and the next unlock tries again. Returns whether the
-    /// vault is under another key: once it is unlocked, the user's devices
-    /// are to hear of it ([`Self::recovery_renewed`]).
+    /// it under the recovery key that waits, if one does, and does what a
+    /// change of the key has left. A failure leaves the vault as it is, open,
+    /// and the next unlock tries again. Returns whether the vault is under
+    /// another key: once it is unlocked, the user's devices are to hear of it
+    /// ([`Self::recovery_renewed`]).
     pub fn after_master(&self, state: &AppState, vault: &mut Vault, master: &SecretString) -> bool {
         if !recovery::waits(&self.data_dir, vault) {
             return false;
@@ -68,7 +68,7 @@ impl Nearby {
         let Ok(identity) = self.identity() else {
             // Without this computer's own key it has no other devices to
             // tell.
-            let kept = self.kept_copies(state);
+            let kept = self.kept_copies(state, vault);
             let making = RecoveryMaking {
                 shared_folder: !self.folder_of(vault.paths()).is_own(),
                 ..RecoveryMaking::default()
@@ -116,18 +116,17 @@ impl Nearby {
         vault: &mut Vault,
         master: &SecretString,
     ) -> AppResult<Switched> {
-        let switched = match self.identity() {
-            Ok(identity) => self.here(identity.public(), vault).switch(
+        let switched = if let Ok(identity) = self.identity() {
+            self.here(identity.public(), vault).switch(
                 vault,
                 master,
                 &state.backup_dir,
                 &identity.derive_key(WAITING_LABEL),
-            )?,
+            )?
+        } else {
             // Without this computer's own key nothing that waits opens.
-            Err(_) if vault.settle_recovery_key(master, self.kept_copies(state))? => {
-                Switched::Finished
-            }
-            Err(_) => Switched::No,
+            let kept = self.kept_copies(state, vault);
+            Switched::from(vault.settle_recovery_key(master, kept)?)
         };
         match &switched {
             Switched::No => return Ok(switched),
@@ -184,10 +183,11 @@ impl Nearby {
         keys
     }
 
-    fn kept_copies<'a>(&'a self, state: &'a AppState) -> KeptCopies<'a> {
+    fn kept_copies<'a>(&'a self, state: &'a AppState, vault: &Vault) -> KeptCopies<'a> {
         KeptCopies {
             backup_dir: &state.backup_dir,
             data_dir: Some(&self.data_dir),
+            synced_folder: self.folder_of(vault.paths()) != VaultFolder::Own,
         }
     }
 
@@ -274,6 +274,7 @@ mod tests {
         let kept = KeptCopies {
             backup_dir: &dir.path().join("mini/backups"),
             data_dir: None,
+            synced_folder: false,
         };
         let new = other
             .new_recovery_key_with(&master(), kept, RecoveryMaking::default())
@@ -439,5 +440,51 @@ mod tests {
         here.nearby
             .after_master(&here.state, &mut here.vault, &master());
         assert_eq!(here.vault.recovery_told(), mine);
+    }
+
+    /// The database put back as it was before a new recovery key, as another
+    /// computer with the folder may save it late.
+    fn saved_late(here: &mut Here) -> SecretString {
+        let paths = here.vault.paths().clone();
+        let late = std::fs::read(&paths.database).unwrap();
+        let (state, nearby) = (&here.state, &here.nearby);
+        let new = state
+            .vault
+            .making_recovery_key(&mut here.vault, |vault| {
+                nearby.new_recovery_key(state, vault, &master())
+            })
+            .unwrap();
+        std::fs::write(&paths.database, late).unwrap();
+        here.vault = Vault::unlock(&paths, &master()).unwrap();
+        new
+    }
+
+    #[test]
+    fn outside_the_apps_folder_a_late_save_goes_on_under_the_new_key() {
+        for shared in [false, true] {
+            // Without the app running, no folder is known to be its own.
+            let mut here = here();
+            let paths = here.vault.paths().clone();
+            if shared {
+                *here.nearby.shared_vault.lock().unwrap() = Some(paths.database.clone());
+            }
+            let folder = here.nearby.folder_of(&paths);
+            assert_ne!(folder, VaultFolder::Own);
+            assert_eq!(folder == VaultFolder::Shared, shared);
+            let new = saved_late(&mut here);
+            assert!(here.vault.is_under(&new));
+            // Nothing is left to do but to save that key.
+            assert!(
+                !here
+                    .nearby
+                    .after_master(&here.state, &mut here.vault, &master())
+            );
+            assert!(here.state.vault.is_recovery_key_unsaved(&here.vault));
+            // The next save puts the file under it: nothing is late any more.
+            here.vault.save(&here.state.backup_dir).unwrap();
+            let device = here.vault.enable_device_unlock().unwrap();
+            assert!(Vault::unlock_with_device(&paths, &device.slot_id, &device.key).is_ok());
+            assert!(Vault::recover(&paths, &new, &master()).is_ok());
+        }
     }
 }

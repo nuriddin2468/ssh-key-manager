@@ -26,7 +26,7 @@ fn told(id: char, after: &[&PeerKey], made: u32) -> RecoveryTold {
         id: id.to_string().repeat(ID_LEN),
         after: after.iter().map(ToString::to_string).collect(),
         made,
-        shared_folder: false,
+        ..RecoveryTold::default()
     }
 }
 
@@ -51,7 +51,10 @@ fn a_new_key_is_told_of_by_an_id_and_goes_before_the_last() {
     assert_eq!(again.recovery_told(), first);
     let copy = here.sync_copy().unwrap();
     let copy = crate::vault::parse_database(&copy, &here.secret).unwrap();
-    assert_eq!(RecoveryTold::read(&copy), RecoveryTold::default());
+    assert_eq!(
+        RecoveryTold::read(&copy, &here.secret),
+        RecoveryTold::default()
+    );
 
     here.new_recovery_key(&master, &backups).unwrap();
     assert!(here.recovery_beats(&here.recovery_told(), &first));
@@ -59,6 +62,7 @@ fn a_new_key_is_told_of_by_an_id_and_goes_before_the_last() {
     let kept = KeptCopies {
         backup_dir: &backups,
         data_dir: None,
+        synced_folder: false,
     };
     let waiting = told('f', &[], 7);
     let making = RecoveryMaking {
@@ -108,7 +112,7 @@ fn a_key_made_without_other_lost_devices_replaces_none() {
         assert!(!here.recovery_beats(&mine, &theirs));
     }
     // One made now is made without all of them.
-    let next = here.next_recovery(RecoveryMaking::default());
+    let next = here.next_recovery(&recovery::generate(), RecoveryMaking::default());
     assert!(here.recovery_beats(&next, &mine));
     assert!(here.recovery_beats(&next, &told('2', &[&phone], 9)));
 
@@ -149,6 +153,16 @@ fn a_lost_devices_word_moves_nobody_to_its_key() {
     assert!(!here.takes_recovery(&told('1', &[&laptop], u32::MAX)));
     assert!(!here.takes_recovery(&RecoveryTold {
         id: "../1".into(),
+        ..mine.clone()
+    }));
+    // Which key it took the place of is for the vault's own files to say.
+    assert!(here.takes_recovery(&mine));
+    assert!(!here.takes_recovery(&RecoveryTold {
+        replaced: "2".repeat(ID_LEN),
+        ..mine.clone()
+    }));
+    assert!(!here.takes_recovery(&RecoveryTold {
+        cuts_off: true,
         ..mine
     }));
 }
@@ -191,4 +205,72 @@ fn a_new_key_is_made_without_the_lost_until_they_are_found() {
     // Found and added again, it gets the vault with this key.
     here.add_own_device(&laptop, "Laptop").unwrap();
     assert!(here.recovery_told().after.is_empty());
+}
+
+/// Puts the vault's database under `secret` as version 0.13.0 does with a new
+/// recovery key: nothing is written down of that.
+fn as_an_older_version(vault: &Vault, secret: &SecretString) -> Vault {
+    let bytes = crate::vault::serialize(&vault.db, secret).unwrap();
+    std::fs::write(&vault.paths().database, bytes).unwrap();
+    Vault::recover(vault.paths(), secret, &SecretString::from("master")).unwrap()
+}
+
+#[test]
+fn a_key_an_older_version_made_since_goes_to_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let laptop = device();
+    let here = vault(&dir, "here");
+    // Nothing tells the one a vault was made with from a later one, if none
+    // was ever written down.
+    let mut here = as_an_older_version(&here, &recovery::generate());
+    assert_eq!(here.recovery_told(), RecoveryTold::default());
+
+    lose(&mut here, &laptop);
+    here.new_recovery_key(&SecretString::from("master"), &backups)
+        .unwrap();
+    let noted = here.recovery_told();
+    assert_eq!((noted.made, noted.after.len()), (1, 1));
+    let next = recovery::generate();
+    let mut here = as_an_older_version(&here, &next);
+    let told = here.recovery_told();
+    assert_eq!(Some(&told.id), RecoveryTold::id_of(&next).as_ref());
+    // Who has it isn't known.
+    assert_eq!((told.made, told.after.len()), (2, 0));
+    let there = vault(&dir, "there");
+    assert!(there.takes_recovery(&told) && there.recovery_beats(&told, &noted));
+    // The next one made says again what it was made without.
+    here.new_recovery_key(&SecretString::from("master"), &backups)
+        .unwrap();
+    let told = here.recovery_told();
+    assert_eq!((told.made, told.after.len()), (3, 1));
+
+    // A password the user gave the file elsewhere is no key to hand on.
+    let here = as_an_older_version(&here, &SecretString::from("my own words"));
+    assert_eq!(here.recovery_told(), RecoveryTold::default());
+}
+
+#[test]
+fn a_key_is_taken_only_as_the_one_told_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = dir.path().join("backups");
+    let master = SecretString::from("master");
+    let mut here = vault(&dir, "here");
+    let kept = KeptCopies {
+        backup_dir: &backups,
+        data_dir: None,
+        synced_folder: false,
+    };
+    let key = recovery::generate();
+    let mut theirs = told('1', &[], 1);
+    assert!(
+        here.take_recovery_key(&theirs, &key, &master, kept)
+            .is_err()
+    );
+    theirs.id = RecoveryTold::id_of(&key).unwrap();
+    assert!(
+        here.take_recovery_key(&theirs, &key, &master, kept)
+            .unwrap()
+    );
+    assert_eq!(here.recovery_told(), theirs);
 }

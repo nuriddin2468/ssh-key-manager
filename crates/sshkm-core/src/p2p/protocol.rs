@@ -1420,7 +1420,7 @@ mod tests {
                 id: "0a".into(),
                 after: BTreeSet::from(["d1".to_owned()]),
                 made: 2,
-                shared_folder: false,
+                ..RecoveryTold::default()
             }),
         };
         let heard = Heard {

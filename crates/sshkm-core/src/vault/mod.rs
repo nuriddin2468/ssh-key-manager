@@ -74,7 +74,7 @@ pub use self::own_devices::{
     LostDevice, LostHere, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryMaking, RecoveryTold,
     UserAdded, check_records, learned_devices, lost_records, ssh_key, told_keys, without_removals,
 };
-use self::slots::KeySlots;
+use self::slots::{Beside, KeySlots, Next, Secrets, same};
 pub(crate) use self::slots::{Sealed, open as open_sealed, seal};
 use crate::{Error, Result, fsutil};
 
@@ -158,9 +158,10 @@ pub fn canonical_recovery_key(input: &SecretString) -> Option<SecretString> {
     recovery::normalize(input)
 }
 
-/// Where the app keeps copies of the vault, which a change of the recovery
-/// key re-encrypts; one that can't be rewritten is deleted, unless it is a
-/// conflict copy.
+/// What the old secret may still open after a change of the recovery key: the
+/// copies of the vault the app keeps, which are re-encrypted (one that can't be
+/// rewritten is deleted, unless it is a conflict copy), and the vault itself,
+/// saved late by another computer.
 #[derive(Debug, Clone, Copy)]
 pub struct KeptCopies<'a> {
     /// The backups and conflict copies.
@@ -168,6 +169,20 @@ pub struct KeptCopies<'a> {
     /// The app's data folder, whose sync history has copies of its own,
     /// rewritten under its lock ([`crate::sync::history::reencrypt`]).
     pub data_dir: Option<&'a Path>,
+    /// Other computers may have the vault's folder too, as with any but the
+    /// app's own: one that was offline may save the vault under the old
+    /// secret after the change. That stays in the key slots then, until the
+    /// next change, so the vault opens either way.
+    pub synced_folder: bool,
+}
+
+/// What [`Vault::settle_recovery_key`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settled {
+    Nothing,
+    /// It finished a change that was cut short: the user may not have seen the
+    /// new key.
+    Finished,
 }
 
 /// A field name and its wanted value; `None` removes the field.
@@ -244,7 +259,7 @@ pub fn describe_shared(database: &[u8], secret: &SecretString) -> Result<SharedC
     let mut contents = SharedContents {
         devices: own_devices::devices_in(&db),
         own_key: own_devices::own_key_in(&db).map(|key| key.name()),
-        recovery: RecoveryTold::read(&db),
+        recovery: RecoveryTold::read(&db, secret),
         ..SharedContents::default()
     };
     for entry in db.iter_all_entries().filter(envs::is_login) {
@@ -402,6 +417,22 @@ pub struct DeviceKey {
     pub key: Zeroizing<[u8; 32]>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Makes this thread's next write of the database fail: before it is made,
+    /// as on a full disk, or once it is (`true`), as a network drive may.
+    static FAIL_WRITE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn fails_now(made: bool) -> Result<()> {
+    if FAIL_WRITE.get() == Some(made) {
+        FAIL_WRITE.set(None);
+        return Err(Error::invalid("the drive said no"));
+    }
+    Ok(())
+}
+
 /// The vault's database at one moment ([`Vault::snapshot`]).
 #[cfg_attr(test, derive(Clone))]
 pub struct Snapshot(Database);
@@ -416,8 +447,22 @@ impl std::fmt::Debug for Snapshot {
 pub struct Vault {
     paths: VaultPaths,
     db: Database,
+    /// What the database is written under. Of two in the key slots the newer,
+    /// if it is known which that is: another computer may still save the file
+    /// under the one before.
     secret: SecretString,
+    /// The other of the two.
+    beside: Option<Beside>,
+    /// The file on disk is under the secret before ([`Self::beside`]): the
+    /// next save puts it under this one.
+    late: bool,
+    /// The copies the app keeps may still be under the secret before: a change
+    /// of the recovery key was cut short.
+    unfinished: bool,
     slots: KeySlots,
+    /// The slots were read again since the vault was opened, so whoever wrote
+    /// them may have left its secret out.
+    slots_came: bool,
     /// SHA-256 of the database file as last read or written here.
     disk_hash: [u8; 32],
     /// SHA-256 of a database file found on disk that didn't open, so the
@@ -426,6 +471,16 @@ pub struct Vault {
     unreadable: Option<[u8; 32]>,
     /// The same for the key slots file; `None` while there is none.
     keys_hash: Option<[u8; 32]>,
+}
+
+/// A database that one of the secrets in the key slots opened, as [`Vault`]
+/// has it.
+struct Opened {
+    db: Database,
+    secret: SecretString,
+    beside: Option<Beside>,
+    late: bool,
+    unfinished: bool,
 }
 
 impl std::fmt::Debug for Vault {
@@ -461,7 +516,11 @@ impl Vault {
             paths: paths.clone(),
             db,
             secret: duplicate(&secret),
+            beside: None,
+            late: false,
+            unfinished: false,
             slots,
+            slots_came: false,
             disk_hash: sha256(&bytes),
             unreadable: None,
             keys_hash: Some(keys_hash),
@@ -485,11 +544,19 @@ impl Vault {
     ) -> Result<Self> {
         let (slots, keys_hash) = load_slots(paths)?;
         let secret = slots.open_device(slot_id, device_key)?;
-        let cut_short = slots.two_passwords();
-        Self::open(paths, vec![secret], slots, keys_hash).map_err(|error| match error {
-            // The database is under the next recovery key already, which no
-            // device slot holds: the master password opens it.
-            Error::Parse(_) if cut_short => Error::NotFound("device unlock slot".into()),
+        let gone = || Error::NotFound("device unlock slot".into());
+        if slots.has_newer_than(&secret) {
+            // It was turned on while the vault was open under the key before.
+            return Err(gone());
+        }
+        let secrets = Secrets {
+            beside: slots.before(&secret).map(|(before, _)| before),
+            ..Secrets::one(&secret)
+        };
+        Self::open(paths, secrets, slots, keys_hash).map_err(|error| match error {
+            // This slot is of another recovery key than the database: the
+            // master password says whether the two files go together.
+            Error::KeysMismatch(_) => gone(),
             other => other,
         })
     }
@@ -499,6 +566,12 @@ impl Vault {
     /// key slots file is moved aside ([`KeySlots::set_aside`]) and replaced:
     /// the key just opened the database without it. One written by a newer
     /// version of the app is left alone, and recovery fails.
+    ///
+    /// The other secrets in the slots stay there if `new_master` is the master
+    /// password they are under already. Under another one only the secret
+    /// before the one typed stays: a newer one can't be read, and the vault
+    /// goes on under the one typed. What is left of a change of the recovery
+    /// key is finished by [`Self::settle_recovery_key`].
     pub fn recover(
         paths: &VaultPaths,
         recovery_key: &SecretString,
@@ -507,21 +580,26 @@ impl Vault {
         check_master(new_master)?;
         let bytes = read_database(&paths.database)?;
         kdf::check_kdbx(&bytes)?;
-        let candidates = [
-            recovery::normalize(recovery_key),
-            Some(duplicate(recovery_key)),
-        ];
-        let (db, secret) = attempts::attempt(|| {
-            for secret in candidates.into_iter().flatten() {
-                match Database::parse(&bytes, key(&secret)) {
-                    Ok(db) => return Ok((db, secret)),
-                    Err(e) => match open_error(e) {
-                        Error::WrongPassphrase => {}
-                        other => return Err(other),
-                    },
-                }
+        let typed = Self::as_typed(recovery_key);
+        // Another computer may have saved the vault under the key before this
+        // one ([`KeptCopies::synced_folder`]).
+        let before = KeySlots::load(&paths.keys)
+            .ok()
+            .flatten()
+            .and_then(|slots| slots.before(&typed));
+        let opened = attempts::attempt(|| {
+            let secrets = Secrets {
+                beside: before.as_ref().map(|(before, _)| before.clone()),
+                ..Secrets::one(&typed)
+            };
+            if let Some(opened) = Self::open_under(&bytes, secrets)? {
+                return Ok(opened);
             }
-            Err(Error::WrongPassphrase)
+            if same(&typed, recovery_key) {
+                return Err(Error::WrongPassphrase);
+            }
+            // A KeePass password may only look like a recovery key.
+            Self::open_under(&bytes, Secrets::one(recovery_key))?.ok_or(Error::WrongPassphrase)
         })?;
         let (slots, keys_hash) = match KeySlots::read(&paths.keys) {
             Ok(Some((slots, hash))) => (slots, Some(hash)),
@@ -534,22 +612,62 @@ impl Vault {
         };
         let mut vault = Self {
             paths: paths.clone(),
-            db,
-            secret,
-            slots,
+            db: opened.db,
+            secret: opened.secret,
+            beside: opened.beside,
+            late: opened.late,
+            unfinished: false,
+            slots: slots.clone(),
+            slots_came: false,
             disk_hash: sha256(&bytes),
             unreadable: None,
             keys_hash,
         };
-        let mut slots = vault.slots.clone();
-        if slots.two_passwords() {
-            // A change of the recovery key was cut short: which of the two
-            // the device slots hold can't be told.
-            slots.remove_all_devices();
+        let secrets = match (before, slots.open_passwords(new_master)) {
+            // Typed was the key of a change that never got to the database: the
+            // user has it, so the vault goes on under it.
+            (Some((before, true)), _) if vault.late => Secrets {
+                beside: Some(before),
+                ..Secrets::one(&vault.secret)
+            },
+            (_, Ok(theirs)) => vault.with_theirs(theirs),
+            (Some((before, true)), Err(_)) => Secrets {
+                next: Some(Next {
+                    secret: duplicate(&vault.secret),
+                    told: before.told,
+                }),
+                ..Secrets::one(&before.secret)
+            },
+            (Some((before, false)), Err(_)) => Secrets {
+                beside: Some(before),
+                ..Secrets::one(&vault.secret)
+            },
+            (None, Err(_)) => Secrets::one(&vault.secret),
+        };
+        vault.put_passwords(slots, &secrets, new_master)?;
+        // As the next unlock finds it. After a loss only here, where the user
+        // typed the key the file is under. Nothing is written for that either:
+        // the file under the new key may still be on its way.
+        if let Some(opened) = Self::open_any(&bytes, secrets, true)? {
+            vault.adopt(opened);
         }
-        slots.set_password(&vault.secret, new_master)?;
-        vault.write_slots(slots)?;
         Ok(vault)
+    }
+
+    /// Whether `key`, typed as a recovery key, is this vault's: not the one
+    /// before it, which still opens a file saved late.
+    pub fn is_under(&self, key: &SecretString) -> bool {
+        same(&self.secret, &Self::as_typed(key)) || same(&self.secret, key)
+    }
+
+    /// The id of this vault's recovery key, which tells nothing of the key;
+    /// `None` where it is a KeePass file's own password.
+    pub fn recovery_key_id(&self) -> Option<String> {
+        RecoveryTold::id_of(&self.secret)
+    }
+
+    fn as_typed(key: &SecretString) -> SecretString {
+        recovery::normalize(key).unwrap_or_else(|| duplicate(key))
     }
 
     /// Sets up the vault another of the user's computers sent — its
@@ -586,50 +704,126 @@ impl Vault {
             paths: paths.clone(),
             db,
             secret: duplicate(secret),
+            beside: None,
+            late: false,
+            unfinished: false,
             slots,
+            slots_came: false,
             disk_hash: sha256(database),
             unreadable: None,
             keys_hash: Some(keys_hash),
         })
     }
 
-    /// Opens the database with the first of `secrets` that does: there are
-    /// two when a change of the recovery key was cut short.
+    /// Opens the database with one of `secrets`, what a master password or a
+    /// device key leads to in `slots`.
     fn open(
         paths: &VaultPaths,
-        secrets: Vec<SecretString>,
+        secrets: Secrets,
         slots: KeySlots,
         keys_hash: [u8; 32],
     ) -> Result<Self> {
         let bytes = read_database(&paths.database)?;
-        let mut opened = None;
-        for secret in secrets {
-            match parse_database(&bytes, &secret) {
-                Ok(db) => {
-                    opened = Some((db, secret));
-                    break;
-                }
-                Err(Error::WrongPassphrase) => {}
-                Err(other) => return Err(other),
-            }
-        }
-        // The slot opened, so the keys file belongs to another database.
-        let (db, secret) = opened.ok_or_else(|| {
-            Error::Parse(format!(
-                "{} does not belong to {}; unlock with the recovery key",
+        // The slot opened, so the keys file belongs to another database, or to
+        // another version of this one: in a synced folder one of the two may
+        // still be on its way.
+        let opened = Self::open_under(&bytes, secrets)?.ok_or_else(|| {
+            Error::KeysMismatch(format!(
+                "{} and {}",
                 paths.keys.display(),
                 paths.database.display()
             ))
         })?;
         Ok(Self {
             paths: paths.clone(),
-            db,
-            secret,
+            db: opened.db,
+            secret: opened.secret,
+            beside: opened.beside,
+            late: opened.late,
+            unfinished: opened.unfinished,
             slots,
+            slots_came: false,
             disk_hash: sha256(&bytes),
             unreadable: None,
             keys_hash: Some(keys_hash),
         })
+    }
+
+    /// Reads the database `bytes` under whichever of `secrets` it is; `None`
+    /// under none of them. One under the secret before the first is a late
+    /// save of another computer: it goes on as this vault under the first,
+    /// with what was told of that, and nothing is written for it. Not where the
+    /// first was made after a loss ([`Beside::opens`]).
+    fn open_under(bytes: &[u8], secrets: Secrets) -> Result<Option<Opened>> {
+        Self::open_any(bytes, secrets, false)
+    }
+
+    /// [`Self::open_under`], also after a loss where the key was `typed`.
+    fn open_any(bytes: &[u8], secrets: Secrets, typed: bool) -> Result<Option<Opened>> {
+        let read = |secret: &SecretString| match parse_database(bytes, secret) {
+            Ok(db) => Ok(Some(db)),
+            Err(Error::WrongPassphrase) => Ok(None),
+            Err(other) => Err(other),
+        };
+        let Secrets {
+            first,
+            beside,
+            next,
+        } = secrets;
+        if let Some(db) = read(&first)? {
+            return Ok(Some(Opened {
+                db,
+                secret: first,
+                beside,
+                late: false,
+                unfinished: false,
+            }));
+        }
+        if let Some(beside) = beside
+            && (typed || beside.opens())
+            && let Some(mut db) = read(&beside.secret)?
+        {
+            let late = beside.told.is_some();
+            let (secret, beside) = if let Some(told) = &beside.told {
+                told.write(&mut db)?;
+                (first, beside)
+            } else {
+                let other = Beside {
+                    secret: first,
+                    told: None,
+                };
+                (beside.secret, other)
+            };
+            return Ok(Some(Opened {
+                db,
+                secret,
+                beside: Some(beside),
+                late,
+                unfinished: false,
+            }));
+        }
+        let Some(next) = next else {
+            return Ok(None);
+        };
+        Ok(read(&next.secret)?.map(|db| Opened {
+            beside: Some(Beside {
+                secret: first,
+                told: Some(RecoveryTold::read(&db, &next.secret)),
+            }),
+            db,
+            secret: next.secret,
+            late: false,
+            unfinished: true,
+        }))
+    }
+
+    /// Goes on with another version of the database.
+    fn adopt(&mut self, opened: Opened) {
+        self.db = opened.db;
+        self.secret = opened.secret;
+        self.beside = opened.beside;
+        self.late = opened.late;
+        self.unfinished |= opened.unfinished;
     }
 
     pub fn paths(&self) -> &VaultPaths {
@@ -665,7 +859,25 @@ impl Vault {
         if sha256(&bytes) != self.disk_hash {
             return Err(Error::Conflict(self.paths.database.display().to_string()));
         }
-        Ok(bytes)
+        if !self.late {
+            return Ok(bytes);
+        }
+        // It goes with [`Self::share_secret`].
+        let mut db = Self::open_any(&bytes, self.known(), true)?
+            .ok_or(Error::WrongPassphrase)?
+            .db;
+        if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+            db.config = new_config();
+        }
+        serialize(&db, &self.secret).map(Zeroizing::new)
+    }
+
+    /// The secrets the database may be under, as far as this vault knows.
+    fn known(&self) -> Secrets {
+        Secrets {
+            beside: self.beside.clone(),
+            ..Secrets::one(&self.secret)
+        }
     }
 
     /// Re-reads the files that another program or computer changed. Returns
@@ -677,7 +889,7 @@ impl Vault {
         let bytes = read_database(&self.paths.database)?;
         let hash = sha256(&bytes);
         if hash == self.disk_hash {
-            return Ok(slots_changed);
+            return self.check_late().map(|()| slots_changed);
         }
         if self.unreadable == Some(hash) {
             return Err(Error::Parse(format!(
@@ -685,18 +897,32 @@ impl Vault {
                 self.paths.database.display()
             )));
         }
-        match parse_database(&bytes, &self.secret) {
-            Ok(db) => {
-                self.db = db;
+        let opened = Self::open_under(&bytes, self.known())
+            .and_then(|opened| opened.ok_or(Error::WrongPassphrase));
+        match opened {
+            Ok(opened) => {
+                self.adopt(opened);
                 self.disk_hash = hash;
                 self.unreadable = None;
-                Ok(true)
+                self.check_late().map(|()| true)
             }
             Err(error) => {
                 self.unreadable = Some(hash);
                 Err(error)
             }
         }
+    }
+
+    /// Fails for a late save where other slots came since this vault was
+    /// opened, and don't say that its secret came after the one it is under:
+    /// they may hold only that one. The next save would put the file under a
+    /// secret no password opens, so the next unlock is to say how it goes on.
+    /// That one opened the slots, so they needn't say it: 0.13.0 leaves it out.
+    fn check_late(&self) -> Result<()> {
+        if self.late && self.slots_came && self.slots.before(&self.secret).is_none() {
+            return Err(Error::WrongPassphrase);
+        }
+        Ok(())
     }
 
     /// The database as it is in memory now, to put back with
@@ -722,6 +948,7 @@ impl Vault {
         match KeySlots::read(&self.paths.keys)? {
             Some((slots, hash)) => {
                 self.slots = slots;
+                self.slots_came = true;
                 self.keys_hash = Some(hash);
             }
             None => self.keys_hash = None,
@@ -792,17 +1019,24 @@ impl Vault {
             let copy = self.write_conflict_copy(bytes, backup_dir)?;
             return Err(Error::Conflict(copy.display().to_string()));
         }
-        match backup {
-            Backup::Rotating => {
-                fsutil::backup(&self.paths.database, backup_dir)?;
-            }
-            Backup::Auto => {
-                fsutil::auto_backup(&self.paths.database, backup_dir)?;
-            }
-            Backup::None => {}
-        }
+        let copy = match backup {
+            Backup::Rotating => fsutil::backup(&self.paths.database, backup_dir)?,
+            Backup::Auto => fsutil::auto_backup(&self.paths.database, backup_dir)?,
+            Backup::None => None,
+        };
+        #[cfg(test)]
+        fails_now(false)?;
         fsutil::atomic_write(&self.paths.database, bytes, 0o600)?;
+        #[cfg(test)]
+        fails_now(true)?;
         self.disk_hash = sha256(bytes);
+        if std::mem::take(&mut self.late)
+            && let (Some(copy), Some(beside)) = (copy, &self.beside)
+        {
+            // The backup of a late save is under the secret before too. If it
+            // can't be rewritten, the next change of the key does it.
+            self.reencrypt_one(&copy, true, &[&beside.secret]);
+        }
         Ok(())
     }
 
@@ -826,7 +1060,7 @@ impl Vault {
 
     /// Checks the master password without changing anything.
     pub fn verify_master_password(&self, master: &SecretString) -> Result<()> {
-        attempts::attempt(|| self.slots.open_password(master)).map(drop)
+        attempts::attempt(|| self.slots.open_passwords(master)).map(drop)
     }
 
     /// Replaces the master password.
@@ -841,18 +1075,58 @@ impl Vault {
         new: &SecretString,
     ) -> Result<()> {
         check_master(new)?;
-        // With both of a change of the recovery key that was cut short, or
-        // isn't here in full yet, the next unlock still finishes it
-        // ([`Self::settle_recovery_key`]).
-        let mut secrets = attempts::attempt(|| self.slots.open_passwords(current))?;
-        if !secrets.iter().any(|secret| same(secret, &self.secret)) {
-            let last = secrets.pop();
-            secrets = std::iter::once(duplicate(&self.secret))
-                .chain(last)
-                .collect();
+        // With every secret the database may still come under.
+        let theirs = attempts::attempt(|| self.slots.open_passwords(current))?;
+        let secrets = self.with_theirs(theirs);
+        self.put_passwords(self.slots.clone(), &secrets, new)
+    }
+
+    /// The secrets to keep in the slots, where a master password opens
+    /// `theirs`: those, if this vault's is among them. If not, one of the two
+    /// files came from another computer without the other. Then both this
+    /// vault's stays and theirs, as the one before it if the database says so:
+    /// never by a guess.
+    fn with_theirs(&self, mut theirs: Secrets) -> Secrets {
+        if let Some(beside) = &mut theirs.beside
+            && beside.told.is_none()
+            && same(&beside.secret, &self.secret)
+        {
+            // Of two that aren't known to come one after the other, the one the
+            // database is under goes first: some versions try only that.
+            std::mem::swap(&mut beside.secret, &mut theirs.first);
         }
-        let mut slots = self.slots.clone();
-        slots.set_passwords(&secrets, new)?;
+        if theirs.has(&self.secret) {
+            return theirs;
+        }
+        let told = RecoveryTold::read(&self.db, &self.secret);
+        let is_before = |secret: &&SecretString| told.replaces(secret);
+        let (secret, told) = match theirs.all().find(is_before) {
+            Some(before) => (before, Some(told.clone())),
+            None => (
+                theirs
+                    .next
+                    .as_ref()
+                    .map_or(&theirs.first, |next| &next.secret),
+                None,
+            ),
+        };
+        Secrets {
+            beside: Some(Beside {
+                secret: duplicate(secret),
+                told,
+            }),
+            ..Secrets::one(&self.secret)
+        }
+    }
+
+    /// Writes `slots` with password slots of `secrets` for `master`.
+    fn put_passwords(
+        &mut self,
+        mut slots: KeySlots,
+        secrets: &Secrets,
+        master: &SecretString,
+    ) -> Result<()> {
+        slots.set_passwords(secrets, master)?;
         self.write_slots(slots)
     }
 
@@ -864,6 +1138,9 @@ impl Vault {
     /// Device unlock is switched off on every computer, because those slots
     /// hold the old key: turn it on again and delete the old credential store
     /// items.
+    ///
+    /// For a vault in a folder that no other computer has: see
+    /// [`KeptCopies::synced_folder`].
     pub fn new_recovery_key(
         &mut self,
         master: &SecretString,
@@ -872,6 +1149,7 @@ impl Vault {
         let kept = KeptCopies {
             backup_dir,
             data_dir: None,
+            synced_folder: false,
         };
         self.new_recovery_key_with(master, kept, RecoveryMaking::default())
     }
@@ -887,10 +1165,10 @@ impl Vault {
         making: RecoveryMaking<'_>,
     ) -> Result<SecretString> {
         self.refresh()?;
-        self.verify_master_password(master)?;
+        let theirs = attempts::attempt(|| self.slots.open_passwords(master))?;
         let secret = recovery::generate();
-        let told = self.next_recovery(making);
-        self.rekey(&secret, &told, master, kept, |vault| {
+        let told = self.next_recovery(&secret, making);
+        self.rekey(&secret, told, master, theirs, kept, |vault| {
             vault.own_key_for_recovery(making.on)
         })?;
         Ok(secret)
@@ -906,136 +1184,241 @@ impl Vault {
         master: &SecretString,
         kept: KeptCopies<'_>,
     ) -> Result<bool> {
-        let key = recovery::normalize(key).ok_or_else(|| Error::invalid("not a recovery key"))?;
+        let key = recovery::normalize(key)
+            .filter(|key| told.is_of(key))
+            .ok_or_else(|| Error::invalid("not that recovery key"))?;
         self.refresh()?;
-        self.verify_master_password(master)?;
+        let theirs = attempts::attempt(|| self.slots.open_passwords(master))?;
         if !self.takes_recovery(told) {
             return Ok(false);
         }
-        self.rekey(&key, told, master, kept, |_| Ok(()))?;
+        self.rekey(&key, told.clone(), master, theirs, kept, |_| Ok(()))?;
         Ok(true)
     }
 
     /// Puts the database, with what `change` does to it, under `secret`, and
     /// then the copies of it. Cut short anywhere, it leaves a vault that
-    /// `master` opens, which it checked before: the key slots hold both
-    /// secrets until the database is under the new one and its copies are
-    /// ([`Self::settle_recovery_key`]).
+    /// `master` opens, which opened `theirs`: the key slots hold the next
+    /// secret besides the ones before until the database is under it and its
+    /// copies are ([`Self::settle_recovery_key`]), and the last one before
+    /// longer in a folder that other computers may have too.
     fn rekey(
         &mut self,
         secret: &SecretString,
-        told: &RecoveryTold,
+        told: RecoveryTold,
         master: &SecretString,
+        theirs: Secrets,
         kept: KeptCopies<'_>,
         change: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<()> {
+        // The copies of another change, cut short or undone by an older file,
+        // go along: nobody but whoever has its key would open them any more.
+        let olds: Vec<SecretString> = std::iter::once(&self.secret)
+            .chain(self.beside.as_ref().map(|beside| &beside.secret))
+            .chain(theirs.all())
+            .filter(|old| !same(old, secret))
+            .map(duplicate)
+            .collect();
+        let mut secrets = self.with_theirs(theirs);
+        if let Some(next) = secrets.next.take()
+            && same(&next.secret, &self.secret)
+        {
+            // That one got to the database.
+            secrets = Secrets {
+                beside: Some(Beside {
+                    secret: secrets.first,
+                    told: Some(RecoveryTold::read(&self.db, &self.secret)),
+                }),
+                ..Secrets::one(&self.secret)
+            };
+        }
+        let told = told.in_place_of(&secrets.first, &self.recovery_told());
         let before = self.db.clone();
         let changed = change(self)
             .and_then(|()| told.write(&mut self.db))
             .and_then(|()| serialize(&self.db, secret));
         let db = std::mem::replace(&mut self.db, before);
         let bytes = changed?;
-        // From here on only this secret and the next. One left by a change
-        // cut short before opens nothing here, and stays only if this change
-        // fails: another computer's database may still come under it.
+        let under_way = Secrets {
+            next: Some(Next {
+                secret: duplicate(secret),
+                told: Some(told.clone()),
+            }),
+            ..secrets
+        };
         let slots_before = self.slots.clone();
-        let mut slots = slots_before.clone();
-        if slots.two_passwords() {
-            slots.set_password(&self.secret, master)?;
-        }
-        slots.add_password(secret, master)?;
-        self.write_slots(slots)?;
+        self.put_passwords(slots_before.clone(), &under_way, master)?;
         if let Err(error) = self.write_database(&bytes, kept.backup_dir, Backup::Rotating) {
-            // Still under the old one, and so is the copy the error names. If
-            // the slots stay as they are, the vault opens all the same.
+            // Still under the old one, and so is the copy the error names.
             if let Error::Conflict(copy) = &error {
-                let secrets = (secret, &self.secret);
-                reencrypt_copy(Path::new(copy), true, secrets, &self.recovery_made());
+                self.reencrypt_one(Path::new(copy), true, &[secret]);
             }
-            let _ = self.write_slots(slots_before);
+            // A drive may report the failure of a write it made: the slots go
+            // back only where the database surely isn't under the new one. If
+            // they stay as they are, the vault opens all the same.
+            if matches!(error, Error::Conflict(_)) || self.is_on_disk_as_read() {
+                let _ = self.write_slots(slots_before);
+            }
             return Err(error);
         }
         self.db = db;
-        let old = std::mem::replace(&mut self.secret, duplicate(secret));
-        self.reencrypt_kept(&old, kept);
-        self.drop_old_secret(master, true);
+        self.secret = duplicate(secret);
+        let before = Beside {
+            secret: under_way.first,
+            told: Some(told),
+        };
+        self.finish_change(&olds, before, master, kept, true);
         Ok(())
     }
 
-    /// The last step of a change of the recovery key. The database is under
-    /// the new secret by now: not a reason to fail, and the next unlock does
-    /// it. But where another computer uses the same files, its slots may have
-    /// come in between: those that don't open to that secret are replaced.
+    /// Whether the database on disk is surely the one last read or written
+    /// here.
+    fn is_on_disk_as_read(&self) -> bool {
+        read_database(&self.paths.database).is_ok_and(|bytes| sha256(&bytes) == self.disk_hash)
+    }
+
+    /// The last steps of a change of the recovery key, with the database under
+    /// this vault's secret: the copies the app keeps under one of `olds`, then
+    /// the slots, where the secret `before` stays in a folder that other
+    /// computers may have too. `changed`, right after the change.
+    fn finish_change(
+        &mut self,
+        olds: &[SecretString],
+        before: Beside,
+        master: &SecretString,
+        kept: KeptCopies<'_>,
+        changed: bool,
+    ) {
+        self.reencrypt_kept(&olds.iter().collect::<Vec<_>>(), kept);
+        let stays = Secrets {
+            beside: kept.synced_folder.then_some(before),
+            ..Secrets::one(&self.secret)
+        };
+        self.finish_slots(&stays, master, changed);
+        self.beside = stays.beside;
+        self.unfinished = false;
+    }
+
+    /// The last step of a change of the recovery key: the slots with what
+    /// `stays` in them, and no device slot, as those hold the secret before.
+    /// The database is under the new secret by now: a failure is no reason to
+    /// fail, and the next unlock does it. But where another computer uses the
+    /// same files, its slots may have come in between: those that don't open
+    /// to that secret are replaced.
     ///
-    /// What slots under another master password hold can't be told. Two are
-    /// left alone, as they have this secret too. One is replaced only right
-    /// after the change (`changed`): a master password changed before the
-    /// change came there would open nothing.
-    fn drop_old_secret(&mut self, master: &SecretString, changed: bool) {
-        if self.only_this_secret(master).is_ok() {
+    /// Under another master password only slots of this change say that they
+    /// have it. Others are replaced right after the change (`changed`): a
+    /// password changed before the change came there would open nothing.
+    fn finish_slots(&mut self, stays: &Secrets, master: &SecretString, changed: bool) {
+        if self.write_finished_slots(stays, master).is_ok() {
             return;
         }
         let lacks = match self.slots.open_passwords(master) {
-            Ok(secrets) => !secrets.iter().any(|secret| same(secret, &self.secret)),
-            Err(_) => changed && !self.slots.two_passwords(),
+            Ok(theirs) => !theirs.has(&self.secret),
+            Err(_) => changed && self.slots.before(&self.secret).is_none(),
         };
         if lacks {
-            let _ = self.only_this_secret(master);
+            let _ = self.write_finished_slots(stays, master);
         }
     }
 
+    fn write_finished_slots(&mut self, stays: &Secrets, master: &SecretString) -> Result<()> {
+        let mut slots = self.slots.clone();
+        slots.remove_all_devices();
+        self.put_passwords(slots, stays, master)
+    }
+
     /// Finishes a change of the recovery key that was cut short, right after
-    /// `master` unlocked the vault. Returns whether the vault is under the
-    /// new one: then its copies are too, and device unlock is off
-    /// ([`Self::new_recovery_key`]). If the database isn't under it, both
-    /// stay: it opens nothing here, and in a folder that computers share the
-    /// database may still be on its way. The next change drops it.
+    /// `master` unlocked the vault: then its copies are under the new key too,
+    /// and device unlock is off ([`Self::new_recovery_key`]). A change that
+    /// never got to the database stays as it is, with both secrets: in a folder
+    /// that computers share the database may still be on its way. The next
+    /// change drops it.
     pub fn settle_recovery_key(
         &mut self,
         master: &SecretString,
         kept: KeptCopies<'_>,
-    ) -> Result<bool> {
-        if !self.slots.two_passwords() {
-            return Ok(false);
+    ) -> Result<Settled> {
+        if !self.unfinished {
+            return Ok(Settled::Nothing);
         }
-        let secrets = attempts::attempt(|| self.slots.open_passwords(master))?;
-        if let [old, new] = secrets.as_slice()
-            && same(new, &self.secret)
-            && !same(old, new)
+        let theirs = attempts::attempt(|| self.slots.open_passwords(master))?;
+        if theirs
+            .next
+            .as_ref()
+            .is_none_or(|next| !same(&next.secret, &self.secret))
         {
-            self.reencrypt_kept(old, kept);
-            self.drop_old_secret(master, false);
-            return Ok(true);
+            // Other slots came since: the next unlock goes by those.
+            return Ok(Settled::Nothing);
         }
-        Ok(false)
+        let olds: Vec<SecretString> = theirs
+            .all()
+            .filter(|old| !same(old, &self.secret))
+            .map(duplicate)
+            .collect();
+        let before = Beside {
+            secret: theirs.first,
+            told: Some(RecoveryTold::read(&self.db, &self.secret)),
+        };
+        self.finish_change(&olds, before, master, kept, false);
+        Ok(Settled::Finished)
     }
 
     /// Whether a change of the recovery key was cut short, for
-    /// [`Self::settle_recovery_key`] to finish.
-    pub fn recovery_cut_short(&self) -> bool {
-        self.slots.two_passwords()
+    /// [`Self::settle_recovery_key`].
+    pub fn recovery_unsettled(&self) -> bool {
+        self.unfinished
     }
 
-    /// Leaves one password slot, with this vault's secret, and no device
-    /// slot: those hold the secret before it.
-    fn only_this_secret(&mut self, master: &SecretString) -> Result<()> {
-        let mut slots = self.slots.clone();
-        slots.set_password(&self.secret, master)?;
-        slots.remove_all_devices();
-        self.write_slots(slots)
+    /// The key of a change that isn't finished, as the slots hold it: sealed,
+    /// to tell one from another. The database may be under it, though the
+    /// change failed.
+    pub fn recovery_under_way(&self) -> Option<&str> {
+        self.slots.under_way()
     }
 
-    /// Re-encrypts what the app keeps of the vault under `old`
+    /// Re-encrypts what the app keeps of the vault under one of `olds`
     /// ([`KeptCopies`]).
-    fn reencrypt_kept(&self, old: &SecretString, kept: KeptCopies<'_>) {
-        let secrets = (old, &self.secret);
-        let told = self.recovery_made();
-        reencrypt_copies(&self.paths, kept.backup_dir, secrets, &told);
-        if let Some(data_dir) = kept.data_dir {
-            crate::sync::history::reencrypt(data_dir, |copy| {
-                reencrypt_copy(copy, false, secrets, &told)
-            });
+    fn reencrypt_kept(&self, olds: &[&SecretString], kept: KeptCopies<'_>) {
+        for (copy, conflict) in kept_copies(&self.paths, kept.backup_dir) {
+            self.reencrypt_one(&copy, conflict, olds);
         }
+        if let Some(data_dir) = kept.data_dir {
+            crate::sync::history::reencrypt(data_dir, |copy| self.reencrypt_one(copy, false, olds));
+        }
+    }
+
+    /// Re-encrypts the copy of the database at `copy` with this vault's
+    /// secret, if one of `olds` opens it; one that can't be rewritten is
+    /// deleted, unless it is to `stay`. Whether it was rewritten or deleted.
+    /// It says what is told of its new key then, for a backup put back later.
+    /// One of another vault, with another root, stays as it is.
+    fn reencrypt_one(&self, copy: &Path, stay: bool, olds: &[&SecretString]) -> bool {
+        let Ok(bytes) = read_database(copy) else {
+            return false;
+        };
+        let Some(mut db) = olds.iter().find_map(|old| parse_database(&bytes, old).ok()) else {
+            return false;
+        };
+        if db.root().id() != self.db.root().id() {
+            return false;
+        }
+        if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
+            db.config = new_config();
+        }
+        let written = self
+            .recovery_made()
+            .write(&mut db)
+            .and_then(|()| serialize(&db, &self.secret))
+            .and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
+        if written.is_err() {
+            if stay {
+                return false;
+            }
+            // It must not stay readable with the old key.
+            let _ = std::fs::remove_file(copy);
+        }
+        true
     }
 
     /// Adds Touch ID unlock for this computer, with a random key to be kept
@@ -1550,29 +1933,17 @@ fn parse_database(bytes: &[u8], secret: &SecretString) -> Result<Database> {
     Database::parse(bytes, key(secret)).map_err(open_error)
 }
 
-fn same(one: &SecretString, other: &SecretString) -> bool {
-    one.expose_secret() == other.expose_secret()
-}
-
 fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {
     KeySlots::read(&paths.keys)?.ok_or_else(|| Error::NotFound(paths.keys.display().to_string()))
 }
 
-/// Re-encrypts with `new` the database's backups (those a sync kept and
-/// those automatic syncs took included) and conflict copies in
-/// `backup_dir` that `old` opens. A backup that can't be rewritten is
-/// deleted; a conflict copy is kept, since it may hold the only copy of
-/// changes made elsewhere. Files the old secret doesn't open (another
-/// vault's with the same name) stay as they are. Returns how many files
-/// were rewritten or deleted.
-fn reencrypt_copies(
-    paths: &VaultPaths,
-    backup_dir: &Path,
-    secrets: (&SecretString, &SecretString),
-    told: &RecoveryTold,
-) -> usize {
+/// The copies of the database in `backup_dir`: its backups (those a sync kept
+/// and those automatic syncs took included), and the conflict copies (`true`),
+/// which may hold the only copy of changes made elsewhere. Another vault's with
+/// the same name may be among them.
+fn kept_copies(paths: &VaultPaths, backup_dir: &Path) -> Vec<(PathBuf, bool)> {
     let Some(name) = paths.database.file_name().and_then(|n| n.to_str()) else {
-        return 0;
+        return Vec::new();
     };
     let stem = paths
         .database
@@ -1596,42 +1967,6 @@ fn reencrypt_copies(
         }));
     }
     copies
-        .iter()
-        .filter(|(copy, conflict)| reencrypt_copy(copy, *conflict, secrets, told))
-        .count()
-}
-
-/// Re-encrypts with `new` the copy of the database at `copy` if `old`
-/// opens it; one that can't be rewritten is deleted, unless it is a
-/// `conflict` copy. Whether it was rewritten or deleted. It says what is
-/// `told` of its new key then, for a backup put back later.
-fn reencrypt_copy(
-    copy: &Path,
-    conflict: bool,
-    (old, new): (&SecretString, &SecretString),
-    told: &RecoveryTold,
-) -> bool {
-    let Ok(bytes) = read_database(copy) else {
-        return false;
-    };
-    let Ok(mut db) = parse_database(&bytes, old) else {
-        return false;
-    };
-    if !matches!(db.config.version, DatabaseVersion::KDB4(_)) {
-        db.config = new_config();
-    }
-    let written = told
-        .write(&mut db)
-        .and_then(|()| serialize(&db, new))
-        .and_then(|bytes| fsutil::atomic_write(copy, &bytes, 0o600));
-    if written.is_err() {
-        if conflict {
-            return false;
-        }
-        // It must not stay readable with the old key.
-        let _ = std::fs::remove_file(copy);
-    }
-    true
 }
 
 fn open_error(error: keepass::db::DatabaseOpenError) -> Error {

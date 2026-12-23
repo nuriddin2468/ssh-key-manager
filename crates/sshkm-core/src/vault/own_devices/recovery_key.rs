@@ -3,7 +3,9 @@
 //!
 //! `sshkm.recovery.key` in the vault's custom data keeps what goes with a
 //! key made anew ([`RecoveryTold`]), never the key itself. A vault without it
-//! is still under the key it was made with.
+//! is still under the key it was made with. One that names another key than the
+//! vault is under went over since without the app writing that down: version
+//! 0.13.0 did.
 //!
 //! Of two keys, devices that know the same losses end on one
 //! ([`Vault::takes_recovery`]). Any of the devices can write what it likes
@@ -15,18 +17,22 @@
 
 use std::collections::BTreeSet;
 
+use hkdf::Hkdf;
 use keepass::Database;
 use keepass::db::{CustomDataItem, CustomDataValue, Times};
-use rand_core::{OsRng, RngCore};
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
+use sha2::Sha256;
 
 use super::MAX_RECORDS;
-use crate::vault::Vault;
+use crate::vault::{Vault, recovery};
 use crate::{Error, Result};
 
 const RECOVERY_KEY: &str = "sshkm.recovery.key";
 /// Hex digits of a key's id.
 const ID_LEN: usize = 32;
+/// What a key's id is derived for.
+const ID_LABEL: &[u8] = b"sshkm recovery key id";
 /// How many keys ahead of this device's another's may be: more is no count.
 const MAX_AHEAD: u32 = 1000;
 
@@ -35,8 +41,8 @@ const MAX_AHEAD: u32 = 1000;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecoveryTold {
-    /// Random, and nothing of the key; empty for the one the vault was made
-    /// with.
+    /// Derived from the key, which is random, so it tells nothing of that
+    /// ([`Self::id_of`]); empty for the one the vault was made with.
     #[serde(default)]
     pub id: String,
     /// The devices marked lost when it was made, by device key: none of
@@ -50,6 +56,16 @@ pub struct RecoveryTold {
     /// the key with it: none of `after` counts ([`Vault::recovery_told`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared_folder: bool,
+    /// The id of the key it took the place of in this vault: which of the two
+    /// is the newer, where the vault's files come from different computers.
+    /// Never in what the other devices are told ([`Vault::recovery_told`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub replaced: String,
+    /// It was made without a lost device that has that one: a file under that
+    /// one may be the lost device's, so it is no late save to go on with. Kept
+    /// to this vault as well.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cuts_off: bool,
 }
 
 /// What a recovery key is made with where the user has other devices
@@ -65,8 +81,8 @@ pub struct RecoveryMaking<'a> {
 }
 
 impl RecoveryTold {
-    /// What goes with the key `db` is under.
-    pub(in crate::vault) fn read(db: &Database) -> Self {
+    /// What goes with `secret`, the key `db` is under.
+    pub(in crate::vault) fn read(db: &Database, secret: &SecretString) -> Self {
         let Some(CustomDataValue::String(json)) = db
             .meta
             .custom_data
@@ -75,7 +91,53 @@ impl RecoveryTold {
         else {
             return Self::default();
         };
-        serde_json::from_str(json).unwrap_or_default()
+        let told: Self = serde_json::from_str(json).unwrap_or_default();
+        match Self::id_of(secret) {
+            Some(id) if id == told.id => told,
+            Some(id) if !told.id.is_empty() => Self::only_later_than(&told, id),
+            _ => Self::default(),
+        }
+    }
+
+    /// The id of a recovery key; `None` for a KeePass file's own password,
+    /// which may be one to guess.
+    pub(in crate::vault) fn id_of(secret: &SecretString) -> Option<String> {
+        let key = recovery::normalize(secret)?;
+        let hkdf = Hkdf::<Sha256>::new(None, key.expose_secret().as_bytes());
+        let mut id = [0; ID_LEN / 2];
+        hkdf.expand(ID_LABEL, &mut id)
+            .unwrap_or_else(|_| unreachable!("16 bytes is a valid length"));
+        Some(uuid::Uuid::from_bytes(id).simple().to_string())
+    }
+
+    /// The key `id`, of which only that it came after the one `before` tells
+    /// of is known: not which devices it was made without.
+    pub(in crate::vault) fn only_later_than(before: &Self, id: String) -> Self {
+        Self {
+            id,
+            made: before.made.saturating_add(1),
+            ..Self::default()
+        }
+    }
+
+    /// Whether it is told of `key`.
+    pub(crate) fn is_of(&self, key: &SecretString) -> bool {
+        Self::id_of(key).is_some_and(|id| id == self.id)
+    }
+
+    /// As it is written down where the key takes the place of `before`, a
+    /// device having been told `mine` of the one its vault was under.
+    pub(in crate::vault) fn in_place_of(self, before: &SecretString, mine: &Self) -> Self {
+        Self {
+            replaced: Self::id_of(before).unwrap_or_default(),
+            cuts_off: !self.after.is_subset(&mine.after),
+            ..self
+        }
+    }
+
+    /// Whether the key took the place of `other` here.
+    pub(in crate::vault) fn replaces(&self, other: &SecretString) -> bool {
+        Self::id_of(other).is_some_and(|id| id == self.replaced)
     }
 
     pub(in crate::vault) fn write(&self, db: &mut Database) -> Result<()> {
@@ -141,6 +203,8 @@ impl RecoveryTold {
             && self.id.bytes().all(|b| b.is_ascii_hexdigit())
             && self.after.len() <= MAX_RECORDS
             && !self.shared_folder
+            && self.replaced.is_empty()
+            && !self.cuts_off
             && self.made <= mine.made.saturating_add(MAX_AHEAD)
     }
 }
@@ -163,12 +227,14 @@ impl Vault {
         if std::mem::take(&mut told.shared_folder) {
             told.after.clear();
         }
+        told.replaced.clear();
+        told.cuts_off = false;
         told
     }
 
     /// What goes with the recovery key as it was made.
     pub fn recovery_made(&self) -> RecoveryTold {
-        RecoveryTold::read(&self.db)
+        RecoveryTold::read(&self.db, &self.secret)
     }
 
     /// Whether this device goes over to the key `theirs` tells of: not to one
@@ -190,15 +256,20 @@ impl Vault {
         one.beats(other, &self.lost_here())
     }
 
-    /// What goes with a recovery key made now, in the place of this vault's
-    /// and of the one that waits.
-    pub(in crate::vault) fn next_recovery(&self, making: RecoveryMaking<'_>) -> RecoveryTold {
+    /// What goes with `key`, a recovery key made now, in the place of this
+    /// vault's and of the one that waits.
+    pub(in crate::vault) fn next_recovery(
+        &self,
+        key: &SecretString,
+        making: RecoveryMaking<'_>,
+    ) -> RecoveryTold {
         let made = making.waiting.map_or(0, |key| key.made);
         RecoveryTold {
-            id: new_id(),
+            id: RecoveryTold::id_of(key).unwrap_or_default(),
             after: self.lost_keys(),
             made: self.recovery_told().made.max(made).saturating_add(1),
             shared_folder: making.shared_folder,
+            ..RecoveryTold::default()
         }
     }
 
@@ -247,12 +318,6 @@ impl Vault {
             .partition(|key| self.record(key).is_none_or(|stored| stored.only_heard()));
         LostHere { confirmed, heard }
     }
-}
-
-fn new_id() -> String {
-    let mut bytes = [0; ID_LEN / 2];
-    OsRng.fill_bytes(&mut bytes);
-    uuid::Uuid::from_bytes(bytes).simple().to_string()
 }
 
 #[cfg(test)]

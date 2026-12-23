@@ -441,6 +441,9 @@ pub struct Here<'a> {
     /// key would go straight to a lost device with the same folder, so none
     /// is made or taken there.
     pub renews: bool,
+    /// Another computer may have the vault's folder, as far as the app can
+    /// tell ([`crate::vault::KeptCopies::synced_folder`]).
+    pub synced_folder: bool,
 }
 
 /// What [`Here::hear`] did.

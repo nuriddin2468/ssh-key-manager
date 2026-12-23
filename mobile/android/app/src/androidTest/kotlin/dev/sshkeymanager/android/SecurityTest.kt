@@ -157,11 +157,16 @@ class SecurityTest {
         // with a physical keyboard's keys, or by accessibility services.
         val manager = app.getSystemService(ClipboardManager::class.java)
         compose.runOnUiThread { manager.setPrimaryClip(ClipData.newPlainText("before", "before")) }
-        // On the text, at the field's start.
-        field.performTouchInput { longClick(percentOffset(0.15f, 0.5f)) }
-        compose.waitForIdle()
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        assertNotNull("no menu", device.wait(Until.findObject(By.text(app.getString(android.R.string.selectAll))), 5_000))
+        // On the text, at the field's start; again if the keyboard that comes
+        // up moved it from under the finger.
+        val shown =
+            (1..5).any {
+                field.performTouchInput { longClick(percentOffset(0.15f, 0.5f)) }
+                compose.waitForIdle()
+                device.wait(Until.hasObject(By.text(app.getString(android.R.string.selectAll))), 2_000)
+            }
+        assertTrue("no menu", shown)
         for (copy in listOf(android.R.string.copy, android.R.string.cut)) {
             assertNull(device.findObject(By.text(app.getString(copy))))
         }

@@ -271,7 +271,7 @@
     <string name="recover_title">Use your recovery key</string>
     <string name="recover_body">Enter it and set a new master password for this phone.</string>
     <string name="recover_body_known">Enter the new or the old one. The master password stays the same.</string>
-    <string name="recover_body_only">The vault lost its master password on this phone. Enter the recovery key, or the KeePass file’s password, and set a new one.</string>
+    <string name="recover_body_only">The vault lost its master password on this phone. Enter the recovery key or the KeePass file’s password, then set a new master password.</string>
     <string name="field_recovery_key">Recovery key</string>
     <string name="recovery_key_placeholder" translatable="false">XXXX-XXXX-XXXX-…</string>
     <string name="recover_empty">Enter the recovery key.</string>

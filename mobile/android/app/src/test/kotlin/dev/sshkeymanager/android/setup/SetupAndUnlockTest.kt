@@ -6,9 +6,10 @@ import dev.sshkeymanager.android.MainDispatcherRule
 import dev.sshkeymanager.android.R
 import dev.sshkeymanager.android.SessionFixture
 import dev.sshkeymanager.android.biometric.PromptException
+import dev.sshkeymanager.android.biometric.PromptText
+import dev.sshkeymanager.android.core.PasswordOptions
 import dev.sshkeymanager.android.core.VaultStatus
 import dev.sshkeymanager.android.generator.PasswordTools
-import dev.sshkeymanager.android.core.PasswordOptions
 import dev.sshkeymanager.android.promptText
 import dev.sshkeymanager.android.ui.UiText
 import dev.sshkeymanager.android.unlock.Recovery
@@ -124,8 +125,12 @@ class SetupAndUnlockTest {
                 model.useRecoveryKey()
                 listOf(model.recoveryKey, model.newMaster, model.repeat).forEach { it.setTextAndPlaceCursorAtEnd("typed") }
             }
-            // Unused, with nothing typed: the form stays, for the key to be fetched.
+            // Unused, with nothing typed in it: the form stays, for the key to
+            // be fetched, also after a wrong master password.
+            model.password.setTextAndPlaceCursorAtEnd("wrong")
+            model.unlock()
             model.useRecoveryKey()
+            assertEquals(List(4) { "" }, model.typed())
             f.clock.now += f.settings.lockAfter.millis
             f.session.lockIfDue()
             assertEquals(Recovery.NEW_MASTER, model.uiState.value.recovery)
@@ -170,6 +175,21 @@ class SetupAndUnlockTest {
             val model = UnlockViewModel(f.session, Tools)
             model.password.setTextAndPlaceCursorAtEnd("master")
             model.unlock()
+            assertEquals(true, (f.session.vaultState.value as VaultState.Locked).recoveryOnly)
+            assertEquals(UnlockState(), model.uiState.value)
+        }
+
+    @Test
+    fun `a fingerprint finds a lost key slots file without an error too`() =
+        runTest(main.dispatcher) {
+            val f = fixture(VaultStatus.LOCKED)
+            f.session.load()
+            f.session.unlock("master")
+            f.session.enableFingerprint(FakePrompter(), PromptText("title", null, "cancel"))
+            f.session.lock().join()
+            f.vault.hasMasterPassword = false
+            val model = UnlockViewModel(f.session, Tools)
+            model.unlockWithFingerprint(FakePrompter(), PromptText("title", null, "cancel"))
             assertEquals(true, (f.session.vaultState.value as VaultState.Locked).recoveryOnly)
             assertEquals(UnlockState(), model.uiState.value)
         }

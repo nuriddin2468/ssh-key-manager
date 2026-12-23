@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -89,15 +91,18 @@ class VaultFlowTest {
         compose.onNodeWithText(string(R.string.unlock_forgot)).performScrollTo().performClick()
 
         val fields = compose.onAllNodes(hasSetTextAction())
+        // By the button's own action, not a touch where it was a moment ago:
+        // the keyboard that comes up moves it.
+        val open = compose.onNodeWithText(string(R.string.recover_action))
         fields[0].performTextInput("0000-0000")
         fields[1].performTextInput("another master password")
         fields[2].performTextInput("another master password")
-        compose.onNodeWithText(string(R.string.recover_action)).performScrollTo().performClick()
+        open.performSemanticsAction(SemanticsActions.OnClick)
         waitFor(string(R.string.error_wrong_recovery))
 
         // As pasted, with the line break after it.
         fields[0].performTextReplacement(key + "\n")
-        compose.onNodeWithText(string(R.string.recover_action)).performScrollTo().performClick()
+        open.performSemanticsAction(SemanticsActions.OnClick)
         waitFor("GitHub")
         fresh.app.graph.phoneVault.verifyMasterPassword("another master password")
     }

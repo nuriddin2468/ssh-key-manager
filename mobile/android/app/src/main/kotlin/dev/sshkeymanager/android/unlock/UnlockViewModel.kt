@@ -79,14 +79,9 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
                 session.unlock(typed)
                 startOver()
             } catch (failure: Exception) {
-                // The form for the recovery key says it, in this one's place.
-                if ((session.vaultState.value as? VaultState.Locked)?.recoveryOnly == true) {
-                    startOver()
-                    return@launch
-                }
                 val mismatch = failure.coreCode == ErrorCode.KEYS_MISMATCH
                 if (mismatch) right = typed
-                state.value = UnlockState(error = UiText.Res(messageFor(failure)), mismatch = mismatch)
+                stayLocked(UnlockState(error = UiText.Res(messageFor(failure)), mismatch = mismatch))
             }
         }
     }
@@ -95,34 +90,36 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
         if (state.value.busy) return
         state.value = UnlockState(busy = true)
         viewModelScope.launch {
-            state.value =
-                try {
-                    session.unlockWithFingerprint(prompter, text)
-                    wipe()
-                    UnlockState()
-                } catch (failure: PromptException) {
+            try {
+                session.unlockWithFingerprint(prompter, text)
+                startOver()
+            } catch (failure: PromptException) {
+                val error =
                     when (failure.reason) {
-                        PromptException.Reason.CANCELLED -> UnlockState()
-                        PromptException.Reason.LOCKED_OUT -> UnlockState(error = UiText.Res(R.string.error_fingerprint_lockout))
-                        PromptException.Reason.FAILED ->
-                            UnlockState(error = failure.message?.let(UiText::Plain) ?: UiText.Res(R.string.error_other))
+                        PromptException.Reason.CANCELLED -> null
+                        PromptException.Reason.LOCKED_OUT -> UiText.Res(R.string.error_fingerprint_lockout)
+                        PromptException.Reason.FAILED -> failure.message?.let(UiText::Plain) ?: UiText.Res(R.string.error_other)
                     }
-                } catch (_: FingerprintException) {
-                    // The lock screen says why, from the session's state.
-                    UnlockState()
-                } catch (failure: Exception) {
-                    UnlockState(error = UiText.Res(messageFor(failure)))
-                }
+                stayLocked(UnlockState(error = error))
+            } catch (_: FingerprintException) {
+                // The lock screen says why, from the session's state.
+                stayLocked(UnlockState())
+            } catch (failure: Exception) {
+                stayLocked(UnlockState(error = UiText.Res(messageFor(failure))))
+            }
         }
     }
 
     /**
      * Asks for the recovery key instead: alone, if the master password still
-     * in its field was right, otherwise with a new one.
+     * in its field was right, otherwise with a new one. A wrong one isn't
+     * kept: with nothing typed, the form waits for the key to be fetched.
      */
     fun useRecoveryKey() {
         if (state.value.busy) return
         val known = right?.contentEquals(password.text) == true
+        if (!known) right = null
+        password.clearText()
         state.value = UnlockState(recovery = if (known) Recovery.SAME_MASTER else Recovery.NEW_MASTER)
     }
 
@@ -160,9 +157,20 @@ class UnlockViewModel(private val session: VaultSession, private val tools: Pass
                         session.newerKeyWaits() -> R.string.error_newer_recovery
                         else -> R.string.error_wrong_recovery
                     }
-                state.value = UnlockState(recovery = recovery, error = UiText.Res(text), wrongKey = wrong)
+                stayLocked(UnlockState(recovery = recovery, error = UiText.Res(text), wrongKey = wrong))
             }
         }
+    }
+
+    /**
+     * Says why the vault didn't open, as `next` has it: unless it opened in
+     * another screen meanwhile, or turned out to open with the recovery key
+     * alone, which that form says itself.
+     */
+    private fun stayLocked(next: UnlockState) {
+        val now = session.vaultState.value
+        val saidByForm = next.recovery == null && (now as? VaultState.Locked)?.recoveryOnly == true
+        if (now is VaultState.Unlocked || saidByForm) startOver() else state.value = next
     }
 
     /** Asks for the master password again, with nothing typed. */

@@ -2,7 +2,8 @@ name: CI
 
 # On `main` only, not on pull requests: a pull request is merged on its review and
 # the checks run before it is pushed (CONTRIBUTING.md → Checks). To run CI on a
-# branch anyway: `gh workflow run CI --ref <branch>`.
+# branch anyway: `gh workflow run CI --ref <branch>`. If the branch has all of
+# `main` then, its merge brings the same files, and they aren't checked again.
 #
 # Every job should end within 5 minutes, so what takes longer is split into jobs
 # that run at the same time. All of them run on GitHub's machines, which cost a
@@ -25,10 +26,32 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend
+  # On `main`, files that already passed aren't checked again (.github/actions/checked).
+  checked:
+    name: Already checked
     # A release commit only bumps the version; release.yml builds it from its tag.
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.checked.outputs.passed }}
+      key: ${{ steps.checked.outputs.key }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/checked
+        id: checked
+        with:
+          workflow: ci.yml
+          caches: ${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.github/actions/checked/action.yml', '.github/workflows/ci.yml', 'pnpm-lock.yaml', 'scripts/linux-packages.sh', 'mobile/android/**/*.gradle.kts', 'mobile/android/gradle/**') }}
+
+  frontend:
+    name: Frontend
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -46,7 +69,8 @@ jobs:
 
   changelog:
     name: Release notes
-    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -64,7 +88,8 @@ jobs:
 
   rust:
     name: Rust ${{ matrix.task }} (${{ matrix.os }})
-    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -153,7 +178,8 @@ jobs:
 
   android:
     name: Android ${{ matrix.build }}
-    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -219,7 +245,8 @@ jobs:
 
   dependencies:
     name: Dependencies
-    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -245,3 +272,16 @@ jobs:
       # from anywhere but crates.io, and licenses the app can't be shipped
       # with; deny.toml says what is allowed and why.
       - run: cargo deny --all-features check
+
+  # After a full run on `main`, so that later ones know its caches are up to date.
+  passed:
+    name: Remember the caches
+    needs: [checked, frontend, changelog, rust, android, dependencies]
+    if: github.ref == 'refs/heads/main' && needs.checked.outputs.key != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: touch ~/passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/passed
+          key: ${{ needs.checked.outputs.key }}

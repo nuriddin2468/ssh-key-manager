@@ -75,7 +75,9 @@ node scripts/changelog.mjs check --since origin/main
 A change to the Android app also runs `./gradlew lint test assembleDebug assembleRelease` in
 `mobile/android`. To run CI on a branch before merging (say, a change that may behave
 differently on Windows): `gh workflow run CI --ref <branch>`, and
-`gh workflow run "CI macOS" --ref <branch>` for macOS.
+`gh workflow run "CI macOS" --ref <branch>` for macOS. If the branch had all of `main` when
+it passed, its merge isn't checked again: on `main`, a workflow runs only for files it hasn't
+passed yet, or when the caches it saves there need renewing.
 
 Every job of `ci.yml` should end within 5 minutes; split one that grows past that. macOS has
 its own workflow, which can take longer: GitHub is short of Macs. Tests open their
@@ -120,13 +122,14 @@ request links to it.
 
 ## Builds and releases
 
-There are three workflows:
+There are four workflows:
 
-| Workflow      | Runs on                          | What it does                                                                                             |
-| ------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ci.yml`      | every push to `main`, or by hand | runs the checks above on all three systems                                                               |
-| `build.yml`   | every push to `main`             | builds installers and keeps them as artifacts for 30 days                                                |
-| `release.yml` | a `v*` tag                       | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
+| Workflow       | Runs on                      | What it does                                                                                             |
+| -------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ci.yml`       | a push to `main`, or by hand | runs the checks above on Windows and Linux, unless these files already passed                            |
+| `ci-macos.yml` | the same                     | runs the Rust checks on macOS                                                                            |
+| `build.yml`    | by hand                      | builds test installers and keeps them as artifacts for 30 days                                           |
+| `release.yml`  | a `v*` tag                   | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
 
 To publish a release:
 
@@ -134,10 +137,10 @@ To publish a release:
    `changelog/releases.json` and `CHANGELOG.md`, and sets the version in `package.json`,
    `Cargo.toml`, `Cargo.lock`, `src-tauri/tauri.conf.json` and `extension/manifest.json`
    (the browser extension ships with the app). Read the notes it prints, then commit
-   everything to `main` as `Release 0.2.0`. `ci.yml` and `build.yml` skip a commit whose
-   message starts with `Release `, since `release.yml` builds it from the tag, and
-   `release.yml` refuses a tag whose version has no notes. If it says the extension asks
-   for new permissions, update the Chrome Web Store dashboard first
+   everything to `main` as `Release 0.2.0`. CI skips a commit whose message starts with
+   `Release `, since `release.yml` builds it from the tag, and `release.yml` refuses a tag
+   whose version has no notes. If it says the extension asks for new permissions, update the
+   Chrome Web Store dashboard first
    ([extension/store/README.md](extension/store/README.md#later-updates)).
 2. Push a tag:
 

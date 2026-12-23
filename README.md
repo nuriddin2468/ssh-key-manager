@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://github.com/nuriddin2468/ssh-key-manager/releases/latest"><b>Download</b></a> ·
-  <a href="https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml">Latest builds</a> ·
   <a href="#what-it-does">Features</a> ·
   <a href="#privacy-and-safety">Privacy</a>
 </p>
@@ -48,10 +47,7 @@ SSH Key Manager is a desktop app for the SSH setup you already have.
 
 The browser extension for autofill is in the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) (Chrome, Edge, Brave and other Chromium browsers) and on [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/); turn it on in **Settings → Browser autofill**.
 
-Want the newest version before a release? Every change to the `main` branch is built automatically.
-
-1. Open the [latest builds](https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml) and pick the top green run.
-2. Download your system's file from **Artifacts**. You need to be signed in to GitHub, and the files are kept for 30 days.
+Between releases there are sometimes [test builds](https://github.com/nuriddin2468/ssh-key-manager/actions/workflows/build.yml): open the top green run and download your system's file from **Artifacts**. You need to be signed in to GitHub, and the files are kept for 30 days.
 
 Once installed, the desktop app keeps itself up to date: it offers new versions as they are released, and checks every update's signature before installing it. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 

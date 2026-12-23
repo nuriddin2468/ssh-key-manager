@@ -22,10 +22,32 @@ permissions:
   contents: read
 
 jobs:
-  rust:
-    name: Rust ${{ matrix.task }} (macOS)
+  # On `main`, files that already passed aren't checked again (.github/actions/checked).
+  checked:
+    name: Already checked
     # A release commit only bumps the version; release.yml builds it from its tag.
     if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.checked.outputs.passed }}
+      key: ${{ steps.checked.outputs.key }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/checked
+        id: checked
+        with:
+          workflow: ci-macos.yml
+          caches: ${{ hashFiles('Cargo.lock', '**/Cargo.toml', 'rust-toolchain.toml', '.github/actions/checked/action.yml', '.github/workflows/ci-macos.yml') }}
+
+  rust:
+    name: Rust ${{ matrix.task }} (macOS)
+    needs: checked
+    if: needs.checked.outputs.passed != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -56,3 +78,16 @@ jobs:
         if: matrix.task == 'lint'
       - run: cargo test ${{ matrix.crates }} --all-features
         if: matrix.crates
+
+  # After a full run on `main`, so that later ones know its caches are up to date.
+  passed:
+    name: Remember the caches
+    needs: [checked, rust]
+    if: github.ref == 'refs/heads/main' && needs.checked.outputs.key != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: touch ~/passed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/passed
+          key: ${{ needs.checked.outputs.key }}

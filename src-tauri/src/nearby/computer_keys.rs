@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use sshkm_core::agent::{AgentClient, AgentProblem};
 use sshkm_core::config::SshConfig;
 use sshkm_core::keys::{self, KeyFile};
+use sshkm_core::p2p::conversation::losses::Here;
 use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::{Identity, PeerKey};
 use sshkm_core::paths::{SshPaths, expand_tilde_in};
@@ -193,35 +194,52 @@ struct Tended {
     told: bool,
     /// Devices marked lost again.
     lost_again: Vec<PeerKey>,
+    /// The key the user's devices share is a new one.
+    renewed: bool,
 }
 
 impl Tended {
     fn changed(&self) -> bool {
-        self.told || !self.lost_again.is_empty()
+        self.told || self.renewed || !self.lost_again.is_empty()
     }
 }
 
-/// Marks lost again what is live in `vault` though it was `lost`, and tells
-/// this computer's `keys`. One that fails doesn't keep the others from it.
-fn tend(
-    vault: &mut Vault,
-    me: &Identity,
-    lost: &[LossKept],
-    keys: Option<&ComputerKeys>,
-) -> Tended {
-    let mut done = Tended::default();
+/// Marks lost again what is live in `vault` though it was `lost`: returns
+/// those devices. One that fails doesn't keep the others from it.
+fn mark_again(vault: &mut Vault, me: PeerKey, lost: &[LossKept]) -> Vec<PeerKey> {
+    let mut again = Vec::new();
     for loss in lost {
         let Some(device) = PeerKey::from_base64(&loss.device)
             .ok()
-            .filter(|device| *device != me.public())
+            .filter(|device| *device != me)
         else {
             continue;
         };
         match vault.mark_lost_again(&loss.device, &loss.lost) {
-            Ok(true) => done.lost_again.push(device),
+            Ok(true) => again.push(device),
             Ok(false) => {}
             Err(error) => log::warn!("nearby: a lost device is one of the user's again: {error}"),
         }
+    }
+    again
+}
+
+/// [`mark_again`]; then renews the shared key if a lost device may have it,
+/// and tells this computer's `keys`. `here` is this computer, `me`.
+fn tend(
+    vault: &mut Vault,
+    me: &Identity,
+    here: &Here<'_>,
+    lost: &[LossKept],
+    keys: Option<&ComputerKeys>,
+) -> Tended {
+    let mut done = Tended {
+        lost_again: mark_again(vault, me.public(), lost),
+        ..Tended::default()
+    };
+    match here.renew_overdue(vault) {
+        Ok(renewed) => done.renewed = renewed,
+        Err(error) => log::warn!("nearby: a lost device may have the shared key: {error}"),
     }
     if let Some(keys) = keys {
         match vault.set_own_ssh_keys(me, keys) {
@@ -237,19 +255,20 @@ fn tend(
 fn tend_saved(
     vault: &mut Vault,
     me: &Identity,
+    here: &Here<'_>,
     lost: &[LossKept],
     keys: Option<&ComputerKeys>,
     backup_dir: &Path,
 ) -> AppResult<Tended> {
     let before = vault.snapshot();
-    let done = tend(vault, me, lost, keys);
+    let done = tend(vault, me, here, lost, keys);
     if done.changed()
         && let Err(error) = vault.save_auto(backup_dir)
     {
         vault.restore(before);
         // The file itself, if it changed after all.
         let _ = vault.refresh();
-        tend(vault, me, lost, None);
+        mark_again(vault, me.public(), lost);
         return Err(error.into());
     }
     Ok(done)
@@ -647,7 +666,8 @@ impl Nearby {
         let lost = self.lock().settings.lost.clone();
         let tend = |keys: Option<&ComputerKeys>| {
             state.vault.with_quietly(app, |vault| {
-                tend_saved(vault, &me, &lost, keys, &state.backup_dir)
+                let here = self.here(me.public(), vault);
+                tend_saved(vault, &me, &here, &lost, keys, &state.backup_dir)
             })
         };
         // The lost ones first: the agents may take their time.
@@ -660,6 +680,7 @@ impl Nearby {
                 Ok(Tended {
                     told: after.told,
                     lost_again: [before.lost_again, after.lost_again].concat(),
+                    renewed: before.renewed || after.renewed,
                 })
             });
             if done.is_ok() {
@@ -815,6 +836,15 @@ mod tests {
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJCszOHaI9X/yGLtjn22f0hO6VPMQDVtctkym6FJH1W";
     const OTHER: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+    /// The computer `me`, its vault's file its own.
+    fn here<'a>(dir: &'a tempfile::TempDir, me: &Identity) -> Here<'a> {
+        Here {
+            data_dir: dir.path(),
+            me: me.public(),
+            renews: true,
+        }
+    }
 
     fn told(lines: &[(&str, &str)]) -> ComputerKeys {
         let keys = lines
@@ -1252,21 +1282,28 @@ mod tests {
             lost: "2099-12-22T10:00:00Z".to_owned(),
         };
         let keys = told(&[(KEY, "id_ed25519")]);
+        vault.make_own_key(&dir.path().join("backups")).unwrap();
+        let shared = |vault: &Vault| vault.own_key().unwrap().name();
+        let first = shared(&vault);
+        let here = here(&dir, &me);
 
-        assert_eq!(tend(&mut vault, &me, &[], None), Tended::default());
-        let done = tend(&mut vault, &me, &[], Some(&keys));
+        assert_eq!(tend(&mut vault, &me, &here, &[], None), Tended::default());
+        let done = tend(&mut vault, &me, &here, &[], Some(&keys));
         assert!(done.told && done.lost_again.is_empty());
-        assert!(!tend(&mut vault, &me, &[], Some(&keys)).changed());
+        assert!(!tend(&mut vault, &me, &here, &[], Some(&keys)).changed());
 
         // An older file has the lost one as the user's. This computer never
         // marks itself.
         let lost = [kept(&laptop), kept(&me)];
-        let done = tend(&mut vault, &me, &lost, None);
+        let done = tend(&mut vault, &me, &here, &lost, None);
         assert_eq!(done.lost_again, [laptop.public()]);
         assert!(vault.is_own_device(&me.public()));
         assert!(vault.is_removed_device(&laptop.public()));
         assert_eq!(vault.lost_devices().len(), 1);
-        assert!(!tend(&mut vault, &me, &lost, None).changed());
+        // It has the key of that file, so there is a new one.
+        assert!(done.renewed);
+        assert_ne!(shared(&vault), first);
+        assert!(!tend(&mut vault, &me, &here, &lost, None).changed());
     }
 
     #[cfg(unix)]
@@ -1281,7 +1318,10 @@ mod tests {
             .add_own_device(&laptop.public(), "MacBook Air")
             .unwrap();
         let backups = dir.path().join("backups");
+        vault.make_own_key(&backups).unwrap();
         vault.save(&backups).unwrap();
+        let first = vault.own_key().unwrap().name();
+        let here = here(&dir, &me);
         let lost = [LossKept {
             device: laptop.public().to_string(),
             lost: "2099-12-22T10:00:00Z".to_owned(),
@@ -1290,14 +1330,16 @@ mod tests {
         // A file where the folder of the backups should be.
         let broken = dir.path().join("broken");
         std::fs::write(&broken, "x").unwrap();
-        assert!(tend_saved(&mut vault, &me, &lost, Some(&keys), &broken).is_err());
+        assert!(tend_saved(&mut vault, &me, &here, &lost, Some(&keys), &broken).is_err());
         assert!(vault.is_removed_device(&laptop.public()));
         assert!(vault.own_devices().iter().all(|d| d.ssh_keys.is_none()));
+        assert_eq!(vault.own_key().unwrap().name(), first);
         // The next look tells them, and the loss is saved with them.
-        let done = tend_saved(&mut vault, &me, &lost, Some(&keys), &backups).unwrap();
-        assert!(done.told);
+        let done = tend_saved(&mut vault, &me, &here, &lost, Some(&keys), &backups).unwrap();
+        assert!(done.told && done.renewed);
         let again = Vault::unlock(&paths, &"master".into()).unwrap();
         assert!(again.is_removed_device(&laptop.public()));
         assert_eq!(again.own_devices()[0].ssh_keys.as_ref(), Some(&keys));
+        assert_ne!(again.own_key().unwrap().name(), first);
     }
 }

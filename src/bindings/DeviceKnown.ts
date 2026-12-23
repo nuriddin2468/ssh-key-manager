@@ -17,7 +17,11 @@ firstName: string | null, phone: boolean,
  */
 since: string, 
 /**
- * The device a sync with which brought it; `None` when this device's
- * own user added it, or it came with the vault.
+ * The device a sync with which brought it, if one did.
  */
-from: string | null, };
+from: string | null, 
+/**
+ * This device's own user added it, as noted then. Neither this nor
+ * `from`: it came with the vault, or before that was noted.
+ */
+addedHere: boolean, };

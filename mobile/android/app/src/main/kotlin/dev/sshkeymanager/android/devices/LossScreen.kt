@@ -106,6 +106,6 @@ private fun origin(device: DeviceKnown): String {
         }.getOrDefault(device.since)
     val origin =
         device.from?.let { stringResource(R.string.loss_came_from, kind, it, date) }
-            ?: stringResource(R.string.loss_added_here, kind, date)
+            ?: stringResource(if (device.addedHere) R.string.loss_added_here else R.string.loss_in_vault, kind, date)
     return device.firstName?.let { stringResource(R.string.loss_first_name, origin, it) } ?: origin
 }

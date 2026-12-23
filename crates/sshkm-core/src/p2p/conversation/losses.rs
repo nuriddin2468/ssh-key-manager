@@ -300,9 +300,11 @@ pub struct DeviceKnown {
     pub phone: bool,
     /// When it became the user's here: RFC 3339, UTC.
     pub since: String,
-    /// The device a sync with which brought it; `None` when this device's
-    /// own user added it, or it came with the vault.
+    /// The device a sync with which brought it, if one did.
     pub from: Option<String>,
+    /// This device's own user added it, as noted then. Neither this nor
+    /// `from`: it came with the vault, or before that was noted.
+    pub added_here: bool,
 }
 
 /// Another of the user's devices says that one is lost.
@@ -392,7 +394,8 @@ impl Here<'_> {
 
     /// Hears what `peer` told: takes the losses that need no question, keeps
     /// the others to ask about, and says what to do about its key. Of two
-    /// keys neither of which is safe for both, this device makes a new one.
+    /// keys neither of which is safe for both, this device makes a new one,
+    /// and so it does when its own is older than a loss.
     pub fn hear(&self, vault: &mut Vault, peer: &PeerKey, told: &Told) -> Result<Hearing> {
         let devices = vault.own_devices();
         let known = store::known(self.data_dir, &devices);
@@ -426,6 +429,9 @@ impl Here<'_> {
                 KeyStep::Take => takes = true,
                 KeyStep::Renew => changed |= vault.renew_own_key_over(key, &self.keys_on(vault))?,
             }
+        }
+        if !takes {
+            changed |= self.renew_overdue(vault)?;
         }
         Ok(Hearing {
             heard: Heard { asks, takes },
@@ -492,6 +498,16 @@ impl Here<'_> {
             vault.renew_own_key(&self.keys_on(vault))?;
         }
         Ok(())
+    }
+
+    /// Renews the shared key if a device marked lost before may have it
+    /// ([`Vault::own_key_overdue`]). Returns whether it did (then the vault
+    /// needs saving).
+    pub fn renew_overdue(&self, vault: &mut Vault) -> Result<bool> {
+        if !self.renews || !vault.own_key_overdue() {
+            return Ok(false);
+        }
+        vault.renew_own_key(&self.keys_on(vault))
     }
 
     /// Once the vault is saved with a device marked lost: what that settled
@@ -630,6 +646,7 @@ pub fn described(devices: &[OwnDevice], known: &KnownDevices, key: &str) -> Opti
         phone: device.kind == DeviceKind::Phone,
         since: known.map_or_else(|| device.added.clone(), |known| known.at.clone()),
         from: known.and_then(|known| known.from.clone()),
+        added_here: known.is_some_and(|known| known.noted),
     })
 }
 

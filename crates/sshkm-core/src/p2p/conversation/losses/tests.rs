@@ -361,6 +361,64 @@ fn a_loss_told_without_a_new_key_makes_one_here() {
 }
 
 #[test]
+fn a_key_older_than_a_loss_is_renewed_in_a_sync() {
+    // As a version before this left them: the loss is marked, the key stays.
+    let [mut desktop, mut mini, phone] = devices(["Desktop", "Mini", "Phone"]);
+    let first = desktop.own_key();
+    for device in [&desktop, &mini] {
+        device.vault().mark_lost(&phone.id()).unwrap().unwrap();
+        assert!(device.vault().own_key_overdue());
+    }
+    for _ in 0..3 {
+        assert!(synced(&sync(&mut desktop, &mut mini)));
+    }
+    assert_ne!(desktop.own_key(), first);
+    assert_eq!(desktop.own_key(), mini.own_key());
+    assert!(!desktop.vault().own_key_overdue());
+    let renewed = desktop.own_key();
+    assert!(phone.vault().own_keys().iter().all(|k| k.name() != renewed));
+    // Once is enough.
+    assert!(synced(&sync(&mut mini, &mut desktop)));
+    assert_eq!(desktop.own_key(), renewed);
+}
+
+#[test]
+fn a_device_on_its_own_renews_a_key_older_than_a_loss_once_it_may() {
+    let [mut desktop, phone] = devices(["Desktop", "Phone"]);
+    let renew = |desktop: &Device| desktop.here().renew_overdue(&mut desktop.vault()).unwrap();
+    let first = desktop.own_key();
+    assert!(!renew(&desktop));
+    // The vault is in a shared folder, which the phone may have too.
+    desktop.script.as_mut().unwrap().shared_folder = true;
+    desktop.mark_lost(&phone);
+    assert!(!renew(&desktop));
+    assert_eq!(desktop.own_key(), first);
+    // It was moved out of it.
+    desktop.script.as_mut().unwrap().shared_folder = false;
+    assert!(renew(&desktop));
+    assert_ne!(desktop.own_key(), first);
+    assert!(!renew(&desktop));
+}
+
+#[test]
+fn an_older_file_put_back_gets_a_new_key_again() {
+    let [desktop, phone] = devices(["Desktop", "Phone"]);
+    let first = desktop.own_key();
+    let older = desktop.vault().snapshot();
+    desktop.mark_lost(&phone);
+    let lost = desktop.vault().lost_devices().remove(0);
+    desktop.vault().restore(older);
+    assert_eq!(desktop.own_key(), first);
+    desktop
+        .vault()
+        .mark_lost_again(&lost.key, &lost.lost)
+        .unwrap();
+    let renewed = desktop.here().renew_overdue(&mut desktop.vault()).unwrap();
+    assert!(renewed);
+    assert_ne!(desktop.own_key(), first);
+}
+
+#[test]
 fn only_a_device_that_heard_and_takes_no_key_isnt_said_to_lack_it() {
     let [mut desktop, mut mini, laptop] = devices(["Desktop", "Mini", "Laptop"]);
     // Mini could take it, and its user turned the loss down.
@@ -600,6 +658,17 @@ fn a_question_names_devices_as_they_were_first_known() {
     assert_eq!(question.device.first_name.as_deref(), Some("Laptop"));
     assert_eq!(question.device.from, None);
     assert_eq!(question.by.first_name, None);
+    // They came with the vault: nobody noted that this user added them.
+    assert!(!question.device.added_here && !question.by.added_here);
+    mini.add_again(&laptop);
+    let devices = mini.vault().own_devices();
+    let known = store::known(&mini.data_dir(), &devices);
+    let added_here = |device: &Device| {
+        described(&devices, &known, &device.id())
+            .unwrap()
+            .added_here
+    };
+    assert!(added_here(&laptop) && !added_here(&desktop));
 }
 
 #[test]

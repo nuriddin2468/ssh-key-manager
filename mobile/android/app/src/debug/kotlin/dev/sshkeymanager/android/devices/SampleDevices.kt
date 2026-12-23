@@ -54,8 +54,8 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
     private var questions =
         listOf(
             LossQuestion(
-                device = DeviceKnown("air", "MacBook Air", null, false, "2026-10-02T08:00:00Z", "Mac mini"),
-                by = DeviceKnown("imac", "iMac at home", "DESKTOP-4F2A", false, "2026-11-14T18:20:00Z", null),
+                device = DeviceKnown("air", "MacBook Air", null, false, "2026-10-02T08:00:00Z", "Mac mini", false),
+                by = DeviceKnown("imac", "iMac at home", "DESKTOP-4F2A", false, "2026-11-14T18:20:00Z", null, false),
             ),
         )
 

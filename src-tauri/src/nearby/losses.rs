@@ -432,6 +432,7 @@ mod tests {
             phone: false,
             since: "2026-12-01T10:00:00Z".into(),
             from: None,
+            added_here: true,
         }
     }
 

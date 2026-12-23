@@ -141,6 +141,7 @@
     <string name="loss_neither_hint">You have both.</string>
     <string name="loss_computer">Computer</string>
     <string name="loss_added_here">%1$s · added here on %2$s</string>
+    <string name="loss_in_vault">%1$s · added to the vault on %2$s</string>
     <string name="loss_came_from">%1$s · added through %2$s on %3$s</string>
     <string name="loss_first_name">%1$s as “%2$s”</string>
     <string name="loss_effect">%1$s stops syncing with your devices; this can’t be undone. Its copy of the vault stays on it.</string>

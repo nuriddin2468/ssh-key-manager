@@ -85,7 +85,9 @@ function useOrigin() {
       from: device.from ?? '',
       date: formatDate(device.since, i18n.language),
     };
-    const origin = t(device.from ? 'nearby.loss.cameFrom' : 'nearby.loss.addedHere', values);
+    const origin = device.from
+      ? t('nearby.loss.cameFrom', values)
+      : t(device.addedHere ? 'nearby.loss.addedHere' : 'nearby.loss.inVault', values);
     return device.firstName
       ? t('nearby.loss.firstName', { origin, name: device.firstName })
       : origin;

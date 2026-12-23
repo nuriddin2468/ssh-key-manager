@@ -1299,7 +1299,8 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
 - **A lost device, on the others.** The loss reaches the user's other devices with their next
   sync, and none of them takes another's word for it: each asks its user once which device is
   really lost, the one named, the one that says so, or neither, and shows how it knows both
-  (added here or by a sync with which device, when, under which name first). Until the
+  (added here, by a sync with which device, or only in the vault; when, under which name
+  first). Until the
   answer it syncs with neither, whatever their versions, and takes the removal of neither from
   a third. Only the date noted as this device's user added a device stands against its loss.
   Marking one lost takes Touch ID / Windows Hello, the phone's fingerprint or the master
@@ -1318,7 +1319,10 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   exchanges. My devices says which devices don't have the new key yet, and which came through
   one that is lost now. No key is made or taken this way while the vault's file is in a synced
   folder, where it would go to every computer with that folder; a new recovery key still
-  replaces it. Versions before this keep the key they have and are met under it.
+  replaces it. A key older than a loss (a version before this marked it, the file was in such
+  a folder then, or an older file was put back) is renewed later: by a computer once its
+  vault is unlocked or changes, by any device in a sync, and by a phone before it gives its
+  vault to a new computer. Versions before this keep the key they have and are met under it.
 - **A lost device's SSH keys.** Marking a device lost changes nothing on a server by itself.
   The dialog lists the keys it told, those this computer saw in its record before, and any
   the user finds on a server or pastes, and takes the ticked ones off the servers the user

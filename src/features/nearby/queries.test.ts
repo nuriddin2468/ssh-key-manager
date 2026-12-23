@@ -198,6 +198,7 @@ describe('lossNotice', () => {
       phone: false,
       since: '2026-12-01T08:00:00Z',
       from: null,
+      addedHere: true,
     });
     const asked: LossQuestion = {
       device: device('YWly', 'MacBook Air'),

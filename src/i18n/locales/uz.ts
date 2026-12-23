@@ -867,6 +867,7 @@ const uz = {
       neitherHint: 'Ikkalasi ham sizda.',
       computer: 'Kompyuter',
       addedHere: '{{kind}} · shu yerda qoʻshilgan: {{date}}',
+      inVault: '{{kind}} · omborga qoʻshilgan: {{date}}',
       cameFrom: '{{kind}} · {{from}} orqali qoʻshilgan: {{date}}',
       firstName: '{{origin}}, «{{name}}» nomi bilan',
       effect:

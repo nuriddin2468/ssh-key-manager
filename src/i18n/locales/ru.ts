@@ -952,6 +952,7 @@ const ru = {
       neitherHint: 'Оба у вас.',
       computer: 'Компьютер',
       addedHere: '{{kind}} · добавлен здесь {{date}}',
+      inVault: '{{kind}} · добавлен в хранилище {{date}}',
       cameFrom: '{{kind}} · добавлен {{date}} через {{from}}',
       firstName: '{{origin}} под именем «{{name}}»',
       effect:

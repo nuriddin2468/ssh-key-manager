@@ -27,7 +27,6 @@ const api = vi.hoisted(() => ({
   vaultUnsavedRecoveryKey: vi.fn(),
   vaultRecoveryKeySaved: vi.fn(),
   nearbyDevices: vi.fn(),
-  nearbyVaultCloud: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 
@@ -99,7 +98,6 @@ describe('a new recovery key', () => {
     api.vaultUnsavedRecoveryKey.mockResolvedValue(KEY);
     api.vaultRecoveryKeySaved.mockResolvedValue(undefined);
     api.nearbyDevices.mockResolvedValue([device('this', true)]);
-    api.nearbyVaultCloud.mockResolvedValue(null);
   });
 
   it('leaves the screen when the vault locks', () => {
@@ -186,7 +184,7 @@ describe('a new recovery key', () => {
     expect(api.vaultRecoveryKeySaved).not.toHaveBeenCalled();
   });
 
-  it('says that the other devices stop syncing, when there are any', async () => {
+  it('says what the other devices do, when there are any', async () => {
     queryClient.setQueryData(keys.vaultStatus, status());
     // Known before the dialog opens, so what it leaves out isn't just late.
     queryClient.setQueryData(nearbyKeys.devices, [device('this', true)]);
@@ -197,28 +195,22 @@ describe('a new recovery key', () => {
     );
     const master = () => screen.getByLabelText('Master password');
     const alone = render(dialog);
-    expect(screen.queryByText(/will stop syncing/)).not.toBeInTheDocument();
-    expect(master()).not.toHaveAccessibleDescription(/new key/);
+    expect(master()).not.toHaveAccessibleDescription(/other devices/);
+    await userEvent.type(master(), 'master{Enter}');
+    await screen.findByRole('dialog', { name: 'Save your recovery key' });
+    expect(screen.queryByText(/Your other devices/)).not.toBeInTheDocument();
     alone.unmount();
 
     const both = [device('this', true), device('laptop', false)];
     queryClient.setQueryData(nearbyKeys.devices, both);
     api.nearbyDevices.mockResolvedValue(both);
-    const { unmount } = render(dialog);
-    expect(
-      screen.getByText('Your other devices will stop syncing with this computer'),
-    ).toBeInTheDocument();
-    // Focus starts in the field, and Enter there is enough to go on.
-    expect(master()).toHaveAccessibleDescription(/can’t give them the new key/);
-    expect(master()).not.toHaveAccessibleDescription(/same file/);
-    unmount();
-
-    queryClient.setQueryData(nearbyKeys.vaultCloud, 'iCloudDrive');
-    api.nearbyVaultCloud.mockResolvedValue('iCloudDrive');
     render(dialog);
+    // Focus starts in the field, and Enter there is enough to go on.
     expect(master()).toHaveAccessibleDescription(
-      /this same file in iCloud Drive only need your master password again/,
+      /Your other devices get the new key too\. If one is lost, mark it lost first\./,
     );
+    await userEvent.type(master(), 'master{Enter}');
+    expect(await screen.findByText(/Keep the old key until then/)).toBeInTheDocument();
   });
 
   it('made in Settings replaces one not yet saved, and is confirmed with Done', async () => {

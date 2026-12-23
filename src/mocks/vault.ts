@@ -63,6 +63,17 @@ let exists = START !== 'missing';
 let hasMaster = START !== 'keepass';
 let master = 'master';
 let unlocked = START === 'unlocked';
+/** Told of the master password that opened the vault, and of a new recovery key made here. */
+export const recoveryKey: {
+  onMaster: (() => void) | null;
+  onNew: (() => void) | null;
+} = { onMaster: null, onNew: null };
+
+/** A recovery key from another device came into use: device unlock goes off with the old one. */
+export function takeRecoveryKey(): void {
+  deviceEnabled = false;
+}
+
 /** A recovery key made and not yet confirmed as saved. */
 let recoveryKeyUnsaved = false;
 let lastActivity = Date.now();
@@ -382,6 +393,7 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
     if (!hasMaster) return fail('not_found', 'vault.keys');
     if (typed !== master) return fail('wrong_passphrase', 'wrong passphrase');
     open();
+    recoveryKey.onMaster?.();
   },
   vault_recover: ({ recoveryKey, newMaster }) => {
     const normalized = String(recoveryKey).toUpperCase().replace(/[\s-]/g, '');
@@ -509,6 +521,7 @@ export const vaultHandlers: Record<string, (args: Record<string, unknown>) => un
     if (typed !== master) return fail('wrong_passphrase', 'wrong passphrase');
     deviceEnabled = false;
     recoveryKeyUnsaved = true;
+    recoveryKey.onNew?.();
     return RECOVERY_KEY;
   },
   vault_recovery_key_pending: () => requireUnlocked() ?? (recoveryKeyUnsaved && hasMaster),

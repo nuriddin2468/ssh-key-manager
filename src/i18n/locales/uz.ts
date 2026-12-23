@@ -706,6 +706,7 @@ const uz = {
       keyBehind: 'Yangi sinxronlash kalitini hali olmagan. Unda ilovani oching.',
       keyBehindHere: 'Yangi sinxronlash kalitini hali olmagan. U bilan sinxronlang.',
       keyOld: 'Yangi sinxronlash kalitini olishi uchun undagi ilovani yangilang.',
+      keyRecovery: 'Eski tiklash kalitida: sinxronlang va unda asosiy parolni kiriting.',
       unreachable:
         'Hozir qurilmalaringizdan birortasi ham shu tarmoqda yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.',
       remove: '{{name}}ni qurilmalarimdan olib tashlash',
@@ -854,6 +855,18 @@ const uz = {
       removedItem: '{{name}} yoʻqoldi…',
       insteadOfRemoving:
         'U yoʻqolganmi? «{{menu}}»ni tanlang: shunda kalitlarini serverlardan ham olib tashlash mumkin.',
+    },
+    recovery: {
+      waitsTitle: 'Yangi tiklash kaliti bor',
+      waitsText: 'Bu kompyuterda unga oʻtish uchun asosiy parolni kiriting.',
+      use: 'Oʻtish…',
+      title: 'Yangi tiklash kalitiga oʻtilsinmi?',
+      text: 'Eskisi bu kompyuterdagi omborni endi ochmaydi.',
+      submit: 'Oʻtish',
+      switched: 'Bu kompyuter yangi tiklash kalitiga oʻtdi',
+      switchedFrom: 'U {{from}}da yaratilgan.',
+      switchedOld: 'Eskisi bu omborni endi ochmaydi.',
+      read: 'OK',
     },
     loss: {
       notice: '{{by}} xabari: {{name}} yoʻqolgan',
@@ -1226,6 +1239,7 @@ const uz = {
         '«Mening qurilmalarim»da yoʻqolgan qurilma haqida javob bering, soʻng qayta sinxronlang.',
       peerLossAsked:
         'U yoʻqolgan qurilma haqida soʻrayapti. Unda javob bering, soʻng qayta sinxronlang.',
+      oldRecoveryKey: 'Boshqa qurilma hali eski tiklash kalitida. Undagi ilovani yangilang.',
       done: 'Tayyor',
     },
   },
@@ -3194,11 +3208,10 @@ const uz = {
     newRecoveryText:
       'Joriy tiklash kaliti bu omborni va ilova saqlaydigan zaxira nusxalarni endi ochmaydi. Boshqa joylardagi nusxalar, masalan eksport, bulutdagi versiyalar yoki Time Machine, u bilan ochilaveradi. Davom etish uchun asosiy parolni kiriting.',
     newRecoveryDevice: 'Agar omborni {{method}} bilan ochsangiz, uni qayta yoqing.',
-    newRecoveryDevicesTitle: 'Boshqa qurilmalaringiz bu kompyuter bilan sinxronlanmay qoʻyadi',
-    newRecoveryDevices:
-      'Ilovaning bu versiyasi ularga yangi kalitni bera olmaydi. Ularda omborning eski nusxasi turar ekan, ularni qaytadan qoʻshib ham boʻlmaydi.',
-    newRecoveryDevicesCloud:
-      'Shu faylning oʻzini {{service}}da ochadigan kompyuterlarda faqat asosiy parolni qayta kiritish kerak boʻladi.',
+    newRecoveryOthers:
+      'Yangi kalitni boshqa qurilmalaringiz ham oladi. Birortasi yoʻqolgan boʻlsa, avval uni yoʻqolgan deb belgilang.',
+    newRecoveryKeepOld:
+      'Boshqa qurilmalaringiz ularda asosiy parolni kiritganingizda unga oʻtadi. Ungacha eski kalitni ham saqlang.',
     newRecoverySubmit: 'Kalit yaratish',
     newRecoveryDone: 'Tayyor',
     newRecoveryBusy:

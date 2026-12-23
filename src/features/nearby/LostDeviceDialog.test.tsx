@@ -34,6 +34,7 @@ const api = vi.hoisted(() => ({
   nearbyDevicesMine: vi.fn(),
   nearbyTakeKeysOff: vi.fn(),
   nearbyLostHandled: vi.fn(),
+  nearbyLostDevices: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -175,6 +176,7 @@ beforeEach(() => {
   api.findKnownHosts.mockResolvedValue([]);
   api.nearbyDevices.mockResolvedValue([other('dGhpcw==', 'macbook', { this: true })]);
   api.nearbyContacts.mockResolvedValue([]);
+  api.nearbyLostDevices.mockResolvedValue([]);
   api.nearbyVaultCloud.mockResolvedValue(null);
   api.nearbyVaultFolder.mockResolvedValue('own');
   api.nearbyLostKeys.mockResolvedValue(told([key('id_ed25519')]));
@@ -544,6 +546,8 @@ describe('LostDeviceDialog, the vault and the other devices', () => {
     api.nearbyDevices.mockResolvedValue([
       other(AIR.key, AIR.name, { learned }),
       other('aW1hYw==', 'iMac', { keyNote: 'behind' }),
+      // It has the new sync key, so it heard, but not the recovery key yet.
+      other('c3R1ZGlv', 'Studio', { keyNote: 'recovery' }),
       // It has the new key: it heard.
       other('ZGVzaw==', 'Desktop', { learned }),
       other('eA==', 'Pixel 7', { phone: true, learned }),
@@ -644,6 +648,20 @@ describe('LostDeviceDialog, the vault and the other devices', () => {
     );
     // Not done by leaving: the notice stays.
     expect(api.nearbyLostHandled).not.toHaveBeenCalled();
+  });
+
+  it('asks for no other recovery key once it was made after the loss', async () => {
+    api.nearbyLostDevices.mockResolvedValue([
+      { key: AIR.key, name: AIR.name, phone: false, lost: LOST, recoveryRenewed: true },
+    ]);
+    show({ ...AIR, lost: LOST });
+    const dialog = await lostDialog('MacBook Air');
+    expect(await within(dialog).findByRole('button', { name: 'Show them' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole('button', { name: 'Create a new recovery key' }),
+      ).not.toBeInTheDocument(),
+    );
   });
 
   it('takes the master password where the system doesn’t ask', async () => {

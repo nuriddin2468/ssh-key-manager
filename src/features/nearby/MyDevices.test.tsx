@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   nearbyVaultCloud: vi.fn(),
   nearbyHistory: vi.fn(),
   nearbyLostDevices: vi.fn(),
+  nearbyRecoveryNews: vi.fn(),
   nearbyRemovedDevices: vi.fn(),
   nearbyRemoveDevice: vi.fn(),
   nearbyLossQuestions: vi.fn(),
@@ -107,6 +108,7 @@ describe('MyDevices', () => {
     api.nearbyVaultCloud.mockResolvedValue(null);
     api.nearbyHistory.mockResolvedValue([]);
     api.nearbyLostDevices.mockResolvedValue([]);
+    api.nearbyRecoveryNews.mockResolvedValue({ waits: false, switched: null });
     api.nearbyRemovedDevices.mockResolvedValue([]);
     openLostDevice(null);
     api.nearbyLossQuestions.mockResolvedValue([]);
@@ -124,8 +126,10 @@ describe('MyDevices', () => {
       device('bWluaQ==', 'Mac mini', { keyNote: 'behind' }),
       device('dGhpbmtwYWQ=', 'ThinkPad', { keyNote: 'old', auto: { type: 'old' } }),
       device('cGl4ZWw=', 'Pixel 9', { phone: true, learned: { ...learned, throughLost: false } }),
+      device('ZGVzaw==', 'Desktop', { keyNote: 'recovery' }),
     ]);
     show(status(true));
+    expect(within(await row('Desktop')).getByText(/On the old recovery key/)).toBeInTheDocument();
     expect(
       within(await row('Mac mini')).getByText(/Doesn’t have the new sync key yet/),
     ).toBeInTheDocument();

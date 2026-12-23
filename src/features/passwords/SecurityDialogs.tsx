@@ -5,7 +5,6 @@ import { api } from '@/api/commands';
 import { invalidateAll, useVaultStatus } from '@/api/queries';
 import type { BiometricKind } from '@/bindings/BiometricKind';
 import { Button } from '@/components/ui/Button';
-import { Callout } from '@/components/ui/Callout';
 import {
   DialogBody,
   DialogContent,
@@ -15,9 +14,8 @@ import {
 } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile } from '@/components/ui/Tile';
-import { cloudName } from '@/features/envs/files/model';
 import { isBusy } from '@/features/nearby/model';
-import { useMyDevices, useVaultCloud } from '@/features/nearby/queries';
+import { useMyDevices } from '@/features/nearby/queries';
 import { AppError } from '@/lib/ipc';
 import { platform } from '@/lib/platform';
 import {
@@ -226,11 +224,9 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
   const device = DEVICE_UNLOCK[platform];
   const state = useVaultStatus().data?.state;
   const locked = state !== undefined && state !== 'unlocked';
-  // The other devices keep the old key, and nothing hands them the new one
-  // yet, but for computers that open this same file from a cloud folder.
-  const cutsOff = useMyDevices().data?.some((one) => !one.this) ?? false;
-  const cloud = useVaultCloud().data ?? null;
-  const cutsOffId = useId();
+  /** The user's other devices take the new key, each once its master password is typed. */
+  const others = useMyDevices().data?.some((one) => !one.this) ?? false;
+  const othersId = useId();
 
   useEffect(() => {
     if (!locked) return;
@@ -274,7 +270,12 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
           description={t('passwords.recoveryText')}
         />
         <DialogBody>
-          <RecoveryKeyPanel recoveryKey={recoveryKey} saved={saved} onSavedChange={setSaved} />
+          <RecoveryKeyPanel
+            recoveryKey={recoveryKey}
+            note={others ? t('passwords.newRecoveryKeepOld') : undefined}
+            saved={saved}
+            onSavedChange={setSaved}
+          />
         </DialogBody>
         <DialogFooter>
           <Button
@@ -306,18 +307,10 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
           description={t('passwords.newRecoveryText')}
         />
         <DialogBody>
-          {cutsOff ? (
-            <Callout
-              id={cutsOffId}
-              role="status"
-              tone="warning"
-              title={t('passwords.newRecoveryDevicesTitle')}
-            >
-              {t('passwords.newRecoveryDevices')}
-              {cloud
-                ? ` ${t('passwords.newRecoveryDevicesCloud', { service: cloudName(t, cloud) })}`
-                : null}
-            </Callout>
+          {others ? (
+            <p id={othersId} className="text-[12.5px] leading-[18px] text-fg-2">
+              {t('passwords.newRecoveryOthers')}
+            </p>
           ) : null}
           <TextField
             label={t('passwords.masterPassword')}
@@ -330,7 +323,7 @@ export function NewRecoveryKeyDialog({ onDone }: { onDone: () => void }) {
             }}
             error={wrong ? t('passwords.wrongMaster') : undefined}
             hint={device ? t('passwords.newRecoveryDevice', { method: device }) : undefined}
-            aria-describedby={cutsOff ? cutsOffId : undefined}
+            aria-describedby={others ? othersId : undefined}
           />
         </DialogBody>
         <DialogFooter>

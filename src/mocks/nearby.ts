@@ -37,6 +37,9 @@
 //   lost on another device and never told its keys, and an old MacBook Pro was
 //   removed. `?nearby=lost-folder`: the same, with the vault in a folder that
 //   the lost computer may have too.
+// - `?nearby=recovery`: a new recovery key made on the iMac waits for the
+//   master password (`master`): in My devices, or at an unlock with it.
+// - A new recovery key made here leaves the other devices on the old one.
 // - `?nearby=auto`: automatic sync is on. In My devices, changes from the
 //   iMac wait for the user ("Review"), automatic syncs with the Mac mini keep
 //   failing, the ThinkPad has automatic sync off, the MacBook Air hasn't
@@ -55,6 +58,7 @@ import type { NearbyDevice } from '@/bindings/NearbyDevice';
 import type { NearbyStatus } from '@/bindings/NearbyStatus';
 import type { Pairing } from '@/bindings/Pairing';
 import type { ReceivedGroup } from '@/bindings/ReceivedGroup';
+import type { RecoveryNews } from '@/bindings/RecoveryNews';
 import type { RemovedDevice } from '@/bindings/RemovedDevice';
 import type { Review } from '@/bindings/Review';
 import type { SendRequest } from '@/bindings/SendRequest';
@@ -88,7 +92,7 @@ import {
 } from './lostKeys';
 import { PHONE_FINGERPRINT, PHONE_KEY, phoneKeyInstalled } from './phoneKey';
 import { historyHandlers, keepSyncRecord } from './syncHistory';
-import { vaultHandlers } from './vault';
+import { recoveryKey, takeRecoveryKey, vaultHandlers } from './vault';
 
 const FOUND: NearbyDevice[] = [
   { id: 'aziz', name: 'MacBook Aziza', joining: false },
@@ -330,6 +334,7 @@ function markLost(key: string): MyLostDevice | null {
     key: lost.key,
     name: lost.name,
     phone: lost.phone,
+    recoveryRenewed: false,
     lost: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
   };
   lostDevices = [loss, ...lostDevices];
@@ -345,6 +350,19 @@ function newKey() {
   if (SWITCH === 'cloud') return;
   for (const device of mine) if (!device.this) device.keyNote = 'behind';
 }
+
+/** A recovery key from the iMac: `?nearby=recovery`. */
+let recovery: RecoveryNews = { waits: SWITCH === 'recovery', switched: null };
+recoveryKey.onMaster = () => {
+  if (!recovery.waits) return;
+  takeRecoveryKey();
+  const at = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  recovery = { waits: false, switched: { from: 'iMac at home', at, deviceUnlock: true } };
+};
+recoveryKey.onNew = () => {
+  for (const device of mine) if (!device.this) device.keyNote ??= 'recovery';
+  lostDevices = lostDevices.map((lost) => ({ ...lost, recoveryRenewed: true }));
+};
 
 /** What the user's other devices say of a lost one: `?nearby=loss`. */
 let losses: LossQuestion[] = [];
@@ -451,7 +469,15 @@ if (SWITCH === 'lost' || SWITCH === 'lost-folder') {
     }),
     computer(MINI, 'Mac mini at the office', null),
   );
-  lostDevices = [{ key: THINKPAD, name: 'ThinkPad', phone: false, lost: '2026-11-28T19:40:00Z' }];
+  lostDevices = [
+    {
+      key: THINKPAD,
+      name: 'ThinkPad',
+      phone: false,
+      lost: '2026-11-28T19:40:00Z',
+      recoveryRenewed: false,
+    },
+  ];
   removedDevices = [{ key: 'bW9jay1vbGQ=', name: 'Old MacBook Pro', phone: false }];
 }
 setLostKeys(PIXEL, {
@@ -539,7 +565,9 @@ phoneKeyInstalled.listener = (key) => {
 };
 if (SWITCH === 'phone-key') {
   const key = 'bW9jay1nYWxheHk=';
-  lostDevices = [{ key, name: 'Galaxy S21', phone: true, lost: '2026-11-28T19:40:00Z' }];
+  lostDevices = [
+    { key, name: 'Galaxy S21', phone: true, lost: '2026-11-28T19:40:00Z', recoveryRenewed: false },
+  ];
   setLostKeys(key, {
     // With one its record had before, which the other phone's has too.
     keys: [
@@ -1171,6 +1199,18 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (shared) folder = 'shared';
     window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
     return undefined;
+  },
+  nearby_recovery_news: () => {
+    if (locked()) return fail('vault_locked', 'the vault is locked');
+    return recovery;
+  },
+  nearby_recovery_read: () => {
+    recovery = { ...recovery, switched: null };
+    return undefined;
+  },
+  nearby_use_recovery_key: async ({ master }) => {
+    await vaultHandlers.vault_unlock?.({ master });
+    window.dispatchEvent(new CustomEvent(MOCK_DEVICES_EVENT));
   },
   nearby_lost_devices: () => {
     if (locked()) return fail('vault_locked', 'the vault is locked');

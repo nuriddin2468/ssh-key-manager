@@ -10,6 +10,8 @@ import { recoveryKeyGroups } from './model';
 
 interface RecoveryKeyPanelProps {
   recoveryKey: string;
+  /** What else to know before the key is put away, over the checkbox. */
+  note?: string;
   saved: boolean;
   onSavedChange: (saved: boolean) => void;
 }
@@ -20,7 +22,12 @@ interface RecoveryKeyPanelProps {
  * through the backend, like a password: kept out of clipboard history and
  * cloud clipboards, and cleared after a while.
  */
-export function RecoveryKeyPanel({ recoveryKey, saved, onSavedChange }: RecoveryKeyPanelProps) {
+export function RecoveryKeyPanel({
+  recoveryKey,
+  note,
+  saved,
+  onSavedChange,
+}: RecoveryKeyPanelProps) {
   const { t } = useTranslation();
   const groups = recoveryKeyGroups(recoveryKey);
 
@@ -79,6 +86,8 @@ export function RecoveryKeyPanel({ recoveryKey, saved, onSavedChange }: Recovery
         />
         <span>{t('passwords.recoveryWarning')}</span>
       </p>
+
+      {note ? <p className="text-[12.5px] leading-[18px] text-fg-2">{note}</p> : null}
 
       <Checkbox checked={saved} onCheckedChange={onSavedChange} label={t('passwords.savedIt')} />
     </div>

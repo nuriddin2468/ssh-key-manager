@@ -165,6 +165,7 @@ describe('DeviceNotices', () => {
       name: 'MacBook Air',
       phone: false,
       lost: '2026-11-28T19:40:00Z',
+      recoveryRenewed: false,
     };
     api.nearbyLostDevices.mockResolvedValue([lost]);
     openLostDevice(null);

@@ -109,6 +109,7 @@ import type { PromptAnswer } from '@/bindings/PromptAnswer';
 import type { QuickItems } from '@/bindings/QuickItems';
 import type { QuickStatus } from '@/bindings/QuickStatus';
 import type { ReceivedGroup } from '@/bindings/ReceivedGroup';
+import type { RecoveryNews } from '@/bindings/RecoveryNews';
 import type { RemovedDevice } from '@/bindings/RemovedDevice';
 import type { RevealPlace } from '@/bindings/RevealPlace';
 import type { SavedHost } from '@/bindings/SavedHost';
@@ -472,6 +473,12 @@ export const api = {
     shared: boolean,
     master: string | null,
   ) => call<void>('nearby_answer_loss', { device, by, answer, shared, master }),
+  /** What there is to say of a recovery key made on another of the user's devices. */
+  nearbyRecoveryNews: () => call<RecoveryNews>('nearby_recovery_news'),
+  /** The user has read that the vault went over to another recovery key. */
+  nearbyRecoveryRead: () => call<void>('nearby_recovery_read'),
+  /** Puts the vault under the recovery key that waits, after the master password. */
+  nearbyUseRecoveryKey: (master: string) => call<void>('nearby_use_recovery_key', { master }),
   /** The devices marked lost that this computer isn't done with yet. */
   nearbyLostDevices: () => call<MyLostDevice[]>('nearby_lost_devices'),
   /** The user is done here with the device `key` lost at `lost`. */

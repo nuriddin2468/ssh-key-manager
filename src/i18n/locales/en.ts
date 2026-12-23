@@ -690,6 +690,7 @@ const en = {
       keyBehind: 'Doesn’t have the new sync key yet. Open the app on it.',
       keyBehindHere: 'Doesn’t have the new sync key yet. Sync with it.',
       keyOld: 'Update the app on it so it can get the new sync key.',
+      keyRecovery: 'On the old recovery key: sync, then enter the master password there.',
       unreachable:
         'None of your devices is on this network right now. Open SSH Key Manager on one and unlock its vault.',
       remove: 'Remove {{name}} from my devices',
@@ -833,6 +834,18 @@ const en = {
       removedItem: '{{name}} is lost…',
       insteadOfRemoving:
         'Lost it? Choose “{{menu}}” instead: then its keys can come off your servers too.',
+    },
+    recovery: {
+      waitsTitle: 'A new recovery key is waiting',
+      waitsText: 'Enter your master password to use it on this computer.',
+      use: 'Use it…',
+      title: 'Use the new recovery key?',
+      text: 'The old one will stop opening the vault on this computer.',
+      submit: 'Use new key',
+      switched: 'This computer uses the new recovery key',
+      switchedFrom: 'It was made on {{from}}.',
+      switchedOld: 'The old one no longer opens this vault.',
+      read: 'OK',
     },
     loss: {
       notice: '{{by}} says {{name}} is lost',
@@ -1193,6 +1206,7 @@ const en = {
         'The other device doesn’t sync automatically, so nothing changed. Sync by hand, or turn on “Sync automatically” there. An older app needs updating first.',
       lossAsked: 'Answer about the lost device in My devices, then sync again.',
       peerLossAsked: 'It asks about a lost device. Answer there, then sync again.',
+      oldRecoveryKey: 'The other device is still on the old recovery key. Update the app there.',
       done: 'Done',
     },
   },
@@ -3135,11 +3149,10 @@ const en = {
     newRecoveryText:
       'The current recovery key stops opening this vault and the backups the app keeps. Copies made elsewhere, such as exports, cloud versions or Time Machine, still open with it. Enter your master password to continue.',
     newRecoveryDevice: 'If you unlock with {{method}}, turn it on again afterwards.',
-    newRecoveryDevicesTitle: 'Your other devices will stop syncing with this computer',
-    newRecoveryDevices:
-      'This version of the app can’t give them the new key, and you can’t add them again while they keep their old copy of the vault.',
-    newRecoveryDevicesCloud:
-      'Computers that open this same file in {{service}} only need your master password again.',
+    newRecoveryOthers:
+      'Your other devices get the new key too. If one is lost, mark it lost first.',
+    newRecoveryKeepOld:
+      'Your other devices switch once you enter the master password there. Keep the old key until then.',
     newRecoverySubmit: 'Create new key',
     newRecoveryDone: 'Done',
     newRecoveryBusy:

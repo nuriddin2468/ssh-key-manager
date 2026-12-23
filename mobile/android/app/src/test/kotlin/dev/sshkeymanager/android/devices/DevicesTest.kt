@@ -274,20 +274,22 @@ class DevicesTest {
         firstSyncMs: Long = DevicesViewModel.FIRST_SYNC_MS,
         undone: (String) -> Boolean = { false },
         auto: AutoControl = AutoControl.NONE,
-    ) = DevicesViewModel(
-        bridge,
-        discovery,
-        networks,
-        access,
-        onUse = { uses.incrementAndGet() },
-        onChanged = {},
-        io = Dispatchers.IO,
-        keepAwakeMs = 20,
-        presenceCheckMs = presenceCheckMs,
-        firstSync = firstSync,
-        firstSyncMs = firstSyncMs,
-        undone = undone,
-        auto = auto,
+    ) = main.ending(
+        DevicesViewModel(
+            bridge,
+            discovery,
+            networks,
+            access,
+            onUse = { uses.incrementAndGet() },
+            onChanged = {},
+            io = Dispatchers.IO,
+            keepAwakeMs = 20,
+            presenceCheckMs = presenceCheckMs,
+            firstSync = firstSync,
+            firstSyncMs = firstSyncMs,
+            undone = undone,
+            auto = auto,
+        ),
     )
 
     /** Automatic syncs, as the screen sees them. */

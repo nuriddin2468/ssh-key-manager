@@ -205,6 +205,18 @@ fn a_fresh_key_takes_the_place_of_an_earlier_one_that_would_stay() {
 }
 
 #[test]
+fn a_device_found_and_lost_again_many_times_leaves_room_for_a_new_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut here = vault(&dir, "here");
+    // Each time the earlier key would stay, so a fresh one sorts before it.
+    for time in 0..60 {
+        let earlier = here.own_key_told().unwrap();
+        assert!(here.renew_own_key_over(&earlier, &[]).unwrap(), "{time}");
+        assert!(here.own_key().unwrap().name() < earlier.name);
+    }
+}
+
+#[test]
 fn two_new_keys_end_as_one() {
     let dir = tempfile::tempdir().unwrap();
     let (laptop, phone) = (device(), device());

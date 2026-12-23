@@ -28,6 +28,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import encodeQR from 'qr';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const firefox = process.argv.includes('--firefox');
@@ -113,7 +114,31 @@ const SPLIT_STEP = `<!doctype html><title>Two-factor</title>
     });
   });
 </script>`;
+// Setting 2FA up: a link for an app, a key to type into one, a QR code; the
+// site then asks for the first code.
+const SHOP_SECRETS = [
+  'KRSXG5CTMVRXEZLUKRSXG5CTMVRXEZLU',
+  'MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK',
+  'NBSWY3DPEB3W64TMNBSWY3DPEB3W64TM',
+];
+const shopSetup = (secret, account) =>
+  `otpauth://totp/Shop:${account}?secret=${secret}&issuer=Shop`;
+const setUp = (what) => `<!doctype html><title>Security</title>
+<div style="width:360px;margin:40px;display:grid;gap:12px">
+  <h1 style="font:600 18px system-ui">Set up your authenticator app</h1>
+  ${what}
+  <label>Code from the app <input id="code" autocomplete="one-time-code" maxlength="6"></label>
+</div>`;
 const PAGES = {
+  '/setup-link': setUp(`<a href="${shopSetup(SHOP_SECRETS[0], 'mia')}">Open in the app</a>`),
+  // The key comes up only once asked for, in groups.
+  '/setup-key': setUp(`<button id="manual">Can’t scan the code?</button><p id="key"></p>
+    <script>document.querySelector('#manual').onclick = () => {
+      document.querySelector('#key').textContent = '${SHOP_SECRETS[1].match(/.{4}/g).join(' ').toLowerCase()}';
+    };</script>`),
+  '/setup-qr': setUp(
+    `<div style="width:180px">${encodeQR(shopSetup(SHOP_SECRETS[2], 'nina'), 'svg')}</div>`,
+  ),
   '/two-factor': CODE_STEP,
   '/two-factor-split': SPLIT_STEP,
   '/welcome': '<!doctype html><h1>Welcome</h1>',
@@ -133,6 +158,8 @@ const port = server.address().port;
 const site = `http://127.0.0.1:${port}`;
 // Another site, whose two logins have 2FA.
 const otpSite = `http://two-factor.localhost:${port}`;
+// One more, whose login gets its 2FA from the page.
+const shopSite = `http://shop.localhost:${port}`;
 const OTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
 /** The codes of `secret` (base32) around now: this one, the one before and the next. */
@@ -166,6 +193,7 @@ const bridge = spawn(
   join(root, `target/debug/examples/autofill_bridge${exe}`),
   [
     ...['--login', site, 'alice', 's3cret'],
+    ...['--entry', 'Shop', shopSite, 'mia', 'mia-pass'],
     ...['--otp-entry', 'Corp', otpSite, 'zoe', 'zoe-pass', OTP_SECRET],
     ...[
       '--otp-entry',
@@ -576,6 +604,91 @@ try {
   }
   await second.close();
 
+  // 2FA set up with a link: saved to the login the link names, then its first
+  // code fills.
+  const shop = await browser.newPage();
+  const otpOf = async (username) => {
+    const { entries } = await bridgeSays('entries', 'entries');
+    return entries.find((e) => e.url === shopSite && e.username === username)?.otp ?? '';
+  };
+  await shop.goto(`${shopSite}/setup-link`);
+  check('a 2FA setup link on a page gets the banner', await surface(shop));
+  await sleep(SETTLE);
+  await shot(shop, 'banner-setup-link');
+  check('nothing is saved before a choice', (await otpOf('mia')) === '');
+  await clickBannerSave(shop);
+  await next('changed', 15_000, 'entries');
+  check('Save puts it in the login it names', (await otpOf('mia')).includes(SHOP_SECRETS[0]));
+  await sleep(SETTLE);
+  await shot(shop, 'banner-setup-saved');
+  await clickBannerSave(shop);
+  const first = await next('fill');
+  check('its first code is asked about as any other', first.otp === true);
+  await shop.waitForFunction(() => document.querySelector('#code').value !== '', {
+    timeout: 10_000,
+  });
+  check(
+    'and fills the page’s field',
+    codesNow(SHOP_SECRETS[0]).includes(await shop.$eval('#code', (input) => input.value)),
+  );
+
+  // Another one, as a key: replacing the first is asked about on its own.
+  await shop.goto(`${shopSite}/setup-key`);
+  check('no banner while the page shows no key', !(await surface(shop, 2500)));
+  await shop.click('#manual');
+  check('a 2FA setup key on a page gets the banner', await surface(shop));
+  await sleep(SETTLE);
+  await clickBannerSave(shop);
+  await sleep(SETTLE);
+  await shot(shop, 'banner-setup-replace');
+  check('Save replaces no 2FA by itself', (await otpOf('mia')).includes(SHOP_SECRETS[0]));
+  await clickBannerSave(shop);
+  await next('changed', 15_000, 'entries');
+  check('Replace does', (await otpOf('mia')).includes(SHOP_SECRETS[1]));
+
+  // The popup reads a QR code off the page, once asked to.
+  if (!firefox) {
+    await shop.goto(`${shopSite}/setup-qr`);
+    const popup = await popupOver(shop);
+    await popup.waitForSelector('.add-2fa .btn', { timeout: 10_000 });
+    await popup.click('.add-2fa .btn');
+    await popup.click('.otp-form .wide');
+    await popup.waitForFunction(
+      () =>
+        document.querySelector('.found').textContent ||
+        document.querySelector('.otp-form .problem').textContent,
+      { timeout: 10_000 },
+    );
+    const said = await popup.$eval('.found', (line) => line.textContent);
+    check('the popup reads the QR code the tab shows', said.includes('Shop, nina'), said);
+    await popup.select('.otp-form select', 'new');
+    await shot(popup, 'popup-add-2fa');
+    await popup.click('.otp-form [type=submit]');
+    await next('changed', 15_000, 'entries');
+    check('and saves it as a new login', (await otpOf('nina')).includes(SHOP_SECRETS[2]));
+    await popup.waitForFunction(() => document.querySelectorAll('.login').length === 2, {
+      timeout: 10_000,
+    });
+    await shot(popup, 'popup-added-2fa');
+    await popup.close().catch(() => undefined);
+    // The page asks for the first code: the banner there offers to fill it.
+    await shop.bringToFront();
+    check('the page then gets the offer to fill the first code', await surface(shop));
+    await sleep(SETTLE);
+    await shot(shop, 'banner-setup-scanned');
+    await clickBannerSave(shop);
+    await next('fill');
+    await shop.waitForFunction(() => document.querySelector('#code').value !== '', {
+      timeout: 10_000,
+    });
+    check(
+      'and the code is that of the scanned 2FA',
+      codesNow(SHOP_SECRETS[2]).includes(await shop.$eval('#code', (input) => input.value)),
+    );
+  }
+  await shop.close();
+  const before = (await bridgeSays('entries', 'entries')).entries.length;
+
   // Saving a new login after the form is sent.
   await signIn(page, 'bob', 'newpass1');
   check('the save banner shows after signing in', await surface(page));
@@ -601,7 +714,7 @@ try {
     'the password is updated',
     entries.find((e) => e.username === 'alice')?.password === 'changed2',
   );
-  check('nothing else was added', entries.length === 4, String(entries.length));
+  check('nothing else was added', entries.length === before + 1, String(entries.length));
 
   // The same login again: no banner.
   await signIn(page, 'alice', 'changed2');

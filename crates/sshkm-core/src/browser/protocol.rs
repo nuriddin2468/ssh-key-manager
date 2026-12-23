@@ -148,6 +148,26 @@ pub enum Action {
         #[serde(default = "yes")]
         ask: bool,
     },
+    /// Saves a 2FA secret the page gave the user to set 2FA up with, once
+    /// they chose to: on a login of the page, or as a new login. The secret
+    /// comes in and never goes out again: later requests get its codes.
+    /// Unknown to older apps, which answer `invalid`.
+    AddOtp {
+        origin: String,
+        /// An `otpauth://` URI or a base32 key.
+        otp: SecretString,
+        /// The login it goes to; a new one if there is none.
+        #[serde(default, rename = "entryId")]
+        entry_id: Option<String>,
+        /// The username of a new login; may be empty.
+        #[serde(default)]
+        username: String,
+        /// Replace another secret the login has ([`AddedOtp::Exists`]
+        /// otherwise): the user was asked. The old one stays in the entry's
+        /// history.
+        #[serde(default)]
+        replace: bool,
+    },
     /// Whether a login typed into the page is new, changed or already saved.
     Check {
         origin: String,
@@ -369,6 +389,26 @@ pub enum CheckReply {
     Saved,
 }
 
+/// Answers [`Action::AddOtp`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum AddedOtp {
+    Saved {
+        #[serde(rename = "entryId")]
+        entry_id: String,
+        /// The project a new login went into, as in [`SavedReply`].
+        #[serde(skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
+    },
+    /// The login has this very secret already.
+    Kept {
+        #[serde(rename = "entryId")]
+        entry_id: String,
+    },
+    /// Not saved: the login has another secret. Ask before replacing it.
+    Exists,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedReply {
@@ -511,6 +551,14 @@ mod tests {
                 matches!(opened.action, Action::Code { entry_id, ask, .. } if entry_id == "x" && ask == asks)
             );
         }
+        let opened: Opened = serde_json::from_str(
+            r#"{"sentAt":1,"action":{"addOtp":{"origin":"https://a.com","otp":"JBSWY3DPEHPK3PXP","username":"octo"}}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            opened.action,
+            Action::AddOtp { entry_id: None, username, replace: false, .. } if username == "octo"
+        ));
         // An action this app doesn't know is refused, as an older app
         // refuses these.
         assert!(

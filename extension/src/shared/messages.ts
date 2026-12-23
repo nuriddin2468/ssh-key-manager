@@ -3,7 +3,7 @@
 // never from the message.
 
 import type { SaveOffer } from '../content/surfaces';
-import type { LoginOffer, Problem } from './client';
+import type { AddedOtp, LoginOffer, NewOtp, Problem } from './client';
 
 export type ToBackground =
   /** The logins for the sending frame's page. */
@@ -14,6 +14,10 @@ export type ToBackground =
   | { kind: 'codeLogins' }
   /** The 2FA code of a login the user picked. */
   | { kind: 'code'; entryId: string }
+  /** The logins 2FA the top page shows can be saved to, the one last filled in the tab first. */
+  | { kind: 'setupLogins' }
+  /** Save the 2FA the user chose to in the banner. */
+  | ({ kind: 'addOtp' } & NewOtp)
   /** Bring the app forward to unlock the vault. */
   | { kind: 'unlock' }
   /** Open the page that connects this browser to the app again. */
@@ -50,11 +54,22 @@ export type ToBackground =
   | { kind: 'save'; id: string; username?: string }
   | { kind: 'dismissSave'; id: string };
 
-/** From the extension's own pages (the popup): the logins of `origin` changed. */
-export type FromPage = { kind: 'loginsChanged'; origin: string };
+/**
+ * From the extension's own pages (the popup): the logins of `origin` changed.
+ * `otp`: one got its 2FA, set up on the page in this tab, which asks for the
+ * first code next.
+ */
+export type FromPage = {
+  kind: 'loginsChanged';
+  origin: string;
+  otp?: { tabId: number; entryId: string };
+};
 
 /** From the background to a tab's top frame. */
-export type ToContent = { kind: 'offerSave' };
+export type ToContent =
+  | { kind: 'offerSave' }
+  /** The popup saved the 2FA the page sets up to this login: offer its first code. */
+  | { kind: 'otpSaved'; entryId: string };
 
 export type LoginsReply =
   | { state: 'ready'; logins: LoginOffer[] }
@@ -103,6 +118,11 @@ export type FillReply =
   | { ok: false; problem: Problem };
 
 export type CodeReply = { ok: true; code: string } | { ok: false; problem: Problem };
+
+/** `last`: the first of the logins is the one last filled in the tab. */
+export type SetupLoginsReply = LoginsReply & { last?: boolean };
+
+export type AddOtpReply = { ok: true; added: AddedOtp } | { ok: false; problem: Problem };
 
 export type SaveReply =
   /**

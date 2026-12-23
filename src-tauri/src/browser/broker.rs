@@ -68,8 +68,8 @@ use sshkm_core::browser::channel::{
     accept_pairing, check_client_id, pairing_code, pairing_commitment,
 };
 use sshkm_core::browser::protocol::{
-    Action, CheckReply, CodeReply, Envelope, LoginsReply, MAX_MESSAGE, Message, OldPair, Opened,
-    PairFinish, PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply,
+    Action, AddedOtp, CheckReply, CodeReply, Envelope, LoginsReply, MAX_MESSAGE, Message, OldPair,
+    Opened, PairFinish, PairStart, PairedInfo, RekeyReply, Reply, ReplyError, SameSite, SavedReply,
     SealedRequest, StatusReply, VaultLock, vault_tag,
 };
 use sshkm_core::vault::{AskBeforeFill, KeysUsed, PairedBrowser, Vault};
@@ -698,6 +698,7 @@ impl Broker {
                 let code = self.code(env, client_id, &page(&origin)?, &entry_id, ask)?;
                 Ok(to_json(&code))
             }
+            Action::AddOtp { .. } => self.add_otp(env, client_id, &action),
             Action::Check {
                 origin,
                 username,
@@ -784,6 +785,42 @@ impl Broker {
         }
         env.read(ask, |vault| Ok(vault.code_for(page, entry_id)?))
             .map_err(|e| reply_error(&e))
+    }
+
+    /// Saves a 2FA secret the user chose to save on the page, on one of its
+    /// logins or a new one; returns the JSON to seal. The user isn't asked in
+    /// the app, as for a password: it comes from the browser, and one it
+    /// replaces stays in the entry's history.
+    fn add_otp(
+        &self,
+        env: &impl Env,
+        client_id: &str,
+        action: &Action,
+    ) -> Result<Zeroizing<Vec<u8>>, ReplyError> {
+        let Action::AddOtp {
+            origin,
+            otp,
+            entry_id,
+            username,
+            replace,
+        } = action
+        else {
+            return Err(ReplyError::Invalid);
+        };
+        let page = page(origin)?;
+        self.take_change(client_id)?;
+        let added = self
+            .write_logins(env, |vault| {
+                Ok(vault.add_otp(&page, entry_id.as_deref(), username, otp, *replace)?)
+            })
+            .map_err(|e| reply_error(&e))?;
+        if let AddedOtp::Saved { project, .. } = &added {
+            env.changed(Changed::Entries);
+            if project.is_some() {
+                env.changed(Changed::Projects);
+            }
+        }
+        Ok(to_json(&added))
     }
 
     /// Sets a new password on a login of the page, edits it or removes it (to

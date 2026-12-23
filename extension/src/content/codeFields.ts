@@ -20,6 +20,8 @@ const MAX_DIGITS = 10;
 const SPLIT_DEPTH = 5;
 /** The most a page gets to say about one field. */
 const MAX_WORDS = 300;
+/** The most fields of a page looked at for one that takes a code. */
+const MAX_INPUTS = 200;
 /** Wider than this, a field isn't for one character. */
 const ONE_CHARACTER_WIDTH = 80;
 
@@ -114,8 +116,19 @@ function splitFields(input: HTMLInputElement): HTMLInputElement[] | null {
   return null;
 }
 
-/** Where the page takes the 2FA code that `input` is for, whole or in part; `null` if it isn't. */
-export function codeFieldsFor(input: HTMLInputElement): CodeFields | null {
+/** Whether the page's own address says it is about a second factor. */
+function onTwoFactorPage(input: HTMLInputElement): boolean {
+  return TWO_FACTOR_PAGE.test(words([input.ownerDocument.location?.pathname]));
+}
+
+/**
+ * Where the page takes the 2FA code that `input` is for, whole or in part;
+ * `null` if it isn't. `about2fa`: whether the page is known to be about 2FA.
+ */
+export function codeFieldsFor(
+  input: HTMLInputElement,
+  about2fa = onTwoFactorPage(input),
+): CodeFields | null {
   if (!usable(input)) return null;
   const split = splitFields(input);
   if (split) {
@@ -129,10 +142,16 @@ export function codeFieldsFor(input: HTMLInputElement): CodeFields | null {
   const says = said(input);
   if (says === 'code') return { inputs: [input], sure: true };
   if (says !== 'maybe') return null;
-  const path = words([input.ownerDocument.location?.pathname]);
-  return isShortNumber(input) || TWO_FACTOR_PAGE.test(path)
-    ? { inputs: [input], sure: false }
-    : null;
+  return isShortNumber(input) || about2fa ? { inputs: [input], sure: false } : null;
+}
+
+/** The empty field, or fields, of a page that sets 2FA up where its first code goes. */
+export function findCodeFields(doc: Document = document): CodeFields | null {
+  const all = [...doc.querySelectorAll('input')]
+    .slice(0, MAX_INPUTS)
+    .map((input) => codeFieldsFor(input, true))
+    .filter((fields) => fields?.inputs.every((input) => input.value === ''));
+  return all.find((fields) => fields?.sure) ?? all.find(Boolean) ?? null;
 }
 
 /** Whether `code` goes into `fields` whole. */

@@ -1258,6 +1258,99 @@ fn codes_stay_on_their_site_and_need_a_2fa_secret() {
     assert_eq!(env.prompts(), 0);
 }
 
+#[test]
+fn a_2fa_secret_from_a_page_is_saved_and_never_replaced_unasked() {
+    let (broker, env, extension) = paired();
+    let page = "https://github.com";
+    let github = env.add("GitHub", "octo", page, "hunter2");
+    let add = |origin: &str, more: &Value| {
+        let mut request = json!({ "origin": origin });
+        for (name, value) in more.as_object().unwrap() {
+            request[name] = value.clone();
+        }
+        extension.ask(&broker, &env, &json!({ "addOtp": request }))
+    };
+    let changes = |env: &Fake| std::mem::take(&mut *lock(&env.changes));
+    changes(&env);
+
+    let saved = json!({ "status": "saved", "entryId": github });
+    assert_eq!(add(page, &json!({ "entryId": github, "otp": OTP })), saved);
+    assert_eq!(changes(&env), [Changed::Entries]);
+    // Nobody was asked to save it; its codes need the user's yes as any others.
+    assert_eq!(env.prompts(), 0);
+    assert_eq!(
+        code(&extension, &broker, &env, page, &github, false),
+        error("notAllowed")
+    );
+    assert_is_code(&code(&extension, &broker, &env, page, &github, true));
+    assert_eq!(env.prompts(), 1);
+
+    // The same again, then another one: only the user's word replaces it.
+    assert_eq!(
+        add(page, &json!({ "entryId": github, "otp": OTP })),
+        json!({ "status": "kept", "entryId": github })
+    );
+    let other = "otpauth://totp/GitHub:octo?secret=KRSXG5CTMVRXEZLU";
+    assert_eq!(
+        add(page, &json!({ "entryId": github, "otp": other })),
+        json!({ "status": "exists" })
+    );
+    assert_eq!(changes(&env), []);
+    assert_eq!(
+        add(
+            page,
+            &json!({ "entryId": github, "otp": other, "replace": true })
+        ),
+        saved
+    );
+    assert_eq!(changes(&env), [Changed::Entries]);
+
+    // As a new login, for another site.
+    let shop = "https://shop.example";
+    let new = add(shop, &json!({ "username": "nina", "otp": OTP }));
+    assert_eq!(new["status"], "saved");
+    let logins = extension.ask(&broker, &env, &json!({ "logins": { "origin": shop } }));
+    assert_eq!(logins["logins"][0]["username"], "nina");
+    assert_eq!(logins["logins"][0]["otp"], true);
+
+    // Not on another site's login, nor what isn't a 2FA secret; nothing says
+    // what the vault has.
+    assert_eq!(
+        add(
+            "https://evil.example",
+            &json!({ "entryId": github, "otp": OTP, "replace": true })
+        ),
+        error("notFound")
+    );
+    assert_eq!(
+        add(page, &json!({ "entryId": github, "otp": "hello" })),
+        error("invalid")
+    );
+    assert_eq!(add("null", &json!({ "otp": OTP })), error("invalid"));
+}
+
+#[test]
+fn saving_2fa_counts_as_a_change_and_needs_an_open_vault() {
+    let (broker, env, extension) = paired();
+    let page = "https://github.com";
+    let github = env.add("GitHub", "octo", page, "hunter2");
+    let add = |entry: &str| {
+        extension.ask(
+            &broker,
+            &env,
+            &json!({ "addOtp": { "origin": page, "entryId": entry, "otp": OTP } }),
+        )
+    };
+    let open = lock(&env.vault).take();
+    assert_eq!(add(&github), error("locked"));
+    *lock(&env.vault) = open;
+    let mut last = add(&github);
+    for _ in 0..MAX_CHANGES {
+        last = add(&github);
+    }
+    assert_eq!(last, error("tooMany"));
+}
+
 /// A second browser paired with `broker`'s vault.
 fn pair_another(broker: &Arc<Broker>, env: &Arc<Fake>) -> Extension {
     let mut firefox = Extension::named("dGVzdC1jbGllbnQtaWQtMDI", "Firefox");

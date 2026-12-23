@@ -23,3 +23,24 @@ export function button(
   const className = variant === 'secondary' ? 'btn' : `btn ${variant}`;
   return h('button', { type: 'button', className, onClick }, label);
 }
+
+let fieldIds = 0;
+
+/** A labelled field, with an optional hint under it and a button inside it. */
+export function field<T extends HTMLInputElement | HTMLSelectElement>(
+  label: string,
+  input: T,
+  hint?: string,
+  inside?: HTMLElement,
+): { box: HTMLElement; input: T } {
+  const id = `field-${++fieldIds}`;
+  input.id = id;
+  const control = inside ? h('div', { className: 'input-wrap' }, input, inside) : input;
+  const children: (Node | null)[] = [h('label', { for: id }, label), control];
+  if (hint) {
+    const hintId = `${id}-hint`;
+    input.setAttribute('aria-describedby', hintId);
+    children.push(h('p', { id: hintId, className: 'hint' }, hint));
+  }
+  return { box: h('div', { className: 'field' }, ...children), input };
+}

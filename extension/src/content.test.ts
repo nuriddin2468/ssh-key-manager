@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { SetupBanner, type SetupHandlers } from './content/setupBanner';
 import {
   type BannerHandlers,
   LoginMenu,
@@ -224,6 +225,138 @@ describe('the menu', () => {
     pass.focus();
     await settle();
     expect(kinds()).not.toContain('logins');
+  });
+});
+
+describe('a page that sets 2FA up', () => {
+  const KEYS = [
+    'JBSWY3DPEHPK3PXP',
+    'KRSXG5CTMVRXEZLU',
+    'MFRGGZDFMZTWQ2LK',
+    'NBSWY3DPEB3W64TM',
+    'GEZDGNBVGY3TQOJQ',
+  ];
+  const alice = { id: 'e1', title: 'Bank', username: 'alice', exact: true, otp: false };
+  const bob = { ...alice, id: 'e2', username: 'bob' };
+
+  /** A page with a setup link for `key`, and what the user does that brings it up. */
+  const setupPage = (key: string | undefined, more = '') => {
+    page(
+      `<a href="otpauth://totp/Bank:bob?secret=${key}">Set up</a><button id="next">Next</button>${more}`,
+    );
+    const next = document.querySelector('#next') as HTMLElement;
+    fireTrusted(next, new MouseEvent('click', { bubbles: true, composed: true }));
+  };
+  const app = (replies: Record<string, unknown>) => {
+    world.answer = ({ kind }) => replies[kind] ?? null;
+  };
+  const banners = () => vi.spyOn(SetupBanner.prototype, 'show').mockClear();
+  const handlersOf = (show: ReturnType<typeof banners>) =>
+    (show.mock.contexts.at(-1) as unknown as { handlers: SetupHandlers }).handlers;
+
+  afterEach(() => {
+    for (const node of [...document.documentElement.children]) {
+      if (node !== document.head && node !== document.body) node.remove();
+    }
+  });
+
+  it('gets the banner after a click, once, and the key stays in the page till Save', async () => {
+    app({ setupLogins: { state: 'ready', logins: [alice, bob], last: false } });
+    const show = banners();
+    setupPage(KEYS[0]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    // The login the address names is chosen.
+    expect(show.mock.calls).toEqual([
+      [{ site: location.host, account: 'bob', logins: [alice, bob], chosen: 'e2' }],
+    ]);
+    expect(kinds()).toEqual(['setupLogins']);
+    expect(JSON.stringify(world.sent)).not.toContain(KEYS[0]);
+
+    app({ addOtp: { ok: true, added: { status: 'saved', entryId: 'e2' } } });
+    expect(await handlersOf(show).onSave('e2', false)).toEqual({ done: 'saved', fill: false });
+    expect(world.sent.at(-1)).toMatchObject({ kind: 'addOtp', entryId: 'e2', replace: false });
+    expect(JSON.stringify(world.sent.at(-1))).toContain(KEYS[0]);
+
+    // Answered: a later click asks nothing more about it.
+    world.sent.length = 0;
+    setupPage(KEYS[0]);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(kinds()).toEqual([]);
+  });
+
+  it('gets its first code filled when the user says so', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: true } });
+    const show = banners();
+    setupPage(KEYS[1], '<label>Code <input id="code" autocomplete="one-time-code"></label>');
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    const { onSave, onFill } = handlersOf(show);
+    app({
+      addOtp: { ok: true, added: { status: 'kept', entryId: 'e2' } },
+      code: { ok: false, problem: 'denied' },
+    });
+    expect(await onSave('e2', false)).toEqual({ done: 'kept', fill: true });
+    expect(await onFill(() => undefined)).toBe(t('fillDenied'));
+    const code = document.querySelector('#code') as HTMLInputElement;
+    expect(code.value).toBe('');
+    app({ code: { ok: true, code: '135790' } });
+    expect(await onFill(() => undefined)).toBeNull();
+    await settle();
+    expect(code.value).toBe('135790');
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+  });
+
+  it('offers the first code once the popup saved the 2FA it shows', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: false } });
+    const show = banners();
+    const saved = vi.spyOn(SetupBanner.prototype, 'showSaved');
+    const tell = () => world.told?.({ kind: 'otpSaved', entryId: 'e2' }, { id: 'ext' });
+    setupPage(KEYS[4]);
+    tell();
+    // No field for a code: nothing to offer.
+    expect(saved).not.toHaveBeenCalled();
+    setupPage(KEYS[4], '<label>Code <input id="code" autocomplete="one-time-code"></label>');
+    world.told?.({ kind: 'otpSaved', entryId: 'e2' }, { id: 'other' });
+    expect(saved).not.toHaveBeenCalled();
+    tell();
+    expect(saved).toHaveBeenCalledExactlyOnceWith(false, true);
+    app({ code: { ok: true, code: '246802' } });
+    const { onFill } = (saved.mock.contexts[0] as unknown as { handlers: SetupHandlers }).handlers;
+    expect(await onFill(() => undefined)).toBeNull();
+    expect(world.sent.at(-1)).toEqual({ kind: 'code', entryId: 'e2' });
+    // The page isn't asked about what was just saved.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('asks to unlock the vault first, and nothing of a browser that isn’t connected', async () => {
+    const show = banners();
+    app({ setupLogins: { state: 'off' } });
+    setupPage(KEYS[2]);
+    await vi.waitFor(() => expect(kinds()).toEqual(['setupLogins']), { timeout: 3000 });
+    await settle();
+    expect(show).not.toHaveBeenCalled();
+
+    app({ setupLogins: { state: 'locked' } });
+    setupPage(KEYS[2]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    expect(show.mock.calls[0]?.[0]).toMatchObject({ logins: null, state: 'locked' });
+    handlersOf(show).onUnlock();
+    app({ setupLogins: { state: 'ready', logins: [], last: false } });
+    world.ports.at(-1)?.tell({ unlocked: true });
+    await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(2));
+    expect(show.mock.calls[1]?.[0]).toMatchObject({ logins: [], chosen: 'new' });
+  });
+
+  it('isn’t asked about again once the user said not now', async () => {
+    app({ setupLogins: { state: 'ready', logins: [bob], last: false } });
+    const show = banners();
+    setupPage(KEYS[3]);
+    await vi.waitFor(() => expect(show).toHaveBeenCalled(), { timeout: 3000 });
+    handlersOf(show).onDismiss();
+    show.mockClear();
+    setupPage(KEYS[3]);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(show).not.toHaveBeenCalled();
   });
 });
 

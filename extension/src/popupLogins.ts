@@ -9,11 +9,13 @@
 // and a removed login stays in the recycle bin, where the app restores it;
 // the popup asks before it removes one all the same.
 //
-// A login with 2FA has its code under it (popupCode.ts).
+// A login with 2FA has its code under it (popupCode.ts); "Add 2FA" under
+// the list saves another (popupOtp.ts).
 
 import { type CodeLine, codeLine } from './popupCode';
+import { otpForm } from './popupOtp';
 import { changeLogin, type LoginOffer, request } from './shared/client';
-import { button, h } from './shared/dom';
+import { button, field, h } from './shared/dom';
 import { ext } from './shared/ext';
 import { changeProblem, loginName, t } from './shared/i18n';
 import type { FromPage } from './shared/messages';
@@ -35,8 +37,6 @@ export async function tabOrigin(): Promise<string | null> {
     return null;
   }
 }
-
-let fieldIds = 0;
 
 const SVG = 'http://www.w3.org/2000/svg';
 const EYE = [
@@ -71,25 +71,6 @@ function icon(paths: string[]): SVGSVGElement {
   return svg;
 }
 
-/** A labelled text field, with an optional hint under it and a button inside it. */
-function field(
-  label: string,
-  input: HTMLInputElement,
-  hint?: string,
-  inside?: HTMLElement,
-): { box: HTMLElement; input: HTMLInputElement } {
-  const id = `field-${++fieldIds}`;
-  input.id = id;
-  const control = inside ? h('div', { className: 'input-wrap' }, input, inside) : input;
-  const children: (Node | null)[] = [h('label', { for: id }, label), control];
-  if (hint) {
-    const hintId = `${id}-hint`;
-    input.setAttribute('aria-describedby', hintId);
-    children.push(h('p', { id: hintId, className: 'hint' }, hint));
-  }
-  return { box: h('div', { className: 'field' }, ...children), input };
-}
-
 /** Looks the codes up one after another: each request starts the app's native messaging host. */
 async function startAll(codes: CodeLine[]): Promise<void> {
   for (const [at, code] of codes.entries()) {
@@ -107,12 +88,15 @@ export function siteLogins(origin: string): HTMLElement {
   const list = h('ul', { className: 'login-list', 'aria-labelledby': 'logins-title' });
   // What happened last, said once and kept until the next change.
   const status = h('p', { className: 'logins-status success', role: 'status' });
+  // "Add 2FA", or its form.
+  const adding = h('div', { className: 'add-2fa' });
   const section = h(
     'section',
     { className: 'setting logins', 'aria-labelledby': 'logins-title' },
     h('h2', { id: 'logins-title', tabindex: '-1' }, t('siteLogins', { site })),
     list,
     status,
+    adding,
   );
 
   const say = (text: string, tone: 'success' | 'problem' = 'success') => {
@@ -126,15 +110,51 @@ export function siteLogins(origin: string): HTMLElement {
     await load('');
   };
 
-  const changed = () => {
-    const message: FromPage = { kind: 'loginsChanged', origin };
+  const changed = (otp?: FromPage['otp']) => {
+    const message: FromPage = { kind: 'loginsChanged', origin, ...(otp ? { otp } : {}) };
     void (ext.runtime.sendMessage(message) as Promise<unknown>).catch(() => undefined);
   };
 
-  /** Loads the list again; then focuses the row of `focusId`, or the heading. */
-  const load = async (focusId?: string) => {
+  /** Puts "Add 2FA" under the list; its form takes its place. */
+  const offerAdding = (logins: LoginOffer[]) => {
+    const add = button(
+      t('add2fa'),
+      () => {
+        status.textContent = '';
+        const form = otpForm(
+          origin,
+          logins,
+          (entryId, kept) => {
+            void ext.tabs
+              .query({ active: true, currentWindow: true })
+              .catch(() => [])
+              .then(([tab]) =>
+                changed(tab?.id === undefined ? undefined : { tabId: tab.id, entryId }),
+              );
+            say(t(kept ? 'setupKept' : 'setupSaved'));
+            void load(entryId, true);
+          },
+          () => offerAdding(logins).focus(),
+        );
+        adding.replaceChildren(form.node);
+        form.focus();
+        adding.scrollIntoView?.({ block: 'nearest' });
+      },
+      'ghost',
+    );
+    add.classList.add('small', 'outdent');
+    adding.replaceChildren(add);
+    return add;
+  };
+
+  /**
+   * Loads the list again; then focuses the row of `focusId` (its 2FA code's
+   * button, if `onCode`: the site asks for one next), or the heading.
+   */
+  const load = async (focusId?: string, onCode = false) => {
     const reply = await request<{ logins: LoginOffer[] }>({ logins: { origin } });
     list.replaceChildren();
+    adding.replaceChildren();
     if (!reply.ok) {
       list.append(h('li', { className: 'empty' }, t('siteLoginsFailed')));
       return;
@@ -147,6 +167,15 @@ export function siteLogins(origin: string): HTMLElement {
       const code = login.otp ? codeLine(origin, login) : null;
       if (code) codes.push(code);
       list.append(row(login, code));
+    }
+    offerAdding(reply.value.logins);
+    const added = onCode ? reply.value.logins.findIndex(({ id }) => id === focusId) : -1;
+    if (added >= 0) {
+      const code = list.children[added]?.querySelector<HTMLElement>('.login-code');
+      await startAll(codes);
+      code?.querySelector('button')?.focus();
+      code?.scrollIntoView?.({ block: 'nearest' });
+      return;
     }
     void startAll(codes);
     if (focusId !== undefined) {

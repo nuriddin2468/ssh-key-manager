@@ -8,9 +8,9 @@
 //! Of two keys, devices that know the same losses end on one
 //! ([`Vault::takes_recovery`]). Any of the devices can write what it likes
 //! there, so the devices this device's own user says are lost count first,
-//! whatever else a key names. Two keys each made without a device that the
-//! other's side only heard is lost both stay, until the user makes one more:
-//! either may be known to the device the other was made without.
+//! whatever else a key names. Two keys each made without a lost device that
+//! may have the other both stay, until the user makes one more: that is made
+//! without either.
 
 use std::collections::BTreeSet;
 
@@ -45,6 +45,22 @@ pub struct RecoveryTold {
     /// How many new ones were made before it, and it.
     #[serde(default)]
     pub made: u32,
+    /// Made in a folder that a lost device may have too, and the key with
+    /// it: none of `after` counts ([`Vault::recovery_told`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared_folder: bool,
+}
+
+/// What a recovery key is made with where the user has other devices
+/// ([`Vault::new_recovery_key_with`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RecoveryMaking<'a> {
+    /// One this device was about to take: the new one goes before it.
+    pub waiting: Option<&'a RecoveryTold>,
+    /// As for [`Vault::own_keys_for`].
+    pub on: &'a [Option<String>],
+    /// The vault is in a folder that a lost device may have too.
+    pub shared_folder: bool,
 }
 
 impl RecoveryTold {
@@ -73,19 +89,44 @@ impl RecoveryTold {
         Ok(())
     }
 
-    /// Whether it stays where there is `other` too: the one made without more
-    /// of the devices this device's user says are `lost`, then of those it
-    /// heard are, then the one made later, then the one whose id sorts last.
-    /// The same key never beats itself, whatever is told of it.
+    /// Whether it stays where there is `other` too. The devices this device's
+    /// user says are `lost` decide, then those it only heard are: the one
+    /// made without every one of them that the other was made without, and
+    /// more, stays. How many each was made without says nothing: a lost
+    /// device may have the one made without more others. Where neither covers
+    /// the other, none beats the other. Alike in that, the one made later
+    /// stays, then the one whose id sorts last. The same key never beats
+    /// itself, whatever is told of it.
     pub fn beats(&self, other: &Self, lost: &LostHere) -> bool {
-        let rank = |key: &Self| {
-            (
-                key.after.intersection(&lost.confirmed).count(),
-                key.after.intersection(&lost.heard).count(),
-                key.made,
-            )
-        };
-        self.id != other.id && (rank(self), &self.id) > (rank(other), &other.id)
+        if self.id == other.id {
+            return false;
+        }
+        for devices in [&lost.confirmed, &lost.heard] {
+            let (more, less) = (
+                self.without_one_of(devices, other),
+                other.without_one_of(devices, self),
+            );
+            if more || less {
+                return more && !less;
+            }
+        }
+        (self.made, &self.id) > (other.made, &other.id)
+    }
+
+    /// Whether a device under `other` takes this one, as far as can be told
+    /// from here: it [`beats`](Self::beats) that, and `other` wasn't made
+    /// without a device that the user there may have marked lost and this
+    /// one wasn't.
+    pub(crate) fn reaches(&self, other: &Self, lost: &LostHere) -> bool {
+        self.beats(other, lost) && !other.without_one_of(&lost.heard, self)
+    }
+
+    /// Whether it was made without one of `devices` that `other` wasn't made
+    /// without.
+    fn without_one_of(&self, devices: &BTreeSet<String>, other: &Self) -> bool {
+        self.after
+            .intersection(devices)
+            .any(|device| !other.after.contains(device))
     }
 
     /// The same whatever is lost: for two devices that don't agree on that.
@@ -98,6 +139,7 @@ impl RecoveryTold {
         self.id.len() == ID_LEN
             && self.id.bytes().all(|b| b.is_ascii_hexdigit())
             && self.after.len() <= MAX_RECORDS
+            && !self.shared_folder
             && self.made <= mine.made.saturating_add(MAX_AHEAD)
     }
 }
@@ -113,8 +155,18 @@ pub struct LostHere {
 }
 
 impl Vault {
-    /// What this device tells the others of its recovery key.
+    /// What this device tells the others of its recovery key: one made in a
+    /// folder that a lost device may have too was made without none of them.
     pub fn recovery_told(&self) -> RecoveryTold {
+        let mut told = self.recovery_made();
+        if std::mem::take(&mut told.shared_folder) {
+            told.after.clear();
+        }
+        told
+    }
+
+    /// What goes with the recovery key as it was made.
+    pub fn recovery_made(&self) -> RecoveryTold {
         RecoveryTold::read(&self.db)
     }
 
@@ -138,20 +190,21 @@ impl Vault {
     }
 
     /// What goes with a recovery key made now, in the place of this vault's
-    /// and of `waiting`, one this device was about to take.
-    pub(in crate::vault) fn next_recovery(&self, waiting: Option<&RecoveryTold>) -> RecoveryTold {
-        let made = waiting.map_or(0, |key| key.made);
+    /// and of the one that waits.
+    pub(in crate::vault) fn next_recovery(&self, making: RecoveryMaking<'_>) -> RecoveryTold {
+        let made = making.waiting.map_or(0, |key| key.made);
         RecoveryTold {
             id: new_id(),
             after: self.lost_keys(),
             made: self.recovery_told().made.max(made).saturating_add(1),
+            shared_folder: making.shared_folder,
         }
     }
 
     /// `device` is one of the user's now, and has or gets the vault: the
     /// recovery key wasn't made without it any more.
     pub(super) fn recovery_found(&mut self, device: &str) -> Result<()> {
-        let mut told = self.recovery_told();
+        let mut told = self.recovery_made();
         if told.after.remove(device) {
             told.write(&mut self.db)?;
         }

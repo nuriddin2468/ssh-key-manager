@@ -97,11 +97,12 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
     history keeps, so the old key stops opening them. While that goes on, `vault.keys` holds
     both keys, each encrypted under the master password, so a change cut short leaves a vault
     that opens with it; the next unlock with the master password finishes the change, and the
-    old key goes. The user's other devices take the new key (see "The recovery key, on the
-    other devices"). Exports, cloud versions and Time Machine copies made before still
-    open with the old key. Changing the master password doesn't change the recovery
-    key: an old copy of `vault.keys` still opens with the old master password, so make a
-    new recovery key if the password may have leaked.
+    old key goes. If the vault isn't under the new key by then, both stay until the next
+    change: in a synced folder the vault may come after `vault.keys`. The user's other devices
+    take the new key (see "The recovery key, on the other devices"). Exports, cloud versions
+    and Time Machine copies made before still open with the old key. Changing the master
+    password doesn't change the recovery key: an old copy of `vault.keys` still opens with the
+    old master password, so make a new recovery key if the password may have leaked.
   - Turning off or loosening auto-lock, lock on sleep, screen lock or minimise, or
     clipboard clearing; turning off device unlock; and moving the vault or switching to
     another file are each confirmed in a system dialog, which the page can't answer or
@@ -1342,24 +1343,27 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     the app keeps are then re-encrypted. Touch ID / Windows Hello or the fingerprint goes off
     with the old key; a computer turns it on again itself when the password was typed in My
     devices. A computer then says which device the key came from.
-  - A computer gives a key it made only once the user confirmed it as saved: until then the
-    others stay under the one the user has.
+  - The computer that made a key gives it only once the user confirmed it as saved: until then
+    the others stay under the one the user has. A device added meanwhile, or another computer
+    with the same synced folder, has the new one with the vault, and doesn't know that.
   - What goes before the key says only a random id, how many were made before it, and which
     devices were marked lost by then (`sshkm.recovery.key` in the vault's custom data), never
     anything made from the key. A device takes no key made without a device that is the user's
-    there. Of two keys, the one made without more of the devices this device's own user marked
-    or confirmed lost stays, then of those it only heard are lost, then the later one. Two keys
-    each made after a loss the other side only heard of both stay, until the user makes one
-    more. While a question about the device that gave it waits for an answer, the key isn't
-    used; once that device is removed or lost, it is dropped. It is passed on only by a device
-    whose own vault is under it.
+    there. Of two keys, the lost devices decide which stays: the one made without all of them
+    that the other was made without, and at least one more. Those this device's own user
+    marked or confirmed lost count first, then those it only heard are lost. Where that
+    doesn't tell them apart, the later one stays. Two keys each made without a lost device
+    that may have the other both stay, until the user makes one more. While a question about
+    the device that gave it waits for an answer, the key isn't used; once that device is
+    removed or lost, it is dropped. It is passed on only by a device whose own vault is under
+    it.
   - The copies of the vault a sync exchanges are encrypted for that session, so devices under
     different recovery keys still sync. With a version before this they are encrypted with the
     recovery key, as before: between devices under different ones a sync with entries ends
     before anything changes, and says to update the app there.
   - A vault in a synced folder takes no key this way, as its file would change for every
     computer with the folder. One made there goes to the others, but never counts as made after
-    a loss: the lost computer may have the same folder.
+    a loss, also once the vault is moved: the lost computer may have the same folder.
 - **A lost device's SSH keys.** Marking a device lost changes nothing on a server by itself.
   The dialog lists the keys it told, those this computer saw in its record before, and any
   the user finds on a server or pastes, and takes the ticked ones off the servers the user

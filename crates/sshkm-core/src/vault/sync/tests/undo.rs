@@ -808,8 +808,7 @@ fn a_new_recovery_key_reencrypts_the_copies() {
                 backup_dir: &b.backups,
                 data_dir: Some(&data),
             },
-            None,
-            &[],
+            crate::vault::RecoveryMaking::default(),
         )
         .unwrap();
     let bytes = history::read_copy(&data, &record).unwrap();

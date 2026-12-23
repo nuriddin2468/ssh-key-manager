@@ -695,8 +695,34 @@ fn a_new_recovery_key_stays_with_the_password_when_older_slots_come_in_between()
     std::fs::write(&fx.paths.keys, &before.0).unwrap();
     assert!(Vault::unlock(&fx.paths, &s("master")).is_err());
     vault.drop_old_secret(&s("master"));
+    let mut vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    assert!(!vault.recovery_cut_short());
+    // Both of those of its own change are no better.
+    std::fs::write(&fx.paths.keys, &before.0).unwrap();
+    both(&fx, &recovery::generate());
+    vault.drop_old_secret(&s("master"));
     let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
     assert!(!vault.recovery_cut_short());
+}
+
+#[test]
+fn a_new_master_password_opens_a_vault_whose_new_slots_came_first() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let before = files(&fx);
+    let mut here = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    vault.new_recovery_key(&s("master"), &fx.backups()).unwrap();
+    let after = files(&fx);
+    // The slots of the finished change are here, the database isn't yet.
+    std::fs::write(&fx.paths.database, &before.1).unwrap();
+    here.refresh().unwrap();
+    here.change_master_password(&s("master"), &s("next"))
+        .unwrap();
+    assert!(Vault::unlock(&fx.paths, &s("next")).is_ok());
+    std::fs::write(&fx.paths.database, &after.1).unwrap();
+    let vault = Vault::unlock(&fx.paths, &s("next")).unwrap();
+    assert!(vault.recovery_cut_short(), "the next unlock finishes it");
 }
 
 #[test]
@@ -712,7 +738,7 @@ fn a_recovery_key_change_that_meets_another_change_leaves_a_copy_that_opens() {
     let mut elsewhere = Vault::unlock(&fx.paths, &s("master")).unwrap();
     elsewhere.add_entry(&login("A", "x")).unwrap();
     let new_key = recovery::generate();
-    let told = vault.next_recovery(None);
+    let told = vault.next_recovery(RecoveryMaking::default());
     let error = vault
         .rekey(&new_key, &told, &s("master"), kept, |_| {
             elsewhere.save(&backups)
@@ -724,9 +750,24 @@ fn a_recovery_key_change_that_meets_another_change_leaves_a_copy_that_opens() {
     let bytes = std::fs::read(copy).unwrap();
     let copy = parse_database(&bytes, &old_key).unwrap();
     assert_eq!(RecoveryTold::read(&copy), RecoveryTold::default());
-    let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    let mut vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
     assert!(!vault.recovery_cut_short());
     assert_eq!(vault.entries().len(), 1);
+
+    // With the slots of another change here, those stay as they were: its
+    // database is what came in between.
+    let theirs = recovery::generate();
+    both(&fx, &theirs);
+    vault.refresh().unwrap();
+    let moved = serialize(&vault.db, &theirs).unwrap();
+    let told = vault.next_recovery(RecoveryMaking::default());
+    let ended = vault.rekey(&recovery::generate(), &told, &s("master"), kept, |_| {
+        std::fs::write(&fx.paths.database, &moved).unwrap();
+        Ok(())
+    });
+    assert!(matches!(ended, Err(Error::Conflict(_))));
+    let vault = Vault::unlock(&fx.paths, &s("master")).unwrap();
+    assert!(vault.recovery_cut_short());
 }
 
 #[test]

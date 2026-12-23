@@ -26,6 +26,7 @@ fn told(id: char, after: &[&PeerKey], made: u32) -> RecoveryTold {
         id: id.to_string().repeat(ID_LEN),
         after: after.iter().map(ToString::to_string).collect(),
         made,
+        shared_folder: false,
     }
 }
 
@@ -60,8 +61,11 @@ fn a_new_key_is_told_of_by_an_id_and_goes_before_the_last() {
         data_dir: None,
     };
     let waiting = told('f', &[], 7);
-    here.new_recovery_key_with(&master, kept, Some(&waiting), &[])
-        .unwrap();
+    let making = RecoveryMaking {
+        waiting: Some(&waiting),
+        ..RecoveryMaking::default()
+    };
+    here.new_recovery_key_with(&master, kept, making).unwrap();
     assert!(here.recovery_beats(&here.recovery_told(), &waiting));
     assert!(!here.takes_recovery(&waiting));
 }
@@ -83,6 +87,37 @@ fn devices_end_on_the_same_of_two_keys() {
     }
     // The same one, whatever is told of it.
     assert!(!here.recovery_beats(&told('1', &[&laptop], 1), &told('1', &[], 1)));
+}
+
+#[test]
+fn a_key_made_without_other_lost_devices_replaces_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (laptop, phone, tablet) = (device(), device(), device());
+    let mut here = vault(&dir, "here");
+    lose(&mut here, &laptop);
+    lose(&mut here, &phone);
+    // The laptop may have the other, however many more that was made without.
+    let mine = told('1', &[&laptop], 1);
+    for theirs in [
+        told('2', &[&phone], 2),
+        told('2', &[&phone, &tablet], 2),
+        told('0', &[&phone], 1),
+    ] {
+        assert!(!here.recovery_beats(&theirs, &mine));
+        assert!(!here.recovery_beats(&mine, &theirs));
+    }
+    // One made now is made without both.
+    let next = here.next_recovery(RecoveryMaking::default());
+    assert!(here.recovery_beats(&next, &mine));
+    assert!(here.recovery_beats(&next, &told('2', &[&phone], 9)));
+
+    // The same for losses only heard of.
+    let mut heard = vault(&dir, "heard");
+    heard
+        .merge_own_devices(&here.device_records(), &tablet, &UserAdded::new())
+        .unwrap();
+    assert_eq!(heard.lost_here().heard.len(), 2);
+    assert!(!heard.recovery_beats(&told('2', &[&phone], 2), &mine));
 }
 
 #[test]

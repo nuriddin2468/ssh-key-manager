@@ -414,7 +414,7 @@ impl KeysHere {
     /// recovery key only once it has the shared one, which goes first.
     pub fn note(&self, state: &SyncState) -> Option<KeyNote> {
         KeyNote::of(self.shared.as_ref(), state.own_key.as_ref()).or_else(|| {
-            let behind = |on| self.recovery.beats(on, &self.lost);
+            let behind = |on| self.recovery.reaches(on, &self.lost);
             state
                 .recovery
                 .as_ref()

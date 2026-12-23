@@ -503,10 +503,34 @@ impl VaultRuntime {
     /// only clear it ([`Self::recovery_key_saved`]). A note that can't be
     /// written is logged: the key is on the screen already.
     pub fn recovery_key_unsaved(&self, vault: &Vault) {
-        let path = self.data_dir.join(UNSAVED_RECOVERY_KEY);
-        if let Err(error) = fsutil::atomic_write(&path, vault.vault_id().as_bytes(), 0o600) {
+        if let Err(error) = self.note_unsaved(vault) {
             log::warn!("vault: the note of an unsaved recovery key was not written: {error}");
         }
+    }
+
+    fn note_unsaved(&self, vault: &Vault) -> sshkm_core::Result<()> {
+        let path = self.data_dir.join(UNSAVED_RECOVERY_KEY);
+        fsutil::atomic_write(&path, vault.vault_id().as_bytes(), 0o600)
+    }
+
+    /// `make`s `vault` a new recovery key, noted as not saved before there is
+    /// one: the user's other devices get none without that. Nothing is made
+    /// when the note can't be written.
+    pub fn making_recovery_key<T>(
+        &self,
+        vault: &mut Vault,
+        make: impl FnOnce(&mut Vault) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let before = self.is_recovery_key_unsaved(vault);
+        self.note_unsaved(vault)?;
+        let result = make(vault);
+        if result.is_err()
+            && !before
+            && let Err(error) = self.recovery_key_saved()
+        {
+            log::warn!("vault: the note of an unsaved recovery key stays: {error}");
+        }
+        result
     }
 
     /// The user confirmed the recovery key made last as saved.
@@ -1332,6 +1356,33 @@ mod tests {
         .unwrap();
         let reopened = Vault::unlock(&rt.paths(), &s("master")).unwrap();
         assert_eq!(reopened.projects().len(), 1);
+    }
+
+    #[test]
+    fn a_new_recovery_key_is_noted_as_unsaved_before_it_is_made() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir.path().join("data"), &dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&rt.paths(), &s("master")).unwrap();
+        rt.recovery_key_saved().unwrap();
+        // One that fails leaves no reminder.
+        let wrong: AppResult<()> = rt.making_recovery_key(&mut vault, |vault| {
+            assert!(rt.is_recovery_key_unsaved(vault));
+            Err(AppError::new(ErrorCode::WrongPassphrase, "wrong"))
+        });
+        assert_eq!(wrong.unwrap_err().code(), ErrorCode::WrongPassphrase);
+        assert!(!rt.is_recovery_key_unsaved(&vault));
+        rt.making_recovery_key(&mut vault, |_| Ok(())).unwrap();
+        assert!(rt.is_recovery_key_unsaved(&vault));
+        // Nor does it take the one of a key made before.
+        let _: AppResult<()> = rt.making_recovery_key(&mut vault, |_| {
+            Err(AppError::new(ErrorCode::WrongPassphrase, "wrong"))
+        });
+        assert!(rt.is_recovery_key_unsaved(&vault));
+        // Without the note nothing is made.
+        rt.recovery_key_saved().unwrap();
+        std::fs::create_dir(rt.data_dir().join(UNSAVED_RECOVERY_KEY)).unwrap();
+        let made: AppResult<()> = rt.making_recovery_key(&mut vault, |_| panic!("made"));
+        assert!(made.is_err());
     }
 
     #[test]

@@ -71,8 +71,8 @@ pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview
 pub use self::location::{check_database, cloud_service, copy_files, remove_files};
 pub use self::own_devices::{
     ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, KeyStep, KeyTold,
-    LostDevice, LostHere, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryTold, UserAdded,
-    check_records, learned_devices, lost_records, ssh_key, told_keys, without_removals,
+    LostDevice, LostHere, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryMaking, RecoveryTold,
+    UserAdded, check_records, learned_devices, lost_records, ssh_key, told_keys, without_removals,
 };
 use self::slots::KeySlots;
 pub(crate) use self::slots::{Sealed, open as open_sealed, seal};
@@ -841,11 +841,15 @@ impl Vault {
         new: &SecretString,
     ) -> Result<()> {
         check_master(new)?;
+        // With both of a change of the recovery key that was cut short, or
+        // isn't here in full yet, the next unlock still finishes it
+        // ([`Self::settle_recovery_key`]).
         let mut secrets = attempts::attempt(|| self.slots.open_passwords(current))?;
-        // Both of a change of the recovery key that was cut short: the next
-        // unlock finishes it ([`Self::settle_recovery_key`]).
-        if secrets.len() < 2 {
-            secrets = vec![duplicate(&self.secret)];
+        if !secrets.iter().any(|secret| same(secret, &self.secret)) {
+            let last = secrets.pop();
+            secrets = std::iter::once(duplicate(&self.secret))
+                .chain(last)
+                .collect();
         }
         let mut slots = self.slots.clone();
         slots.set_passwords(&secrets, new)?;
@@ -869,27 +873,25 @@ impl Vault {
             backup_dir,
             data_dir: None,
         };
-        self.new_recovery_key_with(master, kept, None, &[])
+        self.new_recovery_key_with(master, kept, RecoveryMaking::default())
     }
 
     /// [`Self::new_recovery_key`], for a vault the user's other devices have
     /// too: they take the new one ([`Self::takes_recovery`]) rather than
-    /// theirs or `waiting`, which this one was about to take. The key they
-    /// share is renewed with it if a lost one may have that; `on` as for
-    /// [`Self::own_keys_for`].
+    /// theirs or one that waits here. The key they share is renewed with it
+    /// if a lost one may have that.
     pub fn new_recovery_key_with(
         &mut self,
         master: &SecretString,
         kept: KeptCopies<'_>,
-        waiting: Option<&RecoveryTold>,
-        on: &[Option<String>],
+        making: RecoveryMaking<'_>,
     ) -> Result<SecretString> {
         self.refresh()?;
         self.verify_master_password(master)?;
         let secret = recovery::generate();
-        let told = self.next_recovery(waiting);
+        let told = self.next_recovery(making);
         self.rekey(&secret, &told, master, kept, |vault| {
-            vault.own_key_for_recovery(on)
+            vault.own_key_for_recovery(making.on)
         })?;
         Ok(secret)
     }
@@ -935,11 +937,11 @@ impl Vault {
         let bytes = changed?;
         // From here on only this secret and the next: one left by a change
         // cut short before opens nothing.
-        let mut slots = self.slots.clone();
+        let slots_before = self.slots.clone();
+        let mut slots = slots_before.clone();
         if slots.two_passwords() {
             slots.set_password(&self.secret, master)?;
         }
-        let one = slots.clone();
         slots.add_password(secret, master)?;
         self.write_slots(slots)?;
         if let Err(error) = self.write_database(&bytes, kept.backup_dir, Backup::Rotating) {
@@ -947,9 +949,9 @@ impl Vault {
             // the slots stay as they are, the vault opens all the same.
             if let Error::Conflict(copy) = &error {
                 let secrets = (secret, &self.secret);
-                reencrypt_copy(Path::new(copy), true, secrets, &self.recovery_told());
+                reencrypt_copy(Path::new(copy), true, secrets, &self.recovery_made());
             }
-            let _ = self.write_slots(one);
+            let _ = self.write_slots(slots_before);
             return Err(error);
         }
         self.db = db;
@@ -959,12 +961,19 @@ impl Vault {
         Ok(())
     }
 
-    /// The last step of [`Self::rekey`]. The database is under the new secret
-    /// by now: not a reason to fail, and the next unlock does it. But where
-    /// another computer uses the same files, its slots may have come in
-    /// between, without that secret: those are replaced.
+    /// The last step of a change of the recovery key. The database is under
+    /// the new secret by now: not a reason to fail, and the next unlock does
+    /// it. But where another computer uses the same files, its slots may have
+    /// come in between: those that don't open to that secret are replaced.
     fn drop_old_secret(&mut self, master: &SecretString) {
-        if self.only_this_secret(master).is_err() && !self.slots.two_passwords() {
+        if self.only_this_secret(master).is_ok() {
+            return;
+        }
+        let opens = self
+            .slots
+            .open_passwords(master)
+            .is_ok_and(|secrets| secrets.iter().any(|secret| same(secret, &self.secret)));
+        if !opens {
             let _ = self.only_this_secret(master);
         }
     }
@@ -983,14 +992,13 @@ impl Vault {
         if !self.slots.two_passwords() {
             return Ok(false);
         }
-        let same = |a: &SecretString, b: &SecretString| a.expose_secret() == b.expose_secret();
         let secrets = attempts::attempt(|| self.slots.open_passwords(master))?;
         if let [old, new] = secrets.as_slice()
             && same(new, &self.secret)
             && !same(old, new)
         {
             self.reencrypt_kept(old, kept);
-            self.only_this_secret(master)?;
+            self.drop_old_secret(master);
             return Ok(true);
         }
         Ok(false)
@@ -1015,7 +1023,7 @@ impl Vault {
     /// ([`KeptCopies`]).
     fn reencrypt_kept(&self, old: &SecretString, kept: KeptCopies<'_>) {
         let secrets = (old, &self.secret);
-        let told = self.recovery_told();
+        let told = self.recovery_made();
         reencrypt_copies(&self.paths, kept.backup_dir, secrets, &told);
         if let Some(data_dir) = kept.data_dir {
             crate::sync::history::reencrypt(data_dir, |copy| {
@@ -1529,6 +1537,10 @@ fn read_database(path: &Path) -> Result<Vec<u8>> {
 fn parse_database(bytes: &[u8], secret: &SecretString) -> Result<Database> {
     kdf::check_kdbx(bytes)?;
     Database::parse(bytes, key(secret)).map_err(open_error)
+}
+
+fn same(one: &SecretString, other: &SecretString) -> bool {
+    one.expose_secret() == other.expose_secret()
 }
 
 fn load_slots(paths: &VaultPaths) -> Result<(KeySlots, [u8; 32])> {

@@ -227,6 +227,54 @@ fn a_key_made_after_a_loss_reaches_a_device_that_only_hears_of_it() {
 }
 
 #[test]
+fn keys_made_after_different_losses_both_stay_until_the_next() {
+    let [mut desktop, mut mini, laptop, phone] =
+        with_entries(["Desktop", "Mini", "Laptop", "Phone"]);
+    mini.mark_lost(&phone);
+    renew(&mini);
+    // Laptop could still get that one before it is lost.
+    let known_to_laptop = renew(&mini);
+    desktop.mark_lost(&laptop);
+    let safe = renew(&desktop);
+    desktop.mark_lost(&phone);
+    mini.mark_lost(&laptop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    for (device, of) in [(&desktop, &mini), (&mini, &desktop)] {
+        assert!(!waits(&device.data_dir(), &device.vault()));
+        // Typing the master password there would change nothing.
+        assert_eq!(note(device, of), None);
+    }
+    assert!(opens(&desktop, &safe));
+    assert!(opens(&mini, &known_to_laptop));
+
+    let last = renew(&desktop);
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert_eq!(note(&desktop, &mini), Some(KeyNote::Recovery));
+    assert!(taken("Desktop", lock_and_unlock(&mini, &master())));
+    assert!(opens(&mini, &last));
+}
+
+#[test]
+fn a_device_that_may_know_of_another_loss_isnt_told_to_take_the_key() {
+    let [mut desktop, mut mini, laptop, phone] =
+        with_entries(["Desktop", "Mini", "Laptop", "Phone"]);
+    // Each marks one lost that the other had only removed.
+    desktop.vault().remove_own_device(&phone.id()).unwrap();
+    mini.vault().remove_own_device(&laptop.id()).unwrap();
+    desktop.mark_lost(&laptop);
+    mini.mark_lost(&phone);
+    renew(&desktop);
+    renew(&mini);
+    // The second one settles the key they share.
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    assert!(!waits(&desktop.data_dir(), &desktop.vault()));
+    assert!(!waits(&mini.data_dir(), &mini.vault()));
+    assert_eq!(note(&desktop, &mini), None);
+    assert_eq!(note(&mini, &desktop), None);
+}
+
+#[test]
 fn after_the_switch_the_giver_counts_as_under_the_same_key() {
     let [mut desktop, mut mini] = with_entries(["Desktop", "Mini"]);
     renew(&desktop);
@@ -296,9 +344,13 @@ fn a_key_from_a_shared_folder_doesnt_count_as_made_after_a_loss() {
     // Laptop may have it: no better than Desktop's, but later.
     renew(&mini);
     let marked = BTreeSet::from([laptop.key.to_string()]);
-    assert_eq!(mini.vault().recovery_told().after, marked);
+    assert_eq!(mini.vault().recovery_made().after, marked);
     assert!(told(&mini).after.is_empty());
     assert!(takes(&told(&mini)));
+    // Nor once the vault is moved out of there.
+    mini.script.as_mut().unwrap().shared_folder = false;
+    assert!(told(&mini).after.is_empty());
+    mini.script.as_mut().unwrap().shared_folder = true;
 
     // One made on Desktop isn't replaced by a later one from the folder.
     renew(&desktop);

@@ -548,9 +548,9 @@ pub async fn vault_new_recovery_key(
         let key = state.vault.with(&app, |vault| {
             // The sync history's copies are re-encrypted too, and the user's
             // other devices take it from here.
-            let key = nearby.new_recovery_key(state, vault, &master)?;
-            state.vault.recovery_key_unsaved(vault);
-            Ok(key)
+            state.vault.making_recovery_key(vault, |vault| {
+                nearby.new_recovery_key(state, vault, &master)
+            })
         })?;
         // The key the user's devices share may be a new one too, and they are
         // due to get it; this one follows once the user saved it.

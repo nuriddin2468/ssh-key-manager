@@ -13,7 +13,7 @@ use sshkm_core::p2p::conversation::recovery::{
     self, RecoverySwitch, Switched, WAITING_LABEL, last_switch,
 };
 use sshkm_core::p2p::protocol::SecretText;
-use sshkm_core::vault::{KeptCopies, RecoveryTold, Vault};
+use sshkm_core::vault::{KeptCopies, RecoveryMaking, RecoveryTold, Vault};
 
 use super::{Busy, Nearby};
 use crate::device_unlock;
@@ -69,7 +69,11 @@ impl Nearby {
             // Without this computer's own key it has no other devices to
             // tell.
             let kept = self.kept_copies(state);
-            return Ok(vault.new_recovery_key_with(master, kept, None, &[])?);
+            let making = RecoveryMaking {
+                shared_folder: !self.folder_of(vault.paths()).is_own(),
+                ..RecoveryMaking::default()
+            };
+            return Ok(vault.new_recovery_key_with(master, kept, making)?);
         };
         let here = self.here(identity.public(), vault);
         Ok(here.new_recovery_key(vault, master, &state.backup_dir)?)
@@ -167,10 +171,16 @@ impl Nearby {
     }
 
     /// What goes with the recovery key `vault` is under, and with the one
-    /// that waits; `me`, this computer's own key.
+    /// that waits; `me`, this computer's own key. In a folder that computers
+    /// share, a key made there is the best there is.
     pub(super) fn recovery_keys(&self, me: PeerKey, vault: &Vault) -> Vec<RecoveryTold> {
-        let mut keys = vec![vault.recovery_told()];
-        keys.extend(self.here(me, vault).recovery_waits(vault));
+        let here = self.here(me, vault);
+        let mut keys = vec![if here.renews {
+            vault.recovery_told()
+        } else {
+            vault.recovery_made()
+        }];
+        keys.extend(here.recovery_waits(vault));
         keys
     }
 
@@ -266,7 +276,7 @@ mod tests {
             data_dir: None,
         };
         let new = other
-            .new_recovery_key_with(&master(), kept, None, &[])
+            .new_recovery_key_with(&master(), kept, RecoveryMaking::default())
             .unwrap();
         let told = other.recovery_told();
         Here {

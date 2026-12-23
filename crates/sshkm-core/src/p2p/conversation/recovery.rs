@@ -35,7 +35,8 @@ use crate::p2p::connection::Connection;
 use crate::p2p::protocol::SecretText;
 use crate::p2p::{Message, PeerKey, Session};
 use crate::vault::{
-    KeptCopies, RecoveryTold, Sealed, Vault, canonical_recovery_key, open_sealed, seal,
+    KeptCopies, RecoveryMaking, RecoveryTold, Sealed, Vault, canonical_recovery_key, open_sealed,
+    seal,
 };
 use crate::{Error, Result};
 
@@ -63,8 +64,8 @@ pub(super) fn hand_over(
     let (takes, gives) = match (takes, gives) {
         (false, false) => return Ok(()),
         // Each knows of a loss the other's key was made after and its own
-        // wasn't: both go by the same order then, or they would swap keys
-        // at every sync.
+        // wasn't: both go by the same order then, for one of the two to
+        // cross and not both.
         (true, true) => {
             let mine_stays = mine.order() > theirs.order();
             (!mine_stays, mine_stays)
@@ -369,8 +370,12 @@ impl Here<'_> {
         let waiting = self.waiting(vault).map(|waiting| waiting.told);
         self.note_recovery(vault);
         let on = self.keys_on(vault);
-        let key =
-            vault.new_recovery_key_with(master, self.copies(backup_dir), waiting.as_ref(), &on)?;
+        let making = RecoveryMaking {
+            waiting: waiting.as_ref(),
+            on: &on,
+            shared_folder: !self.renews,
+        };
+        let key = vault.new_recovery_key_with(master, self.copies(backup_dir), making)?;
         // One that waited comes before this one: it isn't taken any more
         // either way.
         let _ = Kept::default().save(self.data_dir);

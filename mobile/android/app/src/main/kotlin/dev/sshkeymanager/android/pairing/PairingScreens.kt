@@ -425,8 +425,9 @@ fun failureText(reason: Failure): Int =
         Failure.TIMED_OUT -> R.string.pair_failure_timed_out
         Failure.VAULT_LOCKED -> R.string.pair_failure_vault_locked
         Failure.VERSION, Failure.UNSUPPORTED -> R.string.pair_failure_version
-        // A question about a lost device ends a sync, never this.
-        Failure.BROKEN, Failure.LOSS_ASKED, Failure.PEER_LOSS_ASKED -> R.string.pair_failure_broken
+        // A question about a lost device ends a sync, never this; so does an
+        // old recovery key.
+        Failure.BROKEN, Failure.LOSS_ASKED, Failure.PEER_LOSS_ASKED, Failure.OLD_RECOVERY_KEY -> R.string.pair_failure_broken
         Failure.NOT_SAVED -> R.string.pair_failure_not_saved
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.pair_failure_not_own

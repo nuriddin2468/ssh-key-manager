@@ -351,6 +351,42 @@ class VaultSessionTest {
         }
 
     @Test
+    fun `a new recovery key goes in with the master password, and the fingerprint is offered again`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            val typed = mutableListOf<String>()
+            f.useRecoveryKey = { master ->
+                assertTrue("the core has the vault open", f.vault.isUnlocked())
+                typed += master
+                f.vault.slots.clear()
+                true
+            }
+            // A wrong password never gets there, nor does a fingerprint.
+            expectCode(ErrorCode.WRONG_PASSPHRASE) { f.session.unlock("wrong") }
+            f.session.unlockWithFingerprint(FakePrompter(), promptText)
+            assertEquals(emptyList<String>(), typed)
+            f.session.lock()
+
+            f.session.unlock("master")
+            assertEquals(listOf("master"), typed)
+            assertEquals(VaultState.Unlocked, f.session.vaultState.value)
+            assertEquals(FingerprintOffer.NEW_KEY, f.session.fingerprintOffer.value)
+            assertNull(f.links.stored)
+            assertEquals(emptySet<String>(), f.keys.keys.keys)
+        }
+
+    @Test
+    fun `a new recovery key that doesn't go in leaves the vault open and the fingerprint on`() =
+        scope.runTest {
+            val f = fingerprintOn()
+            f.useRecoveryKey = { throw CoreException.Failed(ErrorCode.IO, "the disk is full") }
+            f.session.unlock("master")
+            assertEquals(VaultState.Unlocked, f.session.vaultState.value)
+            assertNull(f.session.fingerprintOffer.value)
+            assertNotNull(f.links.stored)
+        }
+
+    @Test
     fun `other failures are errors and leave fingerprint unlock on`() =
         scope.runTest {
             val f = fingerprintOn()

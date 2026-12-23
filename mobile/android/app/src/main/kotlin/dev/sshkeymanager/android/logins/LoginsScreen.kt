@@ -287,7 +287,14 @@ private fun Filters(state: LoginsState, onFilter: (Filter) -> Unit) {
 private fun OfferCard(kind: FingerprintOffer, onTurnOn: () -> Unit, onNotNow: () -> Unit) {
     ActionCard(
         title = stringResource(R.string.offer_title),
-        body = stringResource(if (kind == FingerprintOffer.AGAIN) R.string.offer_body_again else R.string.offer_body),
+        body =
+            stringResource(
+                when (kind) {
+                    FingerprintOffer.NEW -> R.string.offer_body
+                    FingerprintOffer.AGAIN -> R.string.offer_body_again
+                    FingerprintOffer.NEW_KEY -> R.string.offer_body_new_key
+                },
+            ),
     ) {
         CardAction(stringResource(R.string.offer_not_now), onNotNow)
         CardAction(stringResource(R.string.offer_turn_on), onTurnOn)

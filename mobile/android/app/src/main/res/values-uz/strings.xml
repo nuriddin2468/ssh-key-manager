@@ -127,6 +127,7 @@
     <string name="devices_key_behind">Yangi sinxronlash kalitini hali olmagan. Unda ilovani oching.</string>
     <string name="devices_key_behind_here">Yangi sinxronlash kalitini hali olmagan. U bilan sinxronlang.</string>
     <string name="devices_key_old">Yangi sinxronlash kalitini olishi uchun undagi ilovani yangilang.</string>
+    <string name="devices_key_recovery">Eski tiklash kalitida: sinxronlang va unda asosiy parolni kiriting.</string>
     <string name="loss_notice">%1$s xabari: %2$s yoʻqolgan</string>
     <string name="loss_notice_body">Javob bermaguningizcha ikkalasi bilan sinxronlash toʻxtatib turiladi.</string>
     <string name="loss_answer">Javob berish…</string>
@@ -262,6 +263,7 @@
     <string name="offer_title">Barmoq izi bilan ochilsinmi?</string>
     <string name="offer_body">Omborni asosiy parolni yozmasdan, bir teginish bilan oching.</string>
     <string name="offer_body_again">Yangi barmoq izi qoʻshilganda barmoq izi bilan ochish oʻchdi. Qayta yoqilsinmi?</string>
+    <string name="offer_body_new_key">Tiklash kaliti almashganda barmoq izi bilan ochish oʻchdi. Qayta yoqilsinmi?</string>
     <string name="offer_turn_on">Yoqish</string>
     <string name="offer_not_now">Hozir emas</string>
     <string name="fingerprint_on">Barmoq izi bilan ochish yoqildi.</string>
@@ -438,6 +440,7 @@
     <string name="sync_failure_not_own">Bu telefon endi qurilmalaringiz qatorida emas yoki u qurilma emas. Telefonni qurilmalaringizdan biri boʻlgan kompyuterdan qayta qoʻshing.</string>
     <string name="sync_failure_loss_asked">«Mening qurilmalarim»da yoʻqolgan qurilma haqida javob bering va qayta sinxronlang.</string>
     <string name="sync_failure_peer_loss_asked">U yoʻqolgan qurilma haqida soʻramoqda. Unda javob bering va qayta sinxronlang.</string>
+    <string name="sync_failure_old_recovery_key">U hali eski tiklash kalitida. Undagi ilovani yangilang.</string>
 
     <!-- Servers -->
     <string name="menu_servers">Serverlar</string>

@@ -80,6 +80,9 @@ enum class FingerprintOffer {
 
     /** It was turned off because a fingerprint was added. */
     AGAIN,
+
+    /** It went off with the recovery key the vault was under before. */
+    NEW_KEY,
 }
 
 /**
@@ -110,6 +113,12 @@ class VaultSession(
     private val onLock: () -> Unit = {},
     /** Called after each change the user saved ([change]), not one a sync made. */
     private val onChange: () -> Unit = {},
+    /**
+     * Puts the open vault under a new recovery key from another of the
+     * user's devices, if one waits for the master password; says whether it
+     * did.
+     */
+    private val useRecoveryKey: (String) -> Boolean = { false },
 ) {
     private val state = MutableStateFlow<VaultState>(VaultState.Loading)
     val vaultState: StateFlow<VaultState> = state.asStateFlow()
@@ -169,7 +178,17 @@ class VaultSession(
             vault.unlock(master)
             policy.passwordTyped()
             fingerprint.tidy()
-            opened(offer = if (changed) FingerprintOffer.AGAIN else FingerprintOffer.NEW)
+            // One that doesn't go through leaves the vault as it is, open: the
+            // next unlock tries again.
+            val wentOff = runCatching { useRecoveryKey(master) && fingerprint.forgetGoneSlot() }.getOrDefault(false)
+            opened(
+                offer =
+                    when {
+                        wentOff -> FingerprintOffer.NEW_KEY
+                        changed -> FingerprintOffer.AGAIN
+                        else -> FingerprintOffer.NEW
+                    },
+            )
         }
 
     /**

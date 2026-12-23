@@ -221,6 +221,21 @@ class FingerprintUnlock(
         removeSlot(stale)
     }
 
+    /**
+     * After the open vault went over to another recovery key, which leaves no
+     * device slots: forgets this phone's if it is gone, to be offered again.
+     * Says whether it was. Blocking; called on `io`.
+     */
+    fun forgetGoneSlot(): Boolean {
+        val link = links.link() ?: return false
+        val info = vault.info()
+        if (info.vaultId != link.vaultId || link.slotId in info.deviceSlots) return false
+        keys.delete(alias(link.vaultId))
+        links.clearLink()
+        links.offer = true
+        return true
+    }
+
     /** The slot doesn't open with the key the app kept, or is no longer in the vault's key slots. */
     private fun slotGone(link: DeviceLink, error: CoreException): Boolean =
         when ((error as? CoreException.Failed)?.code) {

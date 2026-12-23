@@ -699,23 +699,30 @@ mod tests {
         address
     }
 
-    /// A TCP listener and a UDP socket on one loopback port. The port TCP
-    /// gets may be taken for UDP, or reserved for it (Windows keeps ranges of
-    /// ports apart per protocol), so a few ports are tried.
+    /// A TCP listener and a UDP socket on one loopback port. A port one of
+    /// them gets may be taken for the other, or reserved for it (Windows
+    /// keeps ranges of ports apart per protocol), so a few are tried. Windows
+    /// hands ports out in a row, which may all lie in one such range: each
+    /// protocol picks the port every second time.
     fn tcp_and_udp_on_one_port() -> (TcpListener, UdpSocket) {
         // Ports that failed stay bound, so the next try gets another one.
-        let mut tried = Vec::new();
-        let mut last_error = None;
-        for _ in 0..20 {
+        let (mut listeners, mut sockets) = (Vec::new(), Vec::new());
+        let mut errors = Vec::new();
+        for _ in 0..10 {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let port = listener.local_addr().unwrap().port();
-            match UdpSocket::bind(("127.0.0.1", port)) {
+            match UdpSocket::bind(listener.local_addr().unwrap()) {
                 Ok(socket) => return (listener, socket),
-                Err(error) => last_error = Some(error),
+                Err(error) => errors.push(error),
             }
-            tried.push(listener);
+            listeners.push(listener);
+            let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+            match TcpListener::bind(socket.local_addr().unwrap()) {
+                Ok(listener) => return (listener, socket),
+                Err(error) => errors.push(error),
+            }
+            sockets.push(socket);
         }
-        panic!("no loopback port free for both TCP and UDP: {last_error:?}");
+        panic!("no loopback port free for both TCP and UDP: {errors:?}");
     }
 
     fn records(report: &DnsReport, kind: RecordType) -> &DnsAnswer {

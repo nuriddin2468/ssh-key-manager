@@ -68,6 +68,7 @@ import {
 import { forUsername } from './content/logins';
 import { findSetup } from './content/setup';
 import { SetupBanner, type SetupOffer } from './content/setupBanner';
+import { SetupQr } from './content/setupQr';
 import {
   LoginMenu,
   type MenuState,
@@ -86,6 +87,7 @@ import {
   type FillReply,
   type LoginsReply,
   type PendingSaveReply,
+  type ReadQrReply,
   type RemoveReply,
   type SaveReply,
   type SetupLoginsReply,
@@ -312,6 +314,10 @@ function start(): void {
   /** Keys the user answered about on this page: not asked about again. */
   const answeredSetups = new Set<string>();
   let setupLooks: ReturnType<typeof setTimeout>[] = [];
+  /** Which looks count: one that takes a while may finish after these were called off. */
+  let setupRound = 0;
+  const setupQr = new SetupQr((picture) => send<ReadQrReply>({ kind: 'readQr', ...picture }));
+  const setupHere = () => findSetup(() => setupQr.find());
 
   const setupBanner = new SetupBanner({
     onSave: async (chosen, replace) => {
@@ -396,8 +402,8 @@ function start(): void {
    * page has a field for one, and asks no more about what the page shows.
    */
   function offerFirstCode(entryId: string): void {
-    const found = findSetup();
-    if (found) answeredSetups.add(found.key);
+    void setupHere().then((found) => found && answeredSetups.add(found.key));
+    stopSetupLooks();
     stopBannerWait();
     setup = null;
     setupBanner.hide();
@@ -407,23 +413,35 @@ function start(): void {
   }
 
   /**
-   * Looks, a few times from now, whether the page shows a link or a key to
-   * set 2FA up with, and offers to save it. Only in the top frame, whose
+   * Looks, a few times from now, whether the page shows a link, a QR code or
+   * a key to set 2FA up with, and offers to save it. Only in the top frame, whose
    * address the user sees, and not over the other banners.
    */
   function lookForSetup(): void {
     if (window !== window.top) return;
-    for (const look of setupLooks) clearTimeout(look);
+    stopSetupLooks();
+    const round = setupRound;
     setupLooks = SETUP_LOOKS.map((delay) =>
-      setTimeout(() => {
+      setTimeout(async () => {
         if (banner.shown || signIn.shown) return;
-        const found = findSetup();
-        if (!found || answeredSetups.has(found.key) || found.key === setup?.key) return;
+        const found = await setupHere();
+        if (round !== setupRound || banner.shown || signIn.shown) return;
+        if (!found || answeredSetups.has(found.key)) return;
+        if (found.key === setup?.key) {
+          // The QR code came up after the key: it says more.
+          if (found.otp !== found.key) setup = found;
+          return;
+        }
         stopBannerWait();
         setup = found;
         void showSetup();
       }, delay),
     );
+  }
+
+  function stopSetupLooks(): void {
+    for (const look of setupLooks) clearTimeout(look);
+    setupRound += 1;
   }
 
   /**

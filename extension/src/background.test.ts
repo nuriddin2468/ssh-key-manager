@@ -70,6 +70,8 @@ const client = vi.hoisted(() => ({
   whyUnknown: vi.fn(async () => 'unknown'),
 }));
 vi.mock('./shared/client', () => client);
+const qr = vi.hoisted(() => ({ setupInPicture: vi.fn() }));
+vi.mock('./qr', () => qr);
 
 /** Sends a message from a content script; resolves with its answer, or `'refused'`. */
 function send(message: unknown, sender: WebExt.MessageSender): Promise<unknown> {
@@ -584,6 +586,34 @@ describe('2FA to save', () => {
     // Only a plain yes replaces.
     expect(client.addOtp.mock.calls[0]?.[1]).toMatchObject({ replace: false });
     expect(world.session.filled).toBeUndefined();
+  });
+});
+
+describe('a picture with a QR code', () => {
+  const page = { origin: 'https://qr.example', url: 'https://qr.example/2fa' };
+  const picture = { kind: 'readQr', width: 21, height: 21, grey: 'AAAA' };
+
+  beforeEach(() => {
+    qr.setupInPicture.mockReset();
+    qr.setupInPicture.mockResolvedValue({ otp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP' });
+  });
+
+  it('is read for the top page only, a few at a time', async () => {
+    const tab = { id: 31 };
+    expect(await send(picture, { ...page, tab })).toEqual({
+      otp: 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP',
+    });
+    expect(await send(picture, { ...page, tab, frameId: 2 })).toBeNull();
+    expect(qr.setupInPicture).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 30; i += 1) await send(picture, { ...page, tab });
+    expect(qr.setupInPicture.mock.calls.length).toBeLessThan(16);
+    // Nothing of it goes to the app.
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('without one gives nothing', async () => {
+    qr.setupInPicture.mockResolvedValue(null);
+    expect(await send(picture, { ...page, tab: { id: 32 } })).toEqual({ otp: null });
   });
 });
 

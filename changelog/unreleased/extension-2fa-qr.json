@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "The browser extension notices a 2FA QR code on a page by itself and offers to save it to a login. No phone or scanning needed.",
+  "ru": "Расширение для браузера само замечает на странице QR-код для 2FA и предлагает сохранить его в логин. Телефон и сканирование не нужны.",
+  "uz": "Brauzer kengaytmasi sahifadagi 2FA QR kodini oʻzi payqaydi va uni loginga saqlashni taklif qiladi. Telefon ham, skanerlash ham kerak emas."
+}

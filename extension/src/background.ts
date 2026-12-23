@@ -34,6 +34,7 @@
 // most from when it asked, until it goes or stops waiting. It tells the pages
 // when the vault opened, so they can go on.
 
+import { setupInPicture } from './qr';
 import {
   addOtp,
   type CheckResult,
@@ -61,6 +62,7 @@ import {
   type FromPage,
   type LoginsReply,
   type PendingSaveReply,
+  type ReadQrReply,
   type RemoveReply,
   type SaveReply,
   type SetupLoginsReply,
@@ -197,6 +199,8 @@ const captures = new RateLimit(3, 1000);
  * the content script let through.
  */
 const appAsks = new RateLimit(3, 5000);
+/** Pictures a tab can have read for a QR code: each takes about a hundredth of a second. */
+const pictures = new RateLimit(12, 500);
 
 function isString(value: unknown, max = MAX_FIELD): value is string {
   return typeof value === 'string' && value.length <= max;
@@ -749,6 +753,11 @@ async function handle(
         : { ok: false, problem: result.problem };
       return reply;
     }
+    case 'readQr': {
+      if (frameId !== 0 || !pictures.take(tabId)) return null;
+      const reply: ReadQrReply = { otp: (await setupInPicture(message))?.otp ?? null };
+      return reply;
+    }
     case 'setupLogins':
       return frameId === 0 ? setupLogins(tabId, origin) : { state: 'off' };
     case 'addOtp':
@@ -872,6 +881,7 @@ ext.permissions.onAdded.addListener((added) => {
 ext.tabs.onRemoved.addListener((tabId) => {
   captures.forget(tabId);
   appAsks.forget(tabId);
+  pictures.forget(tabId);
   void dropPending(tabId);
   void forgetUsername(tabId);
   void edit<Filled, void>('filled', (all) => {

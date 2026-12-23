@@ -47,8 +47,8 @@ const CLIPPING = new Set(['hidden', 'clip', 'scroll', 'auto']);
  * transparent, and not cut down to a sliver by the boxes around it. A page
  * that focuses a field nobody can see gets no menu under it.
  */
-export function isVisible(input: HTMLElement): boolean {
-  if (input.hidden) return false;
+export function isVisible(input: Element): boolean {
+  if ('hidden' in input && input.hidden) return false;
   if (typeof input.checkVisibility === 'function') {
     if (!input.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     const shown = shownSize(input);
@@ -77,7 +77,7 @@ function opacityOf(element: Element): number {
  * page's start, where no scrolling reaches. The page's own `html` and `body`
  * are left out: their overflow is the window's.
  */
-function shownSize(element: HTMLElement): { width: number; height: number } {
+function shownSize(element: Element): { width: number; height: number } {
   const rect = element.getBoundingClientRect();
   let left = Math.max(rect.left, -window.scrollX);
   let top = Math.max(rect.top, -window.scrollY);

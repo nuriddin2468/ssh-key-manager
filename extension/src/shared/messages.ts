@@ -5,6 +5,17 @@
 import type { SaveOffer } from '../content/surfaces';
 import type { AddedOtp, LoginOffer, NewOtp, Problem } from './client';
 
+/** The most pixels a side of a picture may have. */
+export const MAX_PICTURE = 512;
+
+/** A picture from a page, small and grey. */
+export interface Picture {
+  width: number;
+  height: number;
+  /** A byte for each pixel, row by row, in base64. */
+  grey: string;
+}
+
 export type ToBackground =
   /** The logins for the sending frame's page. */
   | { kind: 'logins' }
@@ -14,6 +25,8 @@ export type ToBackground =
   | { kind: 'codeLogins' }
   /** The 2FA code of a login the user picked. */
   | { kind: 'code'; entryId: string }
+  /** Read the QR code in a picture the top page shows: a 2FA setup, or nothing. */
+  | ({ kind: 'readQr' } & Picture)
   /** The logins 2FA the top page shows can be saved to, the one last filled in the tab first. */
   | { kind: 'setupLogins' }
   /** Save the 2FA the user chose to in the banner. */
@@ -118,6 +131,11 @@ export type FillReply =
   | { ok: false; problem: Problem };
 
 export type CodeReply = { ok: true; code: string } | { ok: false; problem: Problem };
+
+/** What the QR code in a picture sets 2FA up with, an `otpauth://` address; `null` if it has none. */
+export interface ReadQrReply {
+  otp: string | null;
+}
 
 /** `last`: the first of the logins is the one last filled in the tab. */
 export type SetupLoginsReply = LoginsReply & { last?: boolean };

@@ -461,12 +461,14 @@ translates.
   filled) and that the user sent. On a field for a 2FA code (`content/codeFields.ts`,
   also one split over a field for each digit) the menu lists the logins with 2FA, the
   one last filled in that tab first, and asks the app for the code of the one picked.
-  `content/setup.ts` looks for a 2FA setup (an `otpauth://` link, or a key near words
-  about 2FA) after the page loads and after the user's clicks, and `setupBanner.ts`
-  offers to save it; `shared/otpauth.ts` is the one place that reads such an address. A menu item or banner button counts only once the
-  surface has been shown, uncovered, unscaled and untouched by the page, for half a
-  second.
+  `content/setup.ts` looks for a 2FA setup (an `otpauth://` link, a QR code with one, or
+  a key near words about 2FA) after the page loads and after the user's clicks, and
+  `setupBanner.ts` offers to save it. `content/setupQr.ts` finds what looks like a QR code
+  and draws it small and grey for the background script, which has the decoder (`qr.ts`,
+  with the `qr` package); `shared/otpauth.ts` is the one place that reads such an
+  address. A menu item or banner button counts only once the surface has been shown,
+  uncovered, unscaled and untouched by the page, for half a second.
 - The popup shows the connection state, the site's logins with their 2FA codes, adds 2FA from a pasted key or
-  from the QR code the tab shows (`qr.ts`, with the `qr` package), and can turn off the
+  from the QR code the tab shows (also with `qr.ts`), and can turn off the
   browser's own password suggestions (the optional `privacy` permission); the connect page pairs the browser.
   Keys stay in IndexedDB as non-extractable WebCrypto keys.

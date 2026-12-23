@@ -23,8 +23,10 @@ On http and https pages it looks for login forms:
   code, it also reads that field's own label and placeholder, and the page's path (for
   words such as "two-factor"). It keeps none of this.
 - **A 2FA setup.** To offer to save the 2FA a site sets up, it looks through the page's
-  links and text, on the page itself, for an `otpauth://` link or a setup key. Of what
-  it reads there, it keeps only that link or key, in memory, until you leave the page.
+  links and text, on the page itself, for an `otpauth://` link or a setup key. It also
+  reads pictures that look like a QR code next to words about 2FA, inside the extension,
+  for such a link. Of all this, it keeps only that link or key, in memory, until you
+  leave the page.
 - **The page's site.** When you move into a login field, it uses the site's address
   as your browser reports it, such as `https://example.com`. It uses only the scheme,
   name and port, never the path or the rest of the URL.
@@ -88,9 +90,9 @@ Nothing is sent over the internet, and nothing is sent to us or to any third par
   disk.
 
 Passwords and 2FA codes are never stored by the extension. Passwords and 2FA secrets
-stay in your vault, which the app keeps encrypted. A 2FA link or key a page shows
-stays in that page's memory only, unless you save it. A code you copy in the popup goes to
-your computer's clipboard, like anything else you copy.
+stay in your vault, which the app keeps encrypted. A 2FA link or key a page shows, also
+in a QR code, stays in that page's memory only, unless you save it. A code you copy in
+the popup goes to your computer's clipboard, like anything else you copy.
 
 ### What it doesn't do
 

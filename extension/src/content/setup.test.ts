@@ -1,13 +1,16 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { findSetup } from './setup';
 
 const KEY = 'JBSWY3DPEHPK3PXP';
 const LINK = `otpauth://totp/Bank:nina?secret=${KEY}&issuer=Bank`;
 
+/** A page without a QR code. */
+const noQr = async () => null;
+
 /** What the finder makes of a page with this in its body. */
-function on(html: string): string | null {
+async function on(html: string): Promise<string | null> {
   document.body.innerHTML = html;
-  return findSetup()?.key ?? null;
+  return (await findSetup(noQr))?.key ?? null;
 }
 
 afterEach(() => {
@@ -15,19 +18,19 @@ afterEach(() => {
 });
 
 describe('a setup link', () => {
-  it('is found, whatever the page says around it', () => {
+  it('is found, whatever the page says around it', async () => {
     document.body.innerHTML = `<a href="${LINK}">Open in app</a>`;
-    expect(findSetup()).toMatchObject({ key: KEY, issuer: 'Bank', account: 'nina' });
-    expect(on(`<a href="OTPAUTH://totp/x?secret=${KEY}"><img></a>`)).toBe(KEY);
+    expect(await findSetup(noQr)).toMatchObject({ key: KEY, issuer: 'Bank', account: 'nina' });
+    expect(await on(`<a href="OTPAUTH://totp/x?secret=${KEY}"><img></a>`)).toBe(KEY);
   });
 
-  it('is not, hidden, broken or among others', () => {
-    expect(on(`<a hidden href="${LINK}">x</a>`)).toBeNull();
-    expect(on('<a href="otpauth://totp/x?secret=1">x</a>')).toBeNull();
+  it('is not, hidden, broken or among others', async () => {
+    expect(await on(`<a hidden href="${LINK}">x</a>`)).toBeNull();
+    expect(await on('<a href="otpauth://totp/x?secret=1">x</a>')).toBeNull();
     expect(
-      on(`<a href="${LINK}">x</a><a href="otpauth://totp/x?secret=KRSXG5CTMVRXEZLU">y</a>`),
+      await on(`<a href="${LINK}">x</a><a href="otpauth://totp/x?secret=KRSXG5CTMVRXEZLU">y</a>`),
     ).toBe(null);
-    expect(on(`<a href="${LINK}">x</a><a href="${LINK}">y</a>`)).toBe(KEY);
+    expect(await on(`<a href="${LINK}">x</a><a href="${LINK}">y</a>`)).toBe(KEY);
   });
 });
 
@@ -44,8 +47,8 @@ describe('a setup key', () => {
     ['in a field to copy', `<label>2FA key <input readonly value="${KEY}"></label>`],
     ['in Russian', `<p>Приложение-аутентификатор</p><p>Ключ: ${KEY}</p>`],
     ['in Uzbek', `<p>Ikki bosqichli tekshiruv</p><p>${KEY}</p>`],
-  ])('is found %s', (_, html) => {
-    expect(on(html)).toBe(KEY);
+  ])('is found %s', async (_, html) => {
+    expect(await on(html)).toBe(KEY);
   });
 
   it.each([
@@ -66,13 +69,34 @@ describe('a setup key', () => {
       'far from the words',
       `<p>Authenticator app</p><div><p>${'x'.repeat(5000)}</p><div><code>${KEY}</code></div></div>`,
     ],
-  ])('is not, %s', (_, html) => {
-    expect(on(html)).toBeNull();
+  ])('is not, %s', async (_, html) => {
+    expect(await on(html)).toBeNull();
   });
 
-  it('is looked for in only so much of a page', () => {
+  it('is found next to a long script, whose own words don’t count', async () => {
+    const script = (text: string) => `<script type="text/plain">${text}</script>`;
+    expect(
+      await on(`<p>Authenticator app</p><code>${KEY}</code>${script('x '.repeat(9000))}`),
+    ).toBe(KEY);
+    expect(await on(`<code>${KEY}</code>${script('authenticator app')}`)).toBeNull();
+  });
+
+  it('is looked for in only so much of a page', async () => {
     const filler = '<i>word</i>'.repeat(6000);
-    expect(on(`${filler}<p>Authenticator app ${KEY}</p>`)).toBeNull();
-    expect(on(`<p>Authenticator app ${KEY}</p>${filler}`)).toBe(KEY);
+    expect(await on(`${filler}<p>Authenticator app ${KEY}</p>`)).toBeNull();
+    expect(await on(`<p>Authenticator app ${KEY}</p>${filler}`)).toBe(KEY);
+  });
+});
+
+describe('a QR code', () => {
+  const inQr = { otp: LINK, key: KEY, issuer: 'Bank', account: 'nina' };
+
+  it('goes before the bare key next to it, and after a link', async () => {
+    document.body.innerHTML = `<p>Authenticator app</p><code>${KEY}</code>`;
+    expect(await findSetup(async () => inQr)).toEqual(inQr);
+    document.body.innerHTML = '<a href="otpauth://totp/x?secret=KRSXG5CTMVRXEZLU">Open</a>';
+    const qr = vi.fn(async () => inQr);
+    expect((await findSetup(qr))?.key).toBe('KRSXG5CTMVRXEZLU');
+    expect(qr).not.toHaveBeenCalled();
   });
 });

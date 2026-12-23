@@ -1,5 +1,6 @@
 // Finding what a page gives to set 2FA up with: a link to an `otpauth://`
-// address, or the setup key it shows for typing in by hand.
+// address, a QR code with one (setupQr.ts), or the setup key it shows for
+// typing in by hand.
 //
 // A key is told from other text by its shape (base32 with at least one digit,
 // in one piece or in groups, in one case) and by what stands around it: words
@@ -33,6 +34,8 @@ const PIECE = /^[A-Z2-7]{2,8}$|^[a-z2-7]{2,8}$/;
 /** What a page says around a key for an authenticator app. */
 const TWO_FACTOR =
   /authenticat(?:or|ion app)|\b(?:2fa|mfa|totp|otp)\b|(?:two|2|multi)[- ]?(?:factor|step)|one[- ]time (?:code|pass)|qr[- ]?code|аутентификатор|двухфактор|двухэтап|одноразов|qr[- ]?код|autentifikator|ikki (?:bosqich|faktor)|qr[- ]?kod/i;
+/** And around a QR code for one. */
+const SCAN = /\bscan\b|сканир|skaner/i;
 /** Words for keys that aren't for an app: codes to keep for later. */
 const OTHER = /recovery|backup code|резервн|восстановлен|zaxira|tiklash/i;
 
@@ -47,14 +50,30 @@ function keysIn(text: string): string[] {
   return keys;
 }
 
-/** The text around `element` says it is about 2FA, and not about recovery codes. */
-function isAbout2fa(element: Element): boolean {
+/** The text in `element`, without that of scripts and styles; `null` if there is much of it. */
+function textIn(element: Element): string | null {
+  const texts = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let text = '';
+  for (let seen = 0; texts.nextNode(); seen += 1) {
+    const { data, parentElement } = texts.currentNode as Text;
+    if (!parentElement?.matches('script, style, noscript, template')) text += data;
+    if (text.length > NEAR_TEXT || seen > NEAR_TEXT) return null;
+  }
+  return text;
+}
+
+/**
+ * The text around `element` says it is about 2FA, and not about recovery
+ * codes. A `picture` of a QR code tells itself what it is for: words about
+ * scanning one do too, and recovery codes near it don't matter.
+ */
+export function isAbout2fa(element: Element, picture = false): boolean {
   let node: Element | null = element;
   for (let depth = 0; node && depth < NEAR_DEPTH; depth += 1) {
-    const text = node.textContent ?? '';
-    if (text.length > NEAR_TEXT) return false;
-    if (OTHER.test(text)) return false;
-    if (TWO_FACTOR.test(text)) return true;
+    const text = textIn(node);
+    if (text === null) return false;
+    if (!picture && OTHER.test(text)) return false;
+    if (TWO_FACTOR.test(text) || (picture && SCAN.test(text))) return true;
     node = node.parentElement;
   }
   return false;
@@ -140,7 +159,14 @@ function shownKey(doc: Document): Setup | null {
   return only(found);
 }
 
-/** What the page sets 2FA up with, if it shows one such thing. */
-export function findSetup(doc: Document = document): Setup | null {
-  return linkedSetup(doc) ?? shownKey(doc);
+/**
+ * What the page sets 2FA up with, if it shows one such thing. `qr` finds it
+ * in a QR code: that says more than a bare key (whose it is, how long the
+ * codes are), so it goes first.
+ */
+export async function findSetup(
+  qr: () => Promise<Setup | null>,
+  doc: Document = document,
+): Promise<Setup | null> {
+  return linkedSetup(doc) ?? (await qr()) ?? shownKey(doc);
 }

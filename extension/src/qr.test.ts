@@ -1,6 +1,6 @@
 import encodeQR from 'qr';
 import { describe, expect, it } from 'vitest';
-import { setupIn } from './qr';
+import { setupIn, setupInPicture } from './qr';
 
 const LINK = 'otpauth://totp/Bank:nina?secret=JBSWY3DPEHPK3PXP&issuer=Bank';
 const OTHER = 'otpauth://totp/Shop:nina?secret=KRSXG5CTMVRXEZLU';
@@ -42,5 +42,46 @@ describe('a picture of a page', () => {
     expect(await setupIn(picture([LINK, OTHER]))).toBeNull();
     // A bare key in a code could be anything's.
     expect(await setupIn(picture(['JBSWY3DPEHPK3PXP']))).toBeNull();
+  });
+});
+
+describe('a picture a page’s content script sent', () => {
+  /** The same picture as the script makes it: smaller, a byte a pixel. */
+  const sent = (codes: string[]) => {
+    const { width, height, data } = picture(codes);
+    const side = 300;
+    let grey = '';
+    for (let y = 0; y < side; y += 1) {
+      for (let x = 0; x < side; x += 1) {
+        grey += String.fromCharCode(data[(y * width + x) * 4] ?? 0);
+      }
+    }
+    expect(height).toBeGreaterThan(side);
+    return { width: side, height: side, grey: btoa(grey) };
+  };
+
+  it('is read the same', async () => {
+    expect(await setupInPicture(sent([LINK]))).toMatchObject({ issuer: 'Bank', account: 'nina' });
+    expect(await setupInPicture(sent(['https://apps.example.com']))).toBeNull();
+  });
+
+  it('is not read when its size isn’t what it says, or is too large', async () => {
+    const good = sent([LINK]);
+    for (const bad of [
+      { width: 299 },
+      { width: 300.5 },
+      { width: 0 },
+      { width: 100_000, height: 100_000 },
+      { width: '300' as unknown as number },
+      { grey: good.grey.slice(4) },
+      { grey: `!${good.grey.slice(1)}` },
+      { grey: `${good.grey.slice(0, -4)}A===` },
+      { grey: undefined as unknown as string },
+    ]) {
+      expect(
+        await setupInPicture({ ...good, ...bad }),
+        JSON.stringify(bad).slice(0, 60),
+      ).toBeNull();
+    }
   });
 });

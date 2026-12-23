@@ -26,7 +26,7 @@ SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and off
 How it works
 • Click a login field to see the logins saved for that site, and pick one to fill it.
 • Asked for a 2FA code? Pick the login under the code field to fill it in, or copy the code from the extension's button.
-• Turning 2FA on? Save it to a login when the site shows its link or setup key, or scan the QR code from the extension's button.
+• Turning 2FA on? Save it to a login when the site shows its QR code, link or setup key.
 • Signed in with a new or changed password? Choose Save or Update in the banner that appears.
 • If the vault is locked, the menu offers to unlock it in the app.
 • The extension's button shows whether this browser is connected and whether the vault is unlocked.
@@ -123,7 +123,7 @@ The dashboard asks for this because the content script runs on `https://*/*` and
 `http://*/*`.
 
 ```text
-The content script finds login fields on whichever site the user signs in to, shows the logins saved for that site in a menu under the field, fills the login the user picks (or its 2FA code, on a field that asks for one), and offers to save a new login after the user signs in, or the 2FA setup link or key a site shows, to a login of that site. Logins can belong to any site, including intranet and local addresses on http, so the matches can't be narrowed to a fixed list. The menu has to appear as soon as the user clicks a field, without a click on the toolbar button, so activeTab isn't enough. It runs in all frames because many sign-in forms are in iframes. The script reads login and 2FA code fields, with their labels, and looks through the page's links and text for a 2FA setup link or key; it keeps nothing else, and sends that key to the app only when the user chooses Save. It fills nothing until the user picks a login, and reads a typed password only when the user sends the form. Which logins a page gets is decided by the origin Chrome reports for the frame, never by the page.
+The content script finds login fields on whichever site the user signs in to, shows the logins saved for that site in a menu under the field, fills the login the user picks (or its 2FA code, on a field that asks for one), and offers to save a new login after the user signs in, or the 2FA setup link, QR code or key a site shows, to a login of that site. Logins can belong to any site, including intranet and local addresses on http, so the matches can't be narrowed to a fixed list. The menu has to appear as soon as the user clicks a field, without a click on the toolbar button, so activeTab isn't enough. It runs in all frames because many sign-in forms are in iframes. The script reads login and 2FA code fields, with their labels, and looks through the page's links and text, and pictures that look like a QR code next to words about 2FA, for a 2FA setup link or key; it reads those pictures inside the extension, keeps nothing else, and sends that key to the app only when the user chooses Save. It fills nothing until the user picks a login, and reads a typed password only when the user sends the form. Which logins a page gets is decided by the origin Chrome reports for the frame, never by the page.
 ```
 
 ### Remote code
@@ -147,7 +147,7 @@ in the future?":
 | ☐    | Location                            | Not handled.                                                                                                        |
 | ☐    | Web history                         | Not collected: the site (origin) of a page with a login field is used for one lookup in the local app and not kept. |
 | ☐    | User activity                       | Not handled: no clicks, keystrokes or scrolling are recorded.                                                       |
-| ☐    | Website content                     | Not collected: text is searched on the page for a 2FA setup key, which counts as authentication information.        |
+| ☐    | Website content                     | Not collected: text and QR codes are searched for a 2FA setup key, which counts as authentication information.      |
 
 "Collect" covers data handled only on the user's computer too, which is why the first
 two are ticked even though nothing leaves the computer. If a reviewer asks about the

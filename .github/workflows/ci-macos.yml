@@ -1,0 +1,58 @@
+name: CI macOS
+
+# The Rust checks of ci.yml on macOS, apart from it so that they don't hold it up:
+# GitHub is short of Macs, and a job can wait 5 minutes or more for one. By hand:
+# `gh workflow run "CI macOS" --ref <branch>`.
+#
+# On Intel Macs: jobs for Apple silicon waited up to 15 minutes and were then given
+# up (2026-12-23). The checks before a push and the release's build run on Apple
+# silicon, and the app is released for both.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+# As in ci.yml: a cancelled run on `main` would save a half-built cache.
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust ${{ matrix.task }} (macOS)
+    # A release commit only bumps the version; release.yml builds it from its tag.
+    if: ${{ !startsWith(github.event.head_commit.message, 'Release ') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { task: lint }
+          - { task: test app, crates: -p sshkm-app }
+          - { task: test core, crates: --workspace --exclude sshkm-app }
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.task }}
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # tauri::generate_context! embeds the built frontend, so it must exist.
+      - run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        if: matrix.task == 'lint'
+      - run: cargo test ${{ matrix.crates }} --all-features
+        if: matrix.crates

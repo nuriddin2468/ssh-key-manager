@@ -1290,13 +1290,27 @@ enum Backup {
 
 /// Settings for databases made here. The password is a random 256-bit key, so
 /// a moderate Argon2id cost is plenty and KeePassXC opens it quickly too.
+/// Tests make them cheaper ([`kdf::CHEAP`]).
 fn new_config() -> DatabaseConfig {
+    if kdf::CHEAP {
+        config_at(1024 * 1024, 1, 1)
+    } else {
+        app_config()
+    }
+}
+
+fn app_config() -> DatabaseConfig {
+    config_at(32 * 1024 * 1024, 2, 2)
+}
+
+/// Memory in bytes.
+fn config_at(memory: u64, iterations: u64, parallelism: u32) -> DatabaseConfig {
     let mut config = DatabaseConfig::default();
     config.outer_cipher_config = OuterCipherConfig::ChaCha20;
     config.kdf_config = KdfConfig::Argon2id {
-        iterations: 2,
-        memory: 32 * 1024 * 1024,
-        parallelism: 2,
+        iterations,
+        memory,
+        parallelism,
         version: argon2::Version::Version13,
     };
     config

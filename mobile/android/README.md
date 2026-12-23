@@ -44,7 +44,7 @@ profile; `cargoBuildRelease`, with its release profile) for the ABIs in
 `gradle.properties`, `arm64-v8a` for phones and `x86_64` for the emulator on
 x86 machines. On an Apple Silicon Mac the emulator is `arm64-v8a`, so
 `-PrustAbis=arm64-v8a` builds half as much. Then UniFFI's generator writes the
-Kotlin bindings from the built library (`uniffi-bindgen` from this
+Kotlin bindings from the built library (`sshkm-bindgen` from this
 workspace, so its version is always the runtime's). Both are generated
 sources under `app/build/rust/`; nothing generated is committed.
 
@@ -354,7 +354,7 @@ computers. No `.env` files and no editing on the phone.
 ## Testing
 
 CI also builds the release APK and checks that it has no test vault, test
-hosts or test server.
+hosts or test server (`scripts/android-debug-only.sh release`).
 
 `./gradlew test` runs the view models and the session over fakes of the
 core, Keystore and the fingerprint prompt. `connectedDebugAndroidTest` runs

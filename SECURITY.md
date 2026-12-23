@@ -947,8 +947,9 @@ Settings then asks to move the app to Applications.
   about setting an authenticator app up, the top frame's banner asks whether to save it,
   and to which login. Nothing goes to the app before the user chooses **Save** there, by
   the same rules as a pick in the menu. If the page shows that key no more by then, the
-  banner asks again; if it shows another one, it offers that one anew. The secret goes one
-  way, from the page to the app; the banner doesn't show it.
+  banner asks again; if it shows another one, or says only now whose it is, the banner
+  offers it anew. The secret goes one way, from the page to the app; the banner doesn't
+  show it.
 - What the page says is untrusted. Only so much of its text is read, on the page
   itself. An address must be a TOTP one of at most 2048 characters, with one secret of
   16 to 256 base32 characters, 6 to 10 digits, a period of 1 to 300 seconds and a known

@@ -462,7 +462,7 @@ translates.
   also one split over a field for each digit) the menu lists the logins with 2FA, the
   one last filled in that tab first, and asks the app for the code of the one picked.
   `content/setup.ts` looks for a 2FA setup (an `otpauth://` link, a QR code with one, or
-  a key near words about 2FA) after the page loads and after the user's clicks, and
+  a key next to words about setting one up) after the page loads and after the user's clicks, and
   `setupBanner.ts` offers to save it. `content/setupQr.ts` finds what looks like a QR code
   and draws it small and grey for the background script, which has the decoder (`qr.ts`,
   with the `qr` package); `shared/otpauth.ts` is the one place that reads such an

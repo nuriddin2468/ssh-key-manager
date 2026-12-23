@@ -733,24 +733,9 @@ impl Broker {
                 }
                 Ok(to_json(&SavedReply { entry_id, project }))
             }
-            Action::Update {
-                origin,
-                entry_id,
-                password,
-            } => {
-                let page = page(&origin)?;
-                self.take_change(client_id)?;
-                self.write_logins(env, |vault| {
-                    Ok(vault.update_login(&page, &entry_id, &password)?)
-                })
-                .map_err(|e| reply_error(&e))?;
-                env.changed(Changed::Entries);
-                Ok(to_json(&SavedReply {
-                    entry_id,
-                    project: None,
-                }))
+            Action::Update { .. } | Action::Edit { .. } | Action::Remove { .. } => {
+                self.change(env, client_id, &action)
             }
-            Action::Edit { .. } | Action::Remove { .. } => self.change(env, client_id, &action),
             Action::Rekey { public_key } => {
                 let client_public = channel::decode(&public_key, PUBLIC_KEY_LEN)
                     .map_err(|_| ReplyError::Invalid)?;
@@ -801,8 +786,8 @@ impl Broker {
             .map_err(|e| reply_error(&e))
     }
 
-    /// Edits or removes (to the recycle bin) a login of the page; returns
-    /// the JSON to seal.
+    /// Sets a new password on a login of the page, edits it or removes it (to
+    /// the recycle bin); returns the JSON to seal.
     fn change(
         &self,
         env: &impl Env,
@@ -810,7 +795,10 @@ impl Broker {
         action: &Action,
     ) -> Result<Zeroizing<Vec<u8>>, ReplyError> {
         let (origin, entry_id) = match action {
-            Action::Edit {
+            Action::Update {
+                origin, entry_id, ..
+            }
+            | Action::Edit {
                 origin, entry_id, ..
             }
             | Action::Remove { origin, entry_id } => (origin.as_str(), entry_id.clone()),
@@ -820,6 +808,9 @@ impl Broker {
         self.take_change(client_id)?;
         self.write_logins(env, |vault| {
             match action {
+                Action::Update { password, .. } => {
+                    vault.update_login(&page, &entry_id, password)?;
+                }
                 Action::Edit {
                     username, password, ..
                 } => vault.edit_login(&page, &entry_id, username.as_deref(), password.as_ref())?,

@@ -194,12 +194,8 @@ fn forget_browsers(harness: &Harness) -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let dir = tempfile::tempdir()?;
-    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
-    let master = SecretString::from("master");
-    let (mut vault, _) = Vault::create(&paths, &master)?;
-    let args: Vec<String> = std::env::args().skip(1).collect();
+/// Adds the logins of `--login`, `--entry` and `--otp-entry` to the vault.
+fn add_logins(vault: &mut Vault, args: &[String]) -> sshkm_core::Result<()> {
     let logins = args
         .iter()
         .enumerate()
@@ -215,11 +211,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|w| (&w[0], &w[1], &w[2], &w[3], Some(&w[4]))),
             _ => None,
         });
-    let approve_after = args
-        .iter()
-        .position(|arg| arg == "--approve-after")
-        .and_then(|at| args.get(at + 1)?.parse().ok())
-        .unwrap_or(300);
     for (title, url, username, password, otp) in logins {
         vault.add_entry(&EntryInput {
             title: title.clone(),
@@ -230,6 +221,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ..EntryInput::default()
         })?;
     }
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+    let master = SecretString::from("master");
+    let (mut vault, _) = Vault::create(&paths, &master)?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let approve_after = args
+        .iter()
+        .position(|arg| arg == "--approve-after")
+        .and_then(|at| args.get(at + 1)?.parse().ok())
+        .unwrap_or(300);
+    add_logins(&mut vault, &args)?;
     let backups = dir.path().join("backups");
     vault.save(&backups)?;
 

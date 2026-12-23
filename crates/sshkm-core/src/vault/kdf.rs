@@ -16,6 +16,11 @@
 
 use crate::{Error, Result};
 
+/// Whether vaults made here take next to no work to open: in this crate's
+/// tests, and in those of the crates that turn `cheap-kdf` on for theirs.
+/// Never in the app: a release build doesn't compile with the feature.
+pub(crate) const CHEAP: bool = cfg!(any(test, feature = "cheap-kdf"));
+
 /// Most Argon2 memory accepted, in KiB: 2 GiB.
 const MAX_MEMORY_KIB: u64 = 2 * 1024 * 1024;
 /// Most Argon2 passes accepted.

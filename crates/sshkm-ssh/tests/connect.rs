@@ -303,15 +303,22 @@ async fn a_cancelled_connection_takes_its_question_away() {
     let app = Arc::new(app);
     let callbacks: Arc<dyn sshkm_ssh::Callbacks> = app.clone();
     let config = host_block("web", server.port, "alice");
-    // The app cancels while the question is on screen.
-    let attempt = tokio::time::timeout(
-        Duration::from_millis(500),
-        Connection::connect(&config, "", "web", with_key(), callbacks),
-    )
-    .await;
-    assert!(attempt.is_err(), "the question was never answered");
+    // The app cancels while the question is on screen, however long the
+    // connection took to get that far.
+    let asked = async {
+        while app.unknown.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        _ = Connection::connect(&config, "", "web", with_key(), callbacks) => {
+            panic!("the connection ended, though the question was never answered");
+        }
+        () = asked => {}
+        () = tokio::time::sleep(Duration::from_secs(30)) => panic!("the app was never asked"),
+    }
     assert_eq!(app.unknown.lock().unwrap().len(), 1);
-    for _ in 0..100 {
+    for _ in 0..1000 {
         if app
             .question_dropped
             .load(std::sync::atomic::Ordering::SeqCst)

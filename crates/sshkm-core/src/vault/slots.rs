@@ -34,10 +34,13 @@ const MAX_SIZE: u64 = 64 * 1024;
 
 /// Argon2id cost for the master password: 128 MiB, 3 passes, 4 lanes —
 /// a fraction of a second on a current laptop.
-#[cfg(not(test))]
-const KDF_COST: (u32, u32, u32) = (128 * 1024, 3, 4);
-#[cfg(test)]
-const KDF_COST: (u32, u32, u32) = (1024, 1, 1);
+const APP_KDF_COST: (u32, u32, u32) = (128 * 1024, 3, 4);
+/// The cost new slots get: the app's, except in tests ([`kdf::CHEAP`]).
+const KDF_COST: (u32, u32, u32) = if kdf::CHEAP {
+    (1024, 1, 1)
+} else {
+    APP_KDF_COST
+};
 
 /// Contents of the key slots file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,9 +185,17 @@ impl KeySlots {
         secret: &SecretString,
         master: &SecretString,
     ) -> Result<()> {
+        self.set_password_at(KDF_COST, secret, master)
+    }
+
+    fn set_password_at(
+        &mut self,
+        (memory_kib, iterations, parallelism): (u32, u32, u32),
+        secret: &SecretString,
+        master: &SecretString,
+    ) -> Result<()> {
         let mut salt = [0u8; 16];
         OsRng.fill_bytes(&mut salt);
-        let (memory_kib, iterations, parallelism) = KDF_COST;
         let kdf = Kdf {
             algorithm: "argon2id".into(),
             memory_kib,
@@ -415,6 +426,25 @@ mod tests {
             .open_password(&SecretString::from("hunter3"))
             .unwrap_err();
         assert!(matches!(wrong, Error::WrongPassphrase));
+    }
+
+    /// Every other test makes its slots cheaply.
+    #[test]
+    fn a_slot_at_the_apps_own_cost_opens() {
+        let mut slots = KeySlots::new();
+        let master = SecretString::from("hunter2");
+        slots
+            .set_password_at(APP_KDF_COST, &secret(), &master)
+            .unwrap();
+        let Some(Slot::Password { kdf, .. }) = slots.slots.first() else {
+            panic!("no password slot");
+        };
+        assert_eq!(
+            (kdf.memory_kib, kdf.iterations, kdf.parallelism),
+            (131_072, 3, 4)
+        );
+        let opened = slots.open_password(&master).unwrap();
+        assert_eq!(opened.expose_secret(), "ABCD-EFGH");
     }
 
     #[test]

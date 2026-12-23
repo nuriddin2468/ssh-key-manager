@@ -8,8 +8,8 @@
 //! exchange in a sync have neither.
 //!
 //! A key goes from one device to another ([`super::super::super::p2p`]'s
-//! conversation) only when every loss it was made after is a loss here too
-//! ([`Vault::own_key_step`]).
+//! conversation) only when none of the devices it was made without is one
+//! of the user's here ([`Vault::own_key_step`]).
 
 use std::collections::BTreeSet;
 
@@ -223,8 +223,8 @@ impl Vault {
     /// What to do about `theirs`, the key another of the user's devices
     /// has.
     ///
-    /// A key made after a loss this device's user hasn't confirmed is never
-    /// taken, nor is one with no loss behind it. Of two made after the same
+    /// A key made without a device that is the user's here is never taken,
+    /// nor is one with no loss behind it. Of two made after the same
     /// losses, the one whose name sorts first stays, so all the devices end
     /// on one. An earlier key isn't taken either: the device it was made
     /// without may have been found, given it and lost again. Where that one
@@ -235,10 +235,10 @@ impl Vault {
         };
         if !theirs.sane()
             || theirs.name == mine.name
-            || !theirs
+            || theirs
                 .after
                 .iter()
-                .all(|device| self.is_lost_device(device))
+                .any(|device| self.is_live_device(device))
         {
             return KeyStep::Keep;
         }
@@ -278,11 +278,14 @@ impl Vault {
     }
 
     /// [`Self::renew_own_key`] for a key that stays where a device with
-    /// `theirs` is told of it: made after the same losses, it has to sort
-    /// before that one. Makes none when it finds none that does: one that
-    /// doesn't would only be replaced again at the next sync.
+    /// `theirs` is told of it: made after its losses too, as none of those
+    /// devices is the user's here ([`Self::own_key_step`]), and, after the
+    /// same ones, sorting before that one. Makes none when it finds none
+    /// that does: one that doesn't would only be replaced again at the next
+    /// sync.
     pub fn renew_own_key_over(&mut self, theirs: &KeyTold, on: &[Option<String>]) -> Result<bool> {
-        let after = self.lost_keys();
+        let mut after = self.lost_keys();
+        after.extend(theirs.after.iter().cloned());
         let seed = if after == theirs.after {
             let Some(seed) = new_seed_before(&theirs.name) else {
                 return Ok(false);
@@ -337,7 +340,7 @@ impl Vault {
         Ok(true)
     }
 
-    /// `device`, marked lost before, is one of the user's again: the
+    /// `device` is one of the user's now, maybe marked lost before: the
     /// current key wasn't made without it any more.
     pub(super) fn own_key_found(&mut self, device: &str) -> Result<()> {
         let mut kept = Kept::read(&self.db);

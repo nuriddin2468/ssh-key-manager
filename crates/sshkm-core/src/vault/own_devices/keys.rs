@@ -11,6 +11,9 @@
 //!   ([`Vault::mark_lost`]). Such a tombstone keeps the device's name, kind
 //!   and keys, so the user's other computers can take them off the servers
 //!   they reach too.
+//! - `heard`: next to `lost`, on a device that took the loss from another
+//!   without asking its user, as the lost one wasn't the user's there. It
+//!   passes the loss on so, not as its own word ([`Vault::losses_told`]).
 //!
 //! Versions that don't know these fields (0.11.0) keep them with the record
 //! and pass them on; to them a lost device is a removed one.
@@ -24,6 +27,7 @@ use serde_json::Value;
 
 pub(super) const SSH_KEY: &str = "sshKey";
 pub(super) const LOST: &str = "lost";
+pub(super) const HEARD: &str = "heard";
 /// The longest key line taken: an RSA key of 8192 bits fits.
 const MAX_SSH_KEY: usize = 2048;
 
@@ -102,6 +106,21 @@ impl Stored {
     pub(super) fn lost(&self) -> Option<&str> {
         let lost = self.rest.get(LOST)?.as_str()?;
         (self.removed.is_some() && time(lost).is_some()).then_some(lost)
+    }
+
+    /// Whether this is a loss that no user of the device it comes from
+    /// marked or confirmed there.
+    pub(super) fn only_heard(&self) -> bool {
+        self.lost().is_some() && self.rest.get(HEARD).and_then(Value::as_bool) == Some(true)
+    }
+
+    /// This record, taken from another device without asking the user: a
+    /// loss is only heard of then.
+    pub(super) fn heard(mut self) -> Self {
+        if self.lost().is_some() {
+            self.rest.insert(HEARD.to_owned(), Value::Bool(true));
+        }
+        self
     }
 
     /// The fields that tell the device's SSH keys, a phone's or a

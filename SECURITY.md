@@ -1257,8 +1257,11 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   data), this computer included, so every copy of the vault knows all of them; a
   removed one stays as a tombstone, which is final: a sync never brings it back, and
   neither does the removed computer asking to be added; only adding it again from a
-  computer that still is one of the user's devices does. Record times are checked as RFC 3339 UTC, and
-  a record dated more than five minutes ahead of this computer's clock is not taken.
+  computer that still is one of the user's devices does. That holds on the devices whose user
+  added it: the dates in records aren't trusted, so on one that only heard of it, an older
+  removal that a third device still passes on can take it off again. Record times are checked
+  as RFC 3339 UTC, and a record dated more than five minutes ahead of this computer's clock is
+  not taken.
   A device a sync makes one of the user's is named in that sync's summary, and My
   devices says which device the sync was with. A device's name and kind change only by its
   own word, and a sync never fills the list (it stops at 224 of the 256 records). The "own device"
@@ -1305,11 +1308,12 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   a third. Only the date noted as this device's user added a device stands against its loss.
   Marking one lost takes Touch ID / Windows Hello, the phone's fingerprint or the master
   password, checked by the app or the core. A loss of a device that isn't the user's here is
-  taken without a question.
+  taken without a question, and passed on as one only heard of, which asks nobody anything:
+  a device tells as its own word only what its user marked or confirmed.
 - **Renewing the shared key.** Each device on which one is marked lost makes a new
   `sshkm.own.key` at once, 32 new random bytes. In a sync another device gets it, inside
-  the encrypted session, only if it has every device lost that the key was made without;
-  what goes before that is the key's name, an HMAC of it. Of the keys made after the same
+  the encrypted session, only if none of the devices the key was made without is the user's
+  there; what goes before that is the key's name, an HMAC of it. Of the keys made after the same
   losses all devices end on one, and when neither of two was made without both lost devices, on
   a fresh one. An earlier key is never taken back, as a device found and lost again since may
   have got it: where it would stay, a fresh one takes its place. Two devices whose users

@@ -592,6 +592,68 @@ fn a_loss_of_a_device_that_isnt_the_users_here_asks_nothing() {
 }
 
 #[test]
+fn a_loss_only_heard_of_is_passed_on_as_no_ones_word() {
+    let [mut desktop, mut mini, laptop] = devices(["Desktop", "Mini", "Laptop"]);
+    // The phone was added on the desktop, and Mini doesn't know it yet.
+    let phone = Identity::generate().unwrap().public();
+    desktop.vault().add_own_phone(&phone, "Phone").unwrap();
+    // Through Mini comes a loss of it that nobody there marked.
+    let told = [lost_record(
+        &phone.to_string(),
+        &from_now(-5),
+        &from_now(-5),
+    )];
+    mini.vault()
+        .merge_own_devices(&told, &laptop.key, &UserAdded::new())
+        .unwrap();
+    assert_eq!(mini.vault().lost_devices().len(), 1);
+    assert_eq!(mini.vault().own_devices().len(), 3);
+    assert!(synced(&sync(&mut mini, &mut desktop)));
+    assert_eq!(desktop.questions(), []);
+    assert!(desktop.vault().is_own_device(&phone));
+    // Marked by a user, it is asked about: also after it was heard of so.
+    assert!(synced(&sync(&mut desktop, &mut mini)));
+    mini.vault().add_own_phone(&phone, "Phone").unwrap();
+    mini.here()
+        .mark_lost(&mut mini.vault(), &[&phone.to_string()])
+        .unwrap();
+    assert_eq!(
+        sync(&mut mini, &mut desktop),
+        failed(ASKED_THERE, ASKED_HERE)
+    );
+}
+
+#[test]
+fn losses_of_unknown_devices_keep_nobody_from_one_key() {
+    let [mut desktop, mut mini, laptop] = devices(["Desktop", "Mini", "Laptop"]);
+    // Many made up, told by the laptop before anyone knew it is lost: the
+    // list is full, and none of the last places is taken.
+    let told: Vec<DeviceRecord> = (0..MAX_RECORDS)
+        .map(|_| {
+            let key = Identity::generate().unwrap().public().to_string();
+            lost_record(&key, &from_now(-5), &from_now(-5))
+        })
+        .collect();
+    mini.here()
+        .merge(&mut mini.vault(), (&laptop.key, "Laptop"), &told)
+        .unwrap();
+    mini.here().renew_overdue(&mut mini.vault()).unwrap();
+    mini.mark_lost(&laptop);
+    desktop.mark_lost(&laptop);
+    for _ in 0..3 {
+        assert!(synced(&sync(&mut desktop, &mut mini)));
+    }
+    assert_eq!(desktop.own_key(), mini.own_key());
+    // The user can still add devices, past the most a sync takes.
+    let room = MAX_RECORDS - mini.vault().device_records().len();
+    for n in 0..=room {
+        let device = Identity::generate().unwrap().public();
+        let name = format!("Device {n}");
+        assert!(mini.vault().add_own_device(&device, &name).unwrap());
+    }
+}
+
+#[test]
 fn a_plain_removal_is_taken_without_a_question() {
     let [mut desktop, mut mini, laptop] = devices(["Desktop", "Mini", "Laptop"]);
     let first = desktop.own_key();

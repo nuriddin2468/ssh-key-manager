@@ -89,14 +89,27 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # The phone's crates need none of them.
+      # The packages are kept between runs, as Ubuntu's mirror can take 9 minutes
+      # instead of half a minute. GitHub's image already holds some of what they
+      # need, so each version of it has its own set; another version's still
+      # saves most of the download. The phone's crates need none of them.
+      - name: Version of the Linux image
+        id: image
+        if: runner.os == 'Linux' && matrix.task != 'phone'
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: packages
+        if: runner.os == 'Linux' && matrix.task != 'phone'
+        with:
+          path: ~/packages
+          key: packages-1-${{ steps.image.outputs.version }}
+          restore-keys: packages-1-
       - name: Install Linux dependencies
         if: runner.os == 'Linux' && matrix.task != 'phone'
         env:
           NEEDRESTART_SUSPEND: "1"
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb
+          CACHED: ${{ steps.packages.outputs.cache-hit }}
+        run: scripts/linux-packages.sh ~/packages
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-16
         with:
           toolchain: stable

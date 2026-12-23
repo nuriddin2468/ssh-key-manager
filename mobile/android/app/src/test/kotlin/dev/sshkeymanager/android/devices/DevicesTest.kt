@@ -1,11 +1,18 @@
 package dev.sshkeymanager.android.devices
 
 import dev.sshkeymanager.android.MainDispatcherRule
+import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.core.Authorization
+import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.DeviceKnown
+import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAnswer
+import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.RiskyHost
 import dev.sshkeymanager.android.core.SyncChoices
@@ -16,6 +23,7 @@ import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.core.ThereReport
 import dev.sshkeymanager.android.ui.toCount
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.ui.Notice
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -93,7 +101,7 @@ class DevicesTest {
 
     private class FakeDiscovery(private val registers: Boolean = true) : Discovery {
         var onChange: ((List<FoundService>) -> Unit)? = null
-        val announced = mutableListOf<Pair<String, Int>>()
+        val announced = mutableListOf<Pair<List<String>, Int>>()
         @Volatile var announces = 0
         var withdrawn = 0
         var stopped = 0
@@ -109,9 +117,9 @@ class DevicesTest {
         }
 
         @Synchronized
-        override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) {
+        override fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit) {
             announces++
-            announced += name to port
+            announced += names to port
             onResult(registers)
         }
 
@@ -141,7 +149,37 @@ class DevicesTest {
             return devices
         }
 
-        override fun presenceName() = "0011223344556677"
+        /** The names the phone goes by: one for each key its devices are on. */
+        @Volatile var names = listOf("0011223344556677")
+
+        override fun presenceNames() = names
+
+        @Volatile var questions = emptyList<LossQuestion>()
+
+        /** What was answered: the lost device's key and the one that says so, the answer, the yes. */
+        val answered = CopyOnWriteArrayList<Triple<Pair<String, String>, LossAnswer, Authorization?>>()
+
+        /** Why the core refuses an answer, if it does. */
+        @Volatile var refuses: ErrorCode? = null
+
+        /** The key handed over with the last answer, as the caller passed it. */
+        @Volatile var handed: ByteArray? = null
+        val mine = CopyOnWriteArrayList<String>()
+
+        override fun lossQuestions() = questions
+
+        override fun answerLoss(device: String, by: String, answer: LossAnswer, yes: Authorization?) {
+            handed = (yes as? Authorization.DeviceKey)?.key
+            // The core copies the key it's handed (as UniFFI does).
+            answered += Triple(device to by, answer, if (yes is Authorization.DeviceKey) yes.copy(key = yes.key.copyOf()) else yes)
+            refuses?.let { throw CoreException.Failed(it, "no") }
+            questions = questions.filterNot { it.device.key == device && it.by.key == by }
+        }
+
+        override fun isMine(device: String) {
+            mine += device
+            devices = devices.map { if (it.key == device) it.copy(throughLost = false) else it }
+        }
 
         override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
             services.filter { it.name == "mac-presence" }.map { FoundDevice("mac", listOf("192.168.1.24:${it.port}")) }
@@ -223,6 +261,18 @@ class DevicesTest {
             this.on.value = on
         }
 
+        val changes = AtomicInteger()
+
+        override fun changed() {
+            changes.incrementAndGet()
+        }
+
+        val answered = CopyOnWriteArrayList<Set<String>>()
+
+        override fun answered(devices: Set<String>) {
+            answered += devices
+        }
+
         override fun hold(hold: Hold, held: Boolean) {
             holds += hold to held
         }
@@ -274,7 +324,7 @@ class DevicesTest {
             val model = model(bridge, discovery)
             model.show()
             model.reaches { it.reachable }
-            assertEquals(listOf("0011223344556677" to 4000), discovery.announced)
+            assertEquals(listOf(listOf("0011223344556677") to 4000), discovery.announced)
             assertTrue(bridge.listening)
             assertEquals(listOf(me, mac), model.reaches { it.devices.isNotEmpty() }.devices)
             assertTrue(model.uiState.value.added)
@@ -506,6 +556,158 @@ class DevicesTest {
         }
 
     @Test
+    fun `after a loss it is announced under a name for each key its devices are on`() =
+        runTest(main.dispatcher) {
+            val discovery = FakeDiscovery()
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, discovery, presenceCheckMs = 20)
+            model.show()
+            model.reaches { it.reachable }
+            // Marked lost: one device still has only the old key.
+            bridge.names = listOf("new", "old")
+            eventually { discovery.announced.lastOrNull()?.first == listOf("new", "old") }
+            model.reaches { it.reachable }
+            model.hide()
+            assertTrue(discovery.announced.isEmpty())
+        }
+
+    @Test
+    fun `names count as announced once all are settled and one is registered`() {
+        val said = mutableListOf<Boolean>()
+        val all = Announced(2, said::add)
+        all.one(true)
+        assertEquals(emptyList<Boolean>(), said)
+        all.one(true)
+        assertEquals(listOf(true), said)
+
+        val some = Announced(3, said::add)
+        some.one(false)
+        some.one(true)
+        assertEquals(1, said.size)
+        some.one(false)
+        assertEquals(listOf(true, true), said)
+
+        val none = Announced(2, said::add)
+        none.one(false)
+        none.one(false)
+        assertEquals(listOf(true, true, false), said)
+    }
+
+    private fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null)
+
+    private val question = LossQuestion(device = known("laptop", "Laptop"), by = known("mac", "MacBook Pro"))
+
+    @Test
+    fun `a sync that ends on a question about a lost device opens it instead of failing`() =
+        runTest(main.dispatcher) {
+            val other = LossQuestion(device = known("laptop", "Laptop"), by = known("pc", "Office PC"))
+            val discovery = FakeDiscovery()
+            val bridge = FakeSync { SyncEnd.Failed("MacBook Pro", Failure.LOSS_ASKED) }
+            val model = model(bridge, discovery)
+            model.showAndSettle()
+            model.findMac(discovery)
+            bridge.questions = listOf(other, question)
+            model.sync("mac")
+            // By the device's key, whatever it is called: the one that says so, or the one it says is lost.
+            val state = model.reaches { it.loss != null }
+            assertEquals(LossState(question), state.loss)
+            assertEquals(SyncState.Idle, state.sync)
+            assertEquals(listOf(other, question), state.questions)
+
+            // With the device said to be lost, the sync ends the same way.
+            val about = LossQuestion(device = known("mac", "MacBook Pro"), by = known("pc", "Office PC"))
+            bridge.questions = listOf(other, about)
+            model.closeLoss()
+            model.sync("mac")
+            assertEquals(LossState(about), model.reaches { it.loss != null }.loss)
+            bridge.questions = listOf(other, question)
+            model.closeLoss()
+            model.sync("mac")
+            model.reaches { it.loss != null }
+
+            // For later: it stays asked.
+            model.closeLoss()
+            assertEquals(null, model.uiState.value.loss)
+            assertEquals(listOf(other, question), model.uiState.value.questions)
+            model.hide()
+        }
+
+    @Test
+    fun `an answer that marks a device lost goes to the core with the user's yes, and a wrong one is asked again`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.questions = listOf(question)
+            val auto = FakeAuto()
+            val model = model(bridge, FakeDiscovery(), auto = auto)
+            model.showAndSettle()
+            model.openLoss(question)
+            bridge.refuses = ErrorCode.WRONG_PASSPHRASE
+            model.markLostWithPassword(LossAnswer.BY, "not it")
+            val wrong = model.reaches { it.loss?.error != null }
+            assertEquals(LossState(question, error = R.string.error_wrong_master), wrong.loss)
+            assertEquals(0, auto.changes.get())
+
+            bridge.refuses = null
+            val key = ByteArray(32) { 7 }
+            model.markLostWithKey(LossAnswer.BY, "slot", key)
+            val state = model.reaches { it.loss == null && it.questions.isEmpty() }
+            assertEquals(emptyList<LossQuestion>(), state.questions)
+            assertEquals(2, bridge.answered.size)
+            assertEquals(Triple("laptop" to "mac", LossAnswer.BY, Authorization.MasterPassword("not it")), bridge.answered[0])
+            val (about, answer, yes) = bridge.answered[1]
+            assertEquals("laptop" to "mac", about)
+            assertEquals(LossAnswer.BY, answer)
+            assertTrue((yes as Authorization.DeviceKey).key.all { it == 7.toByte() })
+            // The copy handed over is wiped; the caller's own is the caller's to wipe.
+            assertTrue(bridge.handed!!.all { it == 0.toByte() })
+            assertTrue(key.all { it == 7.toByte() })
+            // The other devices are to hear of it.
+            assertEquals(1, auto.changes.get())
+            assertEquals(Notice.Text(R.string.loss_marked, "MacBook Pro"), model.notice.first())
+            model.hide()
+        }
+
+    @Test
+    fun `keeping both needs no yes, and a question that went meanwhile closes and says so`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.questions = listOf(question)
+            val auto = FakeAuto()
+            val model = model(bridge, FakeDiscovery(), auto = auto)
+            model.showAndSettle()
+            model.openLoss(question)
+            model.keepBoth()
+            model.reaches { it.loss == null && it.questions.isEmpty() }
+            assertEquals(listOf(Triple("laptop" to "mac", LossAnswer.NEITHER, null)), bridge.answered.toList())
+            assertEquals(1, auto.changes.get())
+            assertEquals(listOf(setOf("laptop", "mac")), auto.answered.toList())
+
+            model.openLoss(question)
+            bridge.refuses = ErrorCode.NOT_FOUND
+            model.keepBoth()
+            model.reaches { it.loss == null }
+            assertEquals(Notice.Text(R.string.loss_gone), model.notice.first())
+            assertEquals(1, auto.changes.get())
+            // Nothing open: nothing is sent.
+            model.keepBoth()
+            assertEquals(2, bridge.answered.size)
+            model.hide()
+        }
+
+    @Test
+    fun `a device that came through a lost one can be told to be the user's`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.devices = listOf(me, mac.copy(throughLost = true))
+            val model = model(bridge, FakeDiscovery())
+            model.showAndSettle()
+            model.isMine("mac")
+            model.reaches { state -> state.devices.none { it.throughLost } }
+            assertEquals(listOf("mac"), bridge.mine.toList())
+            model.hide()
+        }
+
+    @Test
     fun `a phone that isn't one of the user's devices is told so, and not on Wi-Fi either`() =
         runTest(main.dispatcher) {
             val bridge = FakeSync { error("not reached") }
@@ -546,7 +748,9 @@ class DevicesTest {
                 object : FakeSync({ throw unreadable }) {
                     override fun myDevices(here: List<String>): List<MyDevice> = throw unreadable
 
-                    override fun presenceName(): String = throw unreadable
+                    override fun presenceNames(): List<String> = throw unreadable
+
+                    override fun lossQuestions(): List<LossQuestion> = throw unreadable
 
                     override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>): List<FoundDevice> =
                         throw unreadable

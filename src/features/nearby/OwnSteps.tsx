@@ -11,35 +11,20 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { TextField } from '@/components/ui/TextField';
 import { DeviceIcon, useDeviceWords } from '@/features/passwords/device';
+import { useIdentity } from '@/features/passwords/identity';
 import { MasterPasswordFields, masterReady } from '@/features/passwords/MasterPasswordFields';
 import { useSecretCall } from '@/features/passwords/vault';
-import { AppError } from '@/lib/ipc';
 import { percent } from './model';
 
-/**
- * This user's yes to the other computer becoming one of their devices:
- * Touch ID or Windows Hello where there is one, else the master password
- * (Linux's system dialog only unlocks: `confirms` is false).
- */
+/** This user's yes to the other computer becoming one of their devices. */
 export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; vault: boolean }) {
   const { t } = useTranslation();
   const status = useVaultStatus().data;
-  const kind = status?.device.confirms ? status.device.kind : null;
+  const identity = useIdentity();
+  const { kind, master, pending } = identity;
   const words = useDeviceWords(kind);
-  const [master, setMaster] = useState('');
-  const [wrong, setWrong] = useState(false);
-  const authorize = useSecretCall(api.nearbyAuthorize);
-
-  const confirm = async (password: string | null) => {
-    setWrong(false);
-    try {
-      await authorize.call(id, password);
-    } catch (raw) {
-      const error = AppError.from(raw);
-      if (error.code === 'wrong_passphrase') setWrong(true);
-      else if (error.code !== 'cancelled') toastError(t, error);
-    }
-  };
+  const confirm = (password: string | null) =>
+    identity.confirm((given) => api.nearbyAuthorize(id, given), password);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (master) void confirm(master);
@@ -66,8 +51,8 @@ export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; v
           size="lg"
           className="w-full"
           icon={<DeviceIcon kind={kind} className="size-[18px]" />}
-          loading={authorize.pending && !master}
-          disabled={authorize.pending}
+          loading={pending && !master}
+          disabled={pending}
           onClick={() => void confirm(null)}
         >
           {t('nearby.own.confirmWith', { method: words.label })}
@@ -80,19 +65,16 @@ export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; v
           autoComplete="current-password"
           autoFocus={!kind}
           value={master}
-          error={wrong ? t('nearby.own.wrongMaster') : undefined}
-          onChange={(event) => {
-            setMaster(event.target.value);
-            setWrong(false);
-          }}
+          error={identity.wrong ? t('nearby.own.wrongMaster') : undefined}
+          onChange={(event) => identity.setMaster(event.target.value)}
         />
         <Button
           type="submit"
           variant={kind ? 'secondary' : 'primary'}
           size="lg"
           className="w-full"
-          loading={authorize.pending && Boolean(master)}
-          disabled={!master || authorize.pending}
+          loading={pending && Boolean(master)}
+          disabled={!master || pending}
         >
           {t('nearby.own.confirm')}
         </Button>

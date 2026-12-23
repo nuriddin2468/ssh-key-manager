@@ -21,11 +21,12 @@
 //!
 //! The methods for the user's own devices have defaults for a side that
 //! has none, such as `examples/nearby_peer.rs` in its plain modes: no
-//! vault, no device of the user's, nothing allowed, nothing kept. Three
+//! vault, no device of the user's, nothing allowed, nothing kept. Some
 //! have none, as no answer is right for every side: whether a device was
 //! removed from the user's ([`Device::removed`]), the deletions this device
-//! made without asking ([`SyncStore::unasked`]), and what syncs wrote here
-//! without this device's user ([`SyncStore::unattended`]). Every method
+//! made without asking ([`SyncStore::unasked`]), what syncs wrote here
+//! without this device's user ([`SyncStore::unattended`]), and the devices
+//! lost ([`SyncStore::losses`] and those after it). Every method
 //! that can fail says why in a [`PairingFailure`], which ends the
 //! conversation.
 //!
@@ -47,16 +48,19 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
+use super::losses::{Heard, Told};
 use super::sync::{
     RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
 };
 use super::{PairingFailure, PairingPhase};
 use crate::known_hosts::KnownHosts;
 use crate::p2p::PeerKey;
-use crate::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState};
-use crate::sync::Hashes;
+use crate::p2p::own::OwnKey;
+use crate::p2p::protocol::{EntrySync, Intent, Item, SecretText};
 use crate::sync::history::SyncRecord;
 use crate::sync::host_keys::ServerKey;
+use crate::sync::{Hasher, Hashes};
+use crate::vault::KeyTold;
 use crate::vault::sync::{Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan};
 
 /// Everything a conversation needs from the side it runs on.
@@ -111,6 +115,19 @@ pub trait User {
     }
 }
 
+/// This device's vault, for its `Hello`.
+#[derive(Debug)]
+pub enum VaultHere {
+    /// There is none: it may be given one.
+    Missing,
+    Locked,
+    /// Unlocked, with the keys own devices share it keeps, the current one
+    /// first ([`Vault::own_keys`]); none before the first.
+    ///
+    /// [`Vault::own_keys`]: crate::vault::Vault::own_keys
+    Open(Vec<OwnKey>),
+}
+
 /// This device: its name, whom it knows, and its vault.
 pub trait Device {
     /// This device's name, for the other user to read.
@@ -135,15 +152,10 @@ pub trait Device {
     /// it may be trying again until the code is one it wants.
     fn broke_off(&self) {}
 
-    /// What this side's `Hello` says about its vault in the session with
-    /// handshake `hash`; `None` leaves own devices out of it.
-    fn vault(&self, _hash: &[u8], _initiator: bool) -> Option<VaultState> {
+    /// This side's vault, for its `Hello`; `None` leaves own devices out of
+    /// it.
+    fn vault(&self) -> Option<VaultHere> {
         None
-    }
-    /// Whether `proof`, from the peer (the session's initiator or not),
-    /// shows it has this side's vault.
-    fn same_vault(&self, _hash: &[u8], _initiator: bool, _proof: &str) -> bool {
-        false
     }
     /// Whether `peer` is one of the user's devices.
     fn is_own(&self, _peer: PeerKey) -> bool {
@@ -172,13 +184,14 @@ pub trait Device {
     fn share_vault(&self) -> Result<(Zeroizing<Vec<u8>>, SecretText), PairingFailure> {
         Err(PairingFailure::Broken)
     }
-    /// Keeps the vault another of the user's computers sent until the user
+    /// Keeps the vault that `peer`, another of the user's, sent until the user
     /// sets a master password for it. The conversation checked it already
     /// ([`check_moved`]: within bounds, and opened by `secret`).
     ///
     /// [`check_moved`]: crate::vault::sync::check_moved
     fn take_vault(
         &self,
+        _peer: PeerKey,
         _file: Zeroizing<Vec<u8>>,
         _secret: SecretText,
     ) -> Result<(), PairingFailure> {
@@ -296,10 +309,37 @@ pub trait SyncStore {
     }
     /// The vault's items now, with the groups paired as `pairs`: their
     /// snapshots (keyed with this device's key) and their digests (keyed
-    /// with the key own devices share).
-    fn vault_items(&self, _pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
+    /// with `shared`, from the key own devices share).
+    fn vault_items(&self, _pairs: &Pairs, _shared: &Hasher) -> Result<VaultItems, PairingFailure> {
         Err(PairingFailure::Broken)
     }
+    /// What this device tells another of the user's before a sync: the
+    /// devices lost, and which key it has ([`Here::told`]).
+    ///
+    /// [`Here::told`]: super::losses::Here::told
+    fn losses(&self) -> Result<Told, PairingFailure>;
+    /// Hears what `peer` told ([`Here::hear`]), saves the vault if that
+    /// changed it, and asks this device's user about a loss it doesn't know
+    /// of.
+    ///
+    /// [`Here::hear`]: super::losses::Here::hear
+    fn hear_losses(&self, peer: PeerKey, told: &Told) -> Result<Heard, PairingFailure>;
+    /// The random value of the key named `name`, for `peer`, which takes it
+    /// ([`Here::give`]); `None` when this device has another by now.
+    ///
+    /// [`Here::give`]: super::losses::Here::give
+    fn give_own_key(&self, peer: PeerKey, name: &str)
+    -> Result<Option<SecretText>, PairingFailure>;
+    /// Takes the key `peer` told of and gave ([`Here::take`]), and saves the
+    /// vault.
+    ///
+    /// [`Here::take`]: super::losses::Here::take
+    fn take_own_key(
+        &self,
+        peer: PeerKey,
+        told: &KeyTold,
+        seed: &SecretText,
+    ) -> Result<(), PairingFailure>;
     /// Keeps `record` in this device's sync history, sealed with a key
     /// derived from its key, with the vault's `copy` when given (one kept
     /// for it before stays): [`history::keep`]. Whether it was kept; a side

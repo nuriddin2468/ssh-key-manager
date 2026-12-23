@@ -17,6 +17,7 @@
 //! [`VaultRuntime::with_quietly`], so an open window never keeps the vault
 //! unlocked by itself.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -679,6 +680,51 @@ impl VaultRuntime {
         self.change_then_save(app, work, |vault| vault.save(backup_dir))
     }
 
+    /// Like [`Self::change`], but what can't be saved doesn't stay in memory
+    /// either: for a change that must not seem made when it isn't, such as
+    /// marking a device lost.
+    pub fn change_or_undo<T>(
+        &self,
+        app: &AppHandle,
+        backup_dir: &Path,
+        work: impl FnOnce(&mut Vault) -> AppResult<T>,
+    ) -> AppResult<T> {
+        self.change_or_undo_or(
+            work,
+            |vault| vault.save(backup_dir),
+            || {
+                let _ = app.emit(LOCKED_EVENT, LockReason::Changed);
+            },
+        )
+    }
+
+    /// [`Self::change_or_undo`], calling `on_changed` as
+    /// [`Self::access_then`] does.
+    fn change_or_undo_or<T>(
+        &self,
+        work: impl FnOnce(&mut Vault) -> AppResult<T>,
+        save: impl FnOnce(&mut Vault) -> sshkm_core::Result<()>,
+        on_changed: impl FnOnce(),
+    ) -> AppResult<T> {
+        let before = Cell::new(None);
+        self.change_then_save_or(
+            |vault| {
+                before.set(Some(vault.snapshot()));
+                work(vault)
+            },
+            |vault| {
+                let saved = save(vault);
+                if saved.is_err()
+                    && let Some(before) = before.take()
+                {
+                    vault.restore(before);
+                }
+                saved
+            },
+            on_changed,
+        )
+    }
+
     /// Like [`Self::change`], without a backup of the previous file
     /// ([`Vault::save_without_backup`]): for a browser's new keys.
     pub fn change_without_backup<T>(
@@ -1195,7 +1241,7 @@ mod tests {
         );
         assert!(matches!(no, Err(e) if e.code() == ErrorCode::Cancelled));
         assert!(run(&rt, false, |vault| Ok(rt.unsaved_recovery_key(vault))).is_some());
-        let asked = std::cell::Cell::new(0);
+        let asked = Cell::new(0);
         let yes = rt
             .reveal_unsaved_recovery_key_then(
                 || {
@@ -1279,6 +1325,27 @@ mod tests {
         .unwrap();
         let reopened = Vault::unlock(&rt.paths(), &s("master")).unwrap();
         assert_eq!(reopened.projects().len(), 1);
+    }
+
+    #[test]
+    fn a_change_to_undo_unsaved_leaves_nothing_behind() {
+        use sshkm_core::vault::projects::{ProjectColor, ProjectInput};
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime(&dir.path().join("data"), &dir.path().join("vault.kdbx"));
+        let (vault, _) = Vault::create(&rt.paths(), &s("master")).unwrap();
+        rt.set_unlocked(vault);
+        let input = ProjectInput {
+            name: "Shop".into(),
+            color: ProjectColor::Blue,
+        };
+        // The disk is full, say: the file stays as it was.
+        let failed = rt.change_or_undo_or(
+            |vault| Ok(vault.add_project(&input)?),
+            |_| Err(sshkm_core::Error::NotFound("space".into())),
+            || {},
+        );
+        assert!(failed.is_err());
+        assert_eq!(run(&rt, false, |vault| Ok(vault.projects().len())), 0);
     }
 
     #[test]

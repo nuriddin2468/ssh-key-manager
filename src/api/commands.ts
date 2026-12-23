@@ -83,6 +83,8 @@ import type { LeakFinding } from '@/bindings/LeakFinding';
 import type { LeakRedaction } from '@/bindings/LeakRedaction';
 import type { LeakStatus } from '@/bindings/LeakStatus';
 import type { LineOptions } from '@/bindings/LineOptions';
+import type { LossAnswer } from '@/bindings/LossAnswer';
+import type { LossQuestion } from '@/bindings/LossQuestion';
 import type { LostPhone } from '@/bindings/LostPhone';
 import type { MemberChange } from '@/bindings/MemberChange';
 import type { MyDevice } from '@/bindings/MyDevice';
@@ -425,8 +427,19 @@ export const api = {
   /** This computer offered to put the key of `fingerprint` of the phone `device` on its servers. */
   nearbyKeyOffered: (device: string, fingerprint: string) =>
     call<void>('nearby_key_offered', { device, fingerprint }),
-  /** Marks one of the user's phones lost: removed from the devices, its key to come off servers. */
-  nearbyMarkLost: (key: string) => call<LostPhone>('nearby_mark_lost', { key }),
+  /**
+   * Marks one of the user's phones lost, and `also` devices the user doesn't know: removed from
+   * the devices, the phone's key to come off servers. Confirmed as adding a device is.
+   */
+  nearbyMarkLost: (key: string, also: readonly string[], master: string | null) =>
+    call<LostPhone>('nearby_mark_lost', { key, also, master }),
+  /** The user knows these devices of theirs, which syncs brought. */
+  nearbyDevicesMine: (devices: readonly string[]) => call<void>('nearby_devices_mine', { devices }),
+  /** What the user's other devices say of a lost one, for this user to answer. */
+  nearbyLossQuestions: () => call<LossQuestion[]>('nearby_loss_questions'),
+  /** The answer to the question about `device` as `by` asks it; marking one lost is confirmed as above. */
+  nearbyAnswerLoss: (device: string, by: string, answer: LossAnswer, master: string | null) =>
+    call<void>('nearby_answer_loss', { device, by, answer, master }),
   /** Phones marked lost whose key this computer hasn't taken off its servers yet. */
   nearbyLostPhones: () => call<LostPhone[]>('nearby_lost_phones'),
   /** This computer dealt with the phone `key` lost at `lost`. */

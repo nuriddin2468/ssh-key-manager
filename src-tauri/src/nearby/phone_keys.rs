@@ -12,13 +12,11 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use sshkm_core::ErrorCode;
 use sshkm_core::p2p::PeerKey;
-use sshkm_core::p2p::conversation::store;
-use sshkm_core::vault::{self, DeviceKind, DeviceSshKey, LostDevice, Vault};
+use sshkm_core::vault::{self, DeviceKind, DeviceSshKey, LostDevice};
+use sshkm_core::{ErrorCode, SecretString};
 use tauri::Emitter;
 
-use super::computer_keys::LossKept;
 use super::{DEVICES_EVENT, Nearby, Settings};
 use crate::error::{AppError, AppResult};
 
@@ -163,12 +161,13 @@ fn unhandled(lost: Vec<LostDevice>, handled: &[String]) -> Vec<LostPhone> {
         .collect()
 }
 
-/// Marks the phone `key` lost. Fails for a computer, which has no dialog of
-/// its own yet; the caller then puts the vault back as it was.
-fn mark_phone_lost(vault: &mut Vault, key: &str) -> AppResult<LostDevice> {
-    vault
-        .mark_lost(key)?
-        .filter(|device| device.kind == DeviceKind::Phone)
+/// Fails unless `device` is one of the user's phones among `devices`: a
+/// computer has no dialog of its own yet.
+fn a_phone(devices: &[vault::OwnDevice], device: &str) -> AppResult<()> {
+    devices
+        .iter()
+        .any(|own| own.key == device && own.kind == DeviceKind::Phone)
+        .then_some(())
         .ok_or_else(|| AppError::not_found("that device is not one of your phones"))
 }
 
@@ -239,25 +238,26 @@ impl Nearby {
 
     /// Marks the phone `key` lost: it is no longer one of the user's
     /// devices, and its record says so, with its SSH key, for the others.
-    /// Taking the key off servers is the page's next step, with the key this
-    /// returns.
-    pub fn mark_lost(self: &Arc<Self>, key: &str) -> AppResult<LostPhone> {
-        let peer = PeerKey::from_base64(key)?;
-        not_me(&peer, &self.identity()?.public())?;
-        let state = self.state()?;
-        let lost = state
+    /// `also` are the devices that came here through others and that the
+    /// user doesn't know. The user confirms it with the `master` password
+    /// or, without one, Touch ID / Windows Hello. Taking the key off servers
+    /// is the page's next step, with the key this returns.
+    pub fn mark_lost(
+        self: &Arc<Self>,
+        key: &str,
+        also: &[String],
+        master: Option<&SecretString>,
+    ) -> AppResult<LostPhone> {
+        let me = self.identity()?.public();
+        for key in std::iter::once(key).chain(also.iter().map(String::as_str)) {
+            not_me(&PeerKey::from_base64(key)?, &me)?;
+        }
+        let devices = self
+            .state()?
             .vault
-            .change(self.app()?, &state.backup_dir, |vault| {
-                mark_phone_lost(vault, key)
-            })?;
-        self.keep_loss(LossKept {
-            device: key.to_owned(),
-            lost: lost.lost.clone(),
-        });
-        store::forget(&self.data_dir, &peer);
-        self.devices_changed();
-        self.reconcile_presence();
-        Ok(lost.into())
+            .with_quietly(self.app()?, |vault| Ok(vault.own_devices()))?;
+        a_phone(&devices, key)?;
+        Ok(self.mark_all_lost(key, also, master)?.into())
     }
 
     /// The phones marked lost whose SSH key this computer hasn't taken off
@@ -289,7 +289,10 @@ impl Nearby {
         self.save(&mut inner, settings)
     }
 
+    /// The user's devices, or what is known of them, changed: the page
+    /// hears of it, and this computer is announced to them as they are.
     pub(super) fn devices_changed(&self) {
+        self.presence_due();
         if let Some(app) = self.app.get() {
             let _ = app.emit(DEVICES_EVENT, ());
         }
@@ -303,18 +306,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_phone_can_be_marked_lost_from_the_page() {
-        use sshkm_core::p2p::Identity;
-        let dir = tempfile::tempdir().unwrap();
-        let paths = vault::VaultPaths::new(dir.path().join("vault.kdbx"));
-        let mut vault = Vault::create(&paths, &"master".into()).unwrap().0;
-        let (phone, laptop) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-        vault.add_own_phone(&phone.public(), "Pixel").unwrap();
-        vault.add_own_device(&laptop.public(), "MacBook").unwrap();
-        let lost = mark_phone_lost(&mut vault, &phone.public().to_string()).unwrap();
-        assert_eq!(lost.name, "Pixel");
-        let refused = mark_phone_lost(&mut vault, &laptop.public().to_string()).unwrap_err();
-        assert_eq!(refused.code(), ErrorCode::NotFound);
+    fn only_a_phone_can_be_marked_lost_from_its_dialog() {
+        let devices = [
+            device("phone", DeviceKind::Phone, None),
+            device("laptop", DeviceKind::Computer, None),
+        ];
+        assert!(a_phone(&devices, "phone").is_ok());
+        for other in ["laptop", "gone"] {
+            let refused = a_phone(&devices, other).unwrap_err();
+            assert_eq!(refused.code(), ErrorCode::NotFound);
+        }
     }
 
     fn lost(key: &str, at: &str, kind: DeviceKind, with_key: bool) -> LostDevice {

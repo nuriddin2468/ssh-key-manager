@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import {
+  Check,
   CircleAlert,
   CirclePause,
   Cloud,
@@ -36,6 +37,7 @@ import { cloudName } from '@/features/envs/files/model';
 import { formatRelative } from '@/lib/format';
 import { AddPhoneDialog } from './AddPhoneDialog';
 import { ComputerKeys } from './ComputerKeys';
+import { LossQuestions } from './LossQuestions';
 import { autoFailure, blocksUser } from './model';
 import { PhoneLostDialog, type PhoneOfMine, PhoneServersDialog } from './PhoneKeyDialogs';
 import { PhoneNotices } from './PhoneNotices';
@@ -78,6 +80,10 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       onSuccess: () => setToRemove(null),
     },
   );
+
+  const mine = useAppMutation((key: string) => api.nearbyDevicesMine([key]), {
+    onSuccess: refresh,
+  });
 
   const list = devices.data ?? [];
   const others = list.filter((device) => !device.this);
@@ -131,6 +137,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
         ) : null}
       </div>
 
+      <LossQuestions />
       <PhoneNotices
         phones={others.filter(
           (device) => device.keyState === 'new' || device.keyState === 'changed',
@@ -193,11 +200,11 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                               })
                             : t('nearby.devices.never')}
                         </span>
-                        {device.learnedFrom ? (
+                        {device.learned ? (
                           <>
                             <span aria-hidden="true">·</span>
                             <span>
-                              {t('nearby.devices.learnedFrom', { name: device.learnedFrom })}
+                              {t('nearby.devices.learnedFrom', { name: device.learned.from })}
                             </span>
                           </>
                         ) : null}
@@ -277,6 +284,14 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                             {t('nearby.phoneKey.menu')}
                           </MenuItem>
                         ) : null}
+                        {device.learned?.throughLost ? (
+                          <MenuItem
+                            icon={<Check className="size-4" strokeWidth={2} />}
+                            onSelect={() => mine.mutate(device.key)}
+                          >
+                            {t('nearby.devices.mine')}
+                          </MenuItem>
+                        ) : null}
                         {device.phone ? (
                           <>
                             <MenuItem
@@ -350,6 +365,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       />
       <PhoneLostDialog
         phone={lostFor}
+        others={others}
         onClose={() => {
           setLostFor(null);
           refresh();
@@ -401,19 +417,28 @@ function DeviceNote({
 
 /** A line under a device's status. */
 interface Note {
-  key: 'waits' | 'auto';
+  key: 'throughLost' | 'waits' | 'key' | 'auto';
   icon: LucideIcon;
   warning?: boolean;
   text: string;
 }
 
 /**
- * A device's notes, at most two: the changes from it that wait for the user,
- * then what automatic syncs with it say (only while they are on here). Tries
- * that failed are told only while the device is `here`.
+ * A device's notes: that it came through a lost one, the changes from it that
+ * wait for the user, that it lacks the devices' new key, then what automatic
+ * syncs with it say (only while they are on here). Tries that failed are told
+ * only while the device is `here`.
  */
 function deviceNotes(t: TFunction, device: MyDevice, here: boolean): Note[] {
   const notes: Note[] = [];
+  if (device.learned?.throughLost) {
+    notes.push({
+      key: 'throughLost',
+      icon: ShieldAlert,
+      warning: true,
+      text: t('nearby.devices.throughLost'),
+    });
+  }
   if (device.waits) {
     const count = device.waits.changes + device.waits.conflicts;
     notes.push({
@@ -422,6 +447,17 @@ function deviceNotes(t: TFunction, device: MyDevice, here: boolean): Note[] {
       warning: true,
       text: t('nearby.devices.waits', { count }),
     });
+  }
+  if (device.keyNote) {
+    const old = device.keyNote === 'old';
+    const behind = here ? 'nearby.devices.keyBehindHere' : 'nearby.devices.keyBehind';
+    notes.push({
+      key: 'key',
+      icon: KeyRound,
+      text: t(old ? 'nearby.devices.keyOld' : behind),
+    });
+    // Its app needs updating: said already.
+    if (old && device.auto?.type === 'old') return notes;
   }
   const auto = device.auto;
   if (auto?.type === 'failing' && here) {

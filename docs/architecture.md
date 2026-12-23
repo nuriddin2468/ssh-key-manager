@@ -139,7 +139,10 @@ real `~/.ssh`. Its modules:
     computer with the public halves of its SSH keys (`own_devices::computer_keys`).
   - `own` tells whether two computers have the same vault (a proof bound to the
     session) and makes the names own devices announce themselves under, both from a
-    random key the vault keeps (`sshkm.own.key`).
+    random key the vault keeps (`sshkm.own.key`). `vault::own_devices::shared_key` renews it
+    once a device is lost and keeps the earlier ones for devices still on them;
+    `conversation::losses` tells the other devices of a loss, keeps the question for each
+    one's user, and hands the new key on, the same on computers and phones.
   - Large values (a vault file, a long manifest) go as their size and SHA-256, then
     in parts, so a message never passes 1 MiB.
   - `invite` is the QR code a computer shows to add a phone: making and strictly

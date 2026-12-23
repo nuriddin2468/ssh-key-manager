@@ -89,17 +89,17 @@ fn a_changed_list_reaches_the_others_and_having_none_is_told_too() {
     let mut mine = vault(&dir, "mine");
     let mut other = vault(&dir, "other");
     mine.add_own_device(&me.public(), "MacBook").unwrap();
-    other.merge_own_devices(&mine.device_records()).unwrap();
+    other.merge_as_sent(&mine.device_records()).unwrap();
 
     let one = ComputerKeys::new(vec![file(KEY, "id_ed25519")], false);
     assert!(mine.set_own_ssh_keys(&me, &one).unwrap());
-    assert!(other.merge_own_devices(&mine.device_records()).unwrap());
+    assert!(other.merge_as_sent(&mine.device_records()).unwrap());
     assert_eq!(other.own_devices()[0].ssh_keys, Some(one));
 
     // Within the same second, the later list still wins.
     let none = ComputerKeys::default();
     assert!(mine.set_own_ssh_keys(&me, &none).unwrap());
-    assert!(other.merge_own_devices(&mine.device_records()).unwrap());
+    assert!(other.merge_as_sent(&mine.device_records()).unwrap());
     assert_eq!(other.own_devices()[0].ssh_keys, Some(none));
 }
 
@@ -203,7 +203,7 @@ fn a_record_filled_to_the_limit_can_still_be_written_and_removed() {
         let filled = |name: &str| {
             let mut vault = vault(&dir, &format!("{name}{n}"));
             vault.add_own_device(&me.public(), "Desktop").unwrap();
-            assert!(vault.merge_own_devices(&full(field)).unwrap());
+            assert!(vault.merge_as_sent(&full(field)).unwrap());
             assert!(vault.is_own_device(&other.public()));
             vault
         };
@@ -219,7 +219,7 @@ fn a_record_filled_to_the_limit_can_still_be_written_and_removed() {
             // It goes to the others, and nothing brings the device back.
             assert_eq!(vault.device_records().len(), 2);
             check_records(&vault.device_records()).unwrap();
-            vault.merge_own_devices(&full(field)).unwrap();
+            vault.merge_as_sent(&full(field)).unwrap();
             assert!(vault.is_removed_device(&other.public()));
         }
         // Its own keys, and a new name for it.
@@ -266,7 +266,7 @@ fn a_record_full_of_keys_can_be_removed_too() {
         assert_eq!(full[0].record.len(), MAX_RECORD);
         for lost in [false, true] {
             let mut mine = vault(&dir, &format!("{}-{lost}", kind.unwrap_or("computer")));
-            assert!(mine.merge_own_devices(&full).unwrap());
+            assert!(mine.merge_as_sent(&full).unwrap());
             assert!(mine.own_devices()[0].ssh_key.is_some());
             // Renamed, then gone.
             mine.add_own_device(&other.public(), "MacBook at work")
@@ -277,7 +277,7 @@ fn a_record_full_of_keys_can_be_removed_too() {
                 assert!(mine.remove_own_device(&key).unwrap());
             }
             assert!(mine.is_removed_device(&other.public()));
-            mine.merge_own_devices(&full).unwrap();
+            mine.merge_as_sent(&full).unwrap();
             assert!(mine.is_removed_device(&other.public()));
         }
     }
@@ -310,7 +310,7 @@ fn a_record_that_grows_when_written_is_not_taken() {
         ),
     };
     assert!(grows.record.len() <= MAX_RECORD);
-    mine.merge_own_devices(&[grows]).unwrap();
+    mine.merge_as_sent(&[grows]).unwrap();
     assert!(mine.is_own_device(&other.public()));
 }
 
@@ -367,7 +367,7 @@ fn an_entry_that_isnt_a_key_is_skipped_and_the_record_still_taken() {
         check_records(&records).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let mut other = vault(&dir, "other");
-        other.merge_own_devices(&records).unwrap();
+        other.merge_as_sent(&records).unwrap();
         // It travels on as it came.
         assert_eq!(record(&other, &me), stored);
         other.own_devices()[0].ssh_keys.clone()
@@ -429,7 +429,7 @@ fn a_removed_or_lost_computer_keeps_its_keys_in_its_tombstone() {
     );
     assert_eq!(mine.mark_lost(&key).unwrap(), None);
 
-    other.merge_own_devices(&mine.device_records()).unwrap();
+    other.merge_as_sent(&mine.device_records()).unwrap();
     assert_eq!(other.lost_devices(), [lost]);
     assert_eq!(other.own_devices().len(), 1);
 }

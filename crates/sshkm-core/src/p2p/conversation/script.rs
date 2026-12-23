@@ -13,25 +13,27 @@ use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use super::losses::{Here, LossQuestion};
+use super::store;
 use super::sync::{
     RiskyChange, RiskyVariables, SyncDecisions, SyncLocal, SyncState, SyncWrite, Wrote,
 };
 use super::{
-    Device, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, User, VaultItems,
-    conversation, conversation_after,
+    Device, Heard, PairingFailure, PairingPhase, Purpose, Stored, SyncStore, Told, User, VaultHere,
+    VaultItems, conversation, conversation_after,
 };
 use crate::config::SshConfig;
 use crate::known_hosts::KnownHosts;
 use crate::p2p::connection::{Connection, pipe};
 use crate::p2p::own::OwnKey;
-use crate::p2p::protocol::{EntrySync, Intent, Item, ItemSummary, SecretText, VaultState};
+use crate::p2p::protocol::{EntrySync, Intent, Item, ItemSummary, SecretText};
 use crate::p2p::{Identity, PeerKey, accept, accept_own, connect, connect_own};
 use crate::sync::Hasher;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use crate::vault::{ContactRecord, DeviceRecord};
+use crate::vault::{ContactRecord, DeviceRecord, KeyTold};
 
 /// The vault a script has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +159,13 @@ pub struct Script {
     pub record_copies: Mutex<BTreeMap<String, Vec<u8>>>,
     /// Server keys undone here.
     pub undone_keys: Vec<crate::sync::host_keys::ServerKey>,
+    /// This side's own key and data folder, for one that tells losses and
+    /// renews the key with its real vault, as the apps do.
+    pub here: Option<(PeerKey, PathBuf)>,
+    /// The questions it asked its user.
+    pub asked_lost: Mutex<Vec<LossQuestion>>,
+    /// Its vault is in a shared folder.
+    pub shared_folder: bool,
 }
 
 impl Script {
@@ -221,7 +230,19 @@ impl Script {
             records: Mutex::default(),
             record_copies: Mutex::default(),
             undone_keys: Vec::new(),
+            here: None,
+            asked_lost: Mutex::default(),
+            shared_folder: false,
         }
+    }
+
+    /// What this side does about losses, when it does.
+    pub fn losses_here(&self) -> Option<Here<'_>> {
+        self.here.as_ref().map(|(me, data_dir)| Here {
+            data_dir,
+            me: *me,
+            renews: !self.shared_folder,
+        })
     }
 
     /// A computer with a real vault (the key own devices share, and a
@@ -294,14 +315,17 @@ impl Script {
         self.config.lock().unwrap().to_string()
     }
 
-    /// The key of the vault: one per secret, as if each vault had made its
-    /// own.
-    pub fn own_key(&self) -> Option<OwnKey> {
+    /// The keys of the vault: the real one's for a side that renews them;
+    /// otherwise one per secret, as if each vault had made its own.
+    pub fn own_keys(&self) -> Vec<OwnKey> {
+        if self.here.is_some() {
+            return self.real_vault().own_keys();
+        }
         match self.vault {
             Vault::Open(secret) if !secret.is_empty() => {
-                Some(OwnKey::from_seed(&Sha256::digest(secret).into()))
+                vec![OwnKey::from_seed(&Sha256::digest(secret).into())]
             }
-            _ => None,
+            _ => Vec::new(),
         }
     }
 }
@@ -402,26 +426,19 @@ impl Device for Script {
         })
     }
 
-    fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
+    fn vault(&self) -> Option<VaultHere> {
         match self.vault {
             Vault::Unknown => None,
-            Vault::Missing => Some(VaultState::Missing),
-            Vault::Locked => Some(VaultState::Locked),
-            Vault::Open(_) => Some(VaultState::Open {
-                proof: self
-                    .own_key()
-                    .map(|key| key.proof(hash, initiator))
-                    .unwrap_or_default(),
-            }),
+            Vault::Missing => Some(VaultHere::Missing),
+            Vault::Locked => Some(VaultHere::Locked),
+            Vault::Open(_) => Some(VaultHere::Open(self.own_keys())),
         }
     }
 
-    fn same_vault(&self, hash: &[u8], initiator: bool, proof: &str) -> bool {
-        self.own_key()
-            .is_some_and(|key| key.verify(hash, initiator, proof))
-    }
-
-    fn is_own(&self, _: PeerKey) -> bool {
+    fn is_own(&self, peer: PeerKey) -> bool {
+        if self.here.is_some() {
+            return self.real_vault().is_own_device(&peer);
+        }
         self.own_peer
     }
 
@@ -460,6 +477,7 @@ impl Device for Script {
 
     fn take_vault(
         &self,
+        _: PeerKey,
         file: Zeroizing<Vec<u8>>,
         secret: SecretText,
     ) -> Result<(), PairingFailure> {
@@ -485,14 +503,17 @@ impl Device for Script {
 }
 
 impl SyncStore for Script {
-    fn sync_load(&self, _: PeerKey) -> Result<SyncLocal, PairingFailure> {
+    fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         // As a state kept per device with serde: without the deletions made
         // without asking, which `unasked` gives, and what syncs wrote
         // without the user, which `unattended` gives.
-        let state = SyncState {
-            unasked: Vec::new(),
-            unattended: Vec::new(),
-            ..self.sync_state.lock().unwrap().clone()
+        let state = match &self.here {
+            Some((_, data_dir)) => store::load(data_dir, &peer),
+            None => SyncState {
+                unasked: Vec::new(),
+                unattended: Vec::new(),
+                ..self.sync_state.lock().unwrap().clone()
+            },
         };
         // A sync of its own, as a conversation's slot in the app: no copy
         // of the other side's yet.
@@ -500,7 +521,10 @@ impl SyncStore for Script {
         Ok(SyncLocal {
             config: self.config.lock().unwrap().clone(),
             known: self.known.lock().unwrap().clone(),
-            devices: self.device_records.clone(),
+            devices: match self.here {
+                Some(_) => self.real_vault().device_records(),
+                None => self.device_records.clone(),
+            },
             projects: self.projects.lock().unwrap().clone(),
             contacts: self.contact_records.lock().unwrap().clone(),
             state,
@@ -510,7 +534,7 @@ impl SyncStore for Script {
 
     fn sync_write(
         &self,
-        _: PeerKey,
+        peer: PeerKey,
         write: &SyncWrite,
         done: &mut Wrote,
     ) -> Result<(), PairingFailure> {
@@ -528,6 +552,10 @@ impl SyncStore for Script {
         if self.records_fail {
             return Err(PairingFailure::NotSaved);
         }
+        if let Some(here) = self.losses_here() {
+            here.merge(&mut self.real_vault(), (&peer, "peer"), &write.devices)
+                .map_err(|_| PairingFailure::NotSaved)?;
+        }
         self.devices.lock().unwrap().clone_from(&write.devices);
         self.projects.lock().unwrap().clone_from(&write.projects);
         self.contact_records
@@ -537,7 +565,10 @@ impl SyncStore for Script {
         Ok(())
     }
 
-    fn sync_keep(&self, _: PeerKey, state: &SyncState) -> Result<(), PairingFailure> {
+    fn sync_keep(&self, peer: PeerKey, state: &SyncState) -> Result<(), PairingFailure> {
+        if let Some((_, data_dir)) = &self.here {
+            return store::save(data_dir, &peer, state).map_err(|_| PairingFailure::NotSaved);
+        }
         // As a state kept with serde: without the deletions made without
         // asking, which only `sync_unasked` keeps.
         let mut kept = self.sync_state.lock().unwrap();
@@ -642,17 +673,55 @@ impl SyncStore for Script {
             .collect()
     }
 
-    fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
+    fn losses(&self) -> Result<Told, PairingFailure> {
+        Ok(self
+            .losses_here()
+            .map(|here| here.told(&self.real_vault()))
+            .unwrap_or_default())
+    }
+
+    fn hear_losses(&self, peer: PeerKey, told: &Told) -> Result<Heard, PairingFailure> {
+        let Some(here) = self.losses_here() else {
+            return Ok(Heard::default());
+        };
+        let hearing = here
+            .hear(&mut self.real_vault(), &peer, told)
+            .map_err(|_| PairingFailure::NotSaved)?;
+        self.asked_lost.lock().unwrap().extend(hearing.asked);
+        Ok(hearing.heard)
+    }
+
+    fn give_own_key(
+        &self,
+        peer: PeerKey,
+        name: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        let here = self.losses_here().ok_or(PairingFailure::Broken)?;
+        here.give(&self.real_vault(), &peer, name)
+            .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_own_key(
+        &self,
+        peer: PeerKey,
+        told: &KeyTold,
+        seed: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        let here = self.losses_here().ok_or(PairingFailure::Broken)?;
+        here.take(&mut self.real_vault(), &peer, told, seed)
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn vault_items(&self, pairs: &Pairs, shared: &Hasher) -> Result<VaultItems, PairingFailure> {
         // After the other side's copy was opened: the items once the sync
         // applied it, not those for the manifest.
         if self.hangs_up && self.peer_vault.lock().unwrap().is_some() {
             return Err(PairingFailure::Broken);
         }
         let vault = self.real_vault();
-        let shared = Hasher::new(vault.own_key().ok_or(PairingFailure::NotOwn)?.digest_key());
         Ok(VaultItems {
             snapshots: vault.sync_items(pairs, &self.vault_hasher()),
-            digests: digests(&vault.sync_items(pairs, &shared)),
+            digests: digests(&vault.sync_items(pairs, shared)),
         })
     }
 }
@@ -692,17 +761,19 @@ pub fn talk_on<C: Connection + Send + 'static>(
     purpose: Purpose<'_>,
 ) -> ((PairingPhase, Script), (PairingPhase, Script)) {
     let own = own_session_key(&left, &right, &purpose);
+    let (under_own, right_device) = (own.is_some(), right_key.public());
     let other = thread::spawn(move || {
         let stream = theirs;
-        let mut session = match own {
-            Some(key) => accept_own(stream, &right_key, &key).unwrap(),
-            None => accept(stream, &right_key).unwrap(),
+        let mut session = if under_own {
+            accept_own(stream, &right_key, &right.own_keys()).unwrap()
+        } else {
+            accept(stream, &right_key).unwrap()
         };
         let hello = session.recv().ok();
         (conversation_after(&mut session, &right, None, hello), right)
     });
     let mut session = match own {
-        Some(key) => connect_own(stream, &left_key, &key).unwrap(),
+        Some(key) => connect_own(stream, &left_key, &key, right_device).unwrap(),
         None => connect(stream, &left_key).unwrap(),
     };
     let mine = (conversation(&mut session, &left, Some(purpose)), left);
@@ -711,17 +782,17 @@ pub fn talk_on<C: Connection + Send + 'static>(
 }
 
 /// The key both sides mix into the handshake of a sync, as own devices do,
-/// when both have the same vault: a sync with any other side opens without
-/// one, so it can fail in the conversation instead.
-fn own_session_key(left: &Script, right: &Script, purpose: &Purpose<'_>) -> Option<[u8; 32]> {
+/// when both have the same vault: the latest of the left side's that the
+/// right one has. A sync with any other side opens without one, so it can
+/// fail in the conversation instead.
+fn own_session_key(left: &Script, right: &Script, purpose: &Purpose<'_>) -> Option<OwnKey> {
     if !matches!(purpose, Purpose::Sync | Purpose::AutoSync) {
         return None;
     }
-    let (left, right) = (
-        left.own_key()?.session_key(),
-        right.own_key()?.session_key(),
-    );
-    (*left == *right).then_some(*left)
+    let theirs: Vec<String> = right.own_keys().iter().map(OwnKey::name).collect();
+    left.own_keys()
+        .into_iter()
+        .find(|key| theirs.contains(&key.name()))
 }
 
 /// Whether `talk` ran a sync between `left` and `right` over the handshake

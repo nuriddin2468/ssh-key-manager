@@ -3,6 +3,8 @@ import type { AutoNote } from "./AutoNote";
 import type { ComputerKeys } from "./ComputerKeys";
 import type { DeviceSshKey } from "./DeviceSshKey";
 import type { DeviceWaits } from "./DeviceWaits";
+import type { KeyNote } from "./KeyNote";
+import type { Learned } from "./Learned";
 import type { PhoneKeyState } from "./PhoneKeyState";
 
 /**
@@ -30,10 +32,15 @@ lastSync: string | null,
  */
 reachable: boolean, 
 /**
- * The device a sync with which made it one of the user's on this
- * computer, by its name then; `None` when it was added here.
+ * How a sync made it one of the user's on this computer; `None` when
+ * it was added here.
  */
-learnedFrom: string | null, 
+learned: Learned | null, 
+/**
+ * Why it isn't on the key the user's devices share since one was
+ * marked lost.
+ */
+keyNote: KeyNote | null, 
 /**
  * Its SSH key, as its record carries it (a phone writes its own).
  */

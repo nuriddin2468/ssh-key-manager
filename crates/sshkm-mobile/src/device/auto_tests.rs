@@ -23,6 +23,7 @@ fn found(pair: &Pair) -> FoundDevice {
     FoundDevice {
         key: pair.computer.key(),
         addresses: Vec::new(),
+        under: None,
     }
 }
 
@@ -232,8 +233,9 @@ fn computer_calls(pair: &Pair, goal: Goal, ui: &Arc<SyncUser>) -> SyncEnd {
         &home,
         &phone_ui,
     );
-    let key = pair.computer.session_key().unwrap();
-    let session = connect_own(caller, &pair.computer.identity, &key).unwrap();
+    let key = pair.computer.own_keys().swap_remove(0);
+    let phone = pair.phone.identity.public();
+    let session = connect_own(caller, &pair.computer.identity, &key, phone).unwrap();
     let end = pair
         .computer
         .synced(session, Arc::new(SyncUser::default()), goal);
@@ -396,7 +398,7 @@ fn an_automatic_sync_the_app_calls_off_holds_nothing_against_the_other() {
 
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let at = listener.local_addr().unwrap();
-    let key = pair.computer.session_key().unwrap();
+    let keys = pair.computer.own_keys();
     let peer = computer_key(&pair);
     let nobody: Arc<dyn SyncUi> = Arc::new(SyncUser::default());
     // The app calls it off (a lock, the app leaving the screen, the
@@ -407,7 +409,7 @@ fn an_automatic_sync_the_app_calls_off_holds_nothing_against_the_other() {
             let computer = scope.spawn(|| {
                 let (mut stream, _) = listener.accept().unwrap();
                 if talking {
-                    let mut session = accept_own(stream, &pair.computer.identity, &key).unwrap();
+                    let mut session = accept_own(stream, &pair.computer.identity, &keys).unwrap();
                     // The phone's `Hello`, then the hang-up.
                     let _: Result<Message, _> = session.recv();
                     let _: Result<Message, _> = session.recv();
@@ -415,7 +417,10 @@ fn an_automatic_sync_the_app_calls_off_holds_nothing_against_the_other() {
                     let _ = stream.read_to_end(&mut Vec::new());
                 }
             });
-            let phone = scope.spawn(|| pair.phone.sync_at(&[at], Some(peer), &nobody, Goal::Auto));
+            let phone = scope.spawn(|| {
+                pair.phone
+                    .sync_at(&[at], Some(peer), None, &nobody, Goal::Auto)
+            });
             let begun = || {
                 if talking {
                     crate::vault::lock(&pair.phone.current).is_some()
@@ -449,7 +454,7 @@ fn an_automatic_sync_the_app_stopped_as_it_began_dials_nobody() {
     let ui: Arc<dyn SyncUi> = user;
     let end = pair
         .phone
-        .sync_at(&[at], Some(computer_key(&pair)), &ui, Goal::Auto);
+        .sync_at(&[at], Some(computer_key(&pair)), None, &ui, Goal::Auto);
     // Asked once it has the turn, the app no longer takes it: nobody is
     // dialled, and nothing is held against the computer.
     assert_eq!(failed(&end), Failure::Cancelled);

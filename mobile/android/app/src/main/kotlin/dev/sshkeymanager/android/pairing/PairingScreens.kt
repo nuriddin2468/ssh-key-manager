@@ -63,31 +63,12 @@ import dev.sshkeymanager.android.core.Step
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.ui.AppSnackbarHost
 import dev.sshkeymanager.android.ui.components.AppTile
+import dev.sshkeymanager.android.ui.components.ConfirmFields
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.SecondaryButton
+import dev.sshkeymanager.android.ui.components.UserConfirm
 import java.util.concurrent.Executors
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import dev.sshkeymanager.android.biometric.FingerprintException
-import dev.sshkeymanager.android.biometric.PromptException
-import dev.sshkeymanager.android.biometric.PromptText
-import kotlinx.coroutines.launch
-
-/**
- * How this user confirms giving the vault to a new computer: with the
- * fingerprint, if fingerprint unlock is on (`withFingerprint` shows the
- * prompt with `text` and hands the key Keystore released to `use`), or the
- * master password.
- */
-class GiveConfirm(
-    val fingerprint: Boolean,
-    val withFingerprint: suspend (text: PromptText, use: (slotId: String, key: ByteArray) -> Unit) -> Unit,
-)
 
 /**
  * Adding this phone to the user's devices: the first screen of a phone
@@ -103,7 +84,7 @@ fun PairingFlow(
     debugCard: (@Composable () -> Unit)?,
     again: Boolean = false,
     onLeave: (() -> Unit)? = null,
-    give: GiveConfirm? = null,
+    give: UserConfirm? = null,
     onGiven: (computer: String, key: String) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -127,7 +108,7 @@ fun PairingFlow(
                 is PairingState.Working ->
                     Working(current, giving = give != null, onAnswer = viewModel::codesMatch, onCancel = viewModel::cancel)
                 is PairingState.Authorize ->
-                    Authorize(current, give ?: GiveConfirm(false) { _, _ -> }, viewModel)
+                    Authorize(current, give ?: UserConfirm(false) { _, _ -> }, viewModel)
                 is PairingState.Given ->
                     Ended(stringResource(R.string.give_done_title, current.computer), ok = true, body = stringResource(R.string.give_done_body)) {
                         viewModel.done()
@@ -178,54 +159,15 @@ private fun GiveIntro(onScan: () -> Unit, onLeave: (() -> Unit)?) {
  * which the core checks; a plain yes doesn't count.
  */
 @Composable
-private fun Authorize(state: PairingState.Authorize, give: GiveConfirm, viewModel: PairingViewModel) {
-    val scope = rememberCoroutineScope()
-    var password by remember { mutableStateOf("") }
-    var promptFailed by remember { mutableStateOf(false) }
-    val prompt = givePromptText(state.computer)
+private fun Authorize(state: PairingState.Authorize, give: UserConfirm, viewModel: PairingViewModel) {
     Heading(stringResource(R.string.give_confirm_title, state.computer), stringResource(R.string.give_confirm_body, state.computer))
-    if (state.wrong || promptFailed) {
-        Text(
-            stringResource(if (state.wrong) R.string.give_confirm_wrong else R.string.give_confirm_prompt_failed),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
-    if (give.fingerprint) {
-        Button(
-            onClick = {
-                promptFailed = false
-                scope.launch {
-                    try {
-                        give.withFingerprint(prompt) { slotId, key -> viewModel.giveWithKey(slotId, key) }
-                    } catch (_: PromptException) {
-                        promptFailed = true
-                    } catch (_: FingerprintException) {
-                        promptFailed = true
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(stringResource(R.string.give_confirm_fingerprint)) }
-    }
-    OutlinedTextField(
-        value = password,
-        onValueChange = { password = it },
-        label = { Text(stringResource(R.string.give_confirm_master)) },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
+    ConfirmFields(
+        confirm = give,
+        title = stringResource(R.string.give_prompt_title, state.computer),
+        error = if (state.wrong) stringResource(R.string.confirm_wrong) else null,
+        onKey = viewModel::giveWithKey,
+        onPassword = viewModel::giveWithPassword,
     )
-    OutlinedButton(
-        onClick = {
-            viewModel.giveWithPassword(password)
-            password = ""
-        },
-        enabled = password.isNotEmpty(),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) { Text(stringResource(R.string.give_confirm_with_master)) }
     SecondaryButton(stringResource(R.string.give_confirm_dont), onClick = viewModel::cancel)
 }
 
@@ -468,15 +410,6 @@ private fun Ended(text: String, ok: Boolean, body: String? = null, onDone: () ->
     }
 }
 
-/** What the fingerprint prompt says when it confirms giving the vault to `computer`. */
-@Composable
-private fun givePromptText(computer: String) =
-    PromptText(
-        title = stringResource(R.string.give_prompt_title, computer),
-        subtitle = null,
-        cancel = stringResource(R.string.give_prompt_cancel),
-    )
-
 /** What to tell the user about why adding the phone didn't go through. */
 @StringRes
 fun failureText(reason: Failure): Int =
@@ -492,7 +425,8 @@ fun failureText(reason: Failure): Int =
         Failure.TIMED_OUT -> R.string.pair_failure_timed_out
         Failure.VAULT_LOCKED -> R.string.pair_failure_vault_locked
         Failure.VERSION, Failure.UNSUPPORTED -> R.string.pair_failure_version
-        Failure.BROKEN -> R.string.pair_failure_broken
+        // A question about a lost device ends a sync, never this.
+        Failure.BROKEN, Failure.LOSS_ASKED, Failure.PEER_LOSS_ASKED -> R.string.pair_failure_broken
         Failure.NOT_SAVED -> R.string.pair_failure_not_saved
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.pair_failure_not_own

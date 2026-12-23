@@ -699,7 +699,9 @@ fn a_shared_vault_says_what_it_holds() {
         describe_shared(&file, &secret).unwrap(),
         SharedContents {
             logins: 2,
-            servers: 1
+            servers: 1,
+            devices: Vec::new(),
+            own_key: None,
         }
     );
     assert!(describe_shared(&file, &s("another secret")).is_err());

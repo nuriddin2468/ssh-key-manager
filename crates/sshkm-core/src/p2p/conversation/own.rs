@@ -25,8 +25,9 @@
 
 use std::time::Instant;
 
+use super::sync::{OnKey, SyncState};
 use super::transfer::STEP_TIMEOUT;
-use super::{ANSWER_TIMEOUT, POLL, PairingFailure, PairingPhase, Side, broken};
+use super::{ANSWER_TIMEOUT, POLL, PairingFailure, PairingPhase, Side, VaultHere, broken};
 use crate::SecretString;
 use crate::p2p::connection::Connection;
 use crate::p2p::protocol::SecretText;
@@ -94,7 +95,9 @@ fn give(
     let _ = session.stream().set_read_timeout(Some(wait));
     match session.recv().map_err(broken)? {
         Message::Received { saved: true } => {
-            if !joins {
+            if joins {
+                note_key(side, peer);
+            } else {
                 side.add_device(peer, name)?;
             }
             Ok(PairingPhase::Added { vault: joins })
@@ -102,6 +105,24 @@ fn give(
         Message::Received { saved: false } => Err(PairingFailure::NotSaved),
         Message::Confirm { matched: false } => Err(PairingFailure::PeerDeclined),
         _ => Err(PairingFailure::Broken),
+    }
+}
+
+/// Notes that `peer` got this side's vault, and with it the key own devices
+/// share now, as far as it can: until their first sync it would look like
+/// one that missed the key.
+fn note_key(side: &impl Side, peer: PeerKey) {
+    let Some(VaultHere::Open(keys)) = side.vault() else {
+        return;
+    };
+    if let Some(key) = keys.first()
+        && let Ok(local) = side.sync_load(peer)
+    {
+        let state = SyncState {
+            own_key: Some(OnKey::new(key.name())),
+            ..local.state
+        };
+        let _ = side.sync_keep(peer, &state);
     }
 }
 
@@ -178,7 +199,7 @@ fn take(
             return Err(PairingFailure::Broken);
         };
         moved(&file, &key)
-            .and_then(|()| side.take_vault(file, key))
+            .and_then(|()| side.take_vault(peer, file, key))
             .map(|()| PairingPhase::SetMaster)
     } else {
         side.add_device(peer, name)

@@ -2,10 +2,12 @@ package dev.sshkeymanager.android.devices
 
 import dev.sshkeymanager.android.core.AutoNext
 import dev.sshkeymanager.android.core.Counts
+import dev.sshkeymanager.android.core.DeviceKnown
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncUi
@@ -92,6 +94,10 @@ class AutoSyncTest {
             return sync(device)
         }
 
+        var questions: List<LossQuestion> = emptyList()
+
+        override fun lossQuestions() = questions
+
         override fun reachable(reachable: Boolean) {
             told += "reachable=$reachable"
         }
@@ -127,7 +133,7 @@ class AutoSyncTest {
             onChange = null
         }
 
-        override fun announce(name: String, port: Int, onResult: (Boolean) -> Unit) = Unit
+        override fun announce(names: List<String>, port: Int, onResult: (Boolean) -> Unit) = Unit
 
         override fun withdraw() = Unit
     }
@@ -573,5 +579,38 @@ class AutoSyncTest {
             world.auto.heard(SyncEnd.Failed("MacBook Pro", Failure.PEER_LEFT))
             runCurrent()
             assertEquals(1, ended.size)
+        }
+
+    @Test
+    fun a_question_about_a_lost_device_is_told_of_once_until_the_vault_locks() =
+        test {
+            val world = World(this)
+            fun known(key: String, name: String) = DeviceKnown(key, name, null, false, "2026-12-01T10:00:00Z", null)
+            val (mac, laptop, pc) = Triple(known("mac", "MacBook Pro"), known("laptop", "Laptop"), known("pc", "ThinkPad"))
+            world.core.questions = listOf(LossQuestion(device = laptop, by = mac))
+            world.core.sync = { SyncEnd.Failed("Laptop", Failure.LOSS_ASKED) }
+            world.open()
+            // The sync was with the one said to be lost: it isn't the one that says so.
+            world.browse.find("laptop")
+            assertEquals(listOf(AutoNotice.Asks("MacBook Pro", "Laptop")), world.notices.toList())
+            // An automatic sync with the other ends on the same question: said already.
+            world.auto.heard(SyncEnd.Failed("MacBook Pro", Failure.LOSS_ASKED))
+            // One that asks there, or fails, says nothing here.
+            world.auto.heard(SyncEnd.Failed("ThinkPad", Failure.PEER_LOSS_ASKED))
+            world.auto.heard(SyncEnd.Failed("ThinkPad", Failure.TIMED_OUT))
+            assertEquals(1, world.notices.size)
+            world.auto.locked()
+            world.auto.unlocked()
+            world.auto.heard(SyncEnd.Failed("MacBook Pro", Failure.LOSS_ASKED))
+            assertEquals(2, world.notices.size)
+            // Another question is told of at once.
+            world.core.questions += LossQuestion(device = pc, by = mac)
+            world.auto.heard(SyncEnd.Failed("ThinkPad", Failure.LOSS_ASKED))
+            assertEquals(AutoNotice.Asks("MacBook Pro", "ThinkPad"), world.notices.last())
+            assertEquals(3, world.notices.size)
+            // Answered, then marked lost there once more: a new question.
+            world.auto.answered(setOf("pc", "mac"))
+            world.auto.heard(SyncEnd.Failed("ThinkPad", Failure.LOSS_ASKED))
+            assertEquals(4, world.notices.size)
         }
 }

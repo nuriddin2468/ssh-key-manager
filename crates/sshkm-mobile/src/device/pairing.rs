@@ -171,7 +171,7 @@ impl PhoneDevice {
             };
         };
         // Only one of the user's devices gives the vault, with it open.
-        if self.session_key().is_none() {
+        if !self.keyed() {
             return PairingEnd::Failed {
                 reason: self.unkeyed(),
             };

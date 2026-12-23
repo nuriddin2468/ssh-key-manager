@@ -36,8 +36,8 @@ use time::format_description::well_known::Rfc3339;
 use zeroize::Zeroizing;
 
 use super::{
-    ConversationKind, HANDSHAKE_TIMEOUT, Nearby, Port, Role, VISIBLE_FOR, from_local_network,
-    handshake_within, local_ip,
+    ConversationKind, HANDSHAKE_TIMEOUT, Mixed, Nearby, Port, Role, VISIBLE_FOR,
+    from_local_network, handshake_within, local_ip,
 };
 use crate::error::{AppError, AppResult};
 
@@ -319,7 +319,7 @@ impl Nearby {
                 stream,
                 &identity,
                 &role(kind),
-                Some(&key),
+                Mixed::Code(&key),
                 HANDSHAKE_TIMEOUT,
                 |_| Ok(()),
             );

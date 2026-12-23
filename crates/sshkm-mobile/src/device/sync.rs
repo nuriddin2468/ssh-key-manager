@@ -7,29 +7,31 @@
 //!   only addresses on the local network kept.
 //! - **Being found.** While the app's Devices screen is open, the phone
 //!   listens ([`PhoneDevice::listen`]) and the app announces it under its
-//!   presence name for the current ten minutes
-//!   ([`PhoneDevice::presence_name`]). On that port only a sync is taken,
-//!   only from one of the user's devices: the handshake needs the key own
+//!   presence name for the current ten minutes, and under one more for each
+//!   earlier key one of the user's devices is still on
+//!   ([`PhoneDevice::presence_names`]). On that port only a sync is taken,
+//!   only from one of the user's devices: the handshake needs a key own
 //!   devices share, and anyone else fails it before the phone says anything.
 //! - **The sync.** When the phone connects, its user decides on what needs
 //!   them ([`SyncUi::decide`]); when a computer connects, the computer's
 //!   user decides and the phone puts off its own risky changes and mass
 //!   deletions, as a computer does.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use sshkm_core::p2p::conversation::losses::{self, came_through};
 use sshkm_core::p2p::conversation::{
     IO_TIMEOUT, PairingFailure, PairingPhase, Purpose, Review, SyncDecisions, SyncSummary,
     VaultOff, conversation, conversation_after, says_auto, store,
 };
 use sshkm_core::p2p::deadline::Deadline;
 use sshkm_core::p2p::net::on_local_network;
-use sshkm_core::p2p::own::window;
+use sshkm_core::p2p::own::{OwnKey, window};
 use sshkm_core::p2p::{PeerKey, Session, accept_own, connect_own};
 use sshkm_core::vault::sync::{ChangeOp, ItemKind, Party, PeerVault, VaultChange, VaultConflict};
 use sshkm_core::vault::{DeviceKind, envs::files::CloudService};
@@ -37,7 +39,7 @@ use sshkm_core::{ErrorCode, ExposeSecret};
 
 use super::auto::{AutoNote, DeviceWaits};
 use super::side::PhoneSide;
-use super::{Failure, LocalNetwork, PhoneDevice, failed};
+use super::{Failure, KeyNote, LocalNetwork, PhoneDevice, failed};
 use crate::CoreError;
 use crate::vault::lock;
 
@@ -86,6 +88,14 @@ pub struct MyDevice {
     /// What automatic syncs with it say, while they are on here.
     #[uniffi(default = None)]
     pub auto: Option<AutoNote>,
+    /// A sync brought it from a device marked lost since, and the user
+    /// didn't say that it is theirs ([`PhoneDevice::are_mine`]).
+    #[uniffi(default = false)]
+    pub through_lost: bool,
+    /// Why it isn't on the key the user's devices share since one was
+    /// marked lost.
+    #[uniffi(default = None)]
+    pub key_note: Option<KeyNote>,
 }
 
 /// What a sync is for: the user's, or an automatic one nobody started.
@@ -112,6 +122,10 @@ pub struct FoundDevice {
     pub key: String,
     /// `ip:port`, on the local network.
     pub addresses: Vec<String>,
+    /// The key it is announced under, by the name the user's devices call
+    /// it: the latest of those this phone has.
+    #[uniffi(default = None)]
+    pub under: Option<String>,
 }
 
 /// What an item of the vault is.
@@ -363,14 +377,17 @@ pub trait SyncUi: Send + Sync {
 /// The sync going on: the computer's copy of the vault and the review, for
 /// the values of a conflict the user asks to see.
 pub(crate) struct Current {
+    /// The other device.
+    pub(super) peer: PeerKey,
     pub(crate) peer_vault: Option<Arc<PeerVault>>,
     pub(crate) review: Option<Review>,
     values_shown: u32,
 }
 
 impl Current {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(peer: PeerKey) -> Self {
         Self {
+            peer,
             peer_vault: None,
             review: None,
             values_shown: 0,
@@ -410,8 +427,15 @@ impl PhoneDevice {
     )]
     pub fn my_devices(&self, here: Vec<String>) -> Result<Vec<MyDevice>, CoreError> {
         let me = self.key();
-        let devices = self.vault.read(|vault| Ok(vault.own_devices()))?;
-        let learned = store::learned(&self.folder);
+        let (devices, lost, shared) = self.vault.read(|vault| {
+            let lost: BTreeSet<String> = vault
+                .lost_devices()
+                .into_iter()
+                .map(|device| device.key)
+                .collect();
+            Ok((vault.own_devices(), lost, vault.own_key_told()))
+        })?;
+        let known = store::known(&self.folder, &devices);
         Ok(devices
             .into_iter()
             .map(|device| {
@@ -431,7 +455,11 @@ impl PhoneDevice {
                 MyDevice {
                     this,
                     phone: device.kind == DeviceKind::Phone,
-                    learned_from: learned.get(&device.key).map(|l| l.from.clone()),
+                    learned_from: known.get(&device.key).and_then(|known| known.from.clone()),
+                    through_lost: !this && came_through(&known, &lost, &device.key),
+                    key_note: losses::KeyNote::of(shared.as_ref(), state.own_key.as_ref())
+                        .filter(|_| !this)
+                        .map(KeyNote::from),
                     last_sync: state.synced,
                     waits,
                     auto,
@@ -444,25 +472,28 @@ impl PhoneDevice {
             .collect())
     }
 
-    /// The name this phone announces itself under for the current ten
-    /// minutes; `None` when it isn't one of the user's devices with another
-    /// to sync with, or the vault is locked.
-    pub fn presence_name(&self) -> Option<String> {
+    /// The names this phone announces itself under for the current ten
+    /// minutes, all for its one port: under the key the user's devices share
+    /// now, first, and under each earlier one a device of theirs is still
+    /// on. None when it isn't one of the user's devices with another to sync
+    /// with, or the vault is locked.
+    pub fn presence_names(&self) -> Vec<String> {
         let me = self.identity.public();
         self.vault
             .read(|vault| {
-                let others = vault
-                    .own_devices()
-                    .iter()
-                    .filter(|device| device.key != me.to_string())
-                    .count();
+                let devices = vault.own_devices();
+                let on = store::keys_on(&self.folder, &devices, &me);
+                if !vault.is_own_device(&me) || on.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let now = window(now());
                 Ok(vault
-                    .own_key()
-                    .filter(|_| vault.is_own_device(&me) && others > 0)
-                    .map(|key| key.presence_name(&me, window(now()))))
+                    .own_keys_for(&on)
+                    .iter()
+                    .map(|key| key.presence_name(&me, now))
+                    .collect())
             })
-            .ok()
-            .flatten()
+            .unwrap_or_default()
     }
 
     /// Which of `services` are the user's devices, with their addresses on
@@ -477,28 +508,43 @@ impl PhoneDevice {
         networks: Vec<LocalNetwork>,
     ) -> Vec<FoundDevice> {
         let me = self.identity.public();
-        let Ok((Some(key), devices)) = self.vault.read(|vault| {
+        let Ok((keys, devices)) = self.vault.read(|vault| {
             let devices: Vec<PeerKey> = vault
                 .own_devices()
                 .iter()
                 .filter_map(|device| PeerKey::from_base64(&device.key).ok())
                 .filter(|key| *key != me)
                 .collect();
-            Ok((vault.own_key(), devices))
+            Ok((vault.own_keys(), devices))
         }) else {
             return Vec::new();
         };
         let subnets = subnets(&networks);
         let now = window(now());
-        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        // By device: the latest key it is announced under, by its place
+        // among this phone's, and its addresses there.
+        let mut found: BTreeMap<String, (usize, Vec<String>)> = BTreeMap::new();
         for service in &services {
             if service.version.as_deref() != Some(OWN_VERSION) {
                 continue;
             }
-            let Some(device) = key.recognize(&service.name, &devices, now) else {
+            let Some((rank, device)) = keys
+                .iter()
+                .enumerate()
+                .find_map(|(rank, key)| Some((rank, key.recognize(&service.name, &devices, now)?)))
+            else {
                 continue;
             };
-            let addresses = found.entry(device.to_string()).or_default();
+            let (best, addresses) = found
+                .entry(device.to_string())
+                .or_insert_with(|| (rank, Vec::new()));
+            if rank > *best {
+                continue;
+            }
+            if rank < *best {
+                *best = rank;
+                addresses.clear();
+            }
             for address in &service.addresses {
                 let Ok(ip) = address.parse::<IpAddr>() else {
                     continue;
@@ -511,8 +557,12 @@ impl PhoneDevice {
         }
         found
             .into_iter()
-            .filter(|(_, addresses)| !addresses.is_empty())
-            .map(|(key, addresses)| FoundDevice { key, addresses })
+            .filter(|(_, (_, addresses))| !addresses.is_empty())
+            .map(|(key, (rank, addresses))| FoundDevice {
+                key,
+                addresses,
+                under: keys.get(rank).map(OwnKey::name),
+            })
             .collect()
     }
 
@@ -531,17 +581,20 @@ impl PhoneDevice {
             .filter(|address: &SocketAddr| on_local_network(address.ip(), &[]))
             .collect();
         let peer = PeerKey::from_base64(&device.key).ok();
-        self.sync_at(&addresses, peer, &ui, Goal::ByHand)
+        self.sync_at(&addresses, peer, device.under.as_deref(), &ui, Goal::ByHand)
     }
 }
 
 impl PhoneDevice {
     /// [`Self::sync`] with `peer` at `addresses`, those on the local
-    /// network, for `goal`. However it ends, automatic syncs hear of it.
+    /// network, for `goal`, meeting it under the key named `under` (the
+    /// current one without a name, or when that key is gone). However it
+    /// ends, automatic syncs hear of it.
     pub(super) fn sync_at(
         &self,
         addresses: &[SocketAddr],
         peer: Option<PeerKey>,
+        under: Option<&str>,
         ui: &Arc<dyn SyncUi>,
         goal: Goal,
     ) -> SyncEnd {
@@ -571,11 +624,21 @@ impl PhoneDevice {
         if auto && !ui.takes_auto() {
             return early(PairingFailure::Cancelled);
         }
-        let Some(key) = self.session_key() else {
+        let mut keys = self.own_keys();
+        if keys.is_empty() {
             return early(match self.unkeyed() {
                 Failure::VaultLocked => PairingFailure::VaultLocked,
                 _ => PairingFailure::NotOwn,
             });
+        }
+        let at = keys
+            .iter()
+            .position(|key| Some(key.name().as_str()) == under)
+            .unwrap_or(0);
+        let key = keys.swap_remove(at);
+        // The handshake is only with the device it is meant for.
+        let Some(expected) = peer else {
+            return early(PairingFailure::NotOwn);
         };
         let Some(stream) = addresses.iter().find_map(|address| {
             (!self.is_cancelled())
@@ -594,6 +657,7 @@ impl PhoneDevice {
             Deadline::new(stream, HANDSHAKE_TIMEOUT),
             &self.identity,
             &key,
+            expected,
         )
         .map(|session| session.map_stream(Deadline::into_inner));
         match session {
@@ -626,7 +690,7 @@ impl PhoneDevice {
         ui: Arc<dyn SyncUi>,
     ) -> Result<u16, CoreError> {
         self.stop_listening();
-        if self.session_key().is_none() {
+        if !self.keyed() {
             return Err(match self.unkeyed() {
                 Failure::VaultLocked => failed(ErrorCode::VaultLocked, "the vault is locked"),
                 _ => failed(
@@ -742,7 +806,7 @@ impl PhoneDevice {
 }
 
 impl PhoneDevice {
-    /// Why there is no [`Self::session_key`]: the vault is locked (or
+    /// Why there are no [`Self::own_keys`]: the vault is locked (or
     /// missing), or this phone isn't one of the user's devices.
     pub(super) fn unkeyed(&self) -> Failure {
         if self.vault.read(|_| Ok(())).is_err() {
@@ -752,19 +816,25 @@ impl PhoneDevice {
         }
     }
 
-    /// The key own devices mix into their handshake, while the vault is open
-    /// and this phone is one of the user's devices.
-    pub(crate) fn session_key(&self) -> Option<zeroize::Zeroizing<[u8; 32]>> {
+    /// The keys own devices share, the current one first, while the vault is
+    /// open and this phone is one of the user's devices: one of them is
+    /// mixed into each handshake between two.
+    pub(crate) fn own_keys(&self) -> Vec<OwnKey> {
         let me = self.identity.public();
         self.vault
             .read(|vault| {
-                Ok(vault
-                    .own_key()
-                    .filter(|_| vault.is_own_device(&me))
-                    .map(|key| key.session_key()))
+                Ok(if vault.is_own_device(&me) {
+                    vault.own_keys()
+                } else {
+                    Vec::new()
+                })
             })
-            .ok()
-            .flatten()
+            .unwrap_or_default()
+    }
+
+    /// The vault is open and this phone is one of the user's devices.
+    pub(super) fn keyed(&self) -> bool {
+        !self.own_keys().is_empty()
     }
 
     fn known_name(&self, peer: PeerKey) -> Option<String> {
@@ -785,8 +855,8 @@ impl PhoneDevice {
         let began = Instant::now();
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
-        *lock(&self.current) = Some(Current::new());
         let peer_key = session.remote();
+        *lock(&self.current) = Some(Current::new(peer_key));
         let side = PhoneSide::syncing(self, ui);
         let purpose = match goal {
             Goal::ByHand => Purpose::Sync,
@@ -863,13 +933,11 @@ impl PhoneDevice {
         let ui = Arc::clone(ui);
         thread::spawn(move || {
             let _ = stream.set_nonblocking(false);
-            let Some(key) = device.session_key() else {
-                return;
-            };
+            let keys = device.own_keys();
             let Ok(mut session) = accept_own(
                 Deadline::new(stream, HANDSHAKE_TIMEOUT),
                 &device.identity,
-                &key,
+                &keys,
             ) else {
                 return;
             };
@@ -926,8 +994,8 @@ impl PhoneDevice {
         let auto = says_auto(&hello);
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
-        *lock(&self.current) = Some(Current::new());
         let peer_key = session.remote();
+        *lock(&self.current) = Some(Current::new(peer_key));
         let side = PhoneSide::syncing(self, ui);
         let end = conversation_after(&mut session, &side, None, Some(hello));
         lock(&self.current).take();

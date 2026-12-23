@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
+use super::super::UserAdded;
 use super::*;
 use crate::p2p::Identity;
 use crate::vault::{DeviceRecord, VaultPaths};
@@ -51,7 +52,7 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
     // A computer has the phone's record without a key, from a sync.
     let mut computer_vault = vault(&dir, "computer");
     computer_vault
-        .merge_own_devices(&phone_vault.device_records())
+        .merge_as_sent(&phone_vault.device_records())
         .unwrap();
     assert!(phone_vault.set_own_ssh_key(&me, KEY).unwrap());
     assert!(
@@ -86,7 +87,7 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
     // within the same second.
     assert!(
         computer_vault
-            .merge_own_devices(&phone_vault.device_records())
+            .merge_as_sent(&phone_vault.device_records())
             .unwrap()
     );
     let theirs = computer_vault.own_devices();
@@ -96,7 +97,7 @@ fn a_phone_puts_its_key_in_its_record_and_the_key_travels() {
     assert!(phone_vault.set_own_ssh_key(&me, NEW_KEY).unwrap());
     assert!(
         computer_vault
-            .merge_own_devices(&phone_vault.device_records())
+            .merge_as_sent(&phone_vault.device_records())
             .unwrap()
     );
     assert_eq!(
@@ -123,14 +124,14 @@ fn the_record_with_the_key_wins_even_over_one_dated_a_little_ahead() {
         key: phone.to_string(),
         record,
     }];
-    computer_vault.merge_own_devices(&added).unwrap();
+    computer_vault.merge_as_sent(&added).unwrap();
     let mut phone_vault = vault(&dir, "phone");
-    phone_vault.merge_own_devices(&added).unwrap();
+    phone_vault.merge_as_sent(&added).unwrap();
 
     assert!(phone_vault.set_own_ssh_key(&me, KEY).unwrap());
     assert!(
         computer_vault
-            .merge_own_devices(&phone_vault.device_records())
+            .merge_as_sent(&phone_vault.device_records())
             .unwrap()
     );
     assert_eq!(
@@ -168,7 +169,7 @@ fn a_key_that_isnt_one_is_as_good_as_none_and_travels_as_it_is() {
             record: record.clone(),
         }];
         assert!(crate::vault::check_records(&records).is_ok(), "{record}");
-        assert!(here.merge_own_devices(&records).unwrap(), "{record}");
+        assert!(here.merge_as_sent(&records).unwrap(), "{record}");
         let device = here
             .own_devices()
             .into_iter()
@@ -195,7 +196,7 @@ fn a_lost_phone_is_removed_and_its_tombstone_keeps_its_key() {
     here.add_own_device(&laptop, "MacBook").unwrap();
     here.set_own_ssh_key(&me, KEY).unwrap();
     let mut there = vault(&dir, "there");
-    there.merge_own_devices(&here.device_records()).unwrap();
+    there.merge_as_sent(&here.device_records()).unwrap();
 
     // Only a device of the user's.
     assert_eq!(here.mark_lost("not a key").unwrap(), None);
@@ -222,14 +223,27 @@ fn a_lost_phone_is_removed_and_its_tombstone_keeps_its_key() {
     assert_eq!(keyless_lost.ssh_key, None);
     assert!(!here.is_own_device(&keyless));
 
-    // The other computers learn of it, key and all, and stop syncing with it.
-    assert!(there.merge_own_devices(&here.device_records()).unwrap());
+    // The other computers hear of it, and their user is asked first.
+    assert!(!there.merge_as_sent(&here.device_records()).unwrap());
+    assert!(there.is_own_device(&phone));
+    let told = there.losses_told(&here.device_records(), &UserAdded::new());
+    assert_eq!(told.len(), 2);
+    for told in told {
+        there
+            .mark_lost_since(&told.key, &told.lost)
+            .unwrap()
+            .unwrap();
+    }
     assert!(!there.is_own_device(&phone));
     let learned = there.lost_devices();
     assert_eq!(learned.len(), 2);
     assert_eq!(
         learned.iter().find(|d| d.key == phone.to_string()),
         Some(&lost)
+    );
+    assert_eq!(
+        there.losses_told(&here.device_records(), &UserAdded::new()),
+        []
     );
     assert_eq!(
         there
@@ -304,7 +318,7 @@ fn a_computer_on_0_11_0_passes_the_key_and_the_loss_on() {
         })
         .collect();
     let mut there = vault(&dir, "there");
-    there.merge_own_devices(&through_old).unwrap();
+    there.merge_as_sent(&through_old).unwrap();
     let devices = there.own_devices();
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].kind, DeviceKind::Phone);
@@ -335,16 +349,16 @@ fn a_loss_takes_the_place_of_a_plain_removal_and_carries_the_key() {
     a.add_own_phone(&phone, "Galaxy A56").unwrap();
     a.set_own_ssh_key(&me, KEY).unwrap();
     let mut b = vault(&dir, "b");
-    b.merge_own_devices(&a.device_records()).unwrap();
+    b.merge_as_sent(&a.device_records()).unwrap();
 
     // Removed plainly on B, marked lost on A.
     assert!(b.remove_own_device(&phone.to_string()).unwrap());
     let lost = a.mark_lost(&phone.to_string()).unwrap().unwrap();
-    assert!(b.merge_own_devices(&a.device_records()).unwrap());
+    assert!(b.merge_as_sent(&a.device_records()).unwrap());
     assert_eq!(b.lost_devices(), std::slice::from_ref(&lost));
     // A plain removal never replaces the loss, nor a loss another one.
-    assert!(!a.merge_own_devices(&b.device_records()).unwrap());
-    assert!(!b.merge_own_devices(&a.device_records()).unwrap());
+    assert!(!a.merge_as_sent(&b.device_records()).unwrap());
+    assert!(!b.merge_as_sent(&a.device_records()).unwrap());
 
     // A phone removed first can still be marked lost: its tombstone kept
     // the key.
@@ -375,7 +389,7 @@ fn a_lost_device_an_older_file_brings_back_is_marked_lost_again() {
     assert!(!here.mark_lost_again(&other, &lost.lost).unwrap());
 
     let mut older = vault(&dir, "older");
-    older.merge_own_devices(&before).unwrap();
+    older.merge_as_sent(&before).unwrap();
     assert!(!older.mark_lost_again(&key, "yesterday").unwrap());
     // Lost before it was added: the user added it again since.
     assert!(!older.mark_lost_again(&key, "2026-12-01T10:00:00Z").unwrap());
@@ -386,12 +400,13 @@ fn a_lost_device_an_older_file_brings_back_is_marked_lost_again() {
 
     // A date still to come: the others take the loss all the same.
     let mut ahead = vault(&dir, "ahead");
-    ahead.merge_own_devices(&before).unwrap();
+    ahead.merge_as_sent(&before).unwrap();
     let mut third = vault(&dir, "third");
-    third.merge_own_devices(&before).unwrap();
+    third.merge_as_sent(&before).unwrap();
     assert!(ahead.mark_lost_again(&key, "2099-12-01T10:00:00Z").unwrap());
-    third.merge_own_devices(&ahead.device_records()).unwrap();
-    assert!(third.is_removed_device(&laptop));
+    let told = third.losses_told(&ahead.device_records(), &UserAdded::new());
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].key, key);
 }
 
 #[test]
@@ -411,22 +426,25 @@ fn a_device_marked_lost_again_stays_where_it_was_added_again() {
     // is put back here.
     let mut elsewhere = vault(&dir, "elsewhere");
     elsewhere
-        .merge_own_devices(&live("2026-12-03T10:00:00Z"))
+        .merge_as_sent(&live("2026-12-03T10:00:00Z"))
         .unwrap();
+    let added = UserAdded::from([(key.clone(), "2026-12-03T10:00:00Z".to_owned())]);
     let mut older = vault(&dir, "older");
-    older
-        .merge_own_devices(&live("2026-12-01T10:00:00Z"))
-        .unwrap();
+    older.merge_as_sent(&live("2026-12-01T10:00:00Z")).unwrap();
     assert!(older.mark_lost_again(&key, "2026-12-02T10:00:00Z").unwrap());
-    elsewhere
-        .merge_own_devices(&older.device_records())
-        .unwrap();
+    assert_eq!(elsewhere.losses_told(&older.device_records(), &added), []);
     assert!(elsewhere.is_own_device(&phone));
-    // Where it wasn't added again it goes.
+    // Where its user didn't add it again they are asked, whatever date a
+    // sync brought.
+    assert_eq!(
+        elsewhere
+            .losses_told(&older.device_records(), &UserAdded::new())
+            .len(),
+        1
+    );
     let mut third = vault(&dir, "third");
-    third
-        .merge_own_devices(&live("2026-12-01T10:00:00Z"))
-        .unwrap();
-    third.merge_own_devices(&older.device_records()).unwrap();
-    assert!(third.is_removed_device(&phone));
+    third.merge_as_sent(&live("2026-12-01T10:00:00Z")).unwrap();
+    let told = third.losses_told(&older.device_records(), &UserAdded::new());
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].lost, "2026-12-02T10:00:00Z");
 }

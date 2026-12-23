@@ -18,6 +18,9 @@ mod auto_tests;
 mod history;
 #[cfg(test)]
 mod history_tests;
+mod losses;
+#[cfg(test)]
+mod losses_tests;
 mod pairing;
 mod side;
 mod sync;
@@ -39,6 +42,7 @@ use sshkm_core::{ErrorCode, SecretString};
 use zeroize::Zeroizing;
 
 pub use self::auto::{AutoNext, AutoNote, DeviceWaits};
+pub use self::losses::{DeviceKnown, KeyNote, LossAnswer, LossQuestion};
 pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
@@ -182,6 +186,11 @@ pub enum Failure {
     /// The code adds a phone to a computer ("Add a phone"), not a new
     /// computer's, which this phone would give the vault.
     AddCode,
+    /// One of the two is said to be lost: this phone's user answers first
+    /// ([`PhoneDevice::loss_questions`]).
+    LossAsked,
+    /// The same, and the other device's user answers there.
+    PeerLossAsked,
 }
 
 impl From<PairingFailure> for Failure {
@@ -206,6 +215,8 @@ impl From<PairingFailure> for Failure {
             PairingFailure::NotSaved => Self::NotSaved,
             PairingFailure::OtherVault => Self::OtherVault,
             PairingFailure::NotOwn => Self::NotOwn,
+            PairingFailure::LossAsked => Self::LossAsked,
+            PairingFailure::PeerLossAsked => Self::PeerLossAsked,
         }
     }
 }

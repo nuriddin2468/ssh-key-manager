@@ -23,19 +23,20 @@ use std::time::Duration;
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::PeerKey;
+use sshkm_core::p2p::conversation::losses::{Heard, Told};
 use sshkm_core::p2p::conversation::sync::deletes;
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, RiskyChange, RiskyVariables, Stored, SyncDecisions,
-    SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultItems, Wrote, store,
+    SyncLocal, SyncState, SyncStore, SyncWrite, User, VaultHere, VaultItems, Wrote, store,
 };
-use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText, VaultState};
+use sshkm_core::p2p::protocol::{EntrySync, Intent, Item, SecretText};
 use sshkm_core::sync::Hasher;
 use sshkm_core::sync::history::{self, SyncRecord};
 use sshkm_core::sync::host_keys::ServerKey;
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{self, Vault};
+use sshkm_core::vault::{KeyTold, Vault};
 use sshkm_core::{ExposeSecret, SecretString, fsutil};
 use zeroize::Zeroizing;
 
@@ -307,15 +308,10 @@ impl Device for PhoneSide<'_> {
         }
     }
 
-    fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
+    fn vault(&self) -> Option<VaultHere> {
         let vault = &self.device.vault;
-        if let Some(proof) = self.read(|vault| {
-            vault
-                .own_key()
-                .map(|key| key.proof(hash, initiator))
-                .unwrap_or_default()
-        }) {
-            return Some(VaultState::Open { proof });
+        if let Some(keys) = self.read(Vault::own_keys) {
+            return Some(VaultHere::Open(keys));
         }
         // One here but locked, or one that came and waits for its master
         // password: not another one on top.
@@ -323,19 +319,10 @@ impl Device for PhoneSide<'_> {
             .info()
             .is_ok_and(|info| info.status != crate::VaultStatus::Missing);
         Some(if here || vault.has_received() {
-            VaultState::Locked
+            VaultHere::Locked
         } else {
-            VaultState::Missing
+            VaultHere::Missing
         })
-    }
-
-    fn same_vault(&self, hash: &[u8], initiator: bool, proof: &str) -> bool {
-        self.read(|vault| {
-            vault
-                .own_key()
-                .is_some_and(|key| key.verify(hash, initiator, proof))
-        })
-        .unwrap_or(false)
     }
 
     fn is_own(&self, peer: PeerKey) -> bool {
@@ -381,27 +368,83 @@ impl Device for PhoneSide<'_> {
                 let mine = vault.add_own_phone(&me, &my_name)?;
                 Ok(vault.add_own_device(&peer, name)? || mine)
             })
-            .map(drop)
-            .map_err(|_| PairingFailure::NotSaved)
+            .map_err(|_| PairingFailure::NotSaved)?;
+        // Its date counts as the user's from now on: best effort, as it is
+        // one of theirs already.
+        if let Some(devices) = self.read(Vault::own_devices) {
+            let _ = store::note_added(&self.device.folder, &devices, &peer, name);
+        }
+        Ok(())
     }
 
     fn take_vault(
         &self,
+        peer: PeerKey,
         file: Zeroizing<Vec<u8>>,
         secret: SecretText,
     ) -> Result<(), PairingFailure> {
         // Checked already by the conversation (`check_moved`); kept in
         // memory until this phone's master password is set.
         let secret = SecretString::from(secret.expose().to_owned());
-        self.device
+        let (devices, key) = self
+            .device
             .vault
             .receive_from(file, secret, self.peer())
-            .map_err(|_| PairingFailure::NotSaved)
+            .map_err(|_| PairingFailure::NotSaved)?;
+        // Best effort, as the vault isn't kept before the master password.
+        let _ = store::note_joined(&self.device.folder, &devices);
+        if let Some(key) = key {
+            let _ = store::note_giver(&self.device.folder, &peer, key);
+        }
+        Ok(())
     }
 }
 
 impl SyncStore for PhoneSide<'_> {
+    fn losses(&self) -> Result<Told, PairingFailure> {
+        self.vault(|vault| self.device.here().told(vault))
+    }
+
+    fn hear_losses(&self, peer: PeerKey, told: &Told) -> Result<Heard, PairingFailure> {
+        // The app reads the questions once the sync ended.
+        self.device
+            .vault
+            .change_when_as(true, |vault| {
+                let hearing = self.device.here().hear(vault, &peer, told)?;
+                Ok((hearing.heard, hearing.changed))
+            })
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
+    fn give_own_key(
+        &self,
+        peer: PeerKey,
+        name: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        self.vault(|vault| self.device.here().give(vault, &peer, name))?
+            .map_err(|_| PairingFailure::NotOwn)
+    }
+
+    fn take_own_key(
+        &self,
+        peer: PeerKey,
+        told: &KeyTold,
+        seed: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        self.device
+            .vault
+            .change_when_as(true, |vault| {
+                self.device.here().take(vault, &peer, told, seed)?;
+                Ok(((), true))
+            })
+            .map_err(|_| PairingFailure::NotSaved)
+    }
+
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
+        // Marked lost, or removed, since it was met.
+        if !self.vault(|vault| vault.is_own_device(&peer))? {
+            return Err(PairingFailure::NotOwn);
+        }
         let hosts = self
             .device
             .hosts
@@ -420,7 +463,7 @@ impl SyncStore for PhoneSide<'_> {
 
     fn sync_write(
         &self,
-        _peer: PeerKey,
+        peer: PeerKey,
         write: &SyncWrite,
         done: &mut Wrote,
     ) -> Result<(), PairingFailure> {
@@ -442,21 +485,17 @@ impl SyncStore for PhoneSide<'_> {
         done.config = write.config.is_some();
         done.known = write.known.is_some();
         // The other device's records, saved as one change.
-        let learned = self.device.vault.change_when_as(write.auto, |vault| {
-            let learned = vault::learned_devices(&vault.device_records(), &write.devices);
-            let devices = vault.merge_own_devices(&write.devices)?;
-            let projects = vault.merge_projects(&write.projects)?;
-            let contacts = vault.merge_contacts(&write.contacts)?;
-            Ok((learned, devices || projects || contacts))
-        });
-        let learned = learned.map_err(|_| PairingFailure::NotSaved)?;
-        // Best effort: the sync's summary names them too.
-        let _ = store::note_learned(
-            &self.device.folder,
-            &learned,
-            &self.peer().unwrap_or_default(),
-        );
-        Ok(())
+        let from = self.peer().unwrap_or_default();
+        self.device
+            .vault
+            .change_when_as(write.auto, |vault| {
+                let here = self.device.here();
+                let (devices, _) = here.merge(vault, (&peer, &from), &write.devices)?;
+                let projects = vault.merge_projects(&write.projects)?;
+                let contacts = vault.merge_contacts(&write.contacts)?;
+                Ok(((), devices || projects || contacts))
+            })
+            .map_err(|_| PairingFailure::NotSaved)
     }
 
     fn sync_keep(&self, peer: PeerKey, state: &SyncState) -> Result<(), PairingFailure> {
@@ -544,15 +583,11 @@ impl SyncStore for PhoneSide<'_> {
         history::settle_undone_keys(&self.device.folder, known)
     }
 
-    fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
+    fn vault_items(&self, pairs: &Pairs, shared: &Hasher) -> Result<VaultItems, PairingFailure> {
         let hasher = self.vault_hasher();
-        self.vault(|vault| {
-            let shared = Hasher::new(vault.own_key()?.digest_key());
-            Some(VaultItems {
-                snapshots: vault.sync_items(pairs, &hasher),
-                digests: digests(&vault.sync_items(pairs, &shared)),
-            })
-        })?
-        .ok_or(PairingFailure::NotOwn)
+        self.vault(|vault| VaultItems {
+            snapshots: vault.sync_items(pairs, &hasher),
+            digests: digests(&vault.sync_items(pairs, shared)),
+        })
     }
 }

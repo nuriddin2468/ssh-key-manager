@@ -40,20 +40,21 @@ use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use sshkm_app_lib::nearby::{BASE_LABEL, OWN_SERVICE_TYPE, SERVICE_TYPE, VAULT_BASE_LABEL};
 use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
+use sshkm_core::p2p::conversation::losses::{Heard, Here, LossAnswer, LossQuestion, Told};
 use sshkm_core::p2p::conversation::{
     Device, PairingFailure, PairingPhase, Purpose, Stored, SyncLocal, SyncState, SyncStore,
-    SyncWrite, User, VaultItems, Wrote, conversation,
+    SyncWrite, User, VaultHere, VaultItems, Wrote, conversation, store,
 };
 use sshkm_core::p2p::own::window;
 use sshkm_core::p2p::protocol::{
-    EntrySync, HostKey, HostsEntry, Intent, Item, ItemSummary, SecretText, VaultState,
+    EntrySync, HostKey, HostsEntry, Intent, Item, ItemSummary, SecretText,
 };
 use sshkm_core::p2p::{self, Identity, PeerKey};
 use sshkm_core::sync::Hasher;
 use sshkm_core::vault::sync::{
     ENTRY_SYNC_VERSION, Pairs, PeerVault, VaultApplied, VaultBase, VaultChoices, VaultPlan, digests,
 };
-use sshkm_core::vault::{Vault, VaultPaths};
+use sshkm_core::vault::{KeyTold, Vault, VaultPaths};
 use sshkm_core::{ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
@@ -84,6 +85,22 @@ impl Terminal {
             Mode::Own { vault, .. } => Some(work(&mut vault.lock().unwrap())),
             _ => None,
         }
+    }
+
+    /// Runs `work` with what the core needs to know of this computer for
+    /// lost devices and the key the user's share.
+    fn with_here<T>(&self, work: impl FnOnce(&Here<'_>, &mut Vault) -> T) -> Option<T> {
+        let here = Here {
+            data_dir: self.dir()?,
+            me: self.identity.public(),
+            renews: true,
+        };
+        self.with_vault(|vault| work(&here, vault))
+    }
+
+    fn keep_vault(&self, vault: &mut Vault) -> sshkm_core::Result<()> {
+        let dir = self.dir().unwrap_or(Path::new("."));
+        vault.save(&dir.join("backups"))
     }
 
     fn dir(&self) -> Option<&Path> {
@@ -133,12 +150,7 @@ impl User for Terminal {
 
     fn answer(&self, _wait: Duration) -> Result<Option<bool>, PairingFailure> {
         // Blocks until a line comes; a "no" from the app shows up after it.
-        let mut line = String::new();
-        io::stdin()
-            .lock()
-            .read_line(&mut line)
-            .map_err(|_| PairingFailure::Cancelled)?;
-        Ok(Some(line.trim().eq_ignore_ascii_case("y")))
+        said_yes().map(Some).map_err(|_| PairingFailure::Cancelled)
     }
 
     /// The app asks in a system dialog; here, the sample was chosen with
@@ -241,28 +253,12 @@ impl Device for Terminal {
         }
     }
 
-    fn vault(&self, hash: &[u8], initiator: bool) -> Option<VaultState> {
+    fn vault(&self) -> Option<VaultHere> {
         match &self.mode {
             Mode::Plain => None,
-            Mode::Join(_) => Some(VaultState::Missing),
-            Mode::Own { vault, .. } => Some(VaultState::Open {
-                proof: vault
-                    .lock()
-                    .unwrap()
-                    .own_key()
-                    .map(|key| key.proof(hash, initiator))
-                    .unwrap_or_default(),
-            }),
+            Mode::Join(_) => Some(VaultHere::Missing),
+            Mode::Own { vault, .. } => Some(VaultHere::Open(vault.lock().unwrap().own_keys())),
         }
-    }
-
-    fn same_vault(&self, hash: &[u8], initiator: bool, proof: &str) -> bool {
-        self.with_vault(|vault| {
-            vault
-                .own_key()
-                .is_some_and(|key| key.verify(hash, initiator, proof))
-        })
-        .unwrap_or(false)
     }
 
     fn is_own(&self, peer: PeerKey) -> bool {
@@ -292,6 +288,7 @@ impl Device for Terminal {
 
     fn take_vault(
         &self,
+        _: PeerKey,
         file: Zeroizing<Vec<u8>>,
         secret: SecretText,
     ) -> Result<(), PairingFailure> {
@@ -345,12 +342,62 @@ impl Device for Terminal {
 }
 
 impl SyncStore for Terminal {
+    fn losses(&self) -> Result<Told, PairingFailure> {
+        self.with_here(|here, vault| here.told(vault))
+            .ok_or(PairingFailure::NotOwn)
+    }
+
+    /// Asked here at once: "y" for the device it says is lost, "n" for
+    /// neither.
+    fn hear_losses(&self, peer: PeerKey, told: &Told) -> Result<Heard, PairingFailure> {
+        let heard = self.with_here(|here, vault| {
+            let hearing = here.hear(vault, &peer, told)?;
+            for LossQuestion { device, by, .. } in &hearing.asked {
+                ask(&format!("{} says {} is lost. Is it?", by.name, device.name));
+                let answer = if said_yes().unwrap_or(false) {
+                    LossAnswer::Device
+                } else {
+                    LossAnswer::Neither
+                };
+                here.answer(vault, &device.key, &by.key, answer)?;
+                println!("Answered; sync again.");
+            }
+            self.keep_vault(vault)?;
+            Ok(hearing.heard)
+        });
+        heard
+            .ok_or(PairingFailure::NotOwn)?
+            .map_err(|_: sshkm_core::Error| PairingFailure::NotSaved)
+    }
+
+    fn give_own_key(
+        &self,
+        peer: PeerKey,
+        name: &str,
+    ) -> Result<Option<SecretText>, PairingFailure> {
+        self.with_here(|here, vault| here.give(vault, &peer, name))
+            .and_then(Result::ok)
+            .ok_or(PairingFailure::NotOwn)
+    }
+
+    fn take_own_key(
+        &self,
+        peer: PeerKey,
+        told: &KeyTold,
+        seed: &SecretText,
+    ) -> Result<(), PairingFailure> {
+        self.with_here(|here, vault| {
+            here.take(vault, &peer, told, seed)?;
+            println!("Took the devices' new key.");
+            self.keep_vault(vault)
+        })
+        .and_then(Result::ok)
+        .ok_or(PairingFailure::NotSaved)
+    }
+
     fn sync_load(&self, peer: PeerKey) -> Result<SyncLocal, PairingFailure> {
         let (config, known) = self.files().ok_or(PairingFailure::NotOwn)?;
-        let state_file = self.dir().ok_or(PairingFailure::NotOwn)?.join(format!(
-            "sync-{}.json",
-            peer.to_string().replace(['/', '+', '='], "_")
-        ));
+        let dir = self.dir().ok_or(PairingFailure::NotOwn)?;
         Ok(SyncLocal {
             config: SshConfig::load(&config).map_err(|_| PairingFailure::NotSaved)?,
             known: KnownHosts::load(&known).map_err(|_| PairingFailure::NotSaved)?,
@@ -363,17 +410,14 @@ impl SyncStore for Terminal {
             contacts: self
                 .with_vault(|vault| vault.contact_records())
                 .unwrap_or_default(),
-            state: std::fs::read(state_file)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-                .unwrap_or_default(),
+            state: store::load(dir, &peer),
             hasher: Hasher::new(self.identity.derive_key(BASE_LABEL)),
         })
     }
 
     fn sync_write(
         &self,
-        _: PeerKey,
+        peer: PeerKey,
         write: &SyncWrite,
         done: &mut Wrote,
     ) -> Result<(), PairingFailure> {
@@ -391,8 +435,10 @@ impl SyncStore for Terminal {
             done.known = true;
             println!("Wrote {}.", known.display());
         }
-        self.with_vault(|vault| {
-            let devices = vault.merge_own_devices(&write.devices).unwrap_or(false);
+        self.with_here(|here, vault| {
+            let devices = here
+                .merge(vault, (&peer, "the app"), &write.devices)
+                .is_ok_and(|(changed, _)| changed);
             let projects = vault.merge_projects(&write.projects).unwrap_or(false);
             let contacts = vault.merge_contacts(&write.contacts).unwrap_or(false);
             if devices || projects || contacts {
@@ -404,12 +450,7 @@ impl SyncStore for Terminal {
 
     fn sync_keep(&self, peer: PeerKey, state: &SyncState) -> Result<(), PairingFailure> {
         let dir = self.dir().ok_or(PairingFailure::NotOwn)?;
-        let file = dir.join(format!(
-            "sync-{}.json",
-            peer.to_string().replace(['/', '+', '='], "_")
-        ));
-        let json = serde_json::to_vec_pretty(state).map_err(|_| PairingFailure::NotSaved)?;
-        std::fs::write(file, json).map_err(|_| PairingFailure::NotSaved)
+        store::save(dir, &peer, state).map_err(|_| PairingFailure::NotSaved)
     }
 
     fn sync_unasked(&self, unasked: &[(i64, u32)]) -> Result<(), PairingFailure> {
@@ -495,16 +536,12 @@ impl SyncStore for Terminal {
         Ok(applied)
     }
 
-    fn vault_items(&self, pairs: &Pairs) -> Result<VaultItems, PairingFailure> {
+    fn vault_items(&self, pairs: &Pairs, shared: &Hasher) -> Result<VaultItems, PairingFailure> {
         let hasher = self.vault_hasher();
-        self.with_vault(|vault| {
-            let shared = Hasher::new(vault.own_key()?.digest_key());
-            Some(VaultItems {
-                snapshots: vault.sync_items(pairs, &hasher),
-                digests: digests(&vault.sync_items(pairs, &shared)),
-            })
+        self.with_vault(|vault| VaultItems {
+            snapshots: vault.sync_items(pairs, &hasher),
+            digests: digests(&vault.sync_items(pairs, shared)),
         })
-        .flatten()
         .ok_or(PairingFailure::NotOwn)
     }
 }
@@ -523,6 +560,12 @@ impl Terminal {
 fn ask(question: &str) {
     print!("{question} [y/n] ");
     let _ = io::stdout().flush();
+}
+
+fn said_yes() -> io::Result<bool> {
+    let mut line = String::new();
+    io::stdin().lock().read_line(&mut line)?;
+    Ok(line.trim().eq_ignore_ascii_case("y"))
 }
 
 fn describe(item: &ItemSummary) -> String {
@@ -763,11 +806,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{from} connected.");
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         // The user's devices mix the key they share into the handshake.
-        let mut session = match side
-            .with_vault(|vault| vault.own_key().map(|key| key.session_key()))
-            .flatten()
-        {
-            Some(key) => p2p::accept_own(stream, &side.identity, &key)?,
+        let mut session = match side.with_vault(|vault| vault.own_keys()) {
+            Some(keys) => p2p::accept_own(stream, &side.identity, &keys)?,
             None => p2p::accept(stream, &side.identity)?,
         };
         conversation(&mut session, &side, None)

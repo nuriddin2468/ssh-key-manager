@@ -6,6 +6,7 @@ import { keys, queryClient } from '@/api/queries';
 import type { HostEntry } from '@/bindings/HostEntry';
 import type { HostOption } from '@/bindings/HostOption';
 import type { LostPhone } from '@/bindings/LostPhone';
+import type { MyDevice } from '@/bindings/MyDevice';
 import type { ServerKeys } from '@/bindings/ServerKeys';
 import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
 import { TooltipProvider } from '@/components/ui/Tooltip';
@@ -18,11 +19,15 @@ const api = vi.hoisted(() => ({
   vaultServerKeys: vi.fn(),
   vaultStatus: vi.fn(),
   nearbyMarkLost: vi.fn(),
+  nearbyDevicesMine: vi.fn(),
   nearbyLostHandled: vi.fn(),
   nearbyLostPhones: vi.fn(),
+  nearbyVaultCloud: vi.fn(),
   nearbyKeyOffered: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
+const toast = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock('sonner', async (original) => ({ ...(await original<object>()), toast }));
 
 const LINE =
   'ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBG5UkNGj+AKNaf1uJGD3gkKZtbiE8z351Z/68UZ5AivZAs/Ljeyfbcx6ahrRs8lqSAR0hKErjdCcorQ7pg34Vto=';
@@ -79,6 +84,29 @@ const DENIED = result({
   output: 'deploy@db: Permission denied (publickey,password).',
 });
 
+/** Touch ID asks, so the dialogs need no password of their own. */
+const TOUCH_ID = { state: 'unlocked', device: { kind: 'touchId', confirms: true } };
+
+function other(key: string, name: string, rest: Partial<MyDevice> = {}): MyDevice {
+  return {
+    key,
+    name,
+    added: '2026-10-02T08:00:00Z',
+    this: false,
+    phone: false,
+    lastSync: null,
+    reachable: false,
+    learned: null,
+    keyNote: null,
+    sshKey: null,
+    keyState: null,
+    sshKeys: null,
+    waits: null,
+    auto: null,
+    ...rest,
+  };
+}
+
 function show(ui: React.ReactNode) {
   render(
     <QueryClientProvider client={queryClient}>
@@ -91,10 +119,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   queryClient.clear();
   api.config.mockResolvedValue({ path: '', exists: true, view: { hosts: HOSTS }, usage: [] });
-  api.vaultStatus.mockResolvedValue({ state: 'unlocked' });
+  api.vaultStatus.mockResolvedValue(TOUCH_ID);
   api.nearbyLostHandled.mockResolvedValue(undefined);
+  api.nearbyVaultCloud.mockResolvedValue(null);
+  api.nearbyDevicesMine.mockResolvedValue(undefined);
   api.nearbyKeyOffered.mockResolvedValue(undefined);
-  queryClient.setQueryData(keys.vaultStatus, { state: 'unlocked' });
+  queryClient.setQueryData(keys.vaultStatus, TOUCH_ID);
 });
 
 describe('PhoneServersDialog', () => {
@@ -224,7 +254,7 @@ describe('PhoneLostDialog', () => {
     api.vaultServerKeys.mockImplementation(async (alias: string) =>
       alias === 'db' ? DENIED : result({ changed: true }),
     );
-    show(<PhoneLostDialog phone={PHONE} onClose={vi.fn()} />);
+    show(<PhoneLostDialog phone={PHONE} others={[]} onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'Mark Pixel 9 as lost?' });
     const confirm = await within(dialog).findByRole('button', {
       name: 'Mark as lost and remove its key from 2 servers',
@@ -233,7 +263,9 @@ describe('PhoneLostDialog', () => {
     await user.click(confirm);
 
     await screen.findByRole('dialog', { name: 'Pixel 9 is marked lost' });
-    expect(api.nearbyMarkLost).toHaveBeenCalledWith(PHONE.key);
+    expect(api.nearbyMarkLost).toHaveBeenCalledWith(PHONE.key, [], null);
+    // Nothing a sync brought: nothing to ask about.
+    expect(api.nearbyDevicesMine).not.toHaveBeenCalled();
     await screen.findByText('Key removed');
     await screen.findByText(/doesn’t sign in here with a key of its own/);
     expect(api.vaultServerKeys).toHaveBeenCalledWith(
@@ -254,7 +286,7 @@ describe('PhoneLostDialog', () => {
   it('a phone with no key is only marked lost, and dealt with here', async () => {
     const user = userEvent.setup();
     api.nearbyMarkLost.mockResolvedValue({ ...PHONE, sshKey: null, lost: '2026-12-02T10:00:00Z' });
-    show(<PhoneLostDialog phone={{ ...PHONE, sshKey: null }} onClose={vi.fn()} />);
+    show(<PhoneLostDialog phone={{ ...PHONE, sshKey: null }} others={[]} onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'Mark Pixel 9 as lost?' });
     expect(
       within(dialog).getByText('Pixel 9 has no SSH key yet, so there’s none to take off servers.'),
@@ -265,6 +297,87 @@ describe('PhoneLostDialog', () => {
       expect(api.nearbyLostHandled).toHaveBeenCalledWith(PHONE.key, '2026-12-02T10:00:00Z'),
     );
     expect(api.vaultServerKeys).not.toHaveBeenCalled();
+  });
+});
+
+describe('PhoneLostDialog, the other devices', () => {
+  const loss = { ...PHONE, sshKey: null, lost: '2026-12-22T10:00:00Z' };
+  const learned = { from: 'iMac', at: '2026-12-01T08:00:00Z', throughLost: false, mine: false };
+  const phone = { ...PHONE, sshKey: null };
+
+  it('lists those syncs brought, and marks one the user doesn’t know lost too', async () => {
+    const user = userEvent.setup();
+    api.nearbyMarkLost.mockResolvedValue(loss);
+    show(
+      <PhoneLostDialog
+        phone={phone}
+        others={[
+          other('aW1hYw==', 'iMac', { keyNote: 'behind' }),
+          // It has the new key: it heard.
+          other('YWly', 'MacBook Air', { learned }),
+          other('eA==', 'Pixel 7', { phone: true, learned }),
+          // The user said so before.
+          other('bWluaQ==', 'Mac mini', { learned: { ...learned, mine: true } }),
+        ]}
+        onClose={vi.fn()}
+      />,
+    );
+    const group = within(await screen.findByRole('group', { name: 'Are these devices yours?' }));
+    expect(group.getAllByRole('checkbox')).toHaveLength(2);
+    expect(group.getByText('Computer · added through iMac on Dec 1, 2026')).toBeInTheDocument();
+    await user.click(group.getByRole('checkbox', { name: /Pixel 7/ }));
+    await user.click(screen.getByRole('button', { name: 'Mark as lost' }));
+
+    await screen.findByRole('dialog', { name: 'Pixel 9 is marked lost' });
+    expect(api.nearbyMarkLost).toHaveBeenCalledWith(PHONE.key, ['eA=='], null);
+    expect(api.nearbyDevicesMine).toHaveBeenCalledWith(['YWly']);
+    expect(screen.getByText('Now sync with your other devices: iMac.')).toBeInTheDocument();
+  });
+
+  it('names all the others when the vault is in a cloud folder: it gets no new key', async () => {
+    const user = userEvent.setup();
+    api.nearbyVaultCloud.mockResolvedValue('iCloudDrive');
+    api.nearbyMarkLost.mockResolvedValue(loss);
+    show(
+      <PhoneLostDialog
+        phone={phone}
+        others={[other('aW1hYw==', 'iMac'), other('bWluaQ==', 'Mac mini')]}
+        onClose={vi.fn()}
+      />,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Mark as lost' }));
+    expect(
+      await screen.findByText('Now sync with your other devices: iMac, Mac mini.'),
+    ).toBeInTheDocument();
+  });
+
+  it('takes the master password where the system doesn’t ask', async () => {
+    const user = userEvent.setup();
+    const status = { state: 'unlocked', device: { kind: 'systemPassword', confirms: false } };
+    api.vaultStatus.mockResolvedValue(status);
+    queryClient.setQueryData(keys.vaultStatus, status);
+    api.nearbyMarkLost.mockRejectedValueOnce({ code: 'wrong_passphrase', message: '' });
+    show(<PhoneLostDialog phone={phone} others={[]} onClose={vi.fn()} />);
+    const confirm = await screen.findByRole('button', { name: 'Mark as lost' });
+    expect(confirm).toBeDisabled();
+    await user.type(screen.getByLabelText('Master password'), 'mine{Enter}');
+    expect(await screen.findByText('That’s not the master password.')).toBeInTheDocument();
+    expect(api.nearbyMarkLost).toHaveBeenCalledWith(PHONE.key, [], 'mine');
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Mark Pixel 9 as lost?' })).toBeInTheDocument();
+  });
+
+  it('offers the master password once Touch ID said no', async () => {
+    const user = userEvent.setup();
+    api.nearbyMarkLost.mockRejectedValueOnce({ code: 'cancelled', message: '' });
+    api.nearbyMarkLost.mockResolvedValueOnce(loss);
+    show(<PhoneLostDialog phone={phone} others={[]} onClose={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Mark as lost' }));
+    const field = await screen.findByLabelText('Or confirm with the master password');
+    await user.type(field, 'mine');
+    await user.click(screen.getByRole('button', { name: 'Mark as lost' }));
+    await screen.findByRole('dialog', { name: 'Pixel 9 is marked lost' });
+    expect(api.nearbyMarkLost).toHaveBeenLastCalledWith(PHONE.key, [], 'mine');
   });
 });
 

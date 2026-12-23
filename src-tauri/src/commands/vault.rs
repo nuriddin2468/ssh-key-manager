@@ -524,6 +524,8 @@ pub async fn vault_new_recovery_key(
             state.vault.recovery_key_unsaved(vault);
             Ok(key)
         })?;
+        // So did the keys the user's devices share.
+        nearby.presence_due();
         // Every device slot went with the old key.
         if let Some(link) = device_unlock::load_link(state.vault.data_dir()) {
             device_unlock::disable(state.vault.data_dir(), &link)?;

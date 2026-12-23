@@ -1,12 +1,18 @@
 package dev.sshkeymanager.android.devices
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.sshkeymanager.android.R
+import dev.sshkeymanager.android.core.Authorization
 import dev.sshkeymanager.android.core.CoreException
+import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
 import dev.sshkeymanager.android.core.FoundService
 import dev.sshkeymanager.android.core.LocalNetwork
+import dev.sshkeymanager.android.core.LossAnswer
+import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.Retirement
@@ -21,22 +27,29 @@ import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
 import dev.sshkeymanager.android.terminal.PhoneKeyState
 import dev.sshkeymanager.android.terminal.PhoneKeys
+import dev.sshkeymanager.android.ui.Notice
+import dev.sshkeymanager.android.ui.coreCode
+import dev.sshkeymanager.android.ui.messageFor
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -49,7 +62,8 @@ interface SyncBridge {
     /** The user's devices; `here`, the keys of those found on the network now, for what their rows say. */
     fun myDevices(here: List<String>): List<MyDevice>
 
-    fun presenceName(): String?
+    /** The names this phone is announced under: one for each key its devices may still be on. */
+    fun presenceNames(): List<String>
 
     fun recognize(services: List<FoundService>, networks: List<LocalNetwork>): List<FoundDevice>
 
@@ -78,6 +92,19 @@ interface SyncBridge {
      * servers. Nothing changes until the phone is one of the user's devices.
      */
     fun publishKey()
+
+    /** What the user's other devices say of a lost one, for this user to answer. */
+    fun lossQuestions(): List<LossQuestion>
+
+    /**
+     * The answer to the question about `device` that `by` asks (device
+     * keys); one that marks a device lost needs the user's `yes`. Throws
+     * [CoreException].
+     */
+    fun answerLoss(device: String, by: String, answer: LossAnswer, yes: Authorization?)
+
+    /** The user says this device, which a sync brought, is theirs. */
+    fun isMine(device: String)
 }
 
 /**
@@ -96,7 +123,7 @@ class RustSync(
 ) : SyncBridge {
     override fun myDevices(here: List<String>) = device().myDevices(here)
 
-    override fun presenceName() = device().presenceName()
+    override fun presenceNames() = device().presenceNames()
 
     override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
         runCatching { device().recognize(services, networks) }.getOrDefault(emptyList())
@@ -138,6 +165,13 @@ class RustSync(
         }
     }
 
+    override fun lossQuestions() = device().lossQuestions()
+
+    override fun answerLoss(device: String, by: String, answer: LossAnswer, yes: Authorization?) =
+        device().answerLoss(device, by, answer, yes)
+
+    override fun isMine(device: String) = device().areMine(listOf(device))
+
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
 
     override fun rename(name: String): String {
@@ -175,6 +209,15 @@ sealed interface SyncState {
     data class Failed(val peer: String?, val reason: Failure) : SyncState
 }
 
+/** The question about a lost device the user is answering. */
+data class LossState(
+    val question: LossQuestion,
+    /** The core checks the answer. */
+    val sending: Boolean = false,
+    /** Why the last answer didn't count. */
+    @param:StringRes val error: Int? = null,
+)
+
 data class DevicesState(
     val devices: List<MyDevice> = emptyList(),
     /** The list was read: [added] says something. */
@@ -196,6 +239,10 @@ data class DevicesState(
     val sync: SyncState = SyncState.Idle,
     /** Automatic sync is on. */
     val auto: Boolean = false,
+    /** What the user's other devices say of a lost one, still to be answered. */
+    val questions: List<LossQuestion> = emptyList(),
+    /** The one of them the user opened. */
+    val loss: LossState? = null,
 ) {
     /** This phone is one of the user's devices: else it is added again from a computer. */
     val added: Boolean get() = !loaded || devices.any { it.`this` }
@@ -236,6 +283,9 @@ class DevicesViewModel(
 ) : ViewModel() {
     private val state = MutableStateFlow(DevicesState(auto = auto.on.value))
     val uiState: StateFlow<DevicesState> = state.asStateFlow()
+
+    private val notices = Channel<Notice>(Channel.BUFFERED)
+    val notice: Flow<Notice> = notices.receiveAsFlow()
 
     private val talk = Conversation()
     private var presence: Job? = null
@@ -346,19 +396,19 @@ class DevicesViewModel(
         // from here, and the wait is in real time.
         presence =
             viewModelScope.launch(io) {
-                var announced: String? = null
+                var announced = emptyList<String>()
                 var port: Int? = null
-                // The name Android confirmed it announces; whether it refused the last one.
-                val registered = AtomicReference<String?>(null)
+                // The names Android confirmed it announces; whether it refused the last ones.
+                val registered = AtomicReference(emptyList<String>())
                 val refused = AtomicBoolean(false)
                 try {
                     while (isActive) {
                         presenceLock.withLock {
                             if (!isActive) return@withLock
                             // Refused: announced again.
-                            if (refused.getAndSet(false)) announced = null
-                            val name = runCatching { bridge.presenceName() }.getOrNull()
-                            if (name != null && port == null) {
+                            if (refused.getAndSet(false)) announced = emptyList()
+                            val names = runCatching { bridge.presenceNames() }.getOrDefault(emptyList())
+                            if (names.isNotEmpty() && port == null) {
                                 port = runCatching { bridge.listen(networks.current(), talk) }.getOrNull()
                                 // Left meanwhile: what this opened closes.
                                 if (!isActive) {
@@ -367,18 +417,18 @@ class DevicesViewModel(
                                 }
                             }
                             val at = port
-                            if (name != announced && at != null) {
-                                if (name != null) {
-                                    registered.set(null)
-                                    discovery.announce(name, at) { ok ->
-                                        if (ok) registered.set(name) else refused.set(true)
+                            if (names != announced && at != null) {
+                                if (names.isNotEmpty()) {
+                                    registered.set(emptyList())
+                                    discovery.announce(names, at) { ok ->
+                                        if (ok) registered.set(names) else refused.set(true)
                                         if (isActive) state.update { it.copy(reachable = ok) }
                                     }
                                 } else {
                                     discovery.withdraw()
-                                    registered.set(null)
+                                    registered.set(emptyList())
                                 }
-                                announced = name
+                                announced = names
                                 if (!isActive) {
                                     discovery.withdraw()
                                     return@withLock
@@ -386,7 +436,7 @@ class DevicesViewModel(
                             }
                             state.update {
                                 it.copy(
-                                    reachable = name != null && registered.get() == name,
+                                    reachable = names.isNotEmpty() && registered.get() == names,
                                     onLocalNetwork = networks.onLocalNetwork(),
                                 )
                             }
@@ -394,7 +444,7 @@ class DevicesViewModel(
                         delay(presenceCheckMs)
                     }
                 } finally {
-                    registered.set(null)
+                    registered.set(emptyList())
                 }
             }
     }
@@ -428,9 +478,10 @@ class DevicesViewModel(
                     }
                 }
             }
+        val questions = readQuestions()
         state.update {
             read.fold(
-                onSuccess = { devices -> it.copy(devices = devices, loaded = true, keyProblem = null) },
+                onSuccess = { devices -> it.copy(devices = devices, questions = questions, loaded = true, keyProblem = null) },
                 onFailure = { error ->
                     when (error) {
                         is CoreException -> it.copy(devices = emptyList(), loaded = false)
@@ -444,8 +495,87 @@ class DevicesViewModel(
     /** What the rows say, read again: a device came or went, an automatic sync ended. */
     private suspend fun readRows() {
         val here = state.value.found.keys.toList()
+        val questions = readQuestions()
         withContext(io) { runCatching { bridge.myDevices(here) } }
-            .onSuccess { devices -> state.update { it.copy(devices = devices) } }
+            .onSuccess { devices -> state.update { it.copy(devices = devices, questions = questions) } }
+    }
+
+    private suspend fun readQuestions(): List<LossQuestion> =
+        withContext(io) { runCatching { bridge.lossQuestions() }.getOrDefault(emptyList()) }
+
+    /** The user opened a question about a lost device. */
+    fun openLoss(question: LossQuestion) = state.update { it.copy(loss = LossState(question)) }
+
+    /** The user leaves the question for later. */
+    fun closeLoss() = state.update { if (it.loss?.sending == true) it else it.copy(loss = null) }
+
+    /** Neither device of the question is lost. */
+    fun keepBoth() = answer(LossAnswer.NEITHER, null)
+
+    /**
+     * `lost` is, confirmed with the fingerprint slot's key, which Keystore
+     * released after the fingerprint (copied here; the caller wipes its own).
+     */
+    fun markLostWithKey(lost: LossAnswer, slotId: String, key: ByteArray) = answer(lost, Authorization.DeviceKey(slotId, key.copyOf()))
+
+    /** `lost` is, confirmed with the master password. */
+    fun markLostWithPassword(lost: LossAnswer, password: String) = answer(lost, Authorization.MasterPassword(password))
+
+    private fun answer(answer: LossAnswer, yes: Authorization?) {
+        val key = (yes as? Authorization.DeviceKey)?.key
+        var asked: LossQuestion? = null
+        state.update {
+            val loss = it.loss
+            asked = loss?.takeIf { !loss.sending }?.question
+            if (asked == null) it else it.copy(loss = loss?.copy(sending = true, error = null))
+        }
+        // A second tap, or the question went: nothing to answer.
+        val question = asked
+        if (question == null) {
+            key?.fill(0)
+            return
+        }
+        // At once, so the key is wiped whatever becomes of the screen.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val failure =
+                try {
+                    withContext(io) {
+                        runCatching { bridge.answerLoss(question.device.key, question.by.key, answer, yes) }.exceptionOrNull()
+                    }
+                } finally {
+                    key?.fill(0)
+                }
+            onUse()
+            // Gone: answered already, or its devices changed meanwhile.
+            val gone = failure?.coreCode == ErrorCode.NOT_FOUND
+            if (failure != null && !gone) {
+                state.update { it.copy(loss = it.loss?.copy(sending = false, error = messageFor(failure))) }
+                return@launch
+            }
+            auto.answered(setOf(question.by.key, question.device.key))
+            if (gone) {
+                notices.send(Notice.Text(R.string.loss_gone))
+            } else {
+                // The other devices hear of it, and a sync that waited goes on.
+                auto.changed()
+                when (answer) {
+                    LossAnswer.DEVICE -> question.device.name
+                    LossAnswer.BY -> question.by.name
+                    LossAnswer.NEITHER -> null
+                }?.let { notices.send(Notice.Text(R.string.loss_marked, it)) }
+            }
+            // The list first: the question isn't in it when it shows again.
+            readRows()
+            state.update { it.copy(loss = null) }
+        }
+    }
+
+    /** The user says the device of `key`, which came through a device that is lost now, is theirs. */
+    fun isMine(key: String) {
+        viewModelScope.launch {
+            withContext(io) { runCatching { bridge.isMine(key) } }
+            readRows()
+        }
     }
 
     /** Syncs with the device of `key`, found on the network. */
@@ -472,7 +602,7 @@ class DevicesViewModel(
                     SyncEnd.Failed(null, Failure.CANCELLED)
                 }
             if (turnWait === attempt) turnWait = null
-            finished(end, token)
+            finished(end, token, key)
         }
     }
 
@@ -490,9 +620,10 @@ class DevicesViewModel(
     /**
      * The sync of `token` ended. A sync that began since (one of the user's
      * devices connected as soon as this one's turn was over) keeps the
-     * screen; this one's result isn't shown over it.
+     * screen; this one's result isn't shown over it. `peerKey` is the device's
+     * key, when this phone began it.
      */
-    private suspend fun finished(end: SyncEnd, token: Long) {
+    private suspend fun finished(end: SyncEnd, token: Long, peerKey: String? = null) {
         // Whatever still waits for this user's answer gets "no": the sync is over.
         talk.end(token)
         // The list and the vault's screens first, then how it ended.
@@ -504,6 +635,15 @@ class DevicesViewModel(
         if (end is SyncEnd.Synced && end.peerKey == firstSync.computer.value?.key) firstSync.done()
         if (talk.running()) return
         state.update {
+            // The sync ended on a question about a lost device: that instead
+            // of a failure.
+            val question =
+                it.questions.firstOrNull { asks ->
+                    listOf(asks.by, asks.device).any { one -> if (peerKey != null) one.key == peerKey else one.name == end.peerName }
+                } ?: it.questions.firstOrNull()
+            if (end is SyncEnd.Failed && end.reason == Failure.LOSS_ASKED && question != null) {
+                return@update it.copy(sync = SyncState.Idle, loss = it.loss ?: LossState(question))
+            }
             it.copy(
                 sync =
                     when (end) {
@@ -719,6 +859,14 @@ class DevicesViewModel(
         const val FIRST_SYNC_MS = 5 * 60_000L
     }
 }
+
+/** The name of the device a sync was with, if it got that far. */
+private val SyncEnd.peerName: String?
+    get() =
+        when (this) {
+            is SyncEnd.Synced -> peer
+            is SyncEnd.Failed -> peer
+        }
 
 /** A sync is going on, or waits for the user. */
 val SyncState.busy: Boolean

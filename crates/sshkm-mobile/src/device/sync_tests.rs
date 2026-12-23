@@ -17,19 +17,21 @@ use sshkm_core::config::SshConfig;
 use sshkm_core::known_hosts::KnownHosts;
 use sshkm_core::p2p::Identity;
 use sshkm_core::p2p::connection::pipe;
+use sshkm_core::p2p::conversation::losses::{Heard, Told};
 use sshkm_core::p2p::conversation::{
-    Device, PairingFailure, PairingPhase, SyncLocal, SyncStore, SyncWrite, Wrote,
+    Device, PairingFailure, PairingPhase, SyncLocal, SyncStore, SyncWrite, VaultHere, Wrote,
 };
-use sshkm_core::p2p::{Message, accept_own, connect_own};
+use sshkm_core::p2p::protocol::SecretText;
+use sshkm_core::p2p::{Message, PeerKey, accept_own, connect_own};
 use sshkm_core::vault::envs::{EnvInput, EnvVarInput};
-use sshkm_core::vault::{EntryInput, Vault};
+use sshkm_core::vault::{EntryInput, KeyTold, Vault};
 use sshkm_core::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 use zeroize::Zeroizing;
 
 use super::side::PhoneSide;
 use super::sync::Goal;
-use super::tests::{Computer, PhoneUser, add, phone};
+use super::tests::{Computer, PhoneUser, add, only_adds_devices, phone};
 use super::*;
 use super::{pairing, sync};
 use crate::HostsWrite;
@@ -177,16 +179,22 @@ pub(super) fn sync_for(
     answers: &PhoneDevice,
     answers_ui: Arc<SyncUser>,
 ) -> (SyncEnd, SyncEnd) {
-    let key = connects.session_key().unwrap();
+    // The latest key both have: what the one connected to is announced under.
+    let keys = answers.own_keys();
+    let key = connects
+        .own_keys()
+        .into_iter()
+        .find(|key| keys.iter().any(|other| other.name() == key.name()))
+        .unwrap();
     let (near, far) = pipe();
     thread::scope(|scope| {
         let other = scope.spawn(|| {
-            let mut session =
-                accept_own(far, &answers.identity, &answers.session_key().unwrap()).unwrap();
+            let mut session = accept_own(far, &answers.identity, &keys).unwrap();
             let hello: Message = session.recv().unwrap();
             answers.synced_after(session, answers_ui, hello)
         });
-        let session = connect_own(near, &connects.identity, &key).unwrap();
+        let session =
+            connect_own(near, &connects.identity, &key, answers.identity.public()).unwrap();
         let mine = connects.synced(session, connects_ui, goal);
         (mine, other.join().unwrap())
     })
@@ -454,8 +462,8 @@ fn a_risky_host_needs_the_phone_s_user() {
 #[test]
 fn only_the_user_s_devices_are_recognised_by_their_presence_names() {
     let pair = paired();
-    let name = pair.computer.presence_name().unwrap();
-    assert_ne!(name, pair.phone.presence_name().unwrap());
+    let [name] = pair.computer.presence_names().try_into().unwrap();
+    assert_ne!([name.as_str()], *pair.phone.presence_names());
     let home = vec![LocalNetwork {
         address: "192.168.1.40".into(),
         prefix: 24,
@@ -489,11 +497,12 @@ fn only_the_user_s_devices_are_recognised_by_their_presence_names() {
         [FoundDevice {
             key: pair.computer.key(),
             addresses: vec!["192.168.1.24:4000".into(), "[fe80::1]:4000".into()],
+            under: Some(pair.phone.own_keys()[0].name()),
         }]
     );
     // A phone whose vault is locked recognises nobody and isn't announced.
     pair.phone.vault.lock();
-    assert_eq!(pair.phone.presence_name(), None);
+    assert_eq!(pair.phone.presence_names(), Vec::<String>::new());
 }
 
 #[test]
@@ -501,17 +510,12 @@ fn a_device_with_another_vault_fails_the_handshake() {
     let pair = paired();
     let stranger = paired();
     let (near, far) = pipe();
-    let key = stranger.computer.session_key().unwrap();
-    let other =
-        thread::spawn(move || connect_own(near, &Identity::generate().unwrap(), &key).is_err());
-    assert!(
-        accept_own(
-            far,
-            &pair.phone.identity,
-            &pair.phone.session_key().unwrap()
-        )
-        .is_err()
-    );
+    let key = stranger.computer.own_keys().swap_remove(0);
+    let phone = pair.phone.identity.public();
+    let other = thread::spawn(move || {
+        connect_own(near, &Identity::generate().unwrap(), &key, phone).is_err()
+    });
+    assert!(accept_own(far, &pair.phone.identity, &pair.phone.own_keys()).is_err());
     assert!(other.join().unwrap());
 }
 
@@ -1020,7 +1024,9 @@ fn a_sync_says_why_it_could_not_begin() {
     let away = FoundDevice {
         key: pair.computer.key(),
         addresses: vec!["127.0.0.1:4000".into(), "8.8.8.8:4000".into()],
+        under: None,
     };
+    let computer = Some(pair.computer.identity.public());
     assert_eq!(
         failed(pair.phone.sync(away, nobody_asks())),
         Failure::NotReached
@@ -1032,7 +1038,7 @@ fn a_sync_says_why_it_could_not_begin() {
     assert_eq!(
         failed(
             pair.phone
-                .sync_at(&[nobody], None, &nobody_asks(), Goal::ByHand)
+                .sync_at(&[nobody], computer, None, &nobody_asks(), Goal::ByHand)
         ),
         Failure::NotReached
     );
@@ -1053,7 +1059,7 @@ fn a_sync_says_why_it_could_not_begin() {
     assert_eq!(
         failed(
             pair.phone
-                .sync_at(&[at], None, &nobody_asks(), Goal::ByHand)
+                .sync_at(&[at], computer, None, &nobody_asks(), Goal::ByHand)
         ),
         Failure::PeerLeft
     );
@@ -1061,14 +1067,14 @@ fn a_sync_says_why_it_could_not_begin() {
     // Not one of the user's devices; the vault locked.
     let (_dir, stranger) = with_the_vault_only(&pair);
     assert_eq!(
-        failed(stranger.sync_at(&[at], None, &nobody_asks(), Goal::ByHand)),
+        failed(stranger.sync_at(&[at], computer, None, &nobody_asks(), Goal::ByHand)),
         Failure::NotOwn
     );
     pair.phone.vault.lock();
     assert_eq!(
         failed(
             pair.phone
-                .sync_at(&[at], None, &nobody_asks(), Goal::ByHand)
+                .sync_at(&[at], computer, None, &nobody_asks(), Goal::ByHand)
         ),
         Failure::VaultLocked
     );
@@ -1174,11 +1180,11 @@ impl Device for NewComputer {
         "Mac mini".into()
     }
 
-    fn knows(&self, _peer: sshkm_core::p2p::PeerKey) -> Result<Option<String>, PairingFailure> {
+    fn knows(&self, _peer: PeerKey) -> Result<Option<String>, PairingFailure> {
         Ok(None)
     }
 
-    fn save(&self, _peer: sshkm_core::p2p::PeerKey, _name: &str) -> Result<(), PairingFailure> {
+    fn save(&self, _peer: PeerKey, _name: &str) -> Result<(), PairingFailure> {
         Err(PairingFailure::Broken)
     }
 
@@ -1200,22 +1206,19 @@ impl Device for NewComputer {
         }
     }
 
-    fn removed(&self, _peer: sshkm_core::p2p::PeerKey) -> bool {
+    fn removed(&self, _peer: PeerKey) -> bool {
         false
     }
 
-    fn vault(
-        &self,
-        _hash: &[u8],
-        _initiator: bool,
-    ) -> Option<sshkm_core::p2p::protocol::VaultState> {
-        Some(sshkm_core::p2p::protocol::VaultState::Missing)
+    fn vault(&self) -> Option<VaultHere> {
+        Some(VaultHere::Missing)
     }
 
     fn take_vault(
         &self,
+        _: PeerKey,
         file: Zeroizing<Vec<u8>>,
-        secret: sshkm_core::p2p::protocol::SecretText,
+        secret: SecretText,
     ) -> Result<(), PairingFailure> {
         *self.took.lock().unwrap() = Some((
             file.to_vec(),
@@ -1233,6 +1236,8 @@ impl SyncStore for NewComputer {
     fn unattended(&self) -> Result<Vec<(i64, u32)>, PairingFailure> {
         Ok(Vec::new())
     }
+
+    only_adds_devices!();
 }
 
 /// The phone gives its vault to `computer` over a pipe, its user answering

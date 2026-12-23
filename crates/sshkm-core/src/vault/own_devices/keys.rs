@@ -57,6 +57,20 @@ pub struct LostDevice {
     pub ssh_keys: Option<ComputerKeys>,
 }
 
+impl LostDevice {
+    /// The device `key`, lost at `lost`, as its record says it is.
+    pub(super) fn of(key: &str, stored: &Stored, lost: String) -> Self {
+        Self {
+            key: key.to_owned(),
+            name: stored.name.clone(),
+            kind: stored.kind(),
+            lost,
+            ssh_key: stored.ssh_key(),
+            ssh_keys: stored.ssh_keys(),
+        }
+    }
+}
+
 /// `line` as a device's SSH key, if it is one: a single public key with no
 /// options, not a certificate authority, on one line.
 pub fn ssh_key(line: &str) -> Option<DeviceSshKey> {
@@ -104,6 +118,19 @@ impl Stored {
             keys.write(&mut rest);
         }
         rest
+    }
+
+    /// When a removal of this device made now is dated: no earlier than the
+    /// record says it was added. Another device may have dated that a
+    /// little ahead, and versions before this one keep a device added after
+    /// its removal.
+    pub(super) fn gone_at(&self) -> String {
+        let now = rfc3339(keepass::db::Times::now());
+        if time(&self.added) > time(&now) {
+            self.added.clone()
+        } else {
+            now
+        }
     }
 
     /// The tombstone of this device, written at `now`: its name, kind and
@@ -163,23 +190,30 @@ impl Vault {
     /// user's, or one marked lost already (then nothing changed). The caller
     /// makes sure that it isn't this device.
     pub fn mark_lost(&mut self, key: &str) -> Result<Option<LostDevice>> {
+        self.mark_lost_since(key, "")
+    }
+
+    /// [`Self::mark_lost`], when another of the user's devices says that it
+    /// was lost at `since`: that is the date, unless it isn't one this
+    /// vault's record or its clock allow.
+    pub fn mark_lost_since(&mut self, key: &str, since: &str) -> Result<Option<LostDevice>> {
         if PeerKey::from_base64(key).is_err() {
             return Ok(None);
         }
         let Some(stored) = self.record(key).filter(|s| s.lost().is_none()) else {
             return Ok(None);
         };
-        let now = rfc3339(keepass::db::Times::now());
-        let tombstone = stored.tombstone(now.clone(), Some(&now));
+        let now = stored.gone_at();
+        let lost = if time(since)
+            .is_some_and(|since| Some(since) >= time(&stored.added) && Some(since) <= time(&now))
+        {
+            since.to_owned()
+        } else {
+            now.clone()
+        };
+        let tombstone = stored.tombstone(now, Some(&lost));
         self.put(key, &tombstone)?;
-        Ok(Some(LostDevice {
-            key: key.to_owned(),
-            kind: stored.kind(),
-            name: stored.name,
-            lost: now,
-            ssh_key: tombstone.ssh_key(),
-            ssh_keys: tombstone.ssh_keys(),
-        }))
+        Ok(Some(LostDevice::of(key, &tombstone, lost)))
     }
 
     /// Marks the device `key` lost again, as it was at `lost`, if it is one
@@ -198,10 +232,10 @@ impl Vault {
         else {
             return Ok(false);
         };
-        let now = rfc3339(keepass::db::Times::now());
-        // A date still to come, from a clock that ran ahead, is one the
-        // user's other devices wouldn't take.
-        let lost = if time(&now).is_some_and(|now| when > now) {
+        let now = stored.gone_at();
+        // A date far ahead, from a clock that ran so, is one the user's
+        // other devices wouldn't take.
+        let lost = if when > time::OffsetDateTime::now_utc() + super::MAX_AHEAD {
             now.clone()
         } else {
             lost.to_owned()
@@ -221,14 +255,8 @@ impl Vault {
             .filter_map(|name| name.strip_prefix(super::DEVICE_PREFIX))
             .filter_map(|key| {
                 let stored = self.record(key)?;
-                Some(LostDevice {
-                    key: key.to_owned(),
-                    lost: stored.lost()?.to_owned(),
-                    ssh_key: stored.ssh_key(),
-                    ssh_keys: stored.ssh_keys(),
-                    kind: stored.kind(),
-                    name: stored.name,
-                })
+                let lost = stored.lost()?.to_owned();
+                Some(LostDevice::of(key, &stored, lost))
             })
             .collect();
         lost.sort_by(|a, b| b.lost.cmp(&a.lost).then_with(|| a.key.cmp(&b.key)));

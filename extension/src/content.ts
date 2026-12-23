@@ -227,9 +227,10 @@ function start(): void {
       const left = opening ? (reply?.left ?? 0) : 0;
       if (opening && left > 0) {
         const until = Date.now() + left;
-        const waits = waitInBanner((unlocked) => {
+        const waits = waitInBanner((unlocked, timeUp) => {
           if (unlocked) return banner.resume();
-          const gone = Date.now() >= until;
+          // By the clock alone, a timer can end a moment before `until`.
+          const gone = timeUp || Date.now() >= until;
           banner.stopWaiting(t(saveProblem(gone ? 'expired' : problem)), gone);
         }, left);
         if (waits) return { ok: false, message: t('unlockWaiting'), waiting: true };
@@ -275,14 +276,18 @@ function start(): void {
 
   /**
    * Has the app ask the user to unlock the vault, and waits for it to open,
-   * for a banner, at most `within` milliseconds: `then` gets whether it did.
-   * False if the background can't be reached.
+   * for a banner, at most `within` milliseconds: `then` gets whether it did,
+   * and whether that time ended the wait. False if the background can't be
+   * reached.
    */
-  function waitInBanner(then: (unlocked: boolean) => void, within?: number): boolean {
+  function waitInBanner(
+    then: (unlocked: boolean, timeUp: boolean) => void,
+    within?: number,
+  ): boolean {
     stopBannerWait();
-    const stop = waitForUnlock((unlocked) => {
+    const stop = waitForUnlock((unlocked, timeUp) => {
       bannerWait = null;
-      then(unlocked);
+      then(unlocked, timeUp);
     }, within);
     bannerWait = stop;
     return stop !== null;

@@ -56,7 +56,7 @@ describe('waiting for the vault to open', () => {
     tell({ unlocked: true });
     letGo();
     tell({ unlocked: false });
-    expect(answer.mock.calls).toEqual([[true]]);
+    expect(answer.mock.calls).toEqual([[true, false]]);
     expect(port.disconnected).toBe(1);
   });
 
@@ -65,7 +65,7 @@ describe('waiting for the vault to open', () => {
     waitForUnlock(answer);
     letGo();
     letGo();
-    expect(answer.mock.calls).toEqual([[false]]);
+    expect(answer.mock.calls).toEqual([[false, false]]);
   });
 
   it('answers nothing once stopped: not the background, nor its own time', () => {
@@ -85,7 +85,7 @@ describe('waiting for the vault to open', () => {
     const answer = vi.fn();
     waitForUnlock(answer);
     tell({ unlocked: false });
-    expect(answer.mock.calls).toEqual([[false]]);
+    expect(answer.mock.calls).toEqual([[false, false]]);
   });
 
   it('waits no longer than it was given', () => {
@@ -94,7 +94,7 @@ describe('waiting for the vault to open', () => {
     vi.advanceTimersByTime(29_999);
     expect(answer).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(answer.mock.calls).toEqual([[false]]);
+    expect(answer.mock.calls).toEqual([[false, true]]);
     expect(port.disconnected).toBe(1);
   });
 

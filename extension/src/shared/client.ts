@@ -96,6 +96,22 @@ export interface Code {
   period: number;
 }
 
+/** A 2FA secret to save: on the login `entryId`, else on a new one with `username`. */
+export interface NewOtp {
+  /** An `otpauth://` address or a bare key, as `readSetup` gives it. */
+  otp: string;
+  entryId?: string;
+  username?: string;
+  /** Replace the one the login has: only after the user was asked. */
+  replace?: boolean;
+}
+
+export type AddedOtp =
+  /** `kept`: the login had this very secret already. `project`: where a new login went. */
+  | { status: 'saved' | 'kept'; entryId: string; project?: string }
+  /** Not saved: the login has another one. */
+  | { status: 'exists' };
+
 export type CheckResult =
   | { status: 'new' }
   | { status: 'update'; entryId: string; title: string }
@@ -108,6 +124,7 @@ export type Action =
   | { logins: { origin: string } }
   | { fill: { origin: string; entryId: string } }
   | { code: { origin: string; entryId: string; ask: boolean } }
+  | { addOtp: { origin: string } & NewOtp }
   | { check: { origin: string; username: string; password: string } }
   | { save: { origin: string; username: string; password: string } }
   | { update: { origin: string; entryId: string; password: string } }
@@ -490,6 +507,17 @@ export async function codeFor(
     Number.isFinite(validFor) &&
     Number.isFinite(period);
   return sound ? { ok: true, value: { code, validFor, period } } : { ok: false, problem: 'failed' };
+}
+
+/**
+ * Saves a 2FA secret a page or the user gave, for `origin`'s site. The secret
+ * only goes to the app; what comes back later is its codes. An app from
+ * before this can't read the request: that is `outdatedApp`.
+ */
+export async function addOtp(origin: string, added: NewOtp): Promise<Result<AddedOtp>> {
+  const result = await request<AddedOtp>({ addOtp: { origin, ...added } });
+  if (result.ok || result.problem !== 'invalid') return result;
+  return { ok: false, problem: 'outdatedApp' };
 }
 
 /**

@@ -75,6 +75,30 @@ const en = {
   copied: 'Copied',
   copyFailed: 'Couldn’t copy. Type the code in.',
 
+  setupTitle: 'Save 2FA for {site}?',
+  setupTo: 'Save to',
+  newLogin: 'New login',
+  has2fa: '{title}, has 2FA',
+  chooseLogin: 'Choose a login',
+  setupChoose: 'Choose a login.',
+  setupReplaceTitle: 'Replace the saved 2FA?',
+  setupReplaceText: '{login}: the old one stays in its history.',
+  replace: 'Replace',
+  setupGoneTitle: 'Save it anyway?',
+  setupGoneText: 'The page no longer shows this setup key.',
+  setupChanged: 'The page has changed. Check the login.',
+  setupSaved: '2FA saved',
+  setupKept: 'This 2FA is already saved',
+  setupNext: 'Enter the code on the site to finish.',
+  fillCode: 'Fill code',
+  add2fa: 'Add 2FA',
+  scanQr: 'Scan QR code',
+  setupKey: 'Setup key',
+  setupKeyHint: 'The site shows it next to the QR code.',
+  qrFound: 'Found: {name}',
+  qrNone: 'No 2FA QR code in view. Scroll to it, then try again.',
+  badKey: 'This isn’t a 2FA setup key.',
+
   saveTitle: 'Save login for {site}?',
   updateTitle: 'Update password for {title}?',
   save: 'Save',
@@ -197,6 +221,30 @@ const ru: Strings = {
   copied: 'Скопировано',
   copyFailed: 'Не удалось скопировать. Введите код вручную.',
 
+  setupTitle: 'Сохранить 2FA для {site}?',
+  setupTo: 'Куда сохранить',
+  newLogin: 'Новый логин',
+  has2fa: '{title}, 2FA уже есть',
+  chooseLogin: 'Выберите логин',
+  setupChoose: 'Выберите логин.',
+  setupReplaceTitle: 'Заменить секрет 2FA?',
+  setupReplaceText: '{login}: прежний секрет останется в истории.',
+  replace: 'Заменить',
+  setupGoneTitle: 'Всё равно сохранить?',
+  setupGoneText: 'Этого ключа настройки на странице больше нет.',
+  setupChanged: 'Страница изменилась. Проверьте логин.',
+  setupSaved: 'Секрет 2FA сохранён',
+  setupKept: 'Этот секрет 2FA уже сохранён',
+  setupNext: 'Введите код на сайте, чтобы завершить.',
+  fillCode: 'Вставить код',
+  add2fa: 'Добавить 2FA',
+  scanQr: 'Сканировать QR-код',
+  setupKey: 'Ключ настройки',
+  setupKeyHint: 'Сайт показывает его рядом с QR-кодом.',
+  qrFound: 'Найдено: {name}',
+  qrNone: 'QR-кода для 2FA не видно. Прокрутите к нему и попробуйте снова.',
+  badKey: 'Это не ключ настройки 2FA.',
+
   saveTitle: 'Сохранить логин для {site}?',
   updateTitle: 'Обновить пароль для {title}?',
   save: 'Сохранить',
@@ -318,6 +366,30 @@ const uz: Strings = {
   copied: 'Nusxalandi',
   copyFailed: 'Nusxalab boʻlmadi. Kodni qoʻlda kiriting.',
 
+  setupTitle: '{site} uchun 2FA saqlansinmi?',
+  setupTo: 'Qayerga saqlash',
+  newLogin: 'Yangi login',
+  has2fa: '{title}, 2FA bor',
+  chooseLogin: 'Loginni tanlang',
+  setupChoose: 'Loginni tanlang.',
+  setupReplaceTitle: 'Saqlangan 2FA almashtirilsinmi?',
+  setupReplaceText: '{login}: eskisi tarixda qoladi.',
+  replace: 'Almashtirish',
+  setupGoneTitle: 'Baribir saqlansinmi?',
+  setupGoneText: 'Bu sozlash kaliti endi sahifada yoʻq.',
+  setupChanged: 'Sahifa oʻzgardi. Loginni tekshiring.',
+  setupSaved: '2FA saqlandi',
+  setupKept: 'Bu 2FA allaqachon saqlangan',
+  setupNext: 'Yakunlash uchun kodni saytga kiriting.',
+  fillCode: 'Kodni kiritish',
+  add2fa: '2FA qoʻshish',
+  scanQr: 'QR kodni skanerlash',
+  setupKey: 'Sozlash kaliti',
+  setupKeyHint: 'Sayt uni QR kod yonida koʻrsatadi.',
+  qrFound: 'Topildi: {name}',
+  qrNone: '2FA QR kodi koʻrinmayapti. Sahifani unga aylantirib, qayta urinib koʻring.',
+  badKey: 'Bu 2FA sozlash kaliti emas.',
+
   saveTitle: '{site} uchun login saqlansinmi?',
   updateTitle: '{title} uchun parol yangilansinmi?',
   save: 'Saqlash',
@@ -426,6 +498,11 @@ export function saveProblem(problem: Problem | undefined): Key {
     default:
       return 'saveFailed';
   }
+}
+
+/** What to say when a 2FA secret wasn't saved. */
+export function setupProblem(problem: Problem | undefined): Key {
+  return problem === 'outdatedApp' ? 'updateApp' : changeProblem(problem);
 }
 
 /** What to say when the popup got no 2FA code. */

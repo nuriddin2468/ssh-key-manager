@@ -160,6 +160,15 @@ const STYLE = `
 .btn.primary:hover { filter: brightness(1.1); }
 .btn.danger { color: var(--critical); }
 .btn.danger:hover { background: rgb(var(--critical-rgb) / 0.12); color: var(--critical-hover); }
+/* The logins to save to, or what stands in their place: as tall whatever it shows. */
+.banner .choices { height: 126px; margin: 10px -6px 0; padding: 0; }
+.banner .detail.choices { height: auto; margin: 8px 0 0; }
+.banner .row + .detail { margin-top: 8px; }
+.choice .dot {
+  flex: none; width: 16px; height: 16px; border-radius: 50%;
+  border: 1.5px solid var(--subtle);
+}
+.choice[aria-checked="true"] .dot { border: 5px solid var(--accent-fg); }
 .banner .detail { margin: 0; font-size: 12.5px; line-height: 18px; color: var(--fg-2); overflow-wrap: anywhere; }
 .btn:focus-visible { outline: 2px solid var(--accent-fg); outline-offset: 2px; }
 .btn[aria-busy="true"] { opacity: 0.6; pointer-events: none; }
@@ -249,7 +258,7 @@ function badge(paths: string[], tone: 'accent' | 'warning' = 'accent'): HTMLElem
   return box;
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(
+export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
   text?: string,
@@ -377,7 +386,7 @@ function visibleMiddle(part: Element): Point {
 }
 
 /** An element in a closed shadow root, shown in the top layer where it can be. */
-class Surface {
+export class Surface {
   readonly host: HTMLElement;
   protected readonly root: ShadowRoot;
   protected readonly settling = new Settling();
@@ -622,6 +631,17 @@ const STATES: Record<MenuState, { icon: string[]; title: Key; action: Key }> = {
   otherVault: { icon: SWAP, title: 'otherVaultTitle', action: 'openApp' },
 };
 
+/** What stands in place of the logins in `state`, and what its one action says. */
+export function stateLines(state: MenuState): {
+  lines: [HTMLElement, HTMLElement];
+  action: string;
+} {
+  const { icon, title, action } = STATES[state];
+  const line = drawText(element('p', 'state-title'), t(title));
+  line.id = 'menu-state';
+  return { lines: [badge(icon), line], action: t(action) };
+}
+
 export interface MenuHandlers {
   onPick: (login: LoginOffer) => void;
   /** The user chose the action of the state the menu shows. */
@@ -692,15 +712,13 @@ export class LoginMenu extends Surface {
    * and the action that gets past it (the vault locked: unlock it in the app).
    */
   showState(anchor: HTMLInputElement, state: MenuState): void {
-    const { icon, title: line, action: label } = STATES[state];
-    const title = drawText(element('p', 'state-title'), t(line));
-    title.id = 'menu-state';
+    const { lines, action: label } = stateLines(state);
     const action = drawText(
       this.item('btn primary', () => this.handlers.onAction(state)),
-      t(label),
+      label,
     );
-    action.setAttribute('aria-describedby', title.id);
-    this.render(anchor, [action], null, [badge(icon), title]);
+    action.setAttribute('aria-describedby', lines[1].id);
+    this.render(anchor, [action], null, lines);
   }
 
   /** A line of text in place of the logins: waiting for the app, or why nothing was filled. */
@@ -858,7 +876,7 @@ export class LoginMenu extends Surface {
  * `root` showed: the logo, a two-line title, a close button, a line for
  * what happened, the actions, and a line for screen readers.
  */
-function bannerParts(root: ShadowRoot, title: string) {
+export function bannerParts(root: ShadowRoot, title: string) {
   for (const node of [...root.childNodes]) if (node.nodeName !== 'STYLE') node.remove();
   const panel = element('div', 'panel banner');
   panel.setAttribute('role', 'dialog');
@@ -886,7 +904,7 @@ function bannerParts(root: ShadowRoot, title: string) {
 /** How a banner's line reads: done, waiting or what to do next, or why not. */
 type Tone = 'ok' | 'info' | 'problem';
 
-function say(status: HTMLElement, message: string, tone: Tone, fromVault = false): void {
+export function say(status: HTMLElement, message: string, tone: Tone, fromVault = false): void {
   // What names the vault's things (a project) is drawn, out of find's reach.
   if (fromVault) drawText(status, message);
   else {
@@ -911,14 +929,14 @@ function whenInFront(then: () => void): void {
   window.addEventListener('focus', back);
 }
 
-function actionButton(label: string, className = 'btn'): HTMLButtonElement {
+export function actionButton(label: string, className = 'btn'): HTMLButtonElement {
   const button = element('button', className, label);
   button.type = 'button';
   return button;
 }
 
 /** Where a banner goes: the top right of the window. */
-function bannerPlace(): Record<string, string> {
+export function bannerPlace(): Record<string, string> {
   const width = Math.max(0, Math.min(BANNER_WIDTH, window.innerWidth - 32));
   return { top: '16px', right: '16px', width: `${width}px` };
 }

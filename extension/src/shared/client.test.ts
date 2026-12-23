@@ -24,7 +24,15 @@ vi.mock('./channel', () => ({
   openResponse: async () => new TextEncoder().encode(opened.text),
 }));
 
-import { changeLogin, codeFor, disconnect, request, unlockVault, whyUnknown } from './client';
+import {
+  addOtp,
+  changeLogin,
+  codeFor,
+  disconnect,
+  request,
+  unlockVault,
+  whyUnknown,
+} from './client';
 
 beforeEach(() => native.mockReset());
 
@@ -196,6 +204,23 @@ describe('changeLogin', () => {
       ok: false,
       problem: 'notFound',
     });
+  });
+});
+
+describe('addOtp', () => {
+  beforeEach(() => {
+    keystore.loadPairing.mockResolvedValue({ clientId: 'c', pairedAt: Date.now() });
+  });
+
+  it('says that an app from before it needs an update', async () => {
+    native.mockResolvedValue({ type: 'error', code: 'invalid' });
+    const added = { otp: 'JBSWY3DPEHPK3PXP', entryId: 'e' };
+    expect(await addOtp('https://bank.example', added)).toEqual({
+      ok: false,
+      problem: 'outdatedApp',
+    });
+    native.mockResolvedValue({ type: 'error', code: 'locked' });
+    expect(await addOtp('https://bank.example', added)).toEqual({ ok: false, problem: 'locked' });
   });
 });
 

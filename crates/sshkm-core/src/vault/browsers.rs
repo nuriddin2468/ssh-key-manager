@@ -23,10 +23,10 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::projects::ProjectMember;
-use super::{EntryKind, Vault, check_field, parse_id, parse_totp, rfc3339};
+use super::{EntryKind, Vault, check_field, otp_uri, parse_id, parse_totp, rfc3339};
 use crate::browser::channel::{ChannelKeys, MessageNonce};
 use crate::browser::origin::{Fit, Origin};
-use crate::browser::protocol::{CheckReply, CodeReply, LoginOffer};
+use crate::browser::protocol::{AddedOtp, CheckReply, CodeReply, LoginOffer};
 use crate::{Error, Result};
 
 const BROWSER_PREFIX: &str = "sshkm.browser.";
@@ -45,6 +45,8 @@ pub(super) fn forget_ask_before_fill(db: &mut keepass::Database) -> bool {
 const MAX_OFFERS: usize = 50;
 /// Longest username a browser may set on a login.
 const MAX_USERNAME: usize = 256;
+/// Longest 2FA secret taken from a browser: an `otpauth://` URI with its label.
+const MAX_OTP: usize = 2048;
 /// Most retired keys kept per browser: with keys changing once a day, about
 /// a month of them.
 const MAX_RETIRED: usize = 30;
@@ -537,12 +539,27 @@ impl Vault {
         if password.expose_secret().is_empty() {
             return Err(Error::invalid("the password is empty"));
         }
+        self.add_login(
+            page,
+            super::EntryInput {
+                username: username.trim().to_owned(),
+                password: Some(SecretString::from(password.expose_secret())),
+                ..super::EntryInput::default()
+            },
+        )
+    }
+
+    /// Adds `input` as a login of a page: its title, address and project as
+    /// [`Self::save_login`] says.
+    fn add_login(
+        &mut self,
+        page: &Origin,
+        input: super::EntryInput,
+    ) -> Result<(String, Option<String>)> {
         let input = super::EntryInput {
             title: page.name().to_owned(),
-            username: username.trim().to_owned(),
-            password: Some(SecretString::from(password.expose_secret())),
             url: page.to_string(),
-            ..super::EntryInput::default()
+            ..input
         };
         // The user didn't choose the project: one without room keeps the
         // login in Personal rather than losing it.
@@ -560,6 +577,63 @@ impl Vault {
             return Ok((id, None));
         }
         Ok((id, Some(name)))
+    }
+
+    /// Saves a 2FA secret (an `otpauth://` URI or a base32 key) on the login
+    /// `id` of a page, or as a new login with `username`. A login that has
+    /// another secret keeps it unless `replace`: then the old one goes to the
+    /// entry's history. Fails if no codes can be made from the secret.
+    pub fn add_otp(
+        &mut self,
+        page: &Origin,
+        id: Option<&str>,
+        username: &str,
+        otp: &SecretString,
+        replace: bool,
+    ) -> Result<AddedOtp> {
+        if otp.expose_secret().len() > MAX_OTP {
+            return Err(Error::invalid("the 2FA secret is too long"));
+        }
+        let Some(id) = id else {
+            otp_uri(otp.expose_secret(), page.name()).map(Zeroizing::new)?;
+            let username = username.trim();
+            if username.len() > MAX_USERNAME {
+                return Err(Error::invalid("the username is too long"));
+            }
+            let (entry_id, project) = self.add_login(
+                page,
+                super::EntryInput {
+                    username: username.to_owned(),
+                    otp: Some(SecretString::from(otp.expose_secret())),
+                    ..super::EntryInput::default()
+                },
+            )?;
+            return Ok(AddedOtp::Saved { entry_id, project });
+        };
+        let offer = self.offer_for(page, id)?;
+        let uri = Zeroizing::new(otp_uri(otp.expose_secret(), &offer.title)?);
+        check_field(&uri)?;
+        let mut entry = self
+            .db
+            .entry_mut(parse_id(id)?)
+            .ok_or_else(|| Error::NotFound(format!("entry {id}")))?;
+        // One no code can be made from is another one too: it isn't lost
+        // without asking.
+        if let Some(old) = entry.get(fields::OTP).filter(|old| !old.is_empty()) {
+            if same_codes(old, &uri) {
+                return Ok(AddedOtp::Kept { entry_id: offer.id });
+            }
+            if !replace {
+                return Ok(AddedOtp::Exists);
+            }
+        }
+        let mut tracked = entry.track_changes();
+        tracked.set(fields::OTP, Value::protected(uri.as_str()));
+        tracked.times.last_modification = Some(Times::now());
+        Ok(AddedOtp::Saved {
+            entry_id: offer.id,
+            project: None,
+        })
     }
 
     /// The project, by id and name, that holds the logins of the page's
@@ -654,6 +728,17 @@ impl Vault {
         self.fill_for(page, id)?;
         self.trash_entry(id)
     }
+}
+
+/// Whether two `otpauth://` URIs make the same codes, whatever they are labelled.
+fn same_codes(a: &str, b: &str) -> bool {
+    let (Some(a), Some(b)) = (parse_totp(a), parse_totp(b)) else {
+        return a == b;
+    };
+    a.period == b.period
+        && a.digits == b.digits
+        && a.algorithm == b.algorithm
+        && Zeroizing::new(a.get_secret()) == Zeroizing::new(b.get_secret())
 }
 
 /// How a login fits a page; `NotFound` if it is not a login of the page.
@@ -1120,6 +1205,128 @@ mod tests {
             vault.code_for(&bank, &id),
             Err(Error::NotFound(_))
         ));
+    }
+
+    #[test]
+    fn a_2fa_secret_from_a_page_goes_to_a_login_of_its_site() {
+        let (_dir, mut vault) = vault();
+        let github = page("https://github.com");
+        let id = vault
+            .add_entry(&login("GitHub", "octo", "https://github.com", "pw"))
+            .unwrap();
+        let secret = |vault: &Vault, id: &str| {
+            vault
+                .secret(id, crate::vault::SecretField::Otp)
+                .map(|p| p.expose_secret().to_owned())
+        };
+        let saved = AddedOtp::Saved {
+            entry_id: id.clone(),
+            project: None,
+        };
+        let key = s("jbsw y3dp ehpk 3pxp");
+        assert_eq!(
+            vault.add_otp(&github, Some(&id), "", &key, false).unwrap(),
+            saved
+        );
+        assert!(vault.offer_for(&github, &id).unwrap().otp);
+        // The same one again, however it is written, changes nothing.
+        let same = s("otpauth://totp/GitHub:octo?secret=JBSWY3DPEHPK3PXP&issuer=GitHub");
+        assert_eq!(
+            vault.add_otp(&github, Some(&id), "", &same, true).unwrap(),
+            AddedOtp::Kept {
+                entry_id: id.clone()
+            }
+        );
+        // Another one only when asked to replace it; the old stays in the history.
+        let other = s("otpauth://totp/GitHub:octo?secret=KRSXG5CTMVRXEZLU");
+        let before = secret(&vault, &id).unwrap();
+        assert_eq!(
+            vault
+                .add_otp(&github, Some(&id), "", &other, false)
+                .unwrap(),
+            AddedOtp::Exists
+        );
+        assert_eq!(secret(&vault, &id).unwrap(), before);
+        let versions = |vault: &Vault| {
+            let entry = vault.find(&id).unwrap();
+            entry
+                .history
+                .as_ref()
+                .map(|history| {
+                    history
+                        .get_entries()
+                        .iter()
+                        .filter_map(|e| e.get(fields::OTP).map(str::to_owned))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+        assert_eq!(versions(&vault), Vec::<String>::new());
+        assert_eq!(
+            vault.add_otp(&github, Some(&id), "", &other, true).unwrap(),
+            saved
+        );
+        assert!(secret(&vault, &id).unwrap().contains("KRSXG5CTMVRXEZLU"));
+        assert_eq!(versions(&vault), vec![before]);
+        // Neither another site's login nor one in the recycle bin.
+        assert!(matches!(
+            vault.add_otp(&page("https://evil.example"), Some(&id), "", &key, true),
+            Err(Error::NotFound(_))
+        ));
+        vault.remove_login(&github, &id).unwrap();
+        assert!(matches!(
+            vault.add_otp(&github, Some(&id), "", &key, true),
+            Err(Error::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn a_2fa_secret_from_a_page_can_make_a_new_login() {
+        let (_dir, mut vault) = vault();
+        let shop = page("https://shop.example");
+        let key = s("otpauth://totp/Shop:nina?secret=JBSWY3DPEHPK3PXP");
+        let AddedOtp::Saved { entry_id, project } =
+            vault.add_otp(&shop, None, " nina ", &key, false).unwrap()
+        else {
+            panic!("not saved");
+        };
+        assert_eq!(project, None);
+        let offers = vault.logins_for(&shop);
+        assert_eq!(offers.len(), 1);
+        assert_eq!(
+            (offers[0].id.as_str(), offers[0].username.as_str()),
+            (entry_id.as_str(), "nina")
+        );
+        assert!(offers[0].otp);
+        assert_eq!(vault.code_for(&shop, &entry_id).unwrap().code.len(), 6);
+        // What no codes can be made from is refused, and leaves nothing behind.
+        for bad in [
+            "",
+            "hello",
+            "otpauth://hotp/x?secret=JBSWY3DPEHPK3PXP&counter=1",
+            "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&period=0",
+            &format!(
+                "otpauth://totp/{}?secret=JBSWY3DPEHPK3PXP",
+                "x".repeat(5000)
+            ),
+        ] {
+            assert!(
+                vault.add_otp(&shop, None, "", &s(bad), false).is_err(),
+                "{bad}"
+            );
+            assert!(
+                vault
+                    .add_otp(&shop, Some(&entry_id), "", &s(bad), true)
+                    .is_err(),
+                "{bad}"
+            );
+        }
+        assert!(
+            vault
+                .add_otp(&shop, None, &"x".repeat(MAX_USERNAME + 1), &key, false)
+                .is_err()
+        );
+        assert_eq!(vault.logins_for(&shop).len(), 1);
     }
 
     #[test]

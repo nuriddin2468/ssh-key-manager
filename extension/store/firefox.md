@@ -115,7 +115,7 @@ required, the same two categories the Chrome Web Store's
 - The add-on policies say that their consent rules apply to data sent to a native
   application too.
 - Logins go between the page and the app: the username, password and 2FA code of the
-  login you pick, and a login you typed, to be saved. Usernames are often email addresses.
+  login you pick, and a login you typed or a 2FA key the page shows, to be saved. Usernames are often email addresses.
 
 Firefox shows this list itself from Firefox 140 (Firefox for Android from 142), so the
 manifest asks for Firefox 140 or later (`gecko.strict_min_version`) and Firefox for
@@ -152,6 +152,7 @@ SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and off
 
 - Click a login field to see the logins saved for that site, and pick one to fill it.
 - Asked for a 2FA code? Pick the login under the code field to fill it in, or copy the code from the extension's button.
+- Turning 2FA on? Save it to a login when the site shows its link or setup key, or scan the QR code from the extension's button.
 - Signed in with a new or changed password? Choose Save or Update in the banner that appears.
 - If the vault is locked, the menu offers to unlock it in the app.
 - The extension's button shows whether this browser is connected and whether the vault is unlocked.
@@ -172,7 +173,7 @@ SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and off
 
 **What you need**
 
-- The free SSH Key Manager app, version 0.4.0 or later, for macOS, Windows or Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (keep it up to date for 2FA codes)
+- The free SSH Key Manager app, version 0.4.0 or later, for macOS, Windows or Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (keep it up to date for 2FA)
 - In the app, open Settings and turn on Browser autofill. Then click the extension's button and choose Connect.
 
 SSH Key Manager is open source (AGPL-3.0 license).
@@ -187,6 +188,7 @@ SSH Key Manager подставляет сохранённые логины и к
 
 - Нажмите на поле входа — появятся логины, сохранённые для этого сайта. Выберите нужный, и он заполнится.
 - Сайт просит код 2FA? Выберите логин под полем для кода или скопируйте код в окне расширения.
+- Включаете 2FA? Сохраните его в логин, когда сайт покажет ссылку или ключ настройки, либо отсканируйте QR-код в окне расширения.
 - Вошли с новым или изменённым паролем? Нажмите «Сохранить» или «Обновить» в появившемся окне.
 - Если хранилище заблокировано, меню предложит разблокировать его в приложении.
 - Кнопка расширения показывает, подключён ли браузер и разблокировано ли хранилище.
@@ -207,7 +209,7 @@ SSH Key Manager подставляет сохранённые логины и к
 
 **Что нужно**
 
-- Бесплатное приложение SSH Key Manager версии 0.4.0 или новее для macOS, Windows или Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (для кодов 2FA обновите его до последней версии)
+- Бесплатное приложение SSH Key Manager версии 0.4.0 или новее для macOS, Windows или Linux: [github.com/nuriddin2468/ssh-key-manager](https://github.com/nuriddin2468/ssh-key-manager) (для 2FA обновите его до последней версии)
 - В приложении откройте «Настройки» и включите «Автозаполнение в браузере». Затем нажмите кнопку расширения и выберите «Подключить».
 
 SSH Key Manager — программа с открытым исходным кодом (лицензия AGPL-3.0).
@@ -239,4 +241,5 @@ The add-on needs the free SSH Key Manager desktop app (0.4.0 or later), which ho
 6. Open https://the-internet.herokuapp.com/login and click the Username field. A menu lists "Test"; pick it to fill both fields.
 7. To see saving: sign in on any other site with a login form. After sending the form, a "Save login for <site>?" banner appears; choose Save, and the login appears in the app under Passwords.
 8. Lock the vault in the app (the lock button in Passwords) and click a login field again: the menu offers to unlock SSH Key Manager instead.
+9. To see 2FA: unlock the vault, open the add-on's popup on the site from step 6 and choose Add 2FA. Paste JBSWY3DPEHPK3PXP as the setup key and choose Save: the login gets a "Show 2FA code" button. ("Scan QR code" there reads such a key from a QR code the tab shows, with tabs.captureVisibleTab and the bundled npm package qr.)
 ```

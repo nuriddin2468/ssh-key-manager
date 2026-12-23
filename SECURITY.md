@@ -824,12 +824,16 @@ Settings then asks to move the app to Applications.
     secret it is made from never goes to the browser;
   - whether a login the user typed there is new, changed or already saved;
   - saving or updating that login;
+  - saving a 2FA secret the page showed to one of its logins, or as a new one. The app
+    answers whether it is saved, was there already, or would replace another, and never
+    with a secret;
   - changing the username or password of one of its logins, or moving one to the
     vault's recycle bin (the popup, and the "couldn't sign in?" banner).
-- Saving, updating, changing or removing a login sends no secret back and asks nothing
-  in the app: the old version stays in the entry's history, and a removed login stays
+- Saving, updating, changing or removing a login, and saving its 2FA, sends no secret
+  back and asks nothing in the app: the old version stays in the entry's history, and a removed login stays
   in the recycle bin, where the app restores it. Nothing is ever deleted for good from
-  the browser. The extension asks the user before it removes one. A browser may save,
+  the browser. The extension asks the user before it removes one, or replaces the 2FA a
+  login has; the app replaces a 2FA secret only if told to. A browser may save,
   update, change or remove at most ten logins a minute, so a program holding its keys
   can't clear out a site's logins at once. Changes from the browsers back the vault up
   at most once an hour, so a burst of them doesn't push the older backups out; keeping
@@ -937,6 +941,34 @@ Settings then asks to move the app to Applications.
 - Nothing else of the vault is reachable: not other entries, 2FA secrets, notes, key
   passphrases or the vault's settings.
 
+**Saving 2FA a page sets up.**
+
+- When a page shows an `otpauth://` link, or a setup key next to words about setting an
+  authenticator app up, the top frame's banner asks whether to save it, and to which
+  login. Nothing goes to the app before the user chooses **Save** there, by the same rules
+  as a pick in the menu. If the page shows that key no more by then, the banner asks
+  again; if it shows another one, or says only now whose it is, the banner offers it anew.
+  The secret goes one way, from the page to the app; the banner doesn't show it.
+- What the page says is untrusted. Only so much of its text is read, on the page
+  itself. An address must be a TOTP one of at most 2048 characters, with one secret of
+  16 to 256 base32 characters, 6 to 10 digits, a period of 1 to 300 seconds and a known
+  algorithm. It is written anew from those parts, so nothing else in it gets into the
+  vault. The background script and the app each check it again. A link goes before a bare
+  key. With several different links, or without a link several different keys, there is no
+  banner.
+- The name the page gives the account only suggests which login to choose; if it is none
+  of the logins', none is chosen. The logins listed are this site's, by the origin the
+  browser reports, and are drawn as in the menu. After a "not now", the page isn't asked
+  about that key again until it loads anew.
+- If the login has another 2FA secret, the banner asks separately before it replaces
+  it, and the old one stays in the entry's history.
+- Once saved, **Fill code** puts the first code in the page's field, under the same
+  question in the app as any code.
+- In the popup, **Scan QR code** takes a picture of what the tab shows, only when the
+  user chooses it, with the `activeTab` permission that opening the popup gives. The
+  picture is read in the popup by a decoder that ships with the extension, and dropped.
+  Once saved there, the page's banner offers **Fill code** if the page has a field for it.
+
 **Unlocking for the browser.**
 
 - On a locked vault, **Unlock** in the login menu, and the save banner, ask the app to
@@ -1021,7 +1053,8 @@ password field; **Remove from vault** asks first, and the background moves only 
 login that banner named, on that page, to the recycle bin.
 
 **The popup's logins.** With `activeTab`, the popup reads the address of the tab it was
-opened on and lists that site's logins. The origin comes from the browser, and the app
+opened on and lists that site's logins. Of the tab's content it sees only the picture
+taken for **Scan QR code**, above. The origin comes from the browser, and the app
 checks each change against it like any other lookup, so the popup can't touch another
 site's login either. A new password is sent only if the user typed one. A login with 2FA
 shows its current code there if the user allowed that login on the page already;
@@ -1137,7 +1170,9 @@ user's organization or another extension controls is left alone.
 - A compromised browser renderer for a site can ask for that site's logins without a
   click, but no other site's, and gets a password or a 2FA code only after the user
   allowed that login in the app. It can also have typed logins checked against that site's, at most ten a
-  minute, and learn from the banner whether one is saved.
+  minute, and learn from the banner whether one is saved. It can save 2FA of its
+  own to that site's logins without a click, too, within the ten changes a minute; 2FA
+  it replaces stays in the entry's history.
 - A site you log in to sees the password and the 2FA code you fill there, as it would
   if you typed them.
 

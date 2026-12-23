@@ -21,6 +21,8 @@ const MIN_DIGITS = 6;
 const MAX_DIGITS = 10;
 /** How far up a split code's fields may have their common box. */
 const SPLIT_DEPTH = 5;
+/** The most fields of a page looked at for one that takes a code. */
+const MAX_INPUTS = 200;
 /** Wider than this, a field isn't for one character. */
 const ONE_CHARACTER_WIDTH = 80;
 /** How far around narrow fields, and in how much text, the word "code" may be. */
@@ -84,12 +86,7 @@ function saidAround(box: Element): 'code' | 'maybe' | 'other' | 'nothing' {
     if (MAYBE.test(all)) return 'maybe';
     node = node.parentElement;
   }
-  return onTwoFactorPage(box) ? 'maybe' : 'nothing';
-}
-
-/** Whether the page's own address says it is about a second factor. */
-function onTwoFactorPage(element: Element): boolean {
-  return TWO_FACTOR_PAGE.test(words([element.ownerDocument.location?.pathname]));
+  return 'nothing';
 }
 
 /** Whether `input` takes a short number: by its type, keyboard, pattern or length. */
@@ -125,8 +122,19 @@ function splitFields(input: HTMLInputElement): { box: Element; fields: HTMLInput
   return null;
 }
 
-/** Where the page takes the 2FA code that `input` is for, whole or in part; `null` if it isn't. */
-export function codeFieldsFor(input: HTMLInputElement): CodeFields | null {
+/** Whether the page's own address says it is about a second factor. */
+function onTwoFactorPage(input: HTMLInputElement): boolean {
+  return TWO_FACTOR_PAGE.test(words([input.ownerDocument.location?.pathname]));
+}
+
+/**
+ * Where the page takes the 2FA code that `input` is for, whole or in part;
+ * `null` if it isn't. `about2fa`: whether the page is known to be about 2FA.
+ */
+export function codeFieldsFor(
+  input: HTMLInputElement,
+  about2fa = onTwoFactorPage(input),
+): CodeFields | null {
   if (!usable(input)) return null;
   const split = splitFields(input);
   if (split) {
@@ -139,7 +147,8 @@ export function codeFieldsFor(input: HTMLInputElement): CodeFields | null {
       return { inputs, sure: true };
     }
     const around = own === 'maybe' ? own : saidAround(box);
-    return around === 'code' || around === 'maybe' ? { inputs, sure: around === 'code' } : null;
+    if (around === 'other' || (around === 'nothing' && !about2fa)) return null;
+    return { inputs, sure: around === 'code' };
   }
   // One digit of something that isn't six to ten long.
   if (input.maxLength === 1) return null;
@@ -148,7 +157,16 @@ export function codeFieldsFor(input: HTMLInputElement): CodeFields | null {
   const says = said(input);
   if (says === 'code') return { inputs: [input], sure: true };
   if (says !== 'maybe') return null;
-  return isShortNumber(input) || onTwoFactorPage(input) ? { inputs: [input], sure: false } : null;
+  return isShortNumber(input) || about2fa ? { inputs: [input], sure: false } : null;
+}
+
+/** The empty field, or fields, of a page that sets 2FA up where its first code goes. */
+export function findCodeFields(doc: Document = document): CodeFields | null {
+  const all = [...doc.querySelectorAll('input')]
+    .slice(0, MAX_INPUTS)
+    .map((input) => codeFieldsFor(input, true))
+    .filter((fields) => fields?.inputs.every((input) => input.value === ''));
+  return all.find((fields) => fields?.sure) ?? all.find(Boolean) ?? null;
 }
 
 /** Whether `code` goes into `fields` whole. */

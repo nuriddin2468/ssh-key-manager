@@ -35,6 +35,7 @@
 // when the vault opened, so they can go on.
 
 import {
+  addOtp,
   type CheckResult,
   changeLogin,
   codeFor,
@@ -42,6 +43,7 @@ import {
   LAUNCH_WAIT,
   type LoginOffer,
   launchApp,
+  type NewOtp,
   type Problem,
   type Result,
   request,
@@ -53,6 +55,7 @@ import {
 } from './shared/client';
 import { ext } from './shared/ext';
 import {
+  type AddOtpReply,
   type CodeReply,
   type FillReply,
   type FromPage,
@@ -60,6 +63,7 @@ import {
   type PendingSaveReply,
   type RemoveReply,
   type SaveReply,
+  type SetupLoginsReply,
   type SignInCheckReply,
   type ToBackground,
   type ToContent,
@@ -67,6 +71,7 @@ import {
   UNLOCK_WAIT,
   type UnlockReply,
 } from './shared/messages';
+import { MAX_SETUP, readSetup } from './shared/otpauth';
 import { applyWanted } from './shared/suggestions';
 
 const LOGINS_TTL = 10_000;
@@ -423,19 +428,55 @@ async function rememberFilled(tabId: number, origin: string, entryId: string): P
  * have 2FA: it needs an update.
  */
 async function codeLogins(tabId: number, origin: string): Promise<LoginsReply> {
+  const reply = await setupLogins(tabId, origin);
+  if (reply.state !== 'ready') return reply;
+  return { state: 'ready', logins: reply.logins.filter((login) => login.otp) };
+}
+
+/** The popup saved 2FA to a login of the page in this tab: its code comes first there, and is offered. */
+async function otpSaved(tabId: number, origin: string, entryId: string): Promise<void> {
+  await rememberFilled(tabId, origin, entryId);
+  const saved: ToContent = { kind: 'otpSaved', entryId };
+  await ext.tabs.sendMessage(tabId, saved, { frameId: 0 }).catch(() => undefined);
+}
+
+/** The logins of the page at `origin`, the one last filled in this tab first. */
+async function setupLogins(tabId: number, origin: string): Promise<SetupLoginsReply> {
   const reply = await loginsFor(origin);
   if (reply.state !== 'ready') return reply;
   if (reply.logins.some((login) => login.otp === undefined)) return { state: 'outdatedApp' };
   const filled = (await loadFilled())[tabId];
   const last = filled && Date.now() - filled.at <= FILLED_TTL ? filled.entryId : null;
-  const logins = reply.logins.filter((login) => login.otp);
+  const first = reply.logins.filter((login) => login.id === last);
   return {
     state: 'ready',
-    logins: [
-      ...logins.filter((login) => login.id === last),
-      ...logins.filter((login) => login.id !== last),
-    ],
+    logins: [...first, ...reply.logins.filter((login) => login.id !== last)],
+    last: first.length > 0,
   };
+}
+
+/**
+ * Saves the 2FA the user chose to save in the banner. It comes from a page,
+ * so it is read again here, as strictly as there. The login it went to is
+ * then the first its code is offered for: the site asks for one next.
+ */
+async function saveOtp(tabId: number, origin: string, message: NewOtp): Promise<AddOtpReply> {
+  const { otp, entryId, username, replace } = message;
+  const setup = isString(otp, MAX_SETUP) ? readSetup(otp) : null;
+  const sound =
+    (entryId === undefined || isString(entryId, 64)) &&
+    (username === undefined || isString(username, MAX_USERNAME));
+  if (!setup || !sound) return { ok: false, problem: 'invalid' };
+  const result = await addOtp(origin, {
+    otp: setup.otp,
+    ...(entryId === undefined ? { username: username ?? '' } : { entryId }),
+    replace: replace === true,
+  });
+  if (!result.ok) return { ok: false, problem: result.problem };
+  logins.delete(origin);
+  const added = result.value;
+  if (added.status !== 'exists') await rememberFilled(tabId, origin, added.entryId);
+  return { ok: true, added };
 }
 
 async function signInSent(tabId: number, origin: string): Promise<void> {
@@ -710,6 +751,10 @@ async function handle(
         : { ok: false, problem: result.problem };
       return reply;
     }
+    case 'setupLogins':
+      return frameId === 0 ? setupLogins(tabId, origin) : { state: 'off' };
+    case 'addOtp':
+      return frameId === 0 ? saveOtp(tabId, origin, message) : { ok: false, problem: 'invalid' };
     case 'unlock':
       logins.delete(origin);
       if (appAsks.take(tabId)) await bringUp();
@@ -779,6 +824,10 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const page = message as Partial<FromPage> | null;
     if (page?.kind === 'loginsChanged' && typeof page.origin === 'string') {
       logins.delete(page.origin);
+      const { tabId, entryId } = page.otp ?? {};
+      if (typeof tabId === 'number' && isString(entryId, 64)) {
+        void otpSaved(tabId, page.origin, entryId);
+      }
     }
     return false;
   }

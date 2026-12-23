@@ -43,7 +43,13 @@
 //   themselves (content/typing.ts), and only when the user sent it: with
 //   Enter, a click, or a `submit` right after their own key press or click.
 
-import { type CodeFields, codeFieldsFor, fillCode, takesCode } from './content/codeFields';
+import {
+  type CodeFields,
+  codeFieldsFor,
+  fillCode,
+  findCodeFields,
+  takesCode,
+} from './content/codeFields';
 import {
   fill,
   holdsValue,
@@ -60,6 +66,8 @@ import {
   usernameStepIn,
 } from './content/fields';
 import { forUsername } from './content/logins';
+import { findSetup } from './content/setup';
+import { SetupBanner, type SetupOffer } from './content/setupBanner';
 import {
   LoginMenu,
   type MenuState,
@@ -71,18 +79,22 @@ import { Typing } from './content/typing';
 import { waitForUnlock } from './content/unlockWait';
 import type { Problem } from './shared/client';
 import { ext } from './shared/ext';
-import { changeProblem, type Key, saveProblem, t } from './shared/i18n';
+import { changeProblem, codeProblem, type Key, saveProblem, setupProblem, t } from './shared/i18n';
 import {
+  type AddOtpReply,
   type CodeReply,
   type FillReply,
   type LoginsReply,
   type PendingSaveReply,
   type RemoveReply,
   type SaveReply,
+  type SetupLoginsReply,
   type SignInCheckReply,
   type ToBackground,
+  type ToContent,
   UNLOCK_WAIT,
 } from './shared/messages';
+import { likelyLogin, NEW_LOGIN, type Setup } from './shared/otpauth';
 
 const MARK = '__sshkmAutofill';
 /** A fill that takes longer than this is waiting for the user in the app. */
@@ -128,6 +140,12 @@ const NOT_FILLED: Partial<Record<Problem, Key>> = {
   tooMany: 'fillTooMany',
   outdatedApp: 'updateApp',
 };
+
+/**
+ * When to look for a 2FA setup, after the page loads and after each click or
+ * Enter of the user's: that is what brings one up, sooner or later.
+ */
+const SETUP_LOOKS = [400, 1500, 4000];
 
 function send<T>(message: ToBackground): Promise<T | null> {
   return (ext.runtime.sendMessage(message) as Promise<T | null>).catch(() => null);
@@ -252,6 +270,7 @@ function start(): void {
     onDismiss: (offer) => {
       stopBannerWait();
       void send({ kind: 'dismissSave', id: offer.id });
+      lookForSetup();
     },
   });
 
@@ -280,8 +299,179 @@ function start(): void {
       stopBannerWait();
       return { ok: false, message: t(changeProblem(reply?.problem)) };
     },
-    onDismiss: () => stopBannerWait(),
+    onDismiss: () => {
+      stopBannerWait();
+      lookForSetup();
+    },
   });
+
+  /** What the page sets 2FA up with, while the banner about it is shown. */
+  let setup: Setup | null = null;
+  /** The login the 2FA was saved to: its code can be filled. */
+  let setupSavedTo: string | null = null;
+  /** Keys the user answered about on this page: not asked about again. */
+  const answeredSetups = new Set<string>();
+  let setupLooks: ReturnType<typeof setTimeout>[] = [];
+
+  const setupBanner = new SetupBanner({
+    onSave: async (chosen, { login, replace, gone }) => {
+      let saving = setup;
+      if (!saving) return { done: 'failed', message: t('changeFailed') };
+      if (!gone) {
+        // The page may have moved on, or made a new key, since the last look.
+        const now = findSetup();
+        const other = now?.key !== saving.key;
+        if (!now || (other && answeredSetups.has(now.key))) return { done: 'gone' };
+        // Or it says only now whose the key is: the login suggested may be another's.
+        if (other || (!login && saysMore(now, saving))) {
+          setup = now;
+          saving = now;
+          const offer = await offerNow();
+          if (!offer) return { done: 'failed', message: t('changeFailed') };
+          if (other || offer.chosen !== chosen) {
+            return { done: 'show', offer, message: t('setupChanged') };
+          }
+        }
+      }
+      const reply = await send<AddOtpReply>({
+        kind: 'addOtp',
+        otp: saving.otp,
+        ...(chosen === NEW_LOGIN ? { username: saving.account } : { entryId: chosen }),
+        replace,
+      });
+      if (!reply?.ok) {
+        const problem = reply?.problem;
+        if (problem === 'locked' || problem === 'notRunning') {
+          return { done: 'show', offer: setupOffer(saving, { state: problem }) };
+        }
+        return { done: 'failed', message: t(setupProblem(problem)) };
+      }
+      if (reply.added.status === 'exists') return { done: 'exists' };
+      answeredSetups.add(saving.key);
+      setupSavedTo = reply.added.entryId;
+      return { done: reply.added.status, fill: findCodeFields() !== null };
+    },
+    onUnlock: () => {
+      const waits = waitInBanner((unlocked) => {
+        if (unlocked) void showSetup();
+        else setupBanner.stopWaiting(t('changeLocked'));
+      });
+      if (!waits) setupBanner.stopWaiting(t('changeFailed'));
+    },
+    onFill: async (say) => {
+      const fields = findCodeFields();
+      if (!setupSavedTo || !fields) return t('setupNext');
+      const slow = setTimeout(() => say(t('fillConfirm')), CONFIRM_NOTICE_AFTER);
+      const reply = await send<CodeReply>({ kind: 'code', entryId: setupSavedTo });
+      clearTimeout(slow);
+      if (!reply?.ok) return t(codeProblem(reply?.problem));
+      if (!takesCode(fields, reply.code)) return t('codeDoesntFit');
+      // After the banner went: the field gets the focus.
+      setTimeout(() => void fillCode(fields, reply.code), 0);
+      return null;
+    },
+    onDismiss: () => {
+      stopBannerWait();
+      if (setup) answeredSetups.add(setup.key);
+      setup = null;
+    },
+  });
+
+  /** Whether `found` tells more of the same key than `known`: an address says whose it is. */
+  function saysMore(found: Setup, known: Setup): boolean {
+    return found.otp !== found.key && found.otp !== known.otp;
+  }
+
+  /** What the banner offers for `found`, by the background's `reply`. */
+  function setupOffer(found: Setup, reply: SetupLoginsReply | { state: 'notRunning' }): SetupOffer {
+    const { key, account } = found;
+    const offer = { key, site: location.host, account, logins: null, chosen: null };
+    if (reply.state !== 'ready') {
+      return { ...offer, state: reply.state === 'notRunning' ? 'notRunning' : 'locked' };
+    }
+    const { logins } = reply;
+    const chosen = likelyLogin(logins, account, reply.last ? logins[0]?.id : undefined);
+    return { ...offer, logins, chosen };
+  }
+
+  /** What to offer for `setup` now; `null` if nothing, or if it was changed for another meanwhile. */
+  async function offerNow(): Promise<SetupOffer | null> {
+    const key = setup?.key;
+    const reply = await send<SetupLoginsReply>({ kind: 'setupLogins' });
+    // By its key: a look meanwhile may have found out more about the same one.
+    if (!setup || setup.key !== key) return null;
+    const states = ['ready', 'locked', 'notRunning'];
+    if (!reply || !states.includes(reply.state)) {
+      setup = null;
+      setupBanner.hide();
+      return null;
+    }
+    return setupOffer(setup, reply);
+  }
+
+  /**
+   * Shows the banner for `setup`, or again: with the logins once the vault
+   * opened, or, with more known about it (`more`), while the user is choosing.
+   */
+  async function showSetup(more = false): Promise<void> {
+    const offer = await offerNow();
+    if (!offer || (more && !setupBanner.choosing)) return;
+    if (banner.shown || signIn.shown) {
+      // Asked about again once that one is answered.
+      setup = null;
+      return;
+    }
+    setupSavedTo = null;
+    setupBanner.show(offer);
+  }
+
+  /** The page shows `found`: offers to save it, unless the user answered about it already. */
+  function noteSetup(found: Setup): void {
+    if (answeredSetups.has(found.key)) return;
+    if (found.key === setup?.key) {
+      if (!saysMore(found, setup)) return;
+      setup = found;
+      if (setupBanner.choosing) void showSetup(true);
+      return;
+    }
+    stopBannerWait();
+    // What is shown is about another key.
+    setupBanner.hide();
+    setup = found;
+    void showSetup();
+  }
+
+  /**
+   * The popup saved the 2FA this page sets up: offers its first code, if the
+   * page has a field for one, and asks no more about what the page shows.
+   */
+  function offerFirstCode(entryId: string): void {
+    const found = findSetup();
+    if (found) answeredSetups.add(found.key);
+    stopBannerWait();
+    setup = null;
+    setupBanner.hide();
+    if (banner.shown || signIn.shown || !findCodeFields()) return;
+    setupSavedTo = entryId;
+    setupBanner.showSaved(false, true);
+  }
+
+  /**
+   * Looks, a few times from now, whether the page shows a link or a key to
+   * set 2FA up with, and offers to save it. Only in the top frame, whose
+   * address the user sees, and not over the other banners.
+   */
+  function lookForSetup(): void {
+    if (window !== window.top) return;
+    for (const look of setupLooks) clearTimeout(look);
+    setupLooks = SETUP_LOOKS.map((delay) =>
+      setTimeout(() => {
+        if (banner.shown || signIn.shown) return;
+        const found = findSetup();
+        if (found) noteSetup(found);
+      }, delay),
+    );
+  }
 
   /**
    * Has the app ask the user to unlock the vault, and waits for it to open,
@@ -300,6 +490,10 @@ function start(): void {
     }, within);
     bannerWait = stop;
     return stop !== null;
+  }
+
+  function inBanner(target: EventTarget | null): boolean {
+    return [banner, signIn, setupBanner].some((shown) => shown.contains(target));
   }
 
   function stopBannerWait(): void {
@@ -499,7 +693,7 @@ function start(): void {
           done = true;
           return;
         }
-        if (done || signIn.shown || banner.shown) return;
+        if (done || signIn.shown || banner.shown || setupBanner.shown) return;
         const field = signInFormAgain(document, login.username);
         if (!field) return;
         done = true;
@@ -535,6 +729,9 @@ function start(): void {
       // Another login to save, or the banners change places: what they waited for goes.
       stopBannerWait();
       signIn.hide();
+      // Asked about again once this one is answered.
+      setupBanner.hide();
+      setup = null;
       banner.show(pending);
     }
   }
@@ -544,7 +741,7 @@ function start(): void {
     (event) => {
       if (!event.isTrusted) return;
       const target = event.target;
-      if (menu.contains(target) || banner.contains(target) || signIn.contains(target)) return;
+      if (menu.contains(target) || inBanner(target)) return;
       // Moved on from the field the user chose Unlock on: stop waiting.
       if (unlocking && target !== unlocking.input) stopUnlocking();
       // A page's own `focus()` is trusted too: it opens nothing.
@@ -584,7 +781,7 @@ function start(): void {
       if (!event.isTrusted) return;
       const target = event.target;
       if (menu.contains(target)) return;
-      if (!banner.contains(target) && !signIn.contains(target)) pressedAt = performance.now();
+      if (!inBanner(target)) pressedAt = performance.now();
       if (target instanceof HTMLInputElement) {
         // A click into the field that already has focus opens the menu again.
         if (target === document.activeElement) {
@@ -605,7 +802,7 @@ function start(): void {
       const target = event.target;
       if (!event.isTrusted) return;
       typing.observe(event);
-      if (menu.contains(target) || banner.contains(target) || signIn.contains(target)) return;
+      if (menu.contains(target) || inBanner(target)) return;
       pressedAt = performance.now();
       if (event.key === 'Tab') tabbedAt = pressedAt;
       if (!(target instanceof HTMLInputElement)) return;
@@ -628,6 +825,7 @@ function start(): void {
         void offer(target, true);
       }
       if (event.key === 'Enter') {
+        lookForSetup();
         if (isPassword(target)) capture(scopeOf(target));
         else captureUsername(usernameStep(target));
       }
@@ -684,6 +882,7 @@ function start(): void {
     'click',
     (event) => {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
+      if (!menu.contains(event.target) && !inBanner(event.target)) lookForSetup();
       const button = event.target.closest('button, input[type=submit], [role=button]');
       if (!button) return;
       const scope =
@@ -701,12 +900,15 @@ function start(): void {
 
   ext.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== ext.runtime.id) return undefined;
-    if ((message as { kind?: string } | null)?.kind === 'offerSave') void offerSave();
+    const told = message as ToContent | null;
+    if (told?.kind === 'offerSave') void offerSave();
+    if (told?.kind === 'otpSaved') offerFirstCode(told.entryId);
     return undefined;
   });
 
   void offerSave();
   lookForFailedSignIn(SIGN_IN_LOOKS_ON_LOAD);
+  lookForSetup();
 }
 
 /**

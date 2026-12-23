@@ -152,7 +152,7 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 - Import from Bitwarden, 1Password, Chrome, Edge, Firefox, Apple Passwords or KeePassXC; export as a KeePass copy or CSV. The Audit points out weak, reused and old passwords.
 
 **Browser autofill** (optional)
-- The SSH Key Manager extension for Chrome, Edge and Firefox fills a site's saved logins and their 2FA codes on that site only, and offers to save new ones. Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/) and turn it on in **Settings → Browser autofill**.
+- The SSH Key Manager extension for Chrome, Edge and Firefox fills a site's saved logins and their 2FA codes on that site only, and offers to save new ones, with the 2FA a site sets up. Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/) and turn it on in **Settings → Browser autofill**.
 - Each browser is connected once, with a code you compare in the app.
 - Before a login fills a page for the first time, the app asks you, once for the password and the 2FA code, with Touch ID, Windows Hello or a system dialog, so a web page can't say yes for you. Your yes lasts until you lock the vault, the screen locks or the computer sleeps, and 12 hours at most.
 - Vault locked? Unlock it from the browser: the app asks with Touch ID or Windows Hello, or in a small window of its own. You never type the master password in the browser.

@@ -1,7 +1,7 @@
 # SSH Key Manager for browsers
 
-A Manifest V3 extension for Chrome, Edge, Brave and Firefox that fills logins from the
-SSH Key Manager vault and offers to save new ones. Install it from the
+A Manifest V3 extension for Chrome, Edge, Brave and Firefox that fills logins and 2FA codes
+from the SSH Key Manager vault and offers to save new ones. Install it from the
 [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or
 [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/). It talks to the app through the
 app's native messaging host; see [SECURITY.md](../SECURITY.md#browser-autofill) for the
@@ -10,11 +10,14 @@ how the pieces fit.
 
 ```text
 src/background.ts     the only part that talks to the app for pages
-src/content.ts        login and 2FA code fields, the menu, the save and "couldn't sign in?" banners (content/)
+src/content.ts        login and 2FA code fields, the menu, the save, 2FA setup and "couldn't sign in?" banners (content/)
 src/popup.ts          the toolbar popup: connection state and one action
 src/popupLogins.ts    the popup's list of the site's logins: edit, move to the recycle bin
 src/popupCode.ts      a login's 2FA code in that list: the time left, copy
+src/popupOtp.ts       "Add 2FA" under that list: scan the tab's QR code or paste a key
+src/qr.ts             2FA setups in a picture's QR codes, read with the `qr` package
 src/connect.ts        the page that pairs this browser with the app
+src/shared/otpauth.ts what counts as a 2FA setup: `otpauth://` addresses and keys
 src/shared/channel.ts pairing and sealing with WebCrypto (mirrors sshkm-core)
 manifest.json         one manifest; build.mjs adjusts it per browser
 package.mjs           the Chrome Web Store zip
@@ -55,7 +58,7 @@ Installed apps in `/Applications` are not affected.
 ## End-to-end test
 
 `e2e.mjs` drives Chrome or Firefox through pairing, filling (and the app's question before it),
-2FA codes in one field and split over six, exact-site matching, the daily key change, saving, updating, the locked vault and
+2FA codes in one field and split over six, saving 2FA from a link, a key and (in Chrome) the popup's scan, exact-site matching, the daily key change, saving, updating, the locked vault and
 disconnecting. It runs against `src-tauri/examples/autofill_bridge.rs`, a bridge over a
 throwaway vault that approves pairings and fills by itself, with the browser in a
 temporary profile: your browser profile and your vault are never touched. The browser,

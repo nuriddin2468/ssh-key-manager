@@ -115,7 +115,9 @@ real `~/.ssh`. Its modules:
     with the extension's tests so both sides compute the same bytes.
   - `protocol` is the JSON. A 2FA code (`code`) is made in the app and goes out under
     the same question as the password; the secret never does. With `ask: false` the app
-    answers `notAllowed` instead of asking, for the popup to show codes allowed already. Paired browsers live in the vault's custom data. One
+    answers `notAllowed` instead of asking, for the popup to show codes allowed already.
+    `addOtp` saves a 2FA secret from a page, and answers `exists` rather than replace
+    another unless told to. Paired browsers live in the vault's custom data. One
     question goes unsealed and needs no pairing: whether two origins are the same site
     (`sameSite`), so the extension can keep a save offer on the site it came from.
 
@@ -458,9 +460,13 @@ translates.
   only logins whose password the user typed (or the extension
   filled) and that the user sent. On a field for a 2FA code (`content/codeFields.ts`,
   also one split over a field for each digit) the menu lists the logins with 2FA, the
-  one last filled in that tab first, and asks the app for the code of the one picked. A menu item or banner button counts only once the
+  one last filled in that tab first, and asks the app for the code of the one picked.
+  `content/setup.ts` looks for a 2FA setup (an `otpauth://` link, or a key near words
+  about 2FA) after the page loads and after the user's clicks, and `setupBanner.ts`
+  offers to save it; `shared/otpauth.ts` is the one place that reads such an address. A menu item or banner button counts only once the
   surface has been shown, uncovered, unscaled and untouched by the page, for half a
   second.
-- The popup shows the connection state, the site's logins with their 2FA codes, and can turn off the browser's own password
-  suggestions (the optional `privacy` permission); the connect page pairs the browser.
+- The popup shows the connection state, the site's logins with their 2FA codes, adds 2FA from a pasted key or
+  from the QR code the tab shows (`qr.ts`, with the `qr` package), and can turn off the
+  browser's own password suggestions (the optional `privacy` permission); the connect page pairs the browser.
   Keys stay in IndexedDB as non-extractable WebCrypto keys.

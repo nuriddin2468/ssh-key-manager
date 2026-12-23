@@ -148,6 +148,10 @@ export function siteLogins(origin: string): HTMLElement {
       if (code) codes.push(code);
       list.append(row(login, code));
     }
+    // An app from before codes doesn't say which logins have 2FA.
+    if (reply.value.logins.some((login) => login.otp === undefined)) {
+      list.append(h('li', { className: 'empty' }, t('codesOutdatedApp')));
+    }
     void startAll(codes);
     if (focusId !== undefined) {
       const edit = list.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(focusId)}"]`);

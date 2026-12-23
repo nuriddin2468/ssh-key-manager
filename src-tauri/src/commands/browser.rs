@@ -242,17 +242,17 @@ fn loosening_words(to: AskBeforeFill) -> (Localized, Localized) {
                 "Connected browsers will fill logins without asking whenever the vault is \
                  unlocked.\n\n\
                  A program that copied a browser’s keys could then get any of your passwords \
-                 while the vault is unlocked, and you would see no question.\n\n\
+                 and 2FA codes while the vault is unlocked, and you would see no question.\n\n\
                  Continue only if you made this change yourself.",
                 "Подключённые браузеры будут заполнять логины без вопроса всегда, когда \
                  хранилище разблокировано.\n\n\
                  Программа, скопировавшая ключи браузера, сможет тогда получить любой ваш \
-                 пароль, пока хранилище разблокировано, и вы не увидите вопроса.\n\n\
+                 пароль и код 2FA, пока хранилище разблокировано, и вы не увидите вопроса.\n\n\
                  Продолжайте, только если это изменение сделали вы.",
                 "Ombor ochiqligida ulangan brauzerlar loginlarni har doim soʻramasdan \
                  toʻldiradi.\n\n\
-                 Brauzer kalitlarini nusxalagan dastur ombor ochiqligida istalgan parolingizni \
-                 olishi mumkin, siz esa hech qanday savol koʻrmaysiz.\n\n\
+                 Brauzer kalitlarini nusxalagan dastur ombor ochiqligida istalgan parolingiz \
+                 va 2FA kodingizni olishi mumkin, siz esa hech qanday savol koʻrmaysiz.\n\n\
                  Faqat bu oʻzgarishni oʻzingiz qilgan boʻlsangiz davom eting.",
             ),
         );
@@ -267,21 +267,21 @@ fn loosening_words(to: AskBeforeFill) -> (Localized, Localized) {
             "SSH Key Manager will ask once for each connected browser, the first time it \
              fills a login after you unlock the vault. If you allow it, that browser then \
              fills any login without asking until you lock the vault or the screen.\n\n\
-             A program that copied the browser’s keys could then get your passwords too, \
-             without a question.\n\n\
+             A program that copied the browser’s keys could then get your passwords and \
+             2FA codes too, without a question.\n\n\
              Continue only if you made this change yourself.",
             "SSH Key Manager спросит один раз для каждого подключённого браузера, когда тот \
              впервые будет заполнять логин после разблокировки хранилища. Если вы разрешите, этот \
              браузер будет заполнять любой логин без вопроса, пока вы не заблокируете \
              хранилище или экран.\n\n\
              Программа, скопировавшая ключи браузера, тогда тоже сможет получить ваши \
-             пароли без вопроса.\n\n\
+             пароли и коды 2FA без вопроса.\n\n\
              Продолжайте, только если это изменение сделали вы.",
             "SSH Key Manager omborni ochganingizdan keyin har bir ulangan brauzer birinchi \
              marta login toʻldirganda bir marta soʻraydi. Ruxsat bersangiz, ombor yoki ekranni \
              qulflamaguningizcha u brauzer istalgan loginni soʻramasdan toʻldiradi.\n\n\
-             Brauzer kalitlarini nusxalagan dastur ham shunda parollaringizni savolsiz olishi \
-             mumkin.\n\n\
+             Brauzer kalitlarini nusxalagan dastur ham shunda parollaringiz va 2FA \
+             kodlaringizni savolsiz olishi mumkin.\n\n\
              Faqat bu oʻzgarishni oʻzingiz qilgan boʻlsangiz davom eting.",
         ),
     )
@@ -431,6 +431,8 @@ mod tests {
             let (_, body) = loosening_words(to);
             for text in [&body.en, &body.ru, &body.uz] {
                 assert!(text.contains("\n\n"), "{text}");
+                // One yes covers codes too, and so does asking less.
+                assert!(text.contains("2FA"), "{text}");
             }
             assert!(body.en.contains("copied"), "{}", body.en);
             assert!(body.en.contains("Continue only if"), "{}", body.en);

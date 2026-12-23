@@ -318,6 +318,20 @@ describe('a field for a 2FA code', () => {
     expect(notices).toHaveBeenCalledWith(code, t('fillDenied'), 'problem');
   });
 
+  it('says to update an app from before codes, on a field surely for one', async () => {
+    app(null, { state: 'outdatedApp' });
+    const { codes, notices } = watch();
+    const code = codeForm();
+    click(code);
+    await settle();
+    expect(codes).not.toHaveBeenCalled();
+    expect(notices).toHaveBeenCalledWith(code, t('codesOutdatedApp'), 'problem');
+    notices.mockClear();
+    click(codeForm('<input name="code" maxlength="6">'));
+    await settle();
+    expect(notices).not.toHaveBeenCalled();
+  });
+
   it('opens nothing for the page’s own focus, nor over a code already there', async () => {
     app({ ok: true, code: '123456' });
     const code = codeForm();

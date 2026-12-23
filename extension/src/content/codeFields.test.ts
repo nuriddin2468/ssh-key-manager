@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { codeFieldsFor, fillCode, takesCode } from './codeFields';
 import { isPassword, loginFieldsFor } from './fields';
 
@@ -35,6 +35,8 @@ describe('a field for a 2FA code', () => {
     '<input placeholder="One-time code">',
     '<input aria-label="Введите одноразовый код">',
     '<p id="l">Ikki bosqichli tekshiruv</p><input aria-labelledby="l">',
+    '<input name="otpcode">',
+    '<input name="user_totpcode">',
   ])('is told by its marks and words: %s', (html) => {
     const input = first(html);
     expect(codeFieldsFor(input)).toEqual({ inputs: [input], sure: true });
@@ -68,6 +70,16 @@ describe('a field for a 2FA code', () => {
     '<label>Code we sent to your email <input name="code" maxlength="6"></label>',
     '<input name="otp_recovery_code">',
     '<input name="hotpink">',
+    '<input name="otpravitel">',
+    '<input name="otpusk_days" maxlength="8">',
+    '<input name="totprice">',
+    '<input name="code" autocomplete="cc-csc" maxlength="6">',
+    '<label>Security code <input autocomplete="billing cc-csc" inputmode="numeric"></label>',
+    '<input name="pincode" maxlength="6">',
+    '<input name="pin" autocomplete="postal-code" maxlength="6">',
+    '<input name="code" type="tel" autocomplete="tel-national">',
+    '<label>Mobile number for OTP <input name="user" type="tel"></label>',
+    '<label>Email for the one-time code <input name="q" autocomplete="email"></label>',
     '<input name="pinterest" maxlength="8">',
     '<input name="code" maxlength="40">',
     '<input name="username">',
@@ -88,6 +100,29 @@ describe('a field for a 2FA code', () => {
     const input = first('<input type="password" autocomplete="one-time-code">');
     expect(isPassword(input)).toBe(false);
     expect(loginFieldsFor(input)).toBeNull();
+  });
+
+  it.each([
+    '<input name="email" type="email"><input type="password" name="password" autocomplete="one-time-code">',
+    '<input type="password" id="userPwd" autocomplete="one-time-code">',
+    '<label>Пароль <input type="password" autocomplete="one-time-code"></label>',
+    '<form><input name="login"><input type="password" autocomplete="one-time-code"></form>',
+  ])('is not a password marked as one to keep autofill away: %s', (html) => {
+    const input = page(html).at(-1) as HTMLInputElement;
+    expect(isPassword(input)).toBe(true);
+    expect(codeFieldsFor(input)).toBeNull();
+    expect(loginFieldsFor(input)?.password).toBe(input);
+  });
+
+  it.each([
+    '<label>One-time password <input type="password" autocomplete="one-time-code"></label>',
+    '<input name="user"><input type="password" name="code" autocomplete="one-time-code">',
+    '<input name="user"><input type="password"><input type="password" autocomplete="one-time-code">',
+    '<input name="note"><input type="password" autocomplete="one-time-code">',
+  ])('stays one next to other fields: %s', (html) => {
+    const input = page(html).at(-1) as HTMLInputElement;
+    expect(isPassword(input)).toBe(false);
+    expect(codeFieldsFor(input)?.sure).toBe(true);
   });
 
   it('reads only the start of what a page says about it', () => {
@@ -120,6 +155,27 @@ describe('a code split over one-digit fields', () => {
       expect(codeFieldsFor(first(digits(count))), String(count)).toBeNull();
     }
     expect(codeFieldsFor(first(digits(8)))?.inputs).toHaveLength(8);
+  });
+
+  it('needs the word when its fields are only narrow', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 32, 40));
+    const narrow = (around: string, attributes = '', count = 6) =>
+      first(`<section><p>${around}</p>${digits(count, attributes)}</section>`);
+    expect(codeFieldsFor(narrow('Enter the code from your authenticator app'))?.sure).toBe(true);
+    expect(codeFieldsFor(narrow('Enter the 6-digit code'))?.sure).toBe(false);
+    expect(codeFieldsFor(narrow('Введите код'))?.inputs).toHaveLength(6);
+    expect(codeFieldsFor(narrow('', 'aria-label="Digit of the one-time code"'))?.sure).toBe(true);
+    // A timesheet's days, an order's quantities, a code sent by SMS.
+    expect(codeFieldsFor(narrow('Hours this week', '', 7))).toBeNull();
+    expect(codeFieldsFor(narrow('Hours, project code A-17', '', 7))).toBeNull();
+    expect(codeFieldsFor(narrow('Quantity'))).toBeNull();
+    expect(codeFieldsFor(narrow('Enter the code from the SMS'))).toBeNull();
+    // Room for more than one character each.
+    expect(codeFieldsFor(narrow('Enter the 6-digit code', 'maxlength="3"'))).toBeNull();
+    // Too much around it to tell.
+    expect(codeFieldsFor(narrow(`${'Hours '.repeat(100)} code`))).toBeNull();
+    window.history.replaceState(null, '', '/2fa');
+    expect(codeFieldsFor(narrow(''))?.sure).toBe(false);
   });
 
   it('is not another code that is split so', () => {

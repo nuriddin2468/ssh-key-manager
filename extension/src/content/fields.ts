@@ -15,8 +15,13 @@
 //   username counts only from a field marked as one: such forms sit among
 //   other settings, and the nearest text field may be anything.
 
+import { APP, describe, ONE_TIME, wordsOf } from './words';
+
 const TEXT_TYPES = new Set(['text', 'email', 'tel', '']);
 const USERNAME_HINT = /user|login|e-?mail|account|identifier|phone/i;
+/** Words for a password, and for a code, on a field marked as a one-time code. */
+const PASSWORD = /pass(?!code|key)|pwd|парол|parol/;
+const CODE = /code|token|(?<![a-z])pin(?![a-z])|код|kod/;
 
 export interface LoginFields {
   username: HTMLInputElement | null;
@@ -123,9 +128,25 @@ export function autocomplete(input: HTMLInputElement): string[] {
   return (input.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/);
 }
 
-/** A password field; not a hidden-as-you-type 2FA code, which is never a password to save. */
+/**
+ * A password field; not a hidden-as-you-type 2FA code, which is never a
+ * password to save. Sites also mark a password as a one-time code, to keep
+ * autofill away from it: it stays one when its words say so, or when they say
+ * nothing and it is the only password field after a username.
+ */
 export function isPassword(input: HTMLInputElement): boolean {
-  return input.type === 'password' && !autocomplete(input).includes('one-time-code');
+  if (input.type !== 'password') return false;
+  if (!autocomplete(input).includes('one-time-code')) return true;
+  const { name, label } = describe(input);
+  const all = `${name} ${label}`;
+  if (APP.test(all) || ONE_TIME.test(all)) return false;
+  if (PASSWORD.test(all)) return true;
+  if (CODE.test(all)) return false;
+  const fields = inputs(scopeOf(input));
+  return (
+    fields.every((field) => field === input || field.type !== 'password') &&
+    fields.some((field) => looksLikeUsername(field) && before(field, input))
+  );
 }
 
 /** Whether the browser's own autofill filled `input`: its value isn't readable until the user acts. */
@@ -360,11 +381,6 @@ const ELSEWHERE =
 /** What the button of a sign-in's first step says: on to the password, or sign in. */
 const NEXT_STEP =
   /^(?:next|continue|sign in|log ?in|далее|продолжить|войти|keyingi|davom etish|kirish)$/i;
-
-/** `text` in lower case, split where camelCase starts a word: "userLogin" is "user login". */
-export function wordsOf(text: string): string {
-  return text.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase();
-}
 
 /**
  * What a form says about itself: the path it is sent to (not the query,

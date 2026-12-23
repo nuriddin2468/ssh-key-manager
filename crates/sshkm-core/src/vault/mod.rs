@@ -896,6 +896,26 @@ impl Vault {
         entries
     }
 
+    /// The entries whose password is the one they had at `since` (RFC
+    /// 3339), or may be: whoever had a copy of the vault then has it.
+    pub fn unchanged_since(&self, since: &str) -> Result<Vec<String>> {
+        let since = chrono::DateTime::parse_from_rfc3339(since)
+            .map_err(|_| Error::invalid("not a date"))?
+            .naive_utc();
+        Ok(self
+            .db
+            .iter_all_entries()
+            .filter(envs::is_login)
+            .filter(|entry| entry.get(fields::PASSWORD).is_some_and(|p| !p.is_empty()))
+            .filter(|entry| {
+                let history = entry.history.as_ref().map(|h| h.get_entries().as_slice());
+                password_changed(entry, history.unwrap_or_default())
+                    .is_none_or(|changed| changed <= since)
+            })
+            .map(|entry| entry.id().uuid().to_string())
+            .collect())
+    }
+
     pub fn entry(&self, id: &str) -> Result<EntryDetail> {
         let entry = self.find(id)?;
         let history = entry.history.as_ref().map(|h| h.get_entries().as_slice());

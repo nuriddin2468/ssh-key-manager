@@ -238,6 +238,44 @@ fn updates_keep_history_and_leave_omitted_secrets_alone() {
 }
 
 #[test]
+fn passwords_not_changed_since_a_day_are_told() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    let kept = vault.add_entry(&login("GitHub", "first")).unwrap();
+    let changed = vault.add_entry(&login("Mail", "first")).unwrap();
+    let mut bare = login("Bare", "");
+    bare.password = None;
+    vault.add_entry(&bare).unwrap();
+    let at = |seconds: i64| {
+        (chrono::Utc::now() + chrono::Duration::seconds(seconds))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    };
+    assert_eq!(vault.unchanged_since(&at(-60)).unwrap().len(), 0);
+    let mut both = vault.unchanged_since(&at(60)).unwrap();
+    both.sort();
+    let mut expected = vec![kept.clone(), changed.clone()];
+    expected.sort();
+    assert_eq!(both, expected);
+
+    // As if both were saved an hour ago, and one got a new password since.
+    let id = |id: &str| parse_id(id).unwrap();
+    for entry in [&kept, &changed] {
+        let mut entry = vault.db.entry_mut(id(entry)).unwrap();
+        entry.times.last_modification =
+            Some((chrono::Utc::now() - chrono::Duration::hours(1)).naive_utc());
+    }
+    vault
+        .update_entry(&changed, &login("Mail", "second"))
+        .unwrap();
+    // Another name isn't another password.
+    let mut renamed = login("GitHub (work)", "ignored");
+    renamed.password = None;
+    vault.update_entry(&kept, &renamed).unwrap();
+    assert_eq!(vault.unchanged_since(&at(-60)).unwrap(), [kept]);
+    assert!(vault.unchanged_since("yesterday").is_err());
+}
+
+#[test]
 fn links_are_validated_and_cleared_when_the_kind_changes() {
     let fx = Fixture::new();
     let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();

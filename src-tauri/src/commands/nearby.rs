@@ -15,7 +15,10 @@ use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::history::{HistoryItem, RecordView, UndoChoices, UndoDone, UndoPreview};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
-use crate::nearby::{GetApp, InviteCode, LostPhone, MyDevice, Nearby, NearbyStatus, SharedNearby};
+use crate::nearby::{
+    GetApp, InviteCode, LostKeys, MyDevice, MyLostDevice, Nearby, NearbyStatus, RemovedDevice,
+    SharedNearby, VaultFolder,
+};
 
 async fn on_nearby<T, F>(nearby: &SharedNearby, work: F) -> AppResult<T>
 where
@@ -190,21 +193,72 @@ pub async fn nearby_key_offered(
     .await
 }
 
-/// Marks one of the user's phones lost, and `also` the devices the user
-/// doesn't know: they are no longer the user's, and the others learn of it,
-/// and of its SSH key to take off servers. With the master password, or
-/// with Touch ID / Windows Hello when there is none.
+/// Marks one of the user's devices lost, or one removed before, and `also`
+/// the devices the user doesn't know: they are no longer the user's, and the
+/// others learn of it, and of its SSH keys to take off servers. `shared`: it
+/// has the vault's folder too. With the master password, or with Touch ID /
+/// Windows Hello when there is none.
 #[tauri::command]
 pub async fn nearby_mark_lost(
     nearby: State<'_, SharedNearby>,
     key: String,
     also: Vec<String>,
+    shared: bool,
     master: Option<SecretString>,
-) -> AppResult<LostPhone> {
+) -> AppResult<MyLostDevice> {
     on_nearby(&nearby, move |nearby| {
-        nearby.mark_lost(&key, &also, master.as_ref())
+        nearby.mark_lost(&key, &also, shared, master.as_ref())
     })
     .await
+}
+
+/// The devices removed from the user's that can still be marked lost.
+#[tauri::command]
+pub async fn nearby_removed_devices(
+    nearby: State<'_, SharedNearby>,
+) -> AppResult<Vec<RemovedDevice>> {
+    on_nearby(&nearby, |nearby| nearby.removed_devices()).await
+}
+
+/// The SSH keys of `device`, lost or about to be, and which of them the
+/// user's other computers still need.
+#[tauri::command]
+pub async fn nearby_lost_keys(
+    nearby: State<'_, SharedNearby>,
+    device: String,
+) -> AppResult<LostKeys> {
+    on_nearby(&nearby, move |nearby| nearby.lost_keys(&device)).await
+}
+
+/// One more SSH key of `device`, which the user found on a server or
+/// elsewhere: a plain public key line.
+#[tauri::command]
+pub async fn nearby_lost_key_found(
+    nearby: State<'_, SharedNearby>,
+    device: String,
+    public_key: String,
+    name: Option<String>,
+) -> AppResult<LostKeys> {
+    on_nearby(&nearby, move |nearby| {
+        nearby.lost_key_found(&device, &public_key, name.as_deref())
+    })
+    .await
+}
+
+/// The user's other computers that said they have the SSH key of
+/// `fingerprint`, by name.
+#[tauri::command]
+pub async fn nearby_key_also_on(
+    nearby: State<'_, SharedNearby>,
+    fingerprint: String,
+) -> AppResult<Vec<String>> {
+    on_nearby(&nearby, move |nearby| nearby.key_also_on(&fingerprint)).await
+}
+
+/// Where the vault's file is, as far as who else may have it goes.
+#[tauri::command]
+pub async fn nearby_vault_folder(nearby: State<'_, SharedNearby>) -> AppResult<VaultFolder> {
+    on_nearby(&nearby, |nearby| nearby.vault_folder()).await
 }
 
 /// The user knows these devices of theirs, which syncs brought.
@@ -232,21 +286,22 @@ pub async fn nearby_answer_loss(
     device: String,
     by: String,
     answer: LossAnswer,
+    shared: bool,
     master: Option<SecretString>,
 ) -> AppResult<()> {
     on_nearby(&nearby, move |nearby| {
-        nearby.answer_loss(&device, &by, answer, master.as_ref())
+        nearby.answer_loss(&device, &by, answer, shared, master.as_ref())
     })
     .await
 }
 
-/// The phones marked lost whose SSH key this computer hasn't dealt with.
+/// The devices marked lost whose SSH keys this computer hasn't dealt with.
 #[tauri::command]
-pub async fn nearby_lost_phones(nearby: State<'_, SharedNearby>) -> AppResult<Vec<LostPhone>> {
-    on_nearby(&nearby, |nearby| nearby.lost_phones()).await
+pub async fn nearby_lost_devices(nearby: State<'_, SharedNearby>) -> AppResult<Vec<MyLostDevice>> {
+    on_nearby(&nearby, |nearby| nearby.lost_devices()).await
 }
 
-/// Remembers that this computer dealt with the phone `key` lost at `lost`.
+/// Remembers that this computer dealt with the device `key` lost at `lost`.
 #[tauri::command]
 pub async fn nearby_lost_handled(
     nearby: State<'_, SharedNearby>,

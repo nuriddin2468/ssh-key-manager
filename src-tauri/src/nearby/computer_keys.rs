@@ -36,7 +36,7 @@ use sshkm_core::vault::{ComputerKey, ComputerKeys, MAX_COMPUTER_KEYS, OwnDevice,
 use super::Nearby;
 use super::items::included;
 use super::phone_keys::keep_latest;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::watcher::{QUIET, debounce};
 
 /// How long one SSH agent may take to say what it holds, and all of them:
@@ -81,6 +81,41 @@ struct KeySeen {
     /// The computer told it itself, at some time.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     said: bool,
+}
+
+impl ComputerKeysSeen {
+    pub(super) fn device(&self) -> &str {
+        &self.device
+    }
+
+    /// The keys seen, told lately or not.
+    pub(super) fn keys(&self) -> impl Iterator<Item = ComputerKey> {
+        self.keys.iter().filter_map(|key| {
+            let known = ComputerKey::of_agent(&key.key)?;
+            Some(ComputerKey {
+                name: key.name.clone(),
+                agent: key.agent,
+                ..known
+            })
+        })
+    }
+
+    /// The computer itself said last that it has the key of `fingerprint`.
+    pub(super) fn says_it_has(&self, fingerprint: &str) -> bool {
+        self.told
+            .as_ref()
+            .is_some_and(|told| told.keys.iter().any(|key| key == fingerprint))
+    }
+
+    /// It said itself which keys it has, and that there are no others.
+    pub(super) fn told_all(&self) -> bool {
+        self.told.as_ref().is_some_and(|told| !told.more)
+    }
+
+    /// It has, or had, keys that aren't among those seen.
+    pub(super) fn may_have_more(&self) -> bool {
+        self.missed || self.told.as_ref().is_some_and(|told| told.more)
+    }
 }
 
 /// A computer's own word on its keys.
@@ -205,7 +240,7 @@ fn tend_saved(
 
 /// Adds the keys the records of the user's other computers tell to those
 /// `seen`; returns whether anything changed.
-fn see(seen: &mut Vec<ComputerKeysSeen>, me: &str, devices: &[OwnDevice]) -> bool {
+pub(super) fn see(seen: &mut Vec<ComputerKeysSeen>, me: &str, devices: &[OwnDevice]) -> bool {
     let mut changed = false;
     for device in devices.iter().filter(|device| device.key != me) {
         let told = device.ssh_keys.iter().flat_map(|told| &told.keys);
@@ -219,7 +254,7 @@ fn see(seen: &mut Vec<ComputerKeysSeen>, me: &str, devices: &[OwnDevice]) -> boo
 }
 
 /// Takes `keys` as what `device` itself told; returns whether that is new.
-fn hear(seen: &mut Vec<ComputerKeysSeen>, device: &str, keys: &ComputerKeys) -> bool {
+pub(super) fn hear(seen: &mut Vec<ComputerKeysSeen>, device: &str, keys: &ComputerKeys) -> bool {
     let told = Told {
         keys: keys
             .keys
@@ -262,6 +297,24 @@ fn entry<'a>(
         ..ComputerKeysSeen::default()
     });
     seen.last_mut()
+}
+
+/// Remembers `key`, which the user found for `device`. It gets in with no
+/// room left too: in place of the latest one the computer never told itself,
+/// if there is one.
+pub(super) fn found(seen: &mut Vec<ComputerKeysSeen>, device: &str, key: &ComputerKey) -> bool {
+    let Some(entry) = entry(seen, device, true) else {
+        return false;
+    };
+    if entry.keys.iter().any(|seen| seen.key == key.public_key) {
+        return false;
+    }
+    if entry.keys.len() >= KEYS_KEPT {
+        let unsaid = entry.keys.iter().rposition(|key| !key.said);
+        entry.keys.remove(unsaid.unwrap_or(KEYS_KEPT - 1));
+        entry.missed = true;
+    }
+    remember_key(entry, key, false)
 }
 
 /// Remembers `key`, which the computer `itself` told or its record as
@@ -644,6 +697,14 @@ impl Nearby {
             return Ok(());
         }
         self.save(&mut inner, settings)
+    }
+
+    /// Remembers a key the user says the computer `device` had: a plain
+    /// public key line, named `name`. It gets in whatever else is known.
+    pub(super) fn key_found(&self, device: &str, line: &str, name: Option<&str>) -> AppResult<()> {
+        let key = ComputerKey::of_file(line, name.unwrap_or_default())
+            .ok_or_else(|| AppError::invalid("not one plain public key"))?;
+        self.change_computers(|seen| found(seen, device, &key))
     }
 
     /// Keeps the loss of `device`, marked here, outside the vault.
@@ -1044,6 +1105,10 @@ mod tests {
         assert!(seen[0].keys.iter().any(|key| key.key == "ssh-ed25519 1000"));
         // The first ones stay whatever it says: it may be in other hands.
         assert_eq!(seen[0].keys[0].key, KEY);
+        // One the user found gets in.
+        assert!(found(&mut seen, "laptop", &numbered(5000)));
+        assert_eq!(seen[0].keys.len(), KEYS_KEPT);
+        assert_eq!(seen[0].keys.last().unwrap().key, "ssh-ed25519 5000");
     }
 
     #[test]

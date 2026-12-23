@@ -153,7 +153,7 @@ fn check(
 }
 
 /// `debug1: Server accepts key: …` → `Server accepts key: …`.
-fn debug_message(line: &str) -> Option<&str> {
+pub(super) fn debug_message(line: &str) -> Option<&str> {
     let rest = line.trim_end().strip_prefix("debug")?;
     let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
     rest.strip_prefix(": ")

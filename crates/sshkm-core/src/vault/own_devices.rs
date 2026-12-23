@@ -258,6 +258,14 @@ impl Vault {
         Ok(true)
     }
 
+    /// The devices removed and not marked lost, which still can be: those
+    /// whose tombstone kept their name (older versions keep none).
+    pub fn removed_devices(&self) -> Vec<OwnDevice> {
+        devices_that(&self.db, |stored| {
+            stored.removed.is_some() && stored.lost().is_none() && !stored.name.is_empty()
+        })
+    }
+
     /// The records to send to another own device, tombstones too: no more
     /// than it takes ([`MAX_RECORDS`]), the lost devices first, then the
     /// user's devices, then the removed ones, the latest first.
@@ -451,6 +459,11 @@ impl Vault {
 
 /// [`Vault::own_devices`] of the vault in `db`.
 pub(super) fn devices_in(db: &Database) -> Vec<OwnDevice> {
+    devices_that(db, |stored| stored.removed.is_none())
+}
+
+/// The devices of `db` whose record is as `wanted`, by name.
+fn devices_that(db: &Database, wanted: impl Fn(&Stored) -> bool) -> Vec<OwnDevice> {
     let mut devices: Vec<OwnDevice> = db
         .meta
         .custom_data
@@ -458,7 +471,7 @@ pub(super) fn devices_in(db: &Database) -> Vec<OwnDevice> {
         .filter_map(|(key, item)| {
             let key = key.strip_prefix(DEVICE_PREFIX)?;
             let stored = stored(key, item)?;
-            stored.removed.is_none().then(|| OwnDevice {
+            wanted(&stored).then(|| OwnDevice {
                 key: key.to_owned(),
                 kind: stored.kind(),
                 ssh_key: stored.ssh_key(),
@@ -993,6 +1006,29 @@ mod tests {
                 .unwrap()
         );
         assert!(!here.is_own_device(&laptop));
+    }
+
+    #[test]
+    fn a_removed_device_can_still_be_marked_lost_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut here = vault(&dir, "here");
+        let (laptop, old) = (
+            Identity::generate().unwrap().public(),
+            Identity::generate().unwrap().public(),
+        );
+        here.add_own_device(&laptop, "Laptop").unwrap();
+        assert_eq!(here.removed_devices().len(), 0);
+        here.remove_own_device(&laptop.to_string()).unwrap();
+        // An older version's says nothing but that it was removed.
+        let nameless = tombstone(&from_now(-60));
+        assert!(here.merge_as_sent(&[record(&old, &nameless)]).unwrap());
+        let removed = here.removed_devices();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].name, "Laptop");
+
+        assert!(here.mark_lost(&laptop.to_string()).unwrap().is_some());
+        assert_eq!(here.removed_devices().len(), 0);
+        assert_eq!(here.lost_devices()[0].name, "Laptop");
     }
 
     #[test]

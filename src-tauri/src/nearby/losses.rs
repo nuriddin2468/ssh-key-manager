@@ -15,7 +15,7 @@
 //! vault file put back doesn't bring it back ([`super::computer_keys`]).
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use sshkm_core::SecretString;
 use sshkm_core::p2p::PeerKey;
@@ -24,12 +24,12 @@ use sshkm_core::p2p::conversation::losses::{
 };
 use sshkm_core::p2p::conversation::store::KnownDevices;
 use sshkm_core::p2p::conversation::{PairingFailure, store};
-use sshkm_core::vault::{LostDevice, OwnDevice, Vault};
+use sshkm_core::vault::{LostDevice, OwnDevice, Vault, VaultPaths};
 use tauri::Emitter;
 
 use super::chat::prompt::{Prompt, shown};
 use super::computer_keys::LossKept;
-use super::{Nearby, vault_cloud};
+use super::{Nearby, VaultFolder, vault_cloud};
 use crate::confirm::Localized;
 use crate::error::{AppError, AppResult};
 
@@ -150,16 +150,17 @@ fn question_text(question: &LossQuestion) -> Localized {
     )
 }
 
-/// The device of `key` and those of `also`, each once, of the user's
-/// `devices`: `None` when one isn't there, or one of `also` came by no sync.
-/// That one the user marks by itself.
+/// The device of `key`, of the user's `devices` or those `removed`, and those
+/// of `also`, each once, of the user's: `None` when one isn't there, or one
+/// of `also` came by no sync. That one the user marks by itself.
 fn to_mark(
     devices: &[OwnDevice],
+    removed: &[OwnDevice],
     known: &KnownDevices,
     key: &str,
     also: &[String],
 ) -> Option<(DeviceKnown, Vec<DeviceKnown>)> {
-    let first = described(devices, known, key)?;
+    let first = described(devices, known, key).or_else(|| described(removed, known, key))?;
     let also: BTreeSet<&String> = also.iter().filter(|other| *other != key).collect();
     let also = also
         .into_iter()
@@ -175,8 +176,49 @@ impl Nearby {
         Here {
             data_dir: &self.data_dir,
             me,
-            renews: vault_cloud(vault.paths()).is_none(),
+            renews: self.folder_of(vault.paths()).is_own(),
         }
+    }
+
+    /// Where the vault at `paths` is. Locks nothing but its own note: the
+    /// vault may be in use.
+    pub(super) fn folder_of(&self, paths: &VaultPaths) -> VaultFolder {
+        if vault_cloud(paths).is_some() {
+            return VaultFolder::Cloud;
+        }
+        let shared = self
+            .shared_vault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if shared.as_ref() == Some(&paths.database) {
+            return VaultFolder::Shared;
+        }
+        let own = self
+            .state()
+            .is_ok_and(|state| state.vault.default_paths().database == paths.database);
+        if own {
+            VaultFolder::Own
+        } else {
+            VaultFolder::Elsewhere
+        }
+    }
+
+    /// The user says that a lost device has the vault's folder too: no key
+    /// is made or taken in it from now on, while the vault stays there.
+    fn note_shared_vault(&self) -> AppResult<()> {
+        let paths = self
+            .state()?
+            .vault
+            .with_quietly(self.app()?, |vault| Ok(vault.paths().clone()))?;
+        if self.folder_of(&paths) != VaultFolder::Elsewhere {
+            return Ok(());
+        }
+        self.change_settings(|settings| settings.shared_vault = Some(paths.database.clone()))?;
+        *self
+            .shared_vault
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(paths.database);
+        Ok(())
     }
 
     /// What this computer tells of losses and its key before a sync.
@@ -224,12 +266,13 @@ impl Nearby {
 
     /// This user's `answer` to the question about `device`, as `by` asks it.
     /// One that marks a device lost needs the `master` password or, without
-    /// one, Touch ID / Windows Hello.
+    /// one, Touch ID / Windows Hello. `shared` as for [`Self::mark_lost`].
     pub fn answer_loss(
         self: &Arc<Self>,
         device: &str,
         by: &str,
         answer: LossAnswer,
+        shared: bool,
         master: Option<&SecretString>,
     ) -> AppResult<()> {
         let question = self
@@ -244,6 +287,9 @@ impl Nearby {
         };
         if let Some(device) = marks {
             self.confirm_lost(device, &[], master)?;
+            if shared {
+                self.note_shared_vault()?;
+            }
         }
         let marks = marks.is_some();
         let me = self.identity()?.public();
@@ -270,6 +316,7 @@ impl Nearby {
         self: &Arc<Self>,
         device: &str,
         also: &[String],
+        shared: bool,
         master: Option<&SecretString>,
     ) -> AppResult<LostDevice> {
         let me = self.identity()?.public();
@@ -277,11 +324,20 @@ impl Nearby {
         let known = state.vault.with_quietly(self.app()?, |vault| {
             let devices = vault.own_devices();
             let known = store::known(&self.data_dir, &devices);
-            Ok(to_mark(&devices, &known, device, also))
+            Ok(to_mark(
+                &devices,
+                &vault.removed_devices(),
+                &known,
+                device,
+                also,
+            ))
         })?;
         let (known, also) =
             known.ok_or_else(|| AppError::not_found("that device is not one of yours"))?;
         self.confirm_lost(&known, &also, master)?;
+        if shared {
+            self.note_shared_vault()?;
+        }
         let keys: Vec<&str> = std::iter::once(&known)
             .chain(&also)
             .map(|device| device.key.as_str())
@@ -365,7 +421,6 @@ impl Nearby {
 #[cfg(test)]
 mod tests {
     use sshkm_core::p2p::Identity;
-    use sshkm_core::vault::VaultPaths;
 
     use super::*;
 
@@ -378,6 +433,21 @@ mod tests {
             since: "2026-12-01T10:00:00Z".into(),
             from: None,
         }
+    }
+
+    #[test]
+    fn no_key_is_made_in_a_folder_a_lost_device_has_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let nearby = Nearby::new(dir.path().to_path_buf());
+        let paths = VaultPaths::new(dir.path().join("Sync/vault.kdbx"));
+        assert_eq!(nearby.folder_of(&paths), VaultFolder::Elsewhere);
+        assert!(nearby.folder_of(&paths).is_own());
+        *nearby.shared_vault.lock().unwrap() = Some(paths.database.clone());
+        assert_eq!(nearby.folder_of(&paths), VaultFolder::Shared);
+        assert!(!nearby.folder_of(&paths).is_own());
+        // Moved out of it.
+        let moved = VaultPaths::new(dir.path().join("vault.kdbx"));
+        assert!(nearby.folder_of(&moved).is_own());
     }
 
     #[test]
@@ -428,7 +498,7 @@ mod tests {
         known.get_mut(&helper).unwrap().from = Some("iMac".into());
         let marks = |also: &[&String]| {
             let also: Vec<String> = also.iter().map(|key| (*key).clone()).collect();
-            to_mark(&devices, &known, &phone, &also)
+            to_mark(&devices, &[], &known, &phone, &also)
                 .map(|(first, also)| (first.name, also.into_iter().map(|d| d.name).collect()))
         };
         let pixel = || "Pixel".to_owned();

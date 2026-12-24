@@ -4,7 +4,10 @@ The phone app's bridge to `sshkm-core`, through
 [UniFFI](https://mozilla.github.io/uniffi-rs/) (proc-macro style, no UDL). The
 Android app in `mobile/android` loads it as `libsshkm_mobile.so` and calls it
 through the Kotlin bindings UniFFI writes from the built library
-(package `dev.sshkeymanager.android.core`, see `uniffi.toml`).
+(package `dev.sshkeymanager.android.core`, see `uniffi.toml`). The iPhone app
+in `mobile/ios` links it statically and calls it through the Swift bindings
+(module `SshkmCore`): the same API, with Swift's names (`CoreError` for
+`CoreException`, `async` for `suspend`).
 
 The core is built with `default-features = false`: none of what only
 computers use (see the core's README). The API grows with the steps of
@@ -187,6 +190,7 @@ fails to build.
 
 ## Building
 
+`mobile/ios/scripts/build-core.sh` builds it for the iPhone.
 `mobile/android` does it all from Gradle. By hand:
 
 ```sh

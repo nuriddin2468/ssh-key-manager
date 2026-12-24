@@ -11,7 +11,7 @@ const MIB: u64 = 1024 * 1024;
 /// Memory for all of them together, in bytes. One of the app's own copies
 /// takes 32 MiB and its contents: a phone, which ends apps that take much, does
 /// two at once.
-const MEMORY: u64 = if cfg!(target_os = "android") {
+const MEMORY: u64 = if cfg!(any(target_os = "android", target_os = "ios")) {
     80 * MIB
 } else {
     256 * MIB
@@ -119,6 +119,17 @@ mod tests {
                 item.fetch_add(1, Ordering::Relaxed);
             });
             assert!(items.iter().all(|item| item.load(Ordering::Relaxed) == 1));
+        }
+    }
+
+    /// A phone does two of the app's own copies at once, a computer more.
+    #[test]
+    fn a_phone_takes_less_memory() {
+        let at_once = MEMORY / crate::vault::KDF_MEMORY;
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            assert_eq!(at_once, 2);
+        } else {
+            assert!(at_once > 2);
         }
     }
 

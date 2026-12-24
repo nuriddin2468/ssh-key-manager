@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!src/bindings", "!src-tauri/gen", "!src-tauri/target", "!crates", "!dist"]
+    "includes": [
+      "**",
+      "!src/bindings",
+      "!src-tauri/gen",
+      "!src-tauri/target",
+      "!crates",
+      "!dist",
+      "!mobile/ios"
+    ]
   },
   "formatter": {
     "enabled": true,

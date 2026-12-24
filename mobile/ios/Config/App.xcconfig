@@ -1,0 +1,15 @@
+// What the app is called and runs on, in one place: the project, the package
+// and scripts/build-core.sh all follow it.
+
+SSHKM_BUNDLE_ID = dev.sshkeymanager.ios
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+// iPhone only.
+TARGETED_DEVICE_FAMILY = 1
+
+// The core's version (the workspace's, in Cargo.toml), written by
+// scripts/build-core.sh.
+#include? "../Core/Core.xcconfig"
+
+// Your signing team, for a build on a real iPhone. The simulator needs none.
+// Never committed: DEVELOPMENT_TEAM = <team id>
+#include? "Local.xcconfig"

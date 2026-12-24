@@ -73,16 +73,18 @@ node scripts/changelog.mjs check --since origin/main
 ```
 
 A change to the Android app also runs `./gradlew lint test assembleDebug assembleRelease` in
-`mobile/android`. To run CI on a branch before merging (say, a change that may behave
-differently on Windows): `gh workflow run CI --ref <branch>`, and
-`gh workflow run "CI macOS" --ref <branch>` for macOS. If the branch had all of `main` when
-it passed, its merge isn't checked again: on `main`, a workflow runs only for files it hasn't
-passed yet, or when the caches it saves there need renewing.
+`mobile/android`; one to the iPhone app, the checks in
+[mobile/ios/README.md](mobile/ios/README.md#checks). To run CI on a branch before merging
+(say, a change that may behave differently on Windows): `gh workflow run CI --ref <branch>`,
+and `gh workflow run "CI macOS" --ref <branch>` for macOS or `"CI iOS"` for the iPhone app.
+If the branch had all of `main` when it passed, its merge isn't checked again: on `main`,
+`ci.yml` and `ci-macos.yml` run only for files they haven't passed yet, or when the caches
+they save there need renewing.
 
 Every job of `ci.yml` should end within 5 minutes; split one that grows past that. macOS has
-its own workflow, which can take longer: GitHub is short of Macs. Tests open their
-vaults with next to no key derivation (the `cheap-kdf` feature of `sshkm-core`, on only for
-tests), so `cargo test --release` doesn't compile.
+its own workflow, which can take longer: GitHub is short of Macs. So has the iPhone app.
+Tests open their vaults with next to no key derivation (the `cheap-kdf` feature of
+`sshkm-core`, on only for tests), so `cargo test --release` doesn't compile.
 
 ## Project layout
 
@@ -122,14 +124,15 @@ request links to it.
 
 ## Builds and releases
 
-There are four workflows:
+There are five workflows:
 
-| Workflow       | Runs on                      | What it does                                                                                             |
-| -------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `ci.yml`       | a push to `main`, or by hand | runs the checks above on Windows and Linux, unless these files already passed                            |
-| `ci-macos.yml` | the same                     | runs the Rust checks on macOS                                                                            |
-| `build.yml`    | by hand                      | builds test installers and keeps them as artifacts for 30 days                                           |
-| `release.yml`  | a `v*` tag                   | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
+| Workflow       | Runs on                                 | What it does                                                                                             |
+| -------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ci.yml`       | a push to `main`, or by hand            | runs the checks above on Windows and Linux, unless these files already passed                            |
+| `ci-macos.yml` | the same                                | runs the Rust checks on macOS                                                                            |
+| `ci-ios.yml`   | the same, for `mobile/ios` and `crates` | builds the iPhone app and runs its tests in the simulator                                                |
+| `build.yml`    | by hand                                 | builds test installers and keeps them as artifacts for 30 days                                           |
+| `release.yml`  | a `v*` tag                              | builds installers and publishes them as a GitHub Release, then sends the browser extension to the stores |
 
 To publish a release:
 

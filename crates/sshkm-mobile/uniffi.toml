@@ -2,3 +2,10 @@
 [bindings.kotlin]
 package_name = "dev.sshkeymanager.android.core"
 cdylib_name = "sshkm_mobile"
+
+# And the Swift ones, for the iPhone app (mobile/ios).
+[bindings.swift]
+module_name = "SshkmCore"
+# The core's `detail` is English for developers: without this, Swift's
+# `localizedDescription` would offer it as text for the user.
+omit_localized_error_conformance = true

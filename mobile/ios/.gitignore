@@ -1,0 +1,16 @@
+# Built by scripts/build-core.sh
+/Core/SshkmCoreFFI.xcframework/
+/Core/Sources/SshkmCore/SshkmCore.swift
+/Core/Core.xcconfig
+/Core/flavor.txt
+
+# Yours alone: the signing team, never in the repository
+/Config/Local.xcconfig
+
+# Xcode and SwiftPM
+/build/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+*.xcresult

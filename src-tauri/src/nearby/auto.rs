@@ -499,7 +499,10 @@ fn settles(was: bool, switch: bool, now: Instant, until: &mut Option<Instant>) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vault::VaultRuntime;
+    use sshkm_core::SecretString;
     use sshkm_core::p2p::Identity;
+    use sshkm_core::vault::Vault;
 
     #[test]
     fn unlocking_after_a_while_syncs_with_the_devices_found_again() {
@@ -559,6 +562,33 @@ mod tests {
             let expected = if off { Next::Idle } else { Next::Sync(peer) };
             assert_eq!(schedule.next(at(start, 37)), expected, "off: {off}");
         }
+    }
+
+    #[test]
+    fn a_change_saved_in_the_vault_makes_the_devices_due() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        let runtime = VaultRuntime::new(dir.path().to_path_buf());
+        let nearby = Arc::new(Nearby::new(dir.path().to_path_buf()));
+        let (sender, events) = mpsc::channel();
+        *lock(&nearby.auto.events) = Some(sender);
+        nearby.hear_saves(&runtime);
+        let master = SecretString::from("master");
+        let (vault, _) = Vault::create(&runtime.paths(), &master).unwrap();
+        runtime.set_unlocked(vault);
+        assert!(events.try_recv().is_err(), "unlocking changes nothing");
+        let failed: AppResult<()> = runtime.change_then_save_or(
+            |_| Ok(()),
+            |_| Err(sshkm_core::Error::NotFound("space".into())),
+            || {},
+        );
+        assert!(failed.is_err());
+        assert!(events.try_recv().is_err(), "nothing was saved");
+        runtime
+            .change_then_save_or(|_| Ok(()), |vault| vault.save(&backups), || {})
+            .unwrap();
+        assert!(matches!(events.try_recv(), Ok(Event::Changed)));
+        assert!(events.try_recv().is_err());
     }
 
     #[test]

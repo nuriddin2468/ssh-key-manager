@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "A change the vault couldn't save, on a full disk for example, no longer looks saved.",
+  "ru": "Изменение, которое не удалось сохранить в хранилище (например, диск заполнен), больше не выглядит сохранённым.",
+  "uz": "Omborga saqlanmagan oʻzgarish (masalan, disk toʻlganda) endi saqlangandek koʻrinmaydi."
+}

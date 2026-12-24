@@ -507,13 +507,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if started_over {
         nearby.just_started_over();
     }
-    nearby.attach(app.handle().clone());
     let state = Arc::new(AppState::new(
         paths,
         hosts_file,
         backup_dir,
         data_dir.clone(),
     ));
+    nearby.attach(app.handle().clone(), &state.vault);
     state.vault.start_timer(app.handle().clone());
     device_unlock::watch_screen_lock(Arc::clone(&state.vault), app.handle().clone());
     vault_watcher::start(app.handle(), &state.vault.paths());

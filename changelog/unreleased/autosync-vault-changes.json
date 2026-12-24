@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "Automatic sync now starts after a change in the vault, not only after one in ~/.ssh.",
+  "ru": "Автоматическая синхронизация теперь запускается и после изменений в хранилище, а не только в ~/.ssh.",
+  "uz": "Avtomatik sinxronlash endi faqat ~/.ssh dagi emas, ombordagi oʻzgarishdan keyin ham boshlanadi."
+}

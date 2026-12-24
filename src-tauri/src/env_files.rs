@@ -285,14 +285,7 @@ impl EnvFiles {
             shared
                 .vault
                 .with_files(app, &shared.backup_dir, activity, |vault, save| {
-                    let before = vault.snapshot();
-                    let pulled = match vault.env_files_pull(&ctx, state, prefer) {
-                        Ok(pulled) => pulled,
-                        Err(error) => {
-                            vault.restore(before);
-                            return Err(error.into());
-                        }
-                    };
+                    let pulled = vault.env_files_pull(&ctx, state, prefer)?;
                     if pulled.vault_changed {
                         save(vault)?;
                     }

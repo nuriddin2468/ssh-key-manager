@@ -180,6 +180,10 @@ pub trait Env {
         &self,
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T>;
+    /// Runs `work` on the unlocked vault without saving it: what it changes
+    /// holds until the vault locks, and goes out with the next save. For
+    /// what must hold although it couldn't be saved.
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T>;
     /// Shows the pairing dialog, or closes it with `None`.
     fn ask(&self, request: Option<&PairingRequest>);
     /// Tells the user that `browser`'s extension needs an update before it
@@ -229,6 +233,9 @@ impl<E: Env> Env for Arc<E> {
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T> {
         (**self).write_without_backup(work)
+    }
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
+        (**self).in_memory(work)
     }
     fn ask(&self, request: Option<&PairingRequest>) {
         (**self).ask(request);
@@ -644,7 +651,15 @@ impl Broker {
             .read(false, |vault| Ok(vault.paired_browser(client_id)))
             .ok()
             .flatten();
-        match env.write(|vault| Ok(vault.remove_browser(client_id))) {
+        let removed = env
+            .write(|vault| Ok(vault.remove_browser(client_id)))
+            .or_else(|error| {
+                // The user hears that it is disconnected: it is, here and
+                // now, whatever the disk says.
+                log::warn!("browser: the end of the pairing was not saved: {error}");
+                env.in_memory(|vault| Ok(vault.remove_browser(client_id)))
+            });
+        match removed {
             Ok(true) => env.changed(Changed::Browsers),
             Ok(false) => {}
             Err(error) => log::warn!("browser: cannot forget the pairing: {error}"),

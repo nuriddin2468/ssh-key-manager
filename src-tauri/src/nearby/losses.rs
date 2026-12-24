@@ -281,7 +281,7 @@ impl Nearby {
         let state = self.state()?;
         let app = self.app()?;
         let lost = if marks {
-            state.vault.change_or_undo(app, &state.backup_dir, answer)?
+            state.vault.change(app, &state.backup_dir, answer)?
         } else {
             // Nothing in the vault changes.
             state.vault.with(app, answer)?
@@ -325,7 +325,7 @@ impl Nearby {
             .collect();
         let lost = state
             .vault
-            .change_or_undo(self.app()?, &state.backup_dir, |vault| {
+            .change(self.app()?, &state.backup_dir, |vault| {
                 Ok(self.here(me, vault).mark_lost(vault, &keys)?)
             })?;
         self.marked_lost(me, &lost);

@@ -26,7 +26,7 @@
     <string name="novault_debug_action">Load a test vault</string>
 
     <string name="pair_title">Add this phone to your devices</string>
-    <string name="pair_body">It gets the vault your computers share, and you set a master password for this phone.</string>
+    <string name="pair_body">It gets your computers’ vault, and you set a master password for it.</string>
     <string name="pair_steps_title">On your computer</string>
     <string name="pair_step1">Open SSH Key Manager and unlock the vault.</string>
     <string name="pair_step2">In Nearby, under My devices, choose “Add a phone”.</string>
@@ -35,12 +35,12 @@
     <string name="scan_title">Scan the code on your computer</string>
     <string name="scan_hint">Point the camera at the QR code in “Add a phone”.</string>
     <string name="scan_camera">Camera, looking for the code</string>
-    <string name="scan_permission">To scan, allow the camera. To reach your computer, allow access to devices on your network.</string>
-    <string name="scan_denied">Without the camera and access to devices on your network, this phone can’t scan the code or reach your computer. Allow them in the app’s settings.</string>
+    <string name="scan_permission">To scan, allow the camera and access to devices on your network.</string>
+    <string name="scan_denied">The phone needs the camera and access to devices on your network. Allow them in the app’s settings.</string>
     <string name="scan_settings">Open settings</string>
     <string name="scan_no_camera">This phone has no camera to scan the code with.</string>
-    <string name="scan_not_code">That isn’t a code from “Add a phone”, or your computer is on another network. Scan the code on your computer.</string>
-    <string name="scan_newer">That code is from a newer version of SSH Key Manager. Update this app, then scan it again.</string>
+    <string name="scan_not_code">That isn’t a code from “Add a phone”, or your computer is on another network.</string>
+    <string name="scan_newer">That code is from a newer version. Update this app, then scan it again.</string>
     <string name="pair_connecting">Connecting to your computer…</string>
     <string name="pair_compare_title">Compare the codes</string>
     <string name="pair_compare">%1$s shows a code. Is it the same as this one?</string>
@@ -58,9 +58,9 @@
     <string name="pair_confirm_dont">Don’t add</string>
     <string name="pair_failed_title">The phone wasn’t added</string>
     <string name="pair_scan_again">Scan a new code</string>
-    <string name="pair_failure_code_closed">This code was used or closed. Show a new code on your computer and scan it. If you didn’t use this one, someone else may have: on your computer, don’t confirm a code this phone doesn’t show.</string>
-    <string name="pair_failure_not_reached">Your computer didn’t answer. If both are on the same Wi‑Fi, this network may keep devices apart: turn on this phone’s hotspot, connect the computer to it, and show a new code. Or use another Wi‑Fi where they can see each other.</string>
-    <string name="pair_failure_wrong_computer">Another device answered instead of the computer that showed the code. Nothing was added. Show a new code and try again.</string>
+    <string name="pair_failure_code_closed">This code was used or closed. Show a new one on your computer. If you didn’t use this one, someone else may have: on your computer, don’t confirm a code this phone doesn’t show.</string>
+    <string name="pair_failure_not_reached">Your computer didn’t answer. If both are on the same Wi‑Fi, it may keep devices apart: connect the computer to this phone’s hotspot, or use another Wi‑Fi, then show a new code.</string>
+    <string name="pair_failure_wrong_computer">Another device answered instead of that computer. Nothing was added. Show a new code and try again.</string>
     <string name="pair_failure_busy">Another pairing is going on. Try again when it’s over.</string>
     <string name="pair_failure_declined">You said the codes differ, so nothing was added.</string>
     <string name="pair_failure_peer_declined">It was turned down on your computer.</string>
@@ -68,11 +68,11 @@
     <string name="pair_failure_peer_left">Your computer stopped. Try again.</string>
     <string name="pair_failure_timed_out">Nobody answered in time. Try again.</string>
     <string name="pair_failure_vault_locked">The vault on this phone is locked. Unlock it, then scan a new code.</string>
-    <string name="pair_failure_version">Your computer runs a version of SSH Key Manager this app can’t pair with. Update both.</string>
+    <string name="pair_failure_version">The versions of SSH Key Manager on the phone and the computer don’t match. Update both.</string>
     <string name="pair_failure_broken">Something went wrong on the way. Try again.</string>
     <string name="pair_failure_not_saved">The vault couldn’t be kept on this phone. Try again.</string>
-    <string name="pair_failure_other_vault">That computer has another vault. This phone keeps one vault, and two vaults are never merged.</string>
-    <string name="pair_failure_not_own">This phone or that computer was removed from your devices. Add the phone from a computer that’s still one of them.</string>
+    <string name="pair_failure_other_vault">That computer has another vault, and two vaults are never merged.</string>
+    <string name="pair_failure_not_own">This phone or that computer was removed from your devices. Add the phone from one that’s still there.</string>
     <string name="received_title">The vault from %1$s</string>
     <string name="received_title_test">A test vault</string>
     <string name="received_body">Check that it’s yours before you set a master password for this phone.</string>
@@ -94,11 +94,11 @@
 
     <!-- My devices and syncing with them (step E) -->
     <string name="devices_title">My devices</string>
-    <string name="devices_hint">Your computers can sync with this phone while this screen is open and the vault is unlocked.</string>
+    <string name="devices_hint">Your computers can sync while this screen is open.</string>
     <string name="devices_reachable">Your devices can reach this phone while this screen is open.</string>
-    <string name="devices_denied">This phone can’t reach the local network. Allow access to devices on your network in the app’s settings.</string>
-    <string name="devices_empty">Only this phone so far. To add a computer, open SSH Key Manager there and choose “Add a phone” under My devices in Nearby.</string>
-    <string name="devices_none_here">None of your devices is on this Wi‑Fi right now. Open SSH Key Manager on one and unlock its vault.</string>
+    <string name="devices_denied">No access to the local network. Allow devices on your network in the app’s settings.</string>
+    <string name="devices_empty">Only this phone so far. On a computer, open Nearby → My devices and choose “Add a phone”.</string>
+    <string name="devices_none_here">None of your devices is on this Wi‑Fi. Open SSH Key Manager on one and unlock its vault.</string>
     <string name="devices_phone">Phone</string>
     <string name="devices_this">This phone</string>
     <string name="devices_here">On this network</string>
@@ -106,7 +106,7 @@
     <string name="devices_sync">Sync</string>
     <!-- Automatic sync (docs/auto-sync.md): the switch and what the rows say, as on the desktop -->
     <string name="devices_auto">Sync automatically</string>
-    <string name="devices_auto_hint">While this app is open and the vault is unlocked, with your devices on this network that have it on too. Anything that needs your choice waits for you.</string>
+    <string name="devices_auto_hint">While the app is open and unlocked, with devices on this network that have it on too. What needs your choice waits.</string>
     <plurals name="devices_waits">
         <item quantity="one">%d change waits for you</item>
         <item quantity="other">%d changes wait for you</item>
@@ -158,7 +158,7 @@
     <string name="devices_removed">Removed devices</string>
     <string name="devices_removed_item">%1$s is lost…</string>
     <string name="lost_title">Mark %1$s as lost?</string>
-    <string name="lost_text">It stops syncing at once; this can’t be undone. Each of your other devices asks you about it once.</string>
+    <string name="lost_text">It stops syncing at once; this can’t be undone. Your other devices each ask you about it once.</string>
     <string name="lost_brought">Are these devices yours?</string>
     <string name="lost_brought_hint">They came in syncs. Any you untick is marked lost too.</string>
     <string name="lost_prompt_many">Mark as lost: %1$s</string>
@@ -221,15 +221,15 @@
     <string name="sync_devices_added">Added to your devices: %1$s</string>
     <string name="sync_keys_differ">Server keys differ for %1$s. This phone keeps its own.</string>
     <string name="sync_vault_cloud">The vault wasn’t synced: on that computer it’s in %1$s, which keeps it in step.</string>
-    <string name="sync_vault_version">The vault wasn’t synced: that computer needs the new version of SSH Key Manager.</string>
+    <string name="sync_vault_version">The vault wasn’t synced: update SSH Key Manager on that computer.</string>
     <string name="sync_risky_hosts_title">Allow these servers from %1$s?</string>
-    <string name="sync_risky_hosts_body">They run a program or reach beyond the server when a connection starts. This phone never runs them, but your other devices may get them from it.</string>
+    <string name="sync_risky_hosts_body">They run a program or reach beyond the server when connecting. This phone never runs them, but your other devices may get them.</string>
     <string name="sync_risky_variables_title">Allow these variables from %1$s?</string>
     <string name="sync_risky_variables_body">They make programs load code when set in a shell or a .env file.</string>
     <string name="sync_allow">Allow</string>
     <string name="sync_dont_allow">Don’t allow</string>
     <string name="review_title">Sync with %1$s</string>
-    <string name="review_body">Some changes need you before the sync goes on. Whatever you leave unchosen waits for the next sync.</string>
+    <string name="review_body">What you leave unchosen waits for the next sync.</string>
     <string name="review_conflicts">Changed on both</string>
     <string name="review_history">The version you don’t keep stays among the entry’s earlier versions.</string>
     <string name="review_risky">Runs a program or opens access</string>
@@ -264,7 +264,7 @@
 
     <!-- This phone's master password -->
     <string name="setup_title">Set a master password for this phone</string>
-    <string name="setup_body">You enter it to open the vault on this phone. It can differ from your computers’ master passwords.</string>
+    <string name="setup_body">It opens the vault on this phone and can differ from your computers’.</string>
     <string name="field_master">Master password</string>
     <string name="field_master_new">New master password</string>
     <string name="field_master_repeat">Repeat master password</string>
@@ -278,10 +278,10 @@
     <string name="unlock_body">Enter your master password to open it.</string>
     <string name="unlock_action">Unlock</string>
     <string name="unlock_fingerprint">Unlock with fingerprint</string>
-    <string name="unlock_after_restart">The phone restarted. Enter your master password once, then your fingerprint works again.</string>
-    <string name="unlock_weekly">It’s been a week since you entered your master password. Enter it once, then your fingerprint works again.</string>
-    <string name="unlock_changed">A fingerprint was added to this phone, so fingerprint unlock turned off. Enter your master password, then turn it on again.</string>
-    <string name="unlock_gone">Fingerprint unlock is no longer set up for this vault. Enter your master password, then turn it on again in Settings.</string>
+    <string name="unlock_after_restart">The phone restarted. Enter your master password once to use your fingerprint again.</string>
+    <string name="unlock_weekly">Once a week, enter your master password to keep using your fingerprint.</string>
+    <string name="unlock_changed">A fingerprint was added to this phone, so fingerprint unlock turned off. Enter your master password.</string>
+    <string name="unlock_gone">Fingerprint unlock is off for this vault. Enter your master password, then turn it on in Settings.</string>
     <string name="error_wrong_master">Wrong master password.</string>
     <string name="error_too_many">Too many wrong attempts. Wait a few seconds, then try again.</string>
     <string name="unlock_forgot">Forgot it? Use the recovery key</string>
@@ -289,7 +289,7 @@
     <string name="recover_title">Use your recovery key</string>
     <string name="recover_body">Enter it and set a new master password for this phone.</string>
     <string name="recover_body_known">Enter the new or the old one. The master password stays the same.</string>
-    <string name="recover_body_only">The vault lost its master password on this phone. Enter the recovery key or the KeePass file’s password, then set a new master password.</string>
+    <string name="recover_body_only">The master password is gone on this phone. Enter the recovery key or the KeePass file’s password, then set a new one.</string>
     <string name="field_recovery_key">Recovery key</string>
     <string name="recovery_key_placeholder" translatable="false">XXXX-XXXX-XXXX-…</string>
     <string name="recover_empty">Enter the recovery key.</string>
@@ -304,7 +304,7 @@
 
     <!-- The vault can't be read -->
     <string name="unreadable_title">The vault can’t be opened</string>
-    <string name="unreadable_body">Its files on this phone are damaged, or come from a newer version of the app. Update the app and try again.</string>
+    <string name="unreadable_body">Its files are damaged or come from a newer version. Update the app and try again.</string>
 
     <!-- Passwords list -->
     <string name="logins_title">Passwords</string>
@@ -398,7 +398,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_security">Security</string>
     <string name="settings_lock_after">Lock after</string>
-    <string name="settings_lock_after_body">The vault locks when you haven’t used the app for this long, whether it’s open or not.</string>
+    <string name="settings_lock_after_body">After this long without using the app.</string>
     <string name="lock_after_30s">30 seconds</string>
     <string name="lock_after_1m">1 minute</string>
     <string name="lock_after_5m">5 minutes</string>
@@ -428,18 +428,18 @@
     <string name="autofill_all">All logins</string>
     <string name="autofill_no_logins">No logins in the vault yet.</string>
     <string name="autofill_confirm_app_title">Fill your login for %1$s into %2$s?</string>
-    <string name="autofill_confirm_app_body">This app hasn’t had this login before. Fill it only if you opened the app yourself to sign in. Next time, it fills without asking.\n\nApp ID: %1$s</string>
+    <string name="autofill_confirm_app_body">Fill only if you opened this app yourself to sign in. Next time, it fills without asking.\n\nApp ID: %1$s</string>
     <string name="autofill_fill">Fill</string>
     <string name="autofill_dont_fill">Don’t fill</string>
     <string name="autofill_confirm_site_title">Fill your login for %1$s on %2$s?</string>
-    <string name="autofill_confirm_site_body">It’s saved for %1$s, not this site. Look-alike sites use this to steal logins. Fill only if you’re sure this site is right.</string>
-    <string name="autofill_confirm_site_body_none">It has no website saved, so the app can’t check this site. Fill only if you’re sure it’s right.</string>
+    <string name="autofill_confirm_site_body">It’s saved for %1$s, not this site. Look-alike sites steal logins this way. Fill only if you’re sure.</string>
+    <string name="autofill_confirm_site_body_none">It has no website saved, so the app can’t check this one. Fill only if you’re sure.</string>
     <string name="autofill_fill_anyway">Fill anyway</string>
     <string name="autofill_confirm_browser_title">Fill your login for %1$s in %2$s?</string>
-    <string name="autofill_confirm_browser_body">%1$s didn’t say which website this is, so the app can’t check it. Fill only if you’re sure it’s right.</string>
+    <string name="autofill_confirm_browser_body">%1$s didn’t say which website this is, so the app can’t check it. Fill only if you’re sure.</string>
     <string name="autofill_refused_dialog_title">Login not filled</string>
-    <string name="autofill_refused_changed">%1$s (%2$s) is signed by a different developer than the app you allowed before. It may be a fake.</string>
-    <string name="autofill_refused_reinstalled">If you reinstalled it from another store, remove it in SSH Key Manager under Settings → Autofill, then try again.</string>
+    <string name="autofill_refused_changed">%1$s (%2$s) is signed by someone else than the app you allowed. It may be a fake.</string>
+    <string name="autofill_refused_reinstalled">Installed it from another store? Remove it in Settings → Autofill, then try again.</string>
     <string name="autofill_refused_unverified">Android can’t tell who made %1$s (%2$s), so no login is filled.</string>
     <string name="autofill_no_vault_title">Nothing to fill yet</string>
     <string name="autofill_no_vault_body">Open SSH Key Manager and set up the vault on this phone first.</string>
@@ -451,30 +451,30 @@
     <string name="settings_autofill_off">Off</string>
     <string name="autofill_settings_title">Autofill</string>
     <string name="autofill_status_on">Autofill is on</string>
-    <string name="autofill_status_on_body">When you sign in to an app or website, SSH Key Manager suggests your saved logins.</string>
+    <string name="autofill_status_on_body">Your saved logins are suggested when you sign in.</string>
     <string name="autofill_status_off">Autofill is off</string>
-    <string name="autofill_status_off_body">Turn it on to fill saved logins in other apps and websites. Android asks you to choose SSH Key Manager as your autofill service.</string>
+    <string name="autofill_status_off_body">Fills saved logins in other apps and on websites. Android asks you to choose SSH Key Manager.</string>
     <string name="autofill_unsupported">This phone doesn’t allow autofill services.</string>
     <string name="autofill_turn_on">Turn on autofill</string>
     <string name="autofill_turn_off">Turn off autofill</string>
     <string name="autofill_how_title">How it works</string>
-    <string name="autofill_how_names">Suggestions show only a login’s title and user name. The password goes into the field after you pick a login.</string>
-    <string name="autofill_how_web">On websites, you get only logins saved for that site, and only in browsers the app trusts, such as Chrome, Firefox, Samsung Internet, Edge and Brave.</string>
-    <string name="autofill_how_apps">In apps, you get logins whose website is the app’s ID (androidapp://…) and logins you filled there before. The first time a login goes to an app, you’re asked, and the phone remembers who signed the app. A look-alike app gets nothing.</string>
-    <string name="autofill_how_locked">If the vault is locked, you unlock it first. Nothing you type in other apps is saved.</string>
+    <string name="autofill_how_names">Suggestions show a login’s title and user name, never the password.</string>
+    <string name="autofill_how_web">Websites get only logins saved for them, in browsers the app trusts: Chrome, Firefox, Samsung Internet, Edge, Brave and others.</string>
+    <string name="autofill_how_apps">Apps get logins saved for their ID (androidapp://…) or filled there before. The first time, you’re asked. A look-alike app gets nothing.</string>
+    <string name="autofill_how_locked">A locked vault has to be unlocked first. What you type in other apps is never saved.</string>
     <string name="autofill_apps_title">Apps you allowed</string>
     <string name="autofill_apps_empty">None yet. Apps you let have a login are listed here.</string>
     <string name="autofill_forget">Remove</string>
     <string name="autofill_forget_label">Remove %1$s</string>
     <string name="autofill_forgotten">%1$s removed. You’ll be asked again next time.</string>
 
-    <string name="autofill_refused_fake_browser">%1$s (%2$s) has a browser’s name but isn’t signed by that browser’s maker. It may be a fake, so no login is filled.</string>
-    <string name="autofill_refused_insecure">%1$s isn’t a secure page (http), and this login is saved for a secure site (https). Logins never go to insecure pages.</string>
+    <string name="autofill_refused_fake_browser">%1$s (%2$s) is named like a browser but isn’t signed by its maker. It may be a fake.</string>
+    <string name="autofill_refused_insecure">%1$s isn’t secure (http), and this login is saved for a secure site (https).</string>
     <string name="autofill_confirm_again_body">This suggestion was opened again. Fill only if you picked it yourself just now.</string>
     <string name="autofill_attention_title">Autofill needs attention</string>
     <string name="autofill_attention_subtitle">Tap to see why</string>
-    <string name="autofill_apps_damaged">The list of apps you allowed can’t be read, so no app gets a login. Reset it in SSH Key Manager under Settings → Autofill.</string>
-    <string name="autofill_apps_damaged_settings">The list of apps you allowed can’t be read, so no app gets a login until you reset it. Each app then asks again.</string>
+    <string name="autofill_apps_damaged">The list of allowed apps can’t be read, so no app gets a login. Reset it in Settings → Autofill.</string>
+    <string name="autofill_apps_damaged_settings">The list of allowed apps can’t be read, so no app gets a login. After a reset, each app asks again.</string>
     <string name="autofill_apps_reset">Reset allowed apps</string>
     <string name="autofill_apps_reset_done">Allowed apps reset. Each app asks again.</string>
 
@@ -484,27 +484,27 @@
     <string name="error_keys_mismatch">This vault’s files don’t go together. Open it with your recovery key.</string>
     <string name="error_other">Something went wrong. Try again.</string>
     <string name="pair_again_title">Add this phone again</string>
-    <string name="pair_again_body">On a computer that’s one of your devices, show a code for a phone, then scan it here. This phone keeps its vault.</string>
-    <string name="devices_key_problem">This phone’s device key can’t be read (%1$s). Try again in a moment; if it keeps failing, restart the phone.</string>
-    <string name="devices_no_wifi">This phone isn’t on Wi‑Fi. Connect it to the same Wi‑Fi as your computers, or turn on its hotspot and connect a computer to it.</string>
+    <string name="pair_again_body">Scan the “Add a phone” code from one of your computers. This phone keeps its vault.</string>
+    <string name="devices_key_problem">This phone’s device key can’t be read (%1$s). Try again, or restart the phone.</string>
+    <string name="devices_no_wifi">No Wi‑Fi. Join your computers’ network, or turn on this phone’s hotspot and connect a computer to it.</string>
     <string name="devices_not_added_title">This phone isn’t one of your devices</string>
-    <string name="devices_not_added_body">It was removed from them, or it has a new device key. Add it again from a computer that’s one of your devices.</string>
+    <string name="devices_not_added_body">It was removed, or has a new device key. Add it again from one of your computers.</string>
     <string name="devices_add_again">Add this phone again</string>
     <string name="devices_rename">Rename</string>
     <string name="devices_rename_title">Rename this phone</string>
     <string name="devices_rename_label">Name</string>
     <string name="devices_rename_save">Save</string>
     <string name="review_value_unavailable">(can’t be shown)</string>
-    <string name="sync_failure_not_reached">Couldn’t reach that device. Check that its vault is unlocked. If both are on the same Wi‑Fi, this network may keep devices apart: turn on this phone’s hotspot and connect the other device to it, or use another Wi‑Fi.</string>
+    <string name="sync_failure_not_reached">Couldn’t reach that device. Check that its vault is unlocked. If both are on the same Wi‑Fi, it may keep devices apart: connect the other to this phone’s hotspot, or use another Wi‑Fi.</string>
     <string name="sync_failure_busy">This phone is busy with another sync or pairing. Try again when it’s over.</string>
     <string name="sync_failure_declined">It was turned down on the other device.</string>
-    <string name="sync_failure_peer_left">The other device hung up before the sync began: it may be busy with another device. Try again in a moment.</string>
+    <string name="sync_failure_peer_left">The other device hung up before the sync began. It may be busy: try again in a moment.</string>
     <string name="sync_failure_timed_out">Nobody answered in time. Try again.</string>
     <string name="sync_failure_vault_locked">The vault on this phone is locked. Unlock it and try again.</string>
-    <string name="sync_failure_version">That device runs a version of SSH Key Manager that syncs differently. Update both.</string>
+    <string name="sync_failure_version">The versions of SSH Key Manager don’t match. Update both devices.</string>
     <string name="sync_failure_broken">The connection broke. Try again.</string>
-    <string name="sync_failure_not_saved">What came couldn’t be saved on this phone, so nothing changed here. Try again.</string>
-    <string name="sync_failure_not_own">This phone isn’t one of your devices any more, or that device isn’t. Add this phone again from a computer that’s one of your devices.</string>
+    <string name="sync_failure_not_saved">What came couldn’t be saved, so nothing changed here. Try again.</string>
+    <string name="sync_failure_not_own">This phone or that device is no longer one of yours. Add the phone again from one of your computers.</string>
     <string name="sync_failure_loss_asked">Answer about the lost device in My devices, then sync again.</string>
     <string name="sync_failure_peer_loss_asked">It asks about a lost device. Answer there, then sync again.</string>
     <string name="sync_failure_old_recovery_key">It’s still on the old recovery key. Update the app on it.</string>
@@ -515,31 +515,31 @@
     <string name="servers_sessions">Open sessions</string>
     <string name="servers_all">Servers</string>
     <string name="servers_empty_title">No servers yet</string>
-    <string name="servers_empty_body">Your servers come from your computers, with the vault. Once this phone syncs with one, they appear here.</string>
+    <string name="servers_empty_body">They come from your computers with the first sync.</string>
     <string name="servers_unreadable">Couldn’t read the servers this phone carries.</string>
-    <string name="servers_reset_body">Reset starts again with no servers, keeping the damaged files aside. The next sync with one of your computers brings the servers and their keys back.</string>
+    <string name="servers_reset_body">Reset clears the servers and keeps the damaged files aside. The next sync brings the servers and their keys back.</string>
     <string name="servers_reset">Reset carried servers</string>
     <string name="servers_via">%1$s · via %2$s</string>
     <string name="servers_na_program">Not available on the phone: the settings of %1$s run a program (%2$s).</string>
     <string name="servers_na_undecided">Not available on the phone: a line only ssh itself can check applies to %1$s.</string>
-    <string name="servers_na_odd_line">Not available on the phone: the server settings have a line that ssh may read differently from this app.</string>
-    <string name="servers_bad_settings">The settings of %1$s can’t be used: a jump server that loops or goes too deep, or a value that isn’t valid.</string>
+    <string name="servers_na_odd_line">Not available on the phone: ssh may read a line of the server settings differently.</string>
+    <string name="servers_bad_settings">The settings of %1$s can’t be used: its jump servers loop or go too deep, or a value is wrong.</string>
 
     <!-- A server key the phone doesn't know -->
     <string name="unknown_host_title">Trust this server?</string>
-    <string name="unknown_host_body">This is the first time the phone connects to %1$s (%2$s). Check that this is the server’s key, then trust it.</string>
-    <string name="unknown_host_other_types">Your computers know this server by a different kind of key (%1$s), which it doesn’t offer now. If you didn’t expect that, ask the server’s admin.</string>
-    <string name="unknown_host_syncs">The key is kept and goes to your computers with the next sync.</string>
+    <string name="unknown_host_body">The phone’s first connection to %1$s (%2$s). Check that this is the server’s key.</string>
+    <string name="unknown_host_other_types">Your computers know this server by another kind of key (%1$s), which it doesn’t offer now. If that’s unexpected, ask its admin.</string>
+    <string name="unknown_host_syncs">Your computers get the key with the next sync.</string>
     <string name="unknown_host_trust">Trust and connect</string>
     <string name="unknown_host_decline">Don’t connect</string>
     <string name="fingerprint_label">%1$s key</string>
 
     <!-- A server key that changed -->
     <string name="host_key_changed_title">The key of %1$s has changed</string>
-    <string name="host_key_changed_body">The server sent a different key from the one your computers trust. The server may have been reinstalled, or someone may be intercepting the connection. The phone won’t connect.</string>
+    <string name="host_key_changed_body">The server was reinstalled, or someone is intercepting the connection. The phone won’t connect.</string>
     <string name="host_key_changed_now">%1$s key sent now</string>
     <string name="host_key_changed_known">%1$s key your computers trust</string>
-    <string name="host_key_changed_fix">Check the new key with the server’s admin. If it’s right, replace the old one on a computer: the change reaches this phone with the next sync.</string>
+    <string name="host_key_changed_fix">Check the key with the server’s admin. If it’s right, replace the old one on a computer, then sync.</string>
 
     <!-- Signing in -->
     <string name="sign_in_title">Sign in as %1$s on %2$s</string>
@@ -551,7 +551,7 @@
     <string name="sign_in_again">The server didn’t accept that. Try again.</string>
     <string name="sign_in_saved_refused">The server didn’t accept the password saved in the vault. Type it here.</string>
     <string name="user_name_title">Sign in to %1$s as</string>
-    <string name="user_name_body">The server settings don’t name a user. The phone remembers the one you enter, for this server.</string>
+    <string name="user_name_body">The server settings don’t name a user. The phone remembers it for this server.</string>
     <string name="user_name_label">User name</string>
     <string name="user_name_connect">Connect</string>
     <string name="key_prompt_title">Sign in to %1$s</string>
@@ -603,31 +603,31 @@
     <string name="error_ssh_revoked">The key of %1$s is revoked on your computers. The phone won’t connect.</string>
     <string name="error_ssh_declined">Not connected: you didn’t trust the key of %1$s.</string>
     <string name="error_ssh_incompatible">%1$s and this phone have no encryption in common.</string>
-    <string name="error_ssh_auth">%1$s didn’t accept the sign-in. To sign in with this phone’s key, put the key on the server first (Servers → This phone’s key).</string>
+    <string name="error_ssh_auth">%1$s didn’t accept the sign-in. To use this phone’s key, first put it on the server (Servers → This phone’s key).</string>
     <string name="error_ssh_signer">This phone’s key couldn’t sign. Try again.</string>
-    <string name="error_ssh_key_invalidated">This phone’s key no longer works: the screen lock was turned off. Make a new key and put it on your servers again.</string>
+    <string name="error_ssh_key_invalidated">This phone’s key stopped working because the screen lock was turned off. Make a new one and put it on your servers.</string>
     <string name="error_ssh_shell">%1$s didn’t open a shell.</string>
     <string name="error_ssh_other">Couldn’t connect to %1$s.</string>
 
     <!-- This phone's key -->
     <string name="phone_key_title">This phone’s key</string>
     <string name="phone_key_ready_title">This phone signs in with its own key</string>
-    <string name="phone_key_ready_body">The key never leaves the phone’s secure hardware, and each new connection asks for your fingerprint or screen lock.</string>
+    <string name="phone_key_ready_body">It never leaves the phone. Each new connection asks for your fingerprint or screen lock.</string>
     <string name="phone_key_copy">Copy</string>
     <string name="phone_key_share">Share</string>
     <string name="phone_key_copied">Public key copied</string>
-    <string name="phone_key_how">Once the phone syncs with your computers, each offers to put this key on the servers it reaches. Or add this line to ~/.ssh/authorized_keys on a server yourself.</string>
+    <string name="phone_key_how">After a sync, your computers offer to put this key on the servers they reach. Or add this line to ~/.ssh/authorized_keys yourself.</string>
     <string name="phone_key_none_title">This phone has no key yet</string>
-    <string name="phone_key_none_body">The first connection makes it, or make it now to put it on your servers first. It stays in the phone’s secure hardware.</string>
+    <string name="phone_key_none_body">The first connection makes it. Make it now to put it on your servers beforehand.</string>
     <string name="phone_key_make">Make this phone’s key</string>
     <string name="phone_key_no_lock_title">Set a screen lock first</string>
-    <string name="phone_key_no_lock_body">Each connection with the phone’s key needs your fingerprint or screen lock, so without a screen lock there’s no key. Until you set one, servers can still sign you in with a password.</string>
+    <string name="phone_key_no_lock_body">The phone’s key needs a screen lock. Until you set one, sign in to servers with a password.</string>
     <string name="phone_key_no_fingerprint_title">Add a fingerprint first</string>
-    <string name="phone_key_no_fingerprint_body">On this version of Android, the phone’s key needs your fingerprint for each connection. Until you add one, servers can still sign you in with a password.</string>
+    <string name="phone_key_no_fingerprint_body">On this version of Android, the phone’s key needs a fingerprint. Until you add one, sign in to servers with a password.</string>
     <string name="phone_key_open_settings">Open security settings</string>
     <string name="phone_key_check_again">Check again</string>
     <string name="phone_key_invalidated_title">This phone’s key no longer works</string>
-    <string name="phone_key_invalidated_body">The screen lock was turned off, so Android removed the key. Make a new one and put it on your servers again; the old one is useless now.</string>
+    <string name="phone_key_invalidated_body">The screen lock was turned off, so Android removed the key. Make a new one and put it on your servers again.</string>
     <string name="phone_key_make_new">Make a new key</string>
     <string name="phone_key_failed">The phone’s secure hardware didn’t answer. Try again.</string>
 
@@ -657,7 +657,7 @@
     <string name="server_hop_user_vault">User from the vault entry of %1$s</string>
     <string name="server_hop_user_asked">User asked when you connect</string>
     <string name="server_keys">Server keys</string>
-    <string name="server_keys_none">None yet. The first time the phone connects, it shows you the server’s key to check.</string>
+    <string name="server_keys_none">None yet. The first connection shows the server’s key to check.</string>
     <string name="server_key_revoked">%1$s · revoked, never accepted</string>
     <string name="server_key_ca">%1$s · certificate authority, not used on the phone</string>
     <string name="server_login">Vault entry</string>
@@ -671,7 +671,7 @@
     <string name="envs_personal">Personal</string>
     <string name="envs_no_part">No part</string>
     <string name="envs_empty_title">No environments yet</string>
-    <string name="envs_empty_body">Your environments come from your computers, with the vault. You add and change them there; here you can look at them and copy values.</string>
+    <string name="envs_empty_body">They come from your computers. Here you can look at them and copy values.</string>
     <plurals name="envs_variables">
         <item quantity="one">%1$d variable</item>
         <item quantity="other">%1$d variables</item>
@@ -688,20 +688,20 @@
         <item quantity="other">Shared value, used by %1$d environments</item>
     </plurals>
     <string name="envs_empty_value">Empty</string>
-    <string name="envs_unresolved">No value: it refers to a vault entry the app can’t use (deleted, or not a shared value). Give it a value of its own on a computer.</string>
-    <string name="envs_read_only">Environments are read only on the phone. To change one, use SSH Key Manager on a computer.</string>
+    <string name="envs_unresolved">No value: the vault entry it refers to is deleted or can’t be used. Set a value on a computer.</string>
+    <string name="envs_read_only">To change environments, use a computer.</string>
     <string name="envs_gone">This environment is no longer in the vault.</string>
     <string name="devices_give">Set up a new computer</string>
     <string name="devices_waiting">Waiting for %1$s to sync…</string>
     <string name="devices_waiting_body">Keep this screen open: the computer gets your servers and their keys from this phone.</string>
     <string name="devices_waiting_stop">Stop</string>
     <string name="give_title">Set up a new computer</string>
-    <string name="give_body">It gets the vault this phone has, then your servers and their keys. Do this only for your own computer.</string>
+    <string name="give_body">It gets this phone’s vault, servers and their keys. Do this only for your own computer.</string>
     <string name="give_step1">On the new computer, open SSH Key Manager.</string>
     <string name="give_step2">Choose “Get it from my phone”. It shows a code.</string>
     <string name="give_step3">Scan the code here. Both screens then show the same six digits.</string>
     <string name="give_confirm_title">Give your vault to %1$s?</string>
-    <string name="give_confirm_body">%1$s gets every password, and the recovery key that opens the vault. Give it only to your own computer, after both screens showed the same code.</string>
+    <string name="give_confirm_body">%1$s gets every password and the recovery key. Give it only to your own computer, after both screens showed the same code.</string>
     <string name="confirm_fingerprint">Confirm with fingerprint</string>
     <string name="confirm_master">Master password</string>
     <string name="confirm_with_master">Confirm with master password</string>
@@ -711,40 +711,40 @@
     <string name="give_checking">Checking…</string>
     <string name="give_transfer">Sending the vault… %1$d%%</string>
     <string name="give_done_title">%1$s has your vault</string>
-    <string name="give_done_body">It sets a master password of its own, then syncs with this phone for your servers and their keys. Keep My devices open until it has.</string>
+    <string name="give_done_body">Set its master password there. Keep My devices open until it has your servers and their keys.</string>
     <string name="give_prompt_title">Give your vault to %1$s</string>
     <string name="confirm_prompt_master">Use master password</string>
-    <string name="scan_add_code">This code adds a phone to a computer. To set up a new computer, scan the code it shows under “Get it from my phone”.</string>
-    <string name="scan_join_code">This code is a new computer’s. To give it your vault, open My devices and tap “Set up a new computer”.</string>
-    <string name="pair_failure_join_code">This code is a new computer’s: it gets the vault from a phone that has one. To add this phone, show the code under “Add a phone” on a computer that has your vault.</string>
+    <string name="scan_add_code">This code adds a phone. To set up a new computer, scan its code from “Get it from my phone”.</string>
+    <string name="scan_join_code">This is a new computer’s code. To give it your vault, open My devices → “Set up a new computer”.</string>
+    <string name="pair_failure_join_code">This is a new computer’s code. To add this phone, show the “Add a phone” code on a computer with your vault.</string>
     <!-- The app's own updates (update/). -->
     <string name="settings_updates">Updates</string>
     <string name="settings_update_check">Check for updates</string>
-    <string name="settings_update_check_body">Once a day, the app asks GitHub which version is the latest. Nothing from your vault is sent.</string>
+    <string name="settings_update_check_body">Asks GitHub once a day. Nothing from your vault is sent.</string>
     <string name="settings_update_check_now">Check now</string>
     <string name="update_idle">Not checked yet</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_up_to_date">You have the latest version</string>
     <string name="update_available">Version %1$s is available</string>
-    <string name="update_banner_body">Read what changes before you update. Your vault and settings stay as they are.</string>
+    <string name="update_banner_body">Your vault and settings stay as they are.</string>
     <string name="update_later">Later</string>
     <string name="update_whats_new">What’s new</string>
     <string name="update_update">Update</string>
     <string name="update_downloading">Downloading version %1$s…</string>
     <string name="update_installing">Installing version %1$s…</string>
-    <string name="update_installing_body">Android asks you to confirm, then closes the app to update it. If you no longer see its question, cancel the update and try again.</string>
+    <string name="update_installing_body">Android asks you to confirm, then closes the app. If its question is gone, cancel and try again.</string>
     <string name="update_cancel">Cancel update</string>
     <string name="update_failed_check">Couldn’t check for updates</string>
     <string name="update_failed_download">Couldn’t download the update</string>
     <string name="update_failed_install">Couldn’t install the update</string>
     <string name="update_failed_connection">Check the internet connection, then try again.</string>
     <string name="update_refused">The update didn’t pass the check</string>
-    <string name="update_refused_certificate">It isn’t signed with the same key as this app, so it may not come from SSH Key Manager. Nothing was installed.</string>
-    <string name="update_refused_checksum">The file doesn’t match the one the release lists. It may have been damaged on the way. Nothing was installed. Try again.</string>
+    <string name="update_refused_certificate">It’s signed with another key, so it may not come from SSH Key Manager. Nothing was installed.</string>
+    <string name="update_refused_checksum">The file doesn’t match the release: it may be damaged. Nothing was installed. Try again.</string>
     <string name="update_refused_version">It isn’t newer than the version you have. Nothing was installed.</string>
     <string name="update_refused_other">The file isn’t an update of this app. Nothing was installed.</string>
     <string name="update_permission_title">Let the app install its updates?</string>
-    <string name="update_permission_body">Android asks this once. On the next screen, allow SSH Key Manager to install apps, then come back and tap Update again.</string>
+    <string name="update_permission_body">Allow SSH Key Manager to install apps, then come back and tap Update again. Android asks once.</string>
     <string name="update_permission_open">Open settings</string>
     <string name="update_sessions_title">Close open sessions?</string>
     <plurals name="update_sessions_body">
@@ -763,7 +763,7 @@
     <!-- Sync history (docs/sync-history.md) -->
     <string name="history_open">Sync history</string>
     <string name="history_title">Sync history</string>
-    <string name="history_description">Syncs with your devices in the last 30 days. Open one to see what it changed on this phone, or to undo it.</string>
+    <string name="history_description">The last 30 days. Open a sync to see what it changed here, or to undo it.</string>
     <string name="history_loading">Loading the sync history…</string>
     <string name="history_empty">No syncs yet</string>
     <string name="history_empty_text">Each sync with one of your devices stays here for 30 days.</string>
@@ -777,9 +777,9 @@
     <string name="history_undone_at">Undone %1$s.</string>
     <string name="history_undone_already">This sync was undone already, so there’s nothing left to undo.</string>
     <string name="history_unreadable">Can’t be read</string>
-    <string name="history_unreadable_text">Changed outside the app, or made with a device key this phone no longer has. It can’t be opened or undone.</string>
+    <string name="history_unreadable_text">Changed outside the app, or made with an old device key. It can’t be opened or undone.</string>
     <string name="history_nothing_here">Nothing changed here</string>
-    <string name="history_busy">Something else is under way: a sync with one of your devices, or another Undo. Try again when it ends.</string>
+    <string name="history_busy">Another sync or Undo is under way. Try again when it ends.</string>
     <string name="history_keys">Server keys</string>
     <string name="history_logins">Passwords</string>
     <string name="history_environments">Environments</string>
@@ -800,7 +800,7 @@
     <string name="history_nothing_to_undo">This sync changed nothing here, so there’s nothing to undo.</string>
     <string name="undo_title">Undo the sync with %1$s</string>
     <string name="undo_opening">Looking at what Undo would do…</string>
-    <string name="undo_intro">Undo puts things on this phone back as they were before this sync. Your other devices get the change with their next sync.</string>
+    <string name="undo_intro">Puts this phone back as it was before this sync. Your other devices get that with their next sync.</string>
     <string name="undo_goes_back">Goes back</string>
     <string name="undo_since">Changed since the sync</string>
     <string name="undo_since_hint">Choose for each. What you don’t choose stays as it is now.</string>
@@ -813,8 +813,8 @@
     <string name="undo_cant">Can’t be undone</string>
     <string name="undo_unavailable">Their earlier versions weren’t kept, so they stay as they are.</string>
     <string name="undo_off_undone">This sync’s passwords, environments and folders were put back already.</string>
-    <string name="undo_off_other_vault">This sync was of another vault, so its passwords, environments and folders stay as they are.</string>
-    <string name="undo_off_no_copy">The earlier versions of the vault’s items weren’t kept, so only what the sync added goes. The rest stays as it is.</string>
+    <string name="undo_off_other_vault">This sync was of another vault, so passwords, environments and folders stay as they are.</string>
+    <string name="undo_off_no_copy">Earlier versions weren’t kept, so only what the sync added goes.</string>
     <string name="undo_does_add">Put back</string>
     <string name="undo_does_update">Changed back</string>
     <string name="undo_does_delete">Deleted</string>
@@ -831,13 +831,13 @@
     <string name="undo_running">Undoing the sync…</string>
     <string name="undo_done">Undone. Your other devices get this with their next sync.</string>
     <string name="undo_done_partly">Partly undone. Your other devices get this with their next sync.</string>
-    <string name="undo_skipped">Changed while you looked, so left as it is: %1$s. Undo this sync once more to choose.</string>
-    <string name="undo_failed">Couldn’t be put back: %1$s. Undo this sync once more to try again.</string>
+    <string name="undo_skipped">Changed while you looked, so left as is: %1$s. Undo again to choose.</string>
+    <string name="undo_failed">Couldn’t be put back: %1$s. Undo again to retry.</string>
     <string name="undo_kept">Some folders and shared values stayed because something still uses them.</string>
     <string name="undo_not_back">%1$s is back in Personal: %2$s was deleted.</string>
-    <string name="undo_hosts_left">The servers changed while you looked, or couldn’t be saved, so they stayed as they are. Undo this sync once more to put them back.</string>
-    <string name="undo_keys_left">The server keys changed while you looked, or couldn’t be saved, so they stayed. Undo this sync once more to remove them.</string>
-    <string name="undo_vault_left">The vault couldn’t be saved, so its passwords, environments and folders stayed as they are. To try again, undo this sync once more.</string>
+    <string name="undo_hosts_left">The servers changed meanwhile or couldn’t be saved, so they stayed as they are. Undo again to put them back.</string>
+    <string name="undo_keys_left">The server keys changed meanwhile or couldn’t be saved, so they stayed. Undo again to remove them.</string>
+    <string name="undo_vault_left">The vault couldn’t be saved, so passwords, environments and folders stayed as they are. Undo again to retry.</string>
     <string name="undo_nothing_done">Nothing was changed: everything had changed since the sync.</string>
     <plurals name="undo_keys_removed">
         <item quantity="one">%d server key removed</item>

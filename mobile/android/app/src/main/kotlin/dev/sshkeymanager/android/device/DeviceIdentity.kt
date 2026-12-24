@@ -148,14 +148,24 @@ class DeviceIdentity(
         }
     }
 
+    /** The device keys whose records are to be retired once this one is gone, itself among them. */
+    @Synchronized
+    fun former(): List<String> {
+        val current = if (publicFile.exists()) publicFile.readText().trim() else ""
+        return (retiring() + current).filter(String::isNotEmpty).distinct()
+    }
+
+    /** Puts `keys`, device keys this phone had before, on the list of [retiring]. */
+    @Synchronized
+    fun retire(keys: List<String>) {
+        if (keys.isNotEmpty()) write(retireFile, keys.joinToString("\n", postfix = "\n").toByteArray())
+    }
+
     /** The key is gone: the old file goes aside, its record onto the list to retire, and a new key comes. */
     private fun replace(): ByteArray {
         if (!file.renameTo(File(folder, "key.aside-${clock()}"))) throw IOException("could not keep the old device key aside")
-        if (publicFile.exists()) {
-            val old = publicFile.readText().trim()
-            if (old.isNotEmpty()) write(retireFile, (retiring() + old).joinToString("\n", postfix = "\n").toByteArray())
-            publicFile.delete()
-        }
+        retire(former())
+        publicFile.delete()
         return create()
     }
 

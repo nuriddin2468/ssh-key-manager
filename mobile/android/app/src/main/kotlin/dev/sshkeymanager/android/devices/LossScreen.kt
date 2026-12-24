@@ -96,19 +96,24 @@ internal fun LossScreen(loss: LossState, confirm: UserConfirm, answers: LossAnsw
 internal fun promptName(device: DeviceKnown): String =
     device.firstName?.let { stringResource(R.string.loss_first_now, it, device.name) } ?: device.name
 
+/** The day of a moment the core gave, as the phone's settings write it. */
+@Composable
+internal fun dayOf(moment: String): String {
+    val context = LocalContext.current
+    return runCatching {
+        DateUtils.formatDateTime(
+            context,
+            Instant.parse(moment).toEpochMilli(),
+            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
+        )
+    }.getOrDefault(moment)
+}
+
 /** How this phone knows a device: what tells it from one that only took its name. */
 @Composable
 internal fun origin(device: DeviceKnown): String {
     val kind = stringResource(if (device.phone) R.string.devices_phone else R.string.loss_computer)
-    val context = LocalContext.current
-    val date =
-        runCatching {
-            DateUtils.formatDateTime(
-                context,
-                Instant.parse(device.since).toEpochMilli(),
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH,
-            )
-        }.getOrDefault(device.since)
+    val date = dayOf(device.since)
     val from = device.from
     val origin =
         when {

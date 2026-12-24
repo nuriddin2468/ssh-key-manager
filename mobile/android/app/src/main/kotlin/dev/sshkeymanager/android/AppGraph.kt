@@ -1,6 +1,8 @@
 package dev.sshkeymanager.android
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
@@ -16,6 +18,7 @@ import dev.sshkeymanager.android.core.HostStore
 import dev.sshkeymanager.android.core.PhoneVault
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.device.StartOver
 import dev.sshkeymanager.android.devices.AutoSync
 import dev.sshkeymanager.android.devices.Discovery
 import dev.sshkeymanager.android.devices.FirstSyncWait
@@ -71,6 +74,31 @@ import kotlinx.coroutines.withContext
 class AppGraph(private val app: Application) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val prefs = Prefs(app)
+
+    /** The user names typed for servers whose settings name none, on this phone only. */
+    private val typedUsers = PrefsUserNames(app)
+    val userNames: UserNames get() = typedUsers
+
+    private val startOver =
+        StartOver(
+            root = app.noBackupFilesDir,
+            vault = vaultFolder(app),
+            device = deviceFolder(app),
+            hosts = hostsFolder(app),
+            forgetKeys = StartOver::forgetKeystore,
+            forgetSshKey = StartOver::forgetSshKey,
+            forgetSettings = {
+                prefs.forgetVault()
+                typedUsers.forgetAll()
+            },
+        )
+
+    // Before anything below reads the files of the vault that went.
+    init {
+        startOver.finish()
+    }
+
     /** The core's vault object, kept for the debug build's test vault. */
     val phoneVault = PhoneVault(vaultFolder(app).path)
     val vault: VaultBridge = RustVaultBridge(phoneVault)
@@ -83,7 +111,6 @@ class AppGraph(private val app: Application) {
      * computer replaces and the terminal reads. Reads nothing until asked.
      */
     val hostStore = HostStore(hostsFolder(app).path)
-    private val prefs = Prefs(app)
     val settings: LockSettings = prefs
     private val deadlines = JobDeadlines(app)
     val clipboard: Clipboard = SecretClipboard(app, deadlines, scope)
@@ -112,10 +139,7 @@ class AppGraph(private val app: Application) {
         )
 
     /** The phone's own SSH key, in Keystore. */
-    val phoneKeys: PhoneKeys = KeystorePhoneKeys(app)
-
-    /** The user names typed for servers whose settings name none, on this phone only. */
-    val userNames: UserNames = PrefsUserNames(app)
+    val phoneKeys: PhoneKeys = KeystorePhoneKeys(app, startOver.oldSshKey)
 
     /**
      * The open terminal sessions: they outlive screens and the vault's lock,
@@ -187,7 +211,7 @@ class AppGraph(private val app: Application) {
     /** Made-up devices in place of the real ones (debug builds only, DebugTools.devices). */
     private val sampleDevices = DebugTools.devices(app) { prefs.autoSync }
 
-    val syncing: SyncBridge = sampleDevices?.first ?: RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys, hostStore::gitSites)
+    val syncing: SyncBridge = sampleDevices?.first ?: RustSync({ device }, ::madeDevice, prefs, identity, phoneKeys, startOver.aside, ::startAgain, hostStore::gitSites)
 
     /** The sync history and its Undo (docs/sync-history.md); a debug build's may be made-up (DebugTools). */
     val history: HistoryBridge = DebugTools.history(app) ?: RustHistory({ device }, ::madeDevice)
@@ -247,6 +271,19 @@ class AppGraph(private val app: Application) {
             scope = scope,
             io = Dispatchers.IO,
         )
+
+    /**
+     * Starts the app again, for [startOver] to finish: the vault is gone
+     * from its folder, and nothing of it is to stay in memory. Open sessions
+     * end with the process.
+     */
+    fun startAgain() {
+        runCatching {
+            clipboard.clearSecret()
+            app.startActivity(Intent.makeRestartActivityTask(ComponentName(app, MainActivity::class.java)))
+        }
+        Runtime.getRuntime().exit(0)
+    }
 
     /** A job came due, maybe in a process started just for it; returns work still under way. */
     fun onDeadline(deadline: Deadline): Job? =

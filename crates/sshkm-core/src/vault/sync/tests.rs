@@ -17,6 +17,7 @@ use crate::vault::sync::copy::{check_xml_for_tests, newest_removals};
 use crate::vault::{EntryInput, SecretField, Vault, VaultPaths};
 use crate::{Error, Result};
 
+mod only_here;
 mod undo;
 
 fn s(text: &str) -> SecretString {

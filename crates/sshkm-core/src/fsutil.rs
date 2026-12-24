@@ -1104,6 +1104,42 @@ fn resolve_symlinks(path: &Path) -> Result<PathBuf> {
     )))
 }
 
+/// Deletes a file, or a folder with what is in it; a link only itself.
+pub fn remove_all(path: &Path) -> Result<()> {
+    let folder = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+    let removed = if folder {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    match removed {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::io(e, path)),
+        _ => Ok(()),
+    }
+}
+
+/// Moves the folder `from` to `to` on the same drive, in one step: after a
+/// crash it is whole at one of them. A folder already at `to` is deleted
+/// first.
+pub fn move_dir(from: &Path, to: &Path) -> Result<()> {
+    match fs::remove_dir_all(to) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(Error::io(e, to)),
+        _ => {}
+    }
+    rename(from, to).map_err(|e| Error::io(e, from))
+}
+
+/// Renames `from` to `to` on the same drive, and flushes that: what is
+/// deleted next doesn't go before it, whatever cuts the power.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
+    sync_parent(to);
+    if from.parent() != to.parent() {
+        sync_parent(from);
+    }
+    Ok(())
+}
+
 /// Flushes the directory entry after a rename (best effort, Unix only).
 fn sync_parent(path: &Path) {
     #[cfg(unix)]

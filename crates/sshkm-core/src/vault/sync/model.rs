@@ -113,6 +113,11 @@ impl<'a> Side<'a> {
         self.local.contains(&uuid)
     }
 
+    /// Whether a group is the recycle bin or in it.
+    pub fn is_binned(&self, group: Uuid) -> bool {
+        self.binned.contains(&group)
+    }
+
     /// Every entry and group but the root, the bin and what is local, by
     /// common id.
     pub fn items(&self, hasher: &Hasher) -> BTreeMap<String, Item> {

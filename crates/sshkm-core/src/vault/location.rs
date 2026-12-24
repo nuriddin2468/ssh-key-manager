@@ -7,14 +7,15 @@
 //! saved, [`remove_files`] deletes the originals. A failure or crash at any
 //! point leaves a working vault where the settings point.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
 use super::envs::files::{CloudRoots, CloudService};
-use super::{MAX_DATABASE_SIZE, Vault, VaultPaths, read_database};
+use super::{MAX_DATABASE_SIZE, Vault, VaultPaths, read_database, slots};
 use crate::{Error, Result, fsutil};
 
 /// The first eight bytes of a KDBX file (KeePass 2 and KeePassXC).
@@ -87,6 +88,83 @@ pub fn remove_files(paths: &VaultPaths) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Deletes the copies of vaults in `backup_dir`, for a vault that goes from
+/// this device ("Start over"): every KeePass file and key slots file there,
+/// and the backups named as `vaults`' files whatever is in them. Every other
+/// backup stays: those of `~/.ssh/config`, `known_hosts` and the system hosts
+/// file above all, and `kept`, a vault the user has there and that isn't to
+/// go. Returns the ones that couldn't be deleted; the folder itself, if what
+/// is in it can't be told.
+pub fn remove_backups(
+    vaults: &[VaultPaths],
+    kept: Option<&VaultPaths>,
+    backup_dir: &Path,
+) -> Vec<PathBuf> {
+    let Ok(copies) = backups_of(vaults, kept, backup_dir) else {
+        return vec![backup_dir.to_path_buf()];
+    };
+    copies
+        .into_iter()
+        .filter(|path| fs::remove_file(path).is_err())
+        .collect()
+}
+
+/// The copies of vaults that [`remove_backups`] deletes.
+pub fn backups_of(
+    vaults: &[VaultPaths],
+    kept: Option<&VaultPaths>,
+    backup_dir: &Path,
+) -> io::Result<Vec<PathBuf>> {
+    let kept: Vec<PathBuf> = kept
+        .into_iter()
+        .flat_map(|paths| [&paths.database, &paths.keys])
+        .map(|path| fsutil::real_path(path))
+        .collect();
+    let named: HashSet<PathBuf> = vaults
+        .iter()
+        .flat_map(|paths| {
+            let keys = paths.keys.file_name().and_then(|name| name.to_str());
+            super::kept_copies(paths, backup_dir)
+                .into_iter()
+                .map(|(path, _)| path)
+                .chain(keys.into_iter().flat_map(|name| {
+                    [
+                        fsutil::list_backups(backup_dir, name),
+                        fsutil::list_kept_backups(backup_dir, name),
+                        fsutil::list_auto_backups(backup_dir, name),
+                    ]
+                    .concat()
+                }))
+        })
+        .collect();
+    let entries = match fs::read_dir(backup_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    Ok(entries
+        .filter_map(io::Result::ok)
+        // A link is only ever removed itself, never what it leads to.
+        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
+        .map(|entry| entry.path())
+        .filter(|path| named.contains(path) || is_vault_file(path))
+        .filter(|path| !kept.contains(&fsutil::real_path(path)))
+        .collect())
+}
+
+/// Whether `path` is a KeePass database or a vault's key slots, by what is
+/// in it.
+fn is_vault_file(path: &Path) -> bool {
+    let Ok(mut file) = fsutil::open_regular(path) else {
+        return false;
+    };
+    let mut signature = [0u8; 8];
+    if file.read_exact(&mut signature).is_err() {
+        return false;
+    }
+    [KDBX_SIGNATURE, KDB_SIGNATURE].contains(&signature) || slots::is_slots(path)
 }
 
 /// Checks that `path` is a KeePass database (KDBX 3 or 4) this app can open,
@@ -282,5 +360,73 @@ mod tests {
                 .open(&pipe);
         }
         assert_eq!(result, Ok(Err(crate::ErrorCode::InvalidInput)));
+    }
+
+    #[test]
+    fn only_the_vaults_backups_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let backups = dir.path().join("backups");
+        let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+        let (mut vault, _) = Vault::create(&paths, &s("master")).unwrap();
+        for title in ["One", "Two"] {
+            vault
+                .add_entry(&EntryInput {
+                    title: title.into(),
+                    ..EntryInput::default()
+                })
+                .unwrap();
+            vault.save(&backups).unwrap();
+        }
+        fsutil::keep_backup(&paths.database, &backups).unwrap();
+        fsutil::backup(&paths.keys, &backups).unwrap();
+        // One of a vault that had another name, a conflict copy, and one cut
+        // short.
+        fs::copy(
+            &paths.database,
+            backups.join("work.kdbx.20260101T000000Z.bak"),
+        )
+        .unwrap();
+        fs::copy(&paths.keys, backups.join("work.keys.20260101T000000Z.bak")).unwrap();
+        fs::copy(&paths.database, backups.join("vault-conflict-17.kdbx")).unwrap();
+        fs::write(backups.join("vault-conflict-18.kdbx"), "").unwrap();
+
+        // What isn't the vault's, some of it with a vault's look.
+        let ssh = dir.path().join(".ssh");
+        fs::create_dir(&ssh).unwrap();
+        let mut kept = Vec::new();
+        for (name, text) in [
+            ("config", "Host web\n"),
+            ("known_hosts", "web ssh-ed25519 AAAA\n"),
+            ("hosts", "127.0.0.1 localhost\n"),
+        ] {
+            fs::write(ssh.join(name), text).unwrap();
+            kept.push(fsutil::backup(&ssh.join(name), &backups).unwrap().unwrap());
+            kept.push(
+                fsutil::keep_backup(&ssh.join(name), &backups)
+                    .unwrap()
+                    .unwrap(),
+            );
+        }
+        fs::write(backups.join("vault.keys.txt"), "{\"format\":\"notes\"}").unwrap();
+        kept.push(backups.join("vault.keys.txt"));
+
+        // And a copy the user opened as their vault.
+        let used = VaultPaths::new(backups.join("vault-conflict-17.kdbx"));
+        fs::copy(&paths.keys, &used.keys).unwrap();
+        kept.extend([used.database.clone(), used.keys.clone()]);
+
+        assert_eq!(
+            remove_backups(std::slice::from_ref(&paths), Some(&used), &backups),
+            Vec::<PathBuf>::new()
+        );
+        let mut left: Vec<PathBuf> = fs::read_dir(&backups)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
+        left.sort();
+        kept.sort();
+        assert_eq!(left, kept);
+        // Only copies: the vault itself is the caller's.
+        assert!(paths.database.exists() && paths.keys.exists());
     }
 }

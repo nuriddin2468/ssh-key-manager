@@ -180,6 +180,24 @@
     <string name="lost_left">See what’s left to do: its keys on servers, your passwords.</string>
     <string name="lost_continue">Continue…</string>
     <string name="lost_skip">Skip</string>
+    <string name="start_over">Start over on this phone…</string>
+    <string name="start_over_title">Start over on this phone?</string>
+    <string name="start_over_text">This can’t be undone. Afterwards, add the phone from a computer as a new one.</string>
+    <string name="start_over_goes">Will be deleted</string>
+    <string name="start_over_goes_text">The vault, its backups, the sync history and this phone’s SSH key.</string>
+    <string name="start_over_key">The phone makes a new key: put it on your servers again.</string>
+    <string name="start_over_only">Only on this phone: %1$d</string>
+    <string name="start_over_last_sync">Last synced with: %1$s.</string>
+    <string name="start_over_elsewhere">Your other devices had every password, environment and project.</string>
+    <string name="start_over_logins">Passwords · %1$d</string>
+    <string name="start_over_environments">Environments · %1$d</string>
+    <string name="start_over_shared">Shared values · %1$d</string>
+    <string name="start_over_projects">Projects · %1$d</string>
+    <string name="start_over_contacts">Paired computers · %1$d</string>
+    <string name="start_over_differs">%1$s · differs elsewhere</string>
+    <string name="start_over_untitled">Untitled</string>
+    <string name="start_over_all">Show all %1$d</string>
+    <string name="start_over_confirm">Delete the vault and start over</string>
     <!-- After an automatic sync, on whichever screen is in front -->
     <plurals name="auto_synced">
         <item quantity="one">Synced with %1$s: %2$d change</item>

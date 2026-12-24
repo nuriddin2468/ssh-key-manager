@@ -29,6 +29,7 @@ pub mod recovery;
 #[cfg(test)]
 mod script;
 pub mod side;
+pub mod start_over;
 pub mod store;
 pub mod sync;
 pub mod transfer;
@@ -42,7 +43,7 @@ pub use self::losses::{Heard, Told};
 pub use self::side::{Device, Side, Stored, SyncStore, User, VaultHere, VaultItems};
 pub use self::sync::{
     Knows, MASS_DELETE, OnKey, Review, RiskyChange, RiskyVariables, SyncDecisions, SyncLocal,
-    SyncState, SyncSummary, SyncWrite, Took, VaultOff, VaultReview, Wrote,
+    SyncState, SyncSummary, SyncWrite, There, Took, VaultOff, VaultReview, Wrote,
 };
 use super::connection::Connection;
 use super::own::OwnKey;

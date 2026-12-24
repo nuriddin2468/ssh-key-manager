@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { RouterProvider } from '@/app/router';
 import type { BrowserProfile } from '@/bindings/BrowserProfile';
 import type { ImportPreview } from '@/bindings/ImportPreview';
 import type { ImportRow } from '@/bindings/ImportRow';
@@ -38,6 +39,8 @@ const api = vi.hoisted(() => ({
   vaultBrowserImportCompare: vi.fn(),
   vaultBrowserImportForget: vi.fn(),
   vaultExportCsv: vi.fn(),
+  vaultRecoveryKeyPending: vi.fn(),
+  vaultUnsavedRecoveryKey: vi.fn(),
   vaultExportKdbx: vi.fn(),
   vaultLocation: vi.fn(),
   vaultMove: vi.fn(),
@@ -146,7 +149,9 @@ function renderWithProviders(ui: ReactNode, { inDialog = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TooltipProvider>{inDialog ? <Dialog open>{ui}</Dialog> : ui}</TooltipProvider>
+      <RouterProvider initial={{ page: 'passwords' }}>
+        <TooltipProvider>{inDialog ? <Dialog open>{ui}</Dialog> : ui}</TooltipProvider>
+      </RouterProvider>
     </QueryClientProvider>,
   );
 }
@@ -605,6 +610,48 @@ describe('ExportDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Export…' }));
     await waitFor(() => expect(api.vaultExportKdbx).toHaveBeenCalled());
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('saves only the encrypted copy of a vault about to go', async () => {
+    const user = userEvent.setup();
+    const onDone = vi.fn();
+    api.vaultRecoveryKeyPending.mockResolvedValue(false);
+    api.vaultExportKdbx.mockResolvedValue({ path: '/Users/me/vault-copy.kdbx', count: 3 });
+    renderWithProviders(<ExportDialog copyOnly onDone={onDone} />, { inDialog: true });
+    expect(screen.getByText(/with your recovery key/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText('Master password')).toBeEnabled());
+    await user.type(screen.getByLabelText('Master password'), 'master');
+    await user.click(screen.getByRole('button', { name: 'Save…' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.vaultExportKdbx).toHaveBeenCalledWith('master');
+  });
+
+  it('saves no copy while it cannot tell whether the recovery key is saved', async () => {
+    const user = userEvent.setup();
+    api.vaultRecoveryKeyPending.mockRejectedValue({ code: 'io', message: 'disk' });
+    renderWithProviders(<ExportDialog copyOnly onDone={vi.fn()} />, { inDialog: true });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save…' })).toBeDisabled();
+    expect(screen.queryByLabelText('Master password')).not.toBeInTheDocument();
+    api.vaultRecoveryKeyPending.mockResolvedValue(false);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.type(await screen.findByLabelText('Master password'), 'master');
+    expect(screen.getByRole('button', { name: 'Save…' })).toBeEnabled();
+  });
+
+  it('has the recovery key saved first, as nothing else opens the copy', async () => {
+    const user = userEvent.setup();
+    const onDone = vi.fn();
+    api.vaultRecoveryKeyPending.mockResolvedValue(true);
+    api.vaultUnsavedRecoveryKey.mockResolvedValue('KEY');
+    renderWithProviders(<ExportDialog copyOnly onDone={onDone} />, { inDialog: true });
+    expect(await screen.findByText('The copy opens only with this key.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Master password')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show key' }));
+    expect(onDone).toHaveBeenCalled();
+    await waitFor(() => expect(api.vaultUnsavedRecoveryKey).toHaveBeenCalled());
+    expect(api.vaultExportKdbx).not.toHaveBeenCalled();
   });
 
   it('warns about plain text and needs the master password for CSV', async () => {

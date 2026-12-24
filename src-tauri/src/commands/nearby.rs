@@ -16,6 +16,7 @@ use crate::error::{AppError, AppResult};
 use crate::nearby::history::{HistoryItem, RecordView, UndoChoices, UndoDone, UndoPreview};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
 use crate::nearby::recovery::RecoveryNews;
+use crate::nearby::start_over::{StartOverPreview, StartedOver};
 use crate::nearby::{
     GetApp, InviteCode, LostKeys, MyDevice, MyLostDevice, Nearby, NearbyStatus, RemovedDevice,
     SharedNearby, VaultFolder,
@@ -333,6 +334,42 @@ pub async fn nearby_lost_handled(
     lost: String,
 ) -> AppResult<()> {
     on_nearby(&nearby, move |nearby| nearby.lost_handled(&key, &lost)).await
+}
+
+/// What starting over on this computer would take away for good, and
+/// whether its vault stays (one in a folder the user chose).
+#[tauri::command]
+pub async fn nearby_start_over_preview(
+    nearby: State<'_, SharedNearby>,
+) -> AppResult<StartOverPreview> {
+    on_nearby(&nearby, |nearby| nearby.start_over_preview()).await
+}
+
+/// Starts over on this computer, once the user confirms in a system dialog:
+/// the vault goes with its backups, sync history and chats, and the app
+/// restarts.
+#[tauri::command]
+pub async fn nearby_start_over(nearby: State<'_, SharedNearby>) -> AppResult<()> {
+    on_nearby(&nearby, Nearby::start_over).await
+}
+
+/// What starting over did here, while this computer has no vault yet and
+/// the user hasn't put it away.
+#[tauri::command]
+pub async fn nearby_started_over(
+    nearby: State<'_, SharedNearby>,
+) -> AppResult<Option<StartedOver>> {
+    on_nearby(&nearby, |nearby| Ok(nearby.started_over())).await
+}
+
+/// The user has read what starting over did.
+#[tauri::command]
+pub async fn nearby_started_over_read(nearby: State<'_, SharedNearby>) -> AppResult<()> {
+    on_nearby(&nearby, |nearby| {
+        nearby.started_over_read();
+        Ok(())
+    })
+    .await
 }
 
 /// Whether this computer is announced to the user's devices while the

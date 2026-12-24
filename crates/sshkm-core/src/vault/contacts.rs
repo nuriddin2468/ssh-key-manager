@@ -20,6 +20,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::own_devices::time;
 use super::projects::KEEP_REMOVED_MS;
+use super::sync::{RecordTimes, millis};
 use super::{Vault, check_field, rfc3339};
 use crate::p2p::PeerKey;
 use crate::p2p::protocol::clean_name;
@@ -40,6 +41,13 @@ const MAX_AHEAD: Duration = Duration::minutes(5);
 pub struct ContactRecord {
     pub key: String,
     pub record: String,
+}
+
+impl ContactRecord {
+    /// When the contact last changed, in milliseconds since 1970.
+    pub(super) fn changed(&self) -> Option<i64> {
+        parse(&self.key, &self.record)?.changed().map(millis)
+    }
 }
 
 /// A paired device.
@@ -103,6 +111,28 @@ impl Vault {
                 .then_with(|| a.key.cmp(&b.key))
         });
         contacts
+    }
+
+    /// The contacts, and when each last changed:
+    /// [`Self::only_here`]'s.
+    pub(super) fn contact_times(&self) -> Vec<RecordTimes> {
+        self.db
+            .meta
+            .custom_data
+            .iter()
+            .filter_map(|(key, item)| {
+                let key = key.strip_prefix(CONTACT_PREFIX)?;
+                Some((key, stored(key, item)?))
+            })
+            .filter(|(_, stored)| stored.removed.is_none())
+            .map(|(key, stored)| RecordTimes {
+                id: key.to_owned(),
+                // One without a time that can be read is never taken for one
+                // that another device has.
+                changed: stored.changed().map_or(i64::MAX, millis),
+                title: stored.name,
+            })
+            .collect()
     }
 
     /// The contact with this device key, if it is one.

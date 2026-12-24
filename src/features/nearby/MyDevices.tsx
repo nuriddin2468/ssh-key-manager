@@ -14,11 +14,12 @@ import {
   MessageSquare,
   MoreHorizontal,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
   Smartphone,
   Trash2,
 } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useCallback, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient } from '@/api/queries';
@@ -52,6 +53,7 @@ import {
   useVaultCloud,
 } from './queries';
 import { WaitingRecoveryKey } from './RecoveryKey';
+import { StartOverDialog } from './StartOverDialog';
 import { openSyncHistory } from './syncHistory';
 
 /**
@@ -68,6 +70,8 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
   const [toRemove, setToRemove] = useState<MyDevice | null>(null);
   const [deleteChat, setDeleteChat] = useState(true);
   const [addingPhone, setAddingPhone] = useState(false);
+  const [startingOver, setStartingOver] = useState(false);
+  const stayHere = useCallback(() => setStartingOver(false), []);
   const [keyFor, setKeyFor] = useState<PhoneOfMine | null>(null);
   const { navigate } = useRouter();
   const refresh = () => void queryClient.invalidateQueries({ queryKey: nearbyKeys.devices });
@@ -248,7 +252,25 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
                     </span>
                   ) : null}
                 </span>
-                {device.this ? null : (
+                {device.this ? (
+                  <Menu>
+                    <MenuTrigger asChild>
+                      <IconButton
+                        label={t('nearby.devices.more', { name: device.name })}
+                        icon={<MoreHorizontal className="size-4" strokeWidth={2} />}
+                      />
+                    </MenuTrigger>
+                    <MenuContent align="end">
+                      <MenuItem
+                        destructive
+                        icon={<RotateCcw className="size-4" strokeWidth={2} />}
+                        onSelect={() => setStartingOver(true)}
+                      >
+                        {t('nearby.startOver.menu')}
+                      </MenuItem>
+                    </MenuContent>
+                  </Menu>
+                ) : (
                   <>
                     {/* With changes waiting, the sync by hand that reviews them. */}
                     <Button
@@ -333,7 +355,17 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           })}
         </ul>
       ) : (
-        <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.empty')}</p>
+        <>
+          <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.empty')}</p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="-ml-3 self-start"
+            onClick={() => setStartingOver(true)}
+          >
+            {t('nearby.startOver.menu')}
+          </Button>
+        </>
       )}
 
       <RemovedDevices />
@@ -370,6 +402,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.what')}</p>
 
       <AddPhoneDialog open={addingPhone} onClose={() => setAddingPhone(false)} />
+      <StartOverDialog open={startingOver} onClose={stayHere} />
       <PhoneServersDialog
         phone={keyFor}
         onClose={() => {

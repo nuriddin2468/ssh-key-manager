@@ -45,7 +45,8 @@ import { CHATS_PANEL, ChatsView } from './chat/ChatsView';
 import { useChatList, useChatsOnline } from './chat/queries';
 import { MyDevices } from './MyDevices';
 import { blocksUser, clock, isAddress } from './model';
-import { setStatus, useContacts, useNearby } from './queries';
+import { setStatus, useContacts, useNearby, useStartedOver } from './queries';
+import { StartedOver } from './StartedOver';
 import { useCountdown } from './useCountdown';
 
 /**
@@ -68,6 +69,7 @@ export function NearbyPage() {
   const contacts = useContacts();
   const vault = useVaultStatus().data?.state;
   const unlocked = vault === 'unlocked';
+  const startedOver = useStartedOver().data;
   const [renaming, setRenaming] = useState(false);
   const [byAddress, setByAddress] = useState(false);
   const [toRemove, setToRemove] = useState<Contact | null>(null);
@@ -147,11 +149,16 @@ export function NearbyPage() {
       ) : (
         <PageBody className="gap-[18px]">
           <div id={COMPUTERS_PANEL} role="tabpanel" className="contents">
+            {vault === 'missing' ? <StartedOver /> : null}
             {vault !== undefined && !unlocked ? (
               <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-warning-solid/30 bg-warning-solid/[0.08] px-4 py-3.5">
                 <Lock aria-hidden="true" className="size-4 shrink-0 text-warning" strokeWidth={2} />
                 <p className="min-w-[240px] flex-1 text-[13px] leading-5 text-fg-2">
-                  {vault === 'missing' ? t('nearby.vaultMissing') : t('nearby.vaultLocked')}
+                  {vault === 'locked'
+                    ? t('nearby.vaultLocked')
+                    : startedOver?.otherDevices
+                      ? t('nearby.startOver.doneText')
+                      : t('nearby.vaultMissing')}
                 </p>
                 {vault === 'missing' && !joining ? (
                   <Button

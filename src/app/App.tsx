@@ -21,6 +21,7 @@ import { NearbyPage } from '@/features/nearby/NearbyPage';
 import { PairingDialog } from '@/features/nearby/PairingDialog';
 import { useNearbyEvents } from '@/features/nearby/queries';
 import { useRecoverySwitch } from '@/features/nearby/RecoveryKey';
+import { useStartedOverPage } from '@/features/nearby/StartedOver';
 import { SyncDialog } from '@/features/nearby/SyncDialog';
 import { SyncHistoryDialog } from '@/features/nearby/SyncHistoryDialog';
 import { CommandPalette } from '@/features/palette/CommandPalette';
@@ -86,6 +87,7 @@ function Shell() {
   useVaultFileEvents();
   useNearbyEvents();
   useRecoverySwitch();
+  useStartedOverPage();
   useChatEvents();
   useAutomaticUpdates(useSettings().autoUpdate);
   useKeysFromVault();

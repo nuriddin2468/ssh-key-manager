@@ -10,12 +10,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import dev.sshkeymanager.android.biometric.KeyGoneException
 import dev.sshkeymanager.android.biometric.PromptText
 import dev.sshkeymanager.android.core.sshKeyFingerprint
 import dev.sshkeymanager.android.core.sshPublicKeyFromSpki
+import dev.sshkeymanager.android.device.OldSshKey
+import dev.sshkeymanager.android.device.StartOver
 import dev.sshkeymanager.android.terminal.KeystorePhoneKeys
 import dev.sshkeymanager.android.terminal.PhoneKeyState
 import dev.sshkeymanager.android.terminal.SystemKeyPrompter
+import java.io.File
 import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -30,6 +34,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -46,7 +51,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PhoneKeyTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val keys get() = KeystorePhoneKeys(app)
+    private val old get() = File(app.cacheDir, "ssh-key.old")
+    private val keys get() = KeystorePhoneKeys(app, OldSshKey(old, File(app.cacheDir, "vault.deleting")))
     private val pin get() = InstrumentationRegistry.getArguments().getString("pin") ?: "1234"
 
     @Before
@@ -89,6 +95,26 @@ class PhoneKeyTest {
         // Type and key as OpenSSH writes them; the comment is the phone's name.
         val (type, blob) = ready.publicKey.split(' ')
         assertEquals("$type $blob x", sshPublicKeyFromSpki(certificate.publicKey.encoded, "x"))
+    }
+
+    @Test
+    fun aKeyFromBeforeAStartOverSignsNothingAndIsReplaced() {
+        val before = keys.create() as PhoneKeyState.Ready
+        old.createNewFile()
+        assertEquals(PhoneKeyState.NotMade, keys.state())
+        try {
+            keys.signature()
+            fail("signed with the old key")
+        } catch (_: KeyGoneException) {
+            // Nothing signs with it any more.
+        }
+        val after = keys.create() as PhoneKeyState.Ready
+        assertNotEquals(before.publicKey, after.publicKey)
+        assertFalse(old.exists())
+        assertEquals(after, keys.state())
+        // On its own, at the app's start.
+        StartOver.forgetSshKey()
+        assertEquals(PhoneKeyState.NotMade, keys.state())
     }
 
     @Test

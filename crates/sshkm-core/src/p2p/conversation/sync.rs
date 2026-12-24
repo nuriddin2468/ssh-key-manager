@@ -64,6 +64,7 @@ use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
+    record_times,
 };
 use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, RecoveryTold, learned_devices};
 
@@ -151,6 +152,30 @@ pub struct SyncState {
     /// `None` until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery: Option<RecoveryTold>,
+    /// What the last sync left that device with; `None` until the first one
+    /// since this version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub there: Option<There>,
+}
+
+/// What a sync left the other device with, where the snapshots alone don't
+/// tell: for what only this device has ([`super::start_over`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct There {
+    /// When the vaults last synced: RFC 3339, UTC.
+    pub vault: Option<String>,
+    /// The items the two still had apart then, though the snapshot keeps
+    /// them as they once agreed ([`agree_hashed`]): a change or a deletion
+    /// one side's user put off or turned down. Whether that device has
+    /// another version (`true`) or none.
+    #[serde(default)]
+    pub apart: BTreeMap<String, bool>,
+    /// The projects and contacts both had, by when each last changed
+    /// ([`crate::vault::sync::record_times`]). `None` while that device's
+    /// version doesn't say that it wrote them.
+    #[serde(default)]
+    pub records: Option<BTreeMap<String, i64>>,
 }
 
 /// The key own devices share that another of them is on, as this device
@@ -952,13 +977,8 @@ fn write(
     summary.record = (kept && record.undoable()).then(|| record.id.clone());
 
     state.base = agree(&local.state.base, &local.hasher, &after, &there.hashes);
-    agree_vault(
-        &mut state,
-        &local.state,
-        &vault,
-        vault_now.as_ref(),
-        &there.vault,
-    );
+    let now = (&vault, vault_now.as_ref());
+    agree_vault(&mut state, &local, &theirs, now, &there);
     dated(&mut state, &theirs, &summary, local.state.waits.as_ref());
     side.sync_keep(peer, &state)?;
     Ok(PairingPhase::Synced { summary })
@@ -978,17 +998,29 @@ fn dated(state: &mut SyncState, theirs: &Manifest, summary: &SyncSummary, before
 
 /// The vault's next snapshot in `state`, from `before` and what both sides
 /// have now: after a plan, what the two have alike (`there`, the other's
-/// digests); with no copy, every item as it is.
+/// digests); with no copy, every item as it is. And what they don't have
+/// alike, for [`There`].
 fn agree_vault(
     state: &mut SyncState,
-    before: &SyncState,
-    vault: &VaultPart,
-    now: Option<&VaultItems>,
-    there: &BTreeMap<String, String>,
+    local: &SyncLocal,
+    theirs: &Manifest,
+    (vault, now): (&VaultPart, Option<&VaultItems>),
+    there: &Applied,
 ) {
+    let before = &local.state;
     match (vault, now) {
         (VaultPart::Plan(plan), Some(now)) => {
-            remember_vault(state, &before.vault, plan, now, there);
+            remember_vault(state, &before.vault, plan, now, &there.vault);
+            let kept = &state.vault.base.items;
+            let apart = now
+                .digests
+                .iter()
+                .filter(|(id, digest)| {
+                    kept.contains_key(*id) && there.vault.get(*id) != Some(digest)
+                })
+                .map(|(id, _)| (id.clone(), there.vault.contains_key(id)))
+                .collect();
+            left_with(state, before, apart);
         }
         // Alike on both sides: every item is in the snapshot as it is, and
         // nothing turned down comes any more.
@@ -1000,9 +1032,41 @@ fn agree_vault(
                 &now.digests,
             );
             state.vault_declined.clear();
+            left_with(state, before, BTreeMap::new());
         }
         _ => {}
     }
+    if there.took.is_some() {
+        records_there(state, local, theirs);
+    }
+}
+
+/// Notes the projects and contacts both sides have once each wrote the
+/// other's: of a project both had, the later version. The contacts are those
+/// the other said it has: it takes none dated ahead of its clock, which this
+/// side can't know. A new one is among them from the next sync on.
+fn records_there(state: &mut SyncState, local: &SyncLocal, theirs: &Manifest) {
+    let Some(left) = &mut state.there else {
+        return;
+    };
+    let mut records = record_times(&local.projects, &[]);
+    for (id, at) in record_times(&theirs.projects, &theirs.contacts) {
+        let latest = records.entry(id).or_insert(at);
+        *latest = at.max(*latest);
+    }
+    left.records = Some(records);
+}
+
+/// Notes a sync of the vaults that ends now, with the items still `apart`.
+fn left_with(state: &mut SyncState, before: &SyncState, apart: BTreeMap<String, bool>) {
+    state.there = Some(There {
+        vault: OffsetDateTime::now_utc().format(&Rfc3339).ok(),
+        apart,
+        records: before
+            .there
+            .as_ref()
+            .and_then(|there| there.records.clone()),
+    });
 }
 
 /// What a side has after a sync, as its [`Message::Applied`] says.
@@ -2256,6 +2320,152 @@ mod tests {
                     PairingPhase::Decide { review } if review.vault.deletions.len() == 7
                 ))
         );
+    }
+
+    /// What `side` alone has after its last sync, as a start over tells.
+    fn only_here(side: &Script) -> Vec<(String, bool)> {
+        use crate::vault::sync::LastSync;
+        let state = side.sync_state.lock().unwrap().clone();
+        let there = state.there.unwrap();
+        let last = LastSync {
+            vault: &state.vault,
+            apart: &there.apart,
+            records: there.records.as_ref(),
+        };
+        side.real_vault()
+            .only_here(&[last], &side.vault_hasher())
+            .into_iter()
+            .map(|item| (item.title, item.changed))
+            .collect()
+    }
+
+    #[test]
+    fn what_was_put_off_is_not_taken_for_alike() {
+        let (_dir, left, right, mail) = vault_pair();
+        let doomed: Vec<String> = (0..7)
+            .map(|n| add_login(&left, &format!("Old {n}")))
+            .collect();
+        let ((_, left), (_, right)) = sync(left, right);
+        assert_eq!((only_here(&left), only_here(&right)), (vec![], vec![]));
+
+        // Gone there for good, but too many to go here without the user.
+        for id in &doomed {
+            left.real_vault().trash_entry(id).unwrap();
+            left.real_vault().delete_entry(id).unwrap();
+        }
+        let ((_, left), (right_sum, right)) = sync(left, right);
+        assert_eq!(right_sum.deferred, 7);
+        let old: Vec<(String, bool)> = (0..7).map(|n| (format!("Old {n}"), false)).collect();
+        assert_eq!(only_here(&right), old);
+        assert_eq!(only_here(&left), []);
+        // The same after one more sync that leaves them as they are.
+        let ((_, left), (_, mut right)) = sync(left, right);
+        assert_eq!(only_here(&right), old);
+        // Once the user lets them go, nothing is only here.
+        right.decisions.delete = true;
+        let ((_, right), (_, left)) = sync(right, left);
+        assert_eq!((only_here(&left), only_here(&right)), (vec![], vec![]));
+
+        // An entry that differs on the two, as the user turned it down.
+        left.real_vault()
+            .update_entry(
+                &mail,
+                &crate::vault::EntryInput {
+                    title: "Mail (left)".into(),
+                    ..crate::vault::EntryInput::default()
+                },
+            )
+            .unwrap();
+        right
+            .real_vault()
+            .update_entry(
+                &mail,
+                &crate::vault::EntryInput {
+                    title: "Mail (right)".into(),
+                    ..crate::vault::EntryInput::default()
+                },
+            )
+            .unwrap();
+        let ((_, left), (_, right)) = sync(left, right);
+        assert_eq!(only_here(&left), [("Mail (left)".into(), true)]);
+        assert_eq!(only_here(&right), [("Mail (right)".into(), true)]);
+    }
+
+    #[test]
+    fn a_sync_notes_the_projects_both_have_once_both_wrote_them() {
+        let noted = |side: &Script| {
+            let state = side.sync_state.lock().unwrap();
+            state.there.as_ref().and_then(|there| there.records.clone())
+        };
+        let (_dir, left, mut right, _) = vault_pair();
+        project(&left, "Shop");
+        project(&right, "Blog");
+        // The other never kept them: nothing says that it has them, however
+        // the vaults went.
+        right.records_fail = true;
+        let ((_, left), (_, mut right)) = talk(left, right, Purpose::Sync);
+        assert!(left.sync_state.lock().unwrap().there.is_some());
+        assert_eq!(noted(&left), None);
+        assert_eq!(only_here(&left), [("Shop".into(), false)]);
+
+        right.records_fail = false;
+        *left.projects.lock().unwrap() = left.real_vault().project_records();
+        let ((_, left), (_, mut right)) = sync(left, right);
+        assert_eq!(noted(&left).unwrap().len(), 2);
+        assert_eq!(only_here(&left), []);
+        assert_eq!(noted(&left), noted(&right));
+        // One that couldn't write them doesn't say it has them, so this side
+        // goes on with what it had.
+        let before = noted(&left);
+        project(&left, "Later");
+        right.records_fail = true;
+        let ((_, left), _) = talk(left, right, Purpose::Sync);
+        assert_eq!(noted(&left), before);
+        assert_eq!(only_here(&left), [("Later".into(), false)]);
+    }
+
+    /// Makes a project on `side`, which offers it from then on.
+    fn project(side: &Script, name: &str) {
+        use crate::vault::projects::{ProjectColor, ProjectInput};
+        let mut vault = side.real_vault();
+        let color = ProjectColor::default();
+        let name = name.to_owned();
+        vault.add_project(&ProjectInput { name, color }).unwrap();
+        *side.projects.lock().unwrap() = vault.project_records();
+    }
+
+    #[test]
+    fn a_contact_is_noted_as_there_once_the_other_says_so() {
+        use crate::vault::ContactRecord;
+        let contact = |key: &str, at: OffsetDateTime| ContactRecord {
+            key: key.into(),
+            record: serde_json::json!({
+                "name": key,
+                "paired": at.format(&Rfc3339).unwrap(),
+                "modified": at.format(&Rfc3339).unwrap(),
+            })
+            .to_string(),
+        };
+        // As a vault keeps it, to the second.
+        let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+        let key = |seed: u8| PeerKey::from_bytes(&[seed; 32]).unwrap().to_string();
+        let mine = [contact(&key(1), now), contact(&key(2), now)];
+        let noted = |side: &Script| -> Vec<String> {
+            let state = side.sync_state.lock().unwrap();
+            let there = state.there.as_ref().unwrap().records.as_ref().unwrap();
+            there.keys().cloned().collect()
+        };
+        let both = [1, 2].map(|seed| format!("contact:{}", key(seed)));
+        let (_dir, left, right, _) = vault_pair();
+        *left.contact_records.lock().unwrap() = mine.to_vec();
+        *right.contact_records.lock().unwrap() = mine[1..].to_vec();
+        let ((_, left), (_, right)) = sync(left, right);
+        // The other may have refused the first, by its own clock.
+        assert_eq!(noted(&left), both[1..]);
+        *left.contact_records.lock().unwrap() = mine.to_vec();
+        *right.contact_records.lock().unwrap() = mine.to_vec();
+        let ((_, left), _) = sync(left, right);
+        assert_eq!(noted(&left), both);
     }
 
     #[test]

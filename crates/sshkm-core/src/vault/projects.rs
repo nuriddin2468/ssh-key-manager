@@ -52,6 +52,7 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
 use super::envs;
+use super::sync::RecordTimes;
 use super::{Vault, in_group};
 use crate::{Error, Result, fsutil};
 
@@ -272,6 +273,13 @@ pub fn hosts_file_name(name: &str) -> Option<String> {
 pub struct ProjectRecord {
     pub id: String,
     pub record: String,
+}
+
+impl ProjectRecord {
+    /// When the project last changed, in milliseconds since 1970.
+    pub(super) fn changed(&self) -> Option<i64> {
+        parse(&self.id, &self.record).map(|stored| stored.latest())
+    }
 }
 
 /// A value and when it was set, in milliseconds since 1970: of two, the one
@@ -698,6 +706,20 @@ impl Vault {
             .collect();
         projects.sort_by_cached_key(|p| (p.name.to_lowercase(), p.id.clone()));
         projects
+    }
+
+    /// The projects, and when each last changed:
+    /// [`Self::only_here`]'s.
+    pub(super) fn project_times(&self) -> Vec<RecordTimes> {
+        self.stored_projects()
+            .into_iter()
+            .filter(|(_, stored)| stored.is_live())
+            .map(|(id, stored)| RecordTimes {
+                id,
+                changed: stored.latest(),
+                title: stored.name.v,
+            })
+            .collect()
     }
 
     pub fn project(&self, id: &str) -> Result<Project> {

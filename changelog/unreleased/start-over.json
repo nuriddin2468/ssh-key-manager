@@ -1,0 +1,6 @@
+{
+  "kind": "new",
+  "en": "“Start over on this computer…” in “My devices” (Nearby), and the same on the phone, deletes the vault there with its backups, sync history and chats, so a device you found again can be added as a new one. First it shows what your other devices don’t have. ~/.ssh stays, and so does a vault in a folder you chose. The phone gets a new SSH key: put it on your servers again.",
+  "ru": "«Начать заново на этом компьютере…» в «Моих устройствах» («Рядом») и то же на телефоне удаляет там хранилище с копиями, историей синхронизаций и чатами: нашедшееся устройство можно добавить как новое. Сначала видно, чего нет на других устройствах. ~/.ssh и хранилище в выбранной вами папке останутся. У телефона будет новый SSH-ключ: добавьте его на серверы заново.",
+  "uz": "«Mening qurilmalarim»dagi («Yaqin atrofda») «Shu kompyuterda qaytadan boshlash…» va telefondagi shunday amal u yerdagi omborni nusxalari, sinxronlash tarixi va chatlari bilan oʻchiradi: topilgan qurilmani yangi sifatida qoʻshsa boʻladi. Avval boshqa qurilmalarda nima yoʻqligi koʻrinadi. ~/.ssh va siz tanlagan papkadagi ombor qoladi. Telefon kaliti yangi boʻladi: uni serverlarga qayta qoʻshing."
+}

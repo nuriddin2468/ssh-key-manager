@@ -37,6 +37,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sshkm_core::fsutil;
 use sshkm_core::p2p::conversation::recovery;
 use sshkm_core::sync::history::undo::Pending;
 use sshkm_core::vault::{self, OwnDevice, RecoveryTold, Vault, VaultPaths};
@@ -59,6 +60,9 @@ use crate::CoreError;
 const DATABASE_FILE: &str = "vault.kdbx";
 /// Backups of the database, one per change, in the vault's folder.
 const BACKUPS_DIR: &str = "backups";
+/// What the app notes in a folder [`PhoneVault::move_aside`] moved: that the
+/// phone's SSH key since isn't the old one's (`OldSshKey`, StartOver.kt).
+const ASIDE_NOTE: &str = "ssh-key.noted";
 
 /// The name of the key the user's devices share, and what goes with the
 /// recovery key, in a vault a computer gave; `None` for one without the
@@ -219,7 +223,7 @@ impl PhoneVault {
         let Some(pending) = received.as_ref() else {
             return Err(failed(ErrorCode::NotFound, "no vault was received"));
         };
-        sshkm_core::fsutil::ensure_private_dir(self.folder())?;
+        fsutil::ensure_private_dir(self.folder())?;
         let vault = Vault::join(&self.paths, &pending.database, &pending.secret, &master)?;
         received.take();
         *lock(&self.open) = Some(vault);
@@ -391,6 +395,28 @@ impl PhoneVault {
             contents,
         });
         Ok(given)
+    }
+
+    /// Moves the folder of the open vault, its key slots and backups with it,
+    /// to `aside` in one step, and locks the vault: there is none here from
+    /// then on. What was at `aside` is deleted first, [`ASIDE_NOTE`] after the
+    /// rest. If it fails, the vault stays as it is, open.
+    pub(crate) fn move_aside(&self, aside: &Path) -> Result<(), CoreError> {
+        let mut open = lock(&self.open);
+        if open.is_none() {
+            return Err(locked());
+        }
+        if let Ok(before) = std::fs::read_dir(aside) {
+            for path in before.filter_map(Result::ok).map(|entry| entry.path()) {
+                if path.file_name() != Some(ASIDE_NOTE.as_ref()) {
+                    fsutil::remove_all(&path)?;
+                }
+            }
+        }
+        fsutil::move_dir(self.folder(), aside)?;
+        drop(open.take());
+        lock(&self.undo).end();
+        Ok(())
     }
 
     /// Whether a vault waits for this phone's master password.

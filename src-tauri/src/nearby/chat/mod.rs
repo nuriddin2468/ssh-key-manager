@@ -69,7 +69,7 @@ const SWEEP: Duration = Duration::from_secs(30);
 /// A conversation is written at most this often.
 const WRITE_EVERY: Duration = Duration::from_secs(1);
 /// Folder of the conversations, in the app's data folder.
-const FOLDER: &str = "chats";
+pub(super) const FOLDER: &str = "chats";
 
 /// What the Chats tab lists.
 #[derive(Debug, Clone, Serialize)]

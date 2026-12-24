@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -163,6 +164,18 @@ fun DevicesScreen(
     }
     state.lost?.let { lost ->
         LostScreen(lost, onDone = { viewModel.lostDone(lost.device) }, onLater = viewModel::closeLost)
+        return
+    }
+    state.startOver?.let { start ->
+        StartOverScreen(
+            start,
+            confirm,
+            StartOverAnswers(
+                onKey = viewModel::startOverWithKey,
+                onPassword = viewModel::startOverWithPassword,
+                onCancel = viewModel::closeStartOver,
+            ),
+        )
         return
     }
     Scaffold(
@@ -291,6 +304,9 @@ fun DevicesScreen(
                         Text(stringResource(R.string.devices_removed))
                     }
                 }
+            }
+            TextButton(onClick = viewModel::openStartOver, enabled = !sync.busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.start_over), color = if (sync.busy) Color.Unspecified else MaterialTheme.colorScheme.error)
             }
         }
     }

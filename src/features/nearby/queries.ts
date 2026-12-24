@@ -47,6 +47,9 @@ export const nearbyKeys = {
   removed: ['nearby', 'devices', 'removed'] as const,
   /** Under `devices` too: marking one lost may say that it has the folder. */
   vaultFolder: ['nearby', 'devices', 'vaultFolder'] as const,
+  /** Under `devices` too: a sync leaves less that only this computer has. */
+  startOver: ['nearby', 'devices', 'startOver'] as const,
+  startedOver: ['nearby', 'startedOver'] as const,
   /** Under `devices` too: a sync may bring a new recovery key. */
   recovery: ['nearby', 'devices', 'recovery'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
@@ -108,6 +111,27 @@ export function useRemovedDevices() {
     queryKey: nearbyKeys.removed,
     queryFn: api.nearbyRemovedDevices,
     enabled: unlocked,
+  });
+}
+
+/** What starting over on this computer would take away; asked anew each time its dialog opens. */
+export function useStartOverPreview() {
+  const unlocked = useVaultStatus().data?.state === 'unlocked';
+  return useQuery({
+    queryKey: nearbyKeys.startOver,
+    queryFn: api.nearbyStartOverPreview,
+    enabled: unlocked,
+    gcTime: 0,
+  });
+}
+
+/** What starting over did here, while this computer has no vault. */
+export function useStartedOver() {
+  const missing = useVaultStatus().data?.state === 'missing';
+  return useQuery({
+    queryKey: nearbyKeys.startedOver,
+    queryFn: api.nearbyStartedOver,
+    enabled: missing,
   });
 }
 

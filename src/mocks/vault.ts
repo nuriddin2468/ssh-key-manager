@@ -77,8 +77,8 @@ export function takeRecoveryKey(): void {
   deviceEnabled = false;
 }
 
-/** A recovery key made and not yet confirmed as saved. */
-let recoveryKeyUnsaved = false;
+/** A recovery key made and not yet confirmed as saved (`?recoveryKey=unsaved`). */
+let recoveryKeyUnsaved = PARAMS.get('recoveryKey') === 'unsaved';
 let lastActivity = Date.now();
 let deviceEnabled = PARAMS.has('deviceOn');
 let settings: VaultSettings = {
@@ -185,6 +185,12 @@ function lock(reason: 'manual' | 'idle') {
   if (!unlocked) return;
   unlocked = false;
   window.dispatchEvent(new CustomEvent(LOCKED_EVENT, { detail: reason }));
+}
+
+/** This computer has no vault any more, as after starting over. */
+export function removeMockVault(): void {
+  exists = false;
+  lock('manual');
 }
 
 window.setInterval(() => {

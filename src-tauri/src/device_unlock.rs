@@ -47,7 +47,7 @@ use crate::vault::{LockReason, SessionEnd, VaultRuntime};
 
 /// The credential store item's service name, as Keychain Access shows it.
 const SERVICE: &str = "SSH Key Manager vault";
-const LINK_FILE: &str = "device-unlock.json";
+pub const LINK_FILE: &str = "device-unlock.json";
 /// How long an availability answer is reused; asking can take a moment.
 const AVAILABILITY_TTL: Duration = Duration::from_secs(30);
 
@@ -471,7 +471,7 @@ pub fn enable(data_dir: &Path, vault: &mut Vault) -> AppResult<()> {
         link
     };
     if let Err(error) = save_link(data_dir, Some(&link)) {
-        delete_key_material(&link);
+        let _ = delete_key_material(&link);
         vault.disable_device_unlock(&link.slot_id)?;
         return Err(error);
     }
@@ -481,8 +481,29 @@ pub fn enable(data_dir: &Path, vault: &mut Vault) -> AppResult<()> {
 /// Forgets device unlock on this computer: the stored key or bound key
 /// (Windows Hello key, Linux keyring half), and the link. The caller removes the slot from the vault.
 pub fn disable(data_dir: &Path, link: &DeviceLink) -> AppResult<()> {
-    delete_key_material(link);
+    let _ = delete_key_material(link);
     save_link(data_dir, None)
+}
+
+/// Deletes the stored key or bound key of a link this computer no longer has
+/// ([`disable`] had no way to). What the link it has now keeps under the same
+/// name isn't the old one's any more, and stays.
+pub fn delete_old_key(data_dir: &Path, old: &DeviceLink) -> AppResult<()> {
+    if load_link(data_dir).is_some_and(|now| took_name(&now, old)) {
+        return Ok(());
+    }
+    match old.scheme {
+        Scheme::Store => delete_store_item(old),
+        Scheme::Bound => delete_bound_key(old),
+    }
+}
+
+/// Whether what `now` keeps is under the name `old` kept its key by.
+fn took_name(now: &DeviceLink, old: &DeviceLink) -> bool {
+    match old.scheme {
+        Scheme::Store => now.account() == old.account(),
+        Scheme::Bound => now.vault_id == old.vault_id,
+    }
 }
 
 /// A link that turned itself off: true when there is one, for `vault_id`.
@@ -523,7 +544,7 @@ fn forget(data_dir: &Path, link: &DeviceLink, message: &str) -> AppError {
 /// material goes now, the link stays marked [`DeviceLink::retired`] until
 /// [`after_other_unlock`] or [`enable`] removes its slot.
 fn retire(data_dir: &Path, link: &DeviceLink) {
-    delete_key_material(link);
+    let _ = delete_key_material(link);
     mark_retired(data_dir, link);
 }
 
@@ -537,9 +558,18 @@ fn mark_retired(data_dir: &Path, link: &DeviceLink) {
     }
 }
 
-fn delete_key_material(link: &DeviceLink) {
-    let _ = delete_store_item(link);
-    let _ = biometrics::delete_bound_key(&hello_name(&link.vault_id));
+/// Deletes both, whichever the link uses; returns how that one went.
+fn delete_key_material(link: &DeviceLink) -> AppResult<()> {
+    let stored = delete_store_item(link);
+    let bound = delete_bound_key(link);
+    match link.scheme {
+        Scheme::Store => stored,
+        Scheme::Bound => bound,
+    }
+}
+
+fn delete_bound_key(link: &DeviceLink) -> AppResult<()> {
+    biometrics::delete_bound_key(&hello_name(&link.vault_id)).map_err(os_error)
 }
 
 /// The bound key of a vault on this computer: the Windows Hello key's name,
@@ -705,6 +735,23 @@ mod tests {
         save_link(dir.path(), None).unwrap();
         save_link(dir.path(), None).unwrap();
         assert!(load_link(dir.path()).is_none());
+    }
+
+    #[test]
+    fn a_new_links_key_is_not_taken_for_the_old_ones() {
+        let stored = |vault: &str, slot: &str| DeviceLink {
+            scheme: Scheme::Store,
+            ..link(vault, slot)
+        };
+        // A stored key is by vault and slot, a bound one by vault.
+        assert!(took_name(&stored("v", "s"), &stored("v", "s")));
+        assert!(!took_name(&stored("v", "new"), &stored("v", "s")));
+        assert!(took_name(&link("v", "new"), &link("v", "s")));
+        assert!(!took_name(&link("other", "s"), &link("v", "s")));
+        let dir = tempfile::tempdir().unwrap();
+        save_link(dir.path(), Some(&link("v", "new"))).unwrap();
+        delete_old_key(dir.path(), &link("v", "s")).unwrap();
+        assert_eq!(load_link(dir.path()), Some(link("v", "new")));
     }
 
     #[test]

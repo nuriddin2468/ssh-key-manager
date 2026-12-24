@@ -1,6 +1,0 @@
-{
-  "kind": "notice",
-  "en": "Your computers now tell your other devices which SSH keys they have (public keys and file names only): see “My devices” in Nearby. If one is lost, its keys can then come off your servers.",
-  "ru": "Ваши компьютеры теперь сообщают другим вашим устройствам, какие SSH-ключи на них есть (только публичные ключи и имена файлов): см. «Мои устройства» в «Рядом». Если компьютер потеряется, его ключи можно будет удалить с серверов.",
-  "uz": "Endi kompyuterlaringiz boshqa qurilmalaringizga oʻzidagi SSH kalitlarni bildiradi (faqat ochiq kalitlar va fayl nomlari): «Yaqin atrofda»gi «Mening qurilmalarim»ga qarang. Kompyuter yoʻqolsa, uning kalitlarini serverlardan olib tashlash mumkin boʻladi."
-}

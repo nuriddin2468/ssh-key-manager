@@ -4,6 +4,38 @@ What changed in each version of SSH Key Manager. The app shows these notes in yo
 
 <!-- Made from changelog/releases.json by scripts/changelog.mjs: edit that file, then run `node scripts/changelog.mjs write`. -->
 
+## 0.14.0 (2026-12-24)
+
+### Before you update
+
+- Your computers now tell your other devices which SSH keys they have (public keys and file names only): see “My devices” in Nearby. If one is lost, its keys can then come off your servers.
+- Browser autofill no longer asks before each login: while the vault is unlocked, the login you pick fills at once. The question protects your passwords from a program that copied the browser’s keys. To get it back, use Settings → Browser autofill → Ask before filling.
+- When you mark a phone lost, each of your other devices now asks you once whether it really is lost, and then gets a new sync key that the lost phone doesn’t have. If you marked one lost earlier, the key changes after this update. Update the app on all your devices: older versions can’t get the new key. Neither can a vault kept in a cloud folder.
+
+### New
+
+- “Computer lost…” in “My devices” (Nearby) stops a lost or stolen computer from syncing and takes its SSH keys off the servers you tick. Then it shows what’s left: git services, passwords, a new recovery key. A key that another of your computers has stays until you replace it there.
+- The browser extension fills 2FA codes: click a site’s code field and pick the login. The extension’s popup shows the code too, with a Copy button. If you have the app ask before filling, one yes covers the login’s password and its code.
+- The browser extension notices a 2FA QR code on a page by itself and offers to save it to a login. No phone or scanning needed.
+- The browser extension saves 2FA: when a site shows a setup link or key, it offers to save it to a login and fills the first code. In the extension’s popup, “Add 2FA” scans the page’s QR code or takes a pasted key.
+- The Android app can mark a lost or stolen device: “Computer lost…” and “Phone lost…” in “My devices”. It stops syncing at once, and the phone shows what’s left to do: its SSH keys to take off your servers on a computer, your passwords, a new recovery key.
+- The Android app can open the vault with your recovery key: “Forgot it? Use the recovery key” on the lock screen. You then set a new master password for the phone.
+- “Start over on this computer…” in “My devices” (Nearby), and the same on the phone, deletes the vault there with its backups, sync history and chats, so a device you found again can be added as a new one. First it shows what your other devices don’t have. ~/.ssh stays, and so does a vault in a folder you chose. The phone gets a new SSH key: put it on your servers again.
+
+### Improved
+
+- Creating a new recovery key is up to three times faster when the app keeps many copies of the vault.
+- A new recovery key now reaches your other devices when they sync. Each one switches to it once you enter the master password there; until then its old key still works. Update the app on all of them first.
+- When you replace an SSH key that another of your computers has too, the old one now stays on the servers, so that computer isn’t locked out.
+- Hints, messages and dialogs are shorter. Where the details may matter, they’re under “More”.
+
+### Fixed
+
+- Automatic sync now starts after a change in the vault, not only after one in ~/.ssh.
+- 2FA set up from a link that doesn’t say how many digits a code has now gets 6-digit codes, as in other apps, not 8.
+- After a new recovery key, the master password still opens a vault in a synced folder when another computer saves it late.
+- A change the vault couldn’t save, on a full disk for example, no longer looks saved.
+
 ## 0.13.0 (2026-12-22)
 
 ### Before you update

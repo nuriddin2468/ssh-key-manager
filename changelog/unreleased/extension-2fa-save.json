@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "The browser extension saves 2FA: when a site shows a setup link or key, it offers to save it to a login and fills the first code. In the extension’s popup, “Add 2FA” scans the page’s QR code or takes a pasted key.",
-  "ru": "Расширение для браузера сохраняет 2FA: когда сайт показывает ссылку или ключ настройки, оно предложит сохранить его в логин и вставит первый код. «Добавить 2FA» в окне расширения сканирует QR-код страницы или принимает вставленный ключ.",
-  "uz": "Brauzer kengaytmasi 2FA’ni saqlaydi: sayt sozlash havolasi yoki kalitini koʻrsatsa, uni loginga saqlashni taklif qiladi va birinchi kodni kiritadi. Kengaytma oynasidagi «2FA qoʻshish» sahifadagi QR kodni skanerlaydi yoki qoʻyilgan kalitni oladi."
-}

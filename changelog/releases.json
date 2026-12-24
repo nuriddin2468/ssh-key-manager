@@ -1,5 +1,119 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-24",
+    "changes": [
+      {
+        "kind": "notice",
+        "en": "Your computers now tell your other devices which SSH keys they have (public keys and file names only): see “My devices” in Nearby. If one is lost, its keys can then come off your servers.",
+        "ru": "Ваши компьютеры теперь сообщают другим вашим устройствам, какие SSH-ключи на них есть (только публичные ключи и имена файлов): см. «Мои устройства» в «Рядом». Если компьютер потеряется, его ключи можно будет удалить с серверов.",
+        "uz": "Endi kompyuterlaringiz boshqa qurilmalaringizga oʻzidagi SSH kalitlarni bildiradi (faqat ochiq kalitlar va fayl nomlari): «Yaqin atrofda»gi «Mening qurilmalarim»ga qarang. Kompyuter yoʻqolsa, uning kalitlarini serverlardan olib tashlash mumkin boʻladi."
+      },
+      {
+        "kind": "notice",
+        "en": "Browser autofill no longer asks before each login: while the vault is unlocked, the login you pick fills at once. The question protects your passwords from a program that copied the browser’s keys. To get it back, use Settings → Browser autofill → Ask before filling.",
+        "ru": "Автозаполнение в браузере больше не спрашивает перед каждым логином: пока хранилище разблокировано, выбранный логин заполняется сразу. Вопрос защищает пароли от программы, скопировавшей ключи браузера. Вернуть его можно в «Настройки» → «Автозаполнение в браузере» → «Спрашивать перед заполнением».",
+        "uz": "Brauzerda avtomatik toʻldirish endi har bir login oldidan soʻramaydi: ombor ochiqligida tanlangan login darhol toʻldiriladi. Savol parollarni brauzer kalitlarini nusxalagan dasturdan himoya qiladi. Uni «Sozlamalar» → «Brauzerda avtomatik toʻldirish» → «Toʻldirishdan oldin soʻrash» orqali qaytarish mumkin."
+      },
+      {
+        "kind": "notice",
+        "en": "When you mark a phone lost, each of your other devices now asks you once whether it really is lost, and then gets a new sync key that the lost phone doesn’t have. If you marked one lost earlier, the key changes after this update. Update the app on all your devices: older versions can’t get the new key. Neither can a vault kept in a cloud folder.",
+        "ru": "Когда вы отмечаете телефон потерянным, каждое другое ваше устройство теперь один раз спросит, действительно ли это так, и получит новый ключ синхронизации, которого у потерянного телефона нет. Если телефон отмечен потерянным раньше, ключ сменится после обновления. Обновите приложение на всех устройствах: старые версии не смогут получить новый ключ. Не получит его и хранилище в облачной папке.",
+        "uz": "Telefonni yoʻqolgan deb belgilasangiz, endi boshqa har bir qurilmangiz bu rostmi deb bir marta soʻraydi va yoʻqolgan telefonda yoʻq yangi sinxronlash kalitini oladi. Telefon oldinroq yoʻqolgan deb belgilangan boʻlsa, kalit yangilanishdan keyin almashadi. Ilovani barcha qurilmalaringizda yangilang: eski versiyalar yangi kalitni ololmaydi. Bulut papkasidagi ombor ham uni olmaydi."
+      },
+      {
+        "kind": "new",
+        "en": "“Computer lost…” in “My devices” (Nearby) stops a lost or stolen computer from syncing and takes its SSH keys off the servers you tick. Then it shows what’s left: git services, passwords, a new recovery key. A key that another of your computers has stays until you replace it there.",
+        "ru": "«Компьютер потерян…» в «Моих устройствах» («Рядом») останавливает синхронизацию потерянного или украденного компьютера и удаляет его SSH-ключи с отмеченных вами серверов. Затем показывает, что осталось: git-сервисы, пароли, новый ключ восстановления. Ключ, который есть и на другом вашем компьютере, останется, пока вы не замените его там.",
+        "uz": "«Mening qurilmalarim»dagi («Yaqin atrofda») «Kompyuter yoʻqoldi…» yoʻqolgan yoki oʻgʻirlangan kompyuterni sinxronlashdan toʻxtatadi va SSH kalitlarini siz belgilagan serverlardan olib tashlaydi. Soʻng qolgan ishlarni koʻrsatadi: git xizmatlari, parollar, yangi tiklash kaliti. Boshqa kompyuteringizda ham bor kalit uni oʻsha yerda almashtirmaguningizcha qoladi."
+      },
+      {
+        "kind": "new",
+        "en": "The browser extension fills 2FA codes: click a site’s code field and pick the login. The extension’s popup shows the code too, with a Copy button. If you have the app ask before filling, one yes covers the login’s password and its code.",
+        "ru": "Расширение для браузера подставляет коды 2FA: нажмите на поле для кода на сайте и выберите логин. Код виден и в окне расширения, с кнопкой «Копировать». Если приложение спрашивает перед заполнением, одно «да» разрешает и пароль, и код этого логина.",
+        "uz": "Brauzer kengaytmasi 2FA kodlarini toʻldiradi: saytdagi kod maydonini bosing va loginni tanlang. Kod kengaytma oynasida ham «Nusxalash» tugmasi bilan koʻrinadi. Ilova toʻldirishdan oldin soʻrasa, bitta «ha» loginning paroliga ham, kodiga ham ruxsat beradi."
+      },
+      {
+        "kind": "new",
+        "en": "The browser extension notices a 2FA QR code on a page by itself and offers to save it to a login. No phone or scanning needed.",
+        "ru": "Расширение для браузера само замечает на странице QR-код для 2FA и предлагает сохранить его в логин. Телефон и сканирование не нужны.",
+        "uz": "Brauzer kengaytmasi sahifadagi 2FA QR kodini oʻzi payqaydi va uni loginga saqlashni taklif qiladi. Telefon ham, skanerlash ham kerak emas."
+      },
+      {
+        "kind": "new",
+        "en": "The browser extension saves 2FA: when a site shows a setup link or key, it offers to save it to a login and fills the first code. In the extension’s popup, “Add 2FA” scans the page’s QR code or takes a pasted key.",
+        "ru": "Расширение для браузера сохраняет 2FA: когда сайт показывает ссылку или ключ настройки, оно предложит сохранить его в логин и вставит первый код. «Добавить 2FA» в окне расширения сканирует QR-код страницы или принимает вставленный ключ.",
+        "uz": "Brauzer kengaytmasi 2FA’ni saqlaydi: sayt sozlash havolasi yoki kalitini koʻrsatsa, uni loginga saqlashni taklif qiladi va birinchi kodni kiritadi. Kengaytma oynasidagi «2FA qoʻshish» sahifadagi QR kodni skanerlaydi yoki qoʻyilgan kalitni oladi."
+      },
+      {
+        "kind": "new",
+        "en": "The Android app can mark a lost or stolen device: “Computer lost…” and “Phone lost…” in “My devices”. It stops syncing at once, and the phone shows what’s left to do: its SSH keys to take off your servers on a computer, your passwords, a new recovery key.",
+        "ru": "Приложение для Android теперь может отметить потерянное или украденное устройство: «Компьютер потерян…» и «Телефон потерян…» в «Моих устройствах». Оно сразу перестаёт синхронизироваться, а телефон показывает, что осталось сделать: удалить его SSH-ключи с серверов на компьютере, сменить пароли, создать новый ключ восстановления.",
+        "uz": "Android ilovasi endi yoʻqolgan yoki oʻgʻirlangan qurilmani belgilay oladi: «Mening qurilmalarim»dagi «Kompyuter yoʻqoldi…» va «Telefon yoʻqoldi…». U darhol sinxronlanmay qoʻyadi, telefon esa qolgan ishlarni koʻrsatadi: SSH kalitlarini kompyuterda serverlardan olib tashlash, parollarni almashtirish, yangi tiklash kalitini yaratish."
+      },
+      {
+        "kind": "new",
+        "en": "The Android app can open the vault with your recovery key: “Forgot it? Use the recovery key” on the lock screen. You then set a new master password for the phone.",
+        "ru": "Приложение для Android теперь открывает хранилище и ключом восстановления: «Забыли? Используйте ключ восстановления» на экране блокировки. После этого вы задаёте новый мастер-пароль для телефона.",
+        "uz": "Android ilovasi endi omborni tiklash kaliti bilan ham ochadi: qulf ekranidagi «Unutdingizmi? Tiklash kalitidan foydalaning». Shundan soʻng telefon uchun yangi asosiy parol qoʻyasiz."
+      },
+      {
+        "kind": "new",
+        "en": "“Start over on this computer…” in “My devices” (Nearby), and the same on the phone, deletes the vault there with its backups, sync history and chats, so a device you found again can be added as a new one. First it shows what your other devices don’t have. ~/.ssh stays, and so does a vault in a folder you chose. The phone gets a new SSH key: put it on your servers again.",
+        "ru": "«Начать заново на этом компьютере…» в «Моих устройствах» («Рядом») и то же на телефоне удаляет там хранилище с копиями, историей синхронизаций и чатами: нашедшееся устройство можно добавить как новое. Сначала видно, чего нет на других устройствах. ~/.ssh и хранилище в выбранной вами папке останутся. У телефона будет новый SSH-ключ: добавьте его на серверы заново.",
+        "uz": "«Mening qurilmalarim»dagi («Yaqin atrofda») «Shu kompyuterda qaytadan boshlash…» va telefondagi shunday amal u yerdagi omborni nusxalari, sinxronlash tarixi va chatlari bilan oʻchiradi: topilgan qurilmani yangi sifatida qoʻshsa boʻladi. Avval boshqa qurilmalarda nima yoʻqligi koʻrinadi. ~/.ssh va siz tanlagan papkadagi ombor qoladi. Telefon kaliti yangi boʻladi: uni serverlarga qayta qoʻshing."
+      },
+      {
+        "kind": "improved",
+        "en": "Creating a new recovery key is up to three times faster when the app keeps many copies of the vault.",
+        "ru": "Новый ключ восстановления создаётся до трёх раз быстрее, когда приложение хранит много копий хранилища.",
+        "uz": "Ilova omborning koʻp nusxasini saqlaganda yangi tiklash kaliti uch baravargacha tezroq yaratiladi."
+      },
+      {
+        "kind": "improved",
+        "en": "A new recovery key now reaches your other devices when they sync. Each one switches to it once you enter the master password there; until then its old key still works. Update the app on all of them first.",
+        "ru": "Новый ключ восстановления теперь получают и другие ваши устройства при синхронизации. Каждое перейдёт на него, когда вы введёте там мастер-пароль; до этого на нём действует старый ключ. Сначала обновите приложение на всех устройствах.",
+        "uz": "Yangi tiklash kalitini endi boshqa qurilmalaringiz ham sinxronlashda oladi. Har biri unda asosiy parolni kiritganingizda unga oʻtadi; ungacha unda eski kalit ishlaydi. Avval ilovani barcha qurilmalaringizda yangilang."
+      },
+      {
+        "kind": "improved",
+        "en": "When you replace an SSH key that another of your computers has too, the old one now stays on the servers, so that computer isn’t locked out.",
+        "ru": "Когда вы заменяете SSH-ключ, который есть и на другом вашем компьютере, старый ключ теперь остаётся на серверах, чтобы тот компьютер не потерял доступ.",
+        "uz": "Boshqa kompyuteringizda ham bor SSH kalitini almashtirganingizda, eskisi endi serverlarda qoladi: oʻsha kompyuter serverga kira olmay qolmaydi."
+      },
+      {
+        "kind": "improved",
+        "en": "Hints, messages and dialogs are shorter. Where the details may matter, they’re under “More”.",
+        "ru": "Подсказки, сообщения и диалоги стали короче. Подробности, если они нужны, — под «Подробнее».",
+        "uz": "Maslahatlar, xabarlar va dialoglar qisqardi. Tafsilotlar, kerak boʻlsa, «Batafsil» ostida."
+      },
+      {
+        "kind": "fixed",
+        "en": "Automatic sync now starts after a change in the vault, not only after one in ~/.ssh.",
+        "ru": "Автоматическая синхронизация теперь запускается и после изменений в хранилище, а не только в ~/.ssh.",
+        "uz": "Avtomatik sinxronlash endi faqat ~/.ssh dagi emas, ombordagi oʻzgarishdan keyin ham boshlanadi."
+      },
+      {
+        "kind": "fixed",
+        "en": "2FA set up from a link that doesn’t say how many digits a code has now gets 6-digit codes, as in other apps, not 8.",
+        "ru": "Если в ссылке для настройки 2FA не указано число цифр, код теперь состоит из 6 цифр, как в других приложениях, а не из 8.",
+        "uz": "2FA havolasida kod necha raqamli ekani koʻrsatilmagan boʻlsa, endi kod boshqa ilovalardagi kabi 6 raqamli boʻladi, 8 raqamli emas."
+      },
+      {
+        "kind": "fixed",
+        "en": "After a new recovery key, the master password still opens a vault in a synced folder when another computer saves it late.",
+        "ru": "После создания нового ключа восстановления мастер-пароль по-прежнему открывает хранилище в синхронизируемой папке, даже если другой компьютер сохранит его с опозданием.",
+        "uz": "Yangi tiklash kaliti yaratilgach, sinxronlanadigan papkadagi ombor boshqa kompyuter uni kechikib saqlaganda ham asosiy parol bilan ochiladi."
+      },
+      {
+        "kind": "fixed",
+        "en": "A change the vault couldn’t save, on a full disk for example, no longer looks saved.",
+        "ru": "Изменение, которое не удалось сохранить в хранилище (например, диск заполнен), больше не выглядит сохранённым.",
+        "uz": "Omborga saqlanmagan oʻzgarish (masalan, disk toʻlganda) endi saqlangandek koʻrinmaydi."
+      }
+    ]
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-22",
     "changes": [

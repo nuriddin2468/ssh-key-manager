@@ -1,6 +1,0 @@
-{
-  "kind": "new",
-  "en": "The Android app can mark a lost or stolen device: “Computer lost…” and “Phone lost…” in “My devices”. It stops syncing at once, and the phone shows what’s left to do: its SSH keys to take off your servers on a computer, your passwords, a new recovery key.",
-  "ru": "Приложение для Android теперь может отметить потерянное или украденное устройство: «Компьютер потерян…» и «Телефон потерян…» в «Моих устройствах». Оно сразу перестаёт синхронизироваться, а телефон показывает, что осталось сделать: удалить его SSH-ключи с серверов на компьютере, сменить пароли, создать новый ключ восстановления.",
-  "uz": "Android ilovasi endi yoʻqolgan yoki oʻgʻirlangan qurilmani belgilay oladi: «Mening qurilmalarim»dagi «Kompyuter yoʻqoldi…» va «Telefon yoʻqoldi…». U darhol sinxronlanmay qoʻyadi, telefon esa qolgan ishlarni koʻrsatadi: SSH kalitlarini kompyuterda serverlardan olib tashlash, parollarni almashtirish, yangi tiklash kalitini yaratish."
-}

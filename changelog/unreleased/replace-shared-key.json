@@ -1,6 +1,0 @@
-{
-  "kind": "improved",
-  "en": "When you replace an SSH key that another of your computers has too, the old one now stays on the servers, so that computer isn’t locked out.",
-  "ru": "Когда вы заменяете SSH-ключ, который есть и на другом вашем компьютере, старый ключ теперь остаётся на серверах, чтобы тот компьютер не потерял доступ.",
-  "uz": "Boshqa kompyuteringizda ham bor SSH kalitini almashtirganingizda, eskisi endi serverlarda qoladi: oʻsha kompyuter serverga kira olmay qolmaydi."
-}

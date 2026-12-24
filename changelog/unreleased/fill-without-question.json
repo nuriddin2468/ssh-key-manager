@@ -1,6 +1,0 @@
-{
-  "kind": "notice",
-  "en": "Browser autofill no longer asks before each login: while the vault is unlocked, the login you pick fills at once. The question protects your passwords from a program that copied the browser’s keys. To get it back, use Settings → Browser autofill → Ask before filling.",
-  "ru": "Автозаполнение в браузере больше не спрашивает перед каждым логином: пока хранилище разблокировано, выбранный логин заполняется сразу. Вопрос защищает пароли от программы, скопировавшей ключи браузера. Вернуть его можно в «Настройки» → «Автозаполнение в браузере» → «Спрашивать перед заполнением».",
-  "uz": "Brauzerda avtomatik toʻldirish endi har bir login oldidan soʻramaydi: ombor ochiqligida tanlangan login darhol toʻldiriladi. Savol parollarni brauzer kalitlarini nusxalagan dasturdan himoya qiladi. Uni «Sozlamalar» → «Brauzerda avtomatik toʻldirish» → «Toʻldirishdan oldin soʻrash» orqali qaytarish mumkin."
-}

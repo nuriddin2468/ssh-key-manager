@@ -1,6 +1,0 @@
-{
-  "kind": "fixed",
-  "en": "2FA set up from a link that doesn’t say how many digits a code has now gets 6-digit codes, as in other apps, not 8.",
-  "ru": "Если в ссылке для настройки 2FA не указано число цифр, код теперь состоит из 6 цифр, как в других приложениях, а не из 8.",
-  "uz": "2FA havolasida kod necha raqamli ekani koʻrsatilmagan boʻlsa, endi kod boshqa ilovalardagi kabi 6 raqamli boʻladi, 8 raqamli emas."
-}

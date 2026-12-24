@@ -1,6 +1,0 @@
-{
-  "kind": "notice",
-  "en": "When you mark a phone lost, each of your other devices now asks you once whether it really is lost, and then gets a new sync key that the lost phone doesn’t have. If you marked one lost earlier, the key changes after this update. Update the app on all your devices: older versions can’t get the new key. Neither can a vault kept in a cloud folder.",
-  "ru": "Когда вы отмечаете телефон потерянным, каждое другое ваше устройство теперь один раз спросит, действительно ли это так, и получит новый ключ синхронизации, которого у потерянного телефона нет. Если телефон отмечен потерянным раньше, ключ сменится после обновления. Обновите приложение на всех устройствах: старые версии не смогут получить новый ключ. Не получит его и хранилище в облачной папке.",
-  "uz": "Telefonni yoʻqolgan deb belgilasangiz, endi boshqa har bir qurilmangiz bu rostmi deb bir marta soʻraydi va yoʻqolgan telefonda yoʻq yangi sinxronlash kalitini oladi. Telefon oldinroq yoʻqolgan deb belgilangan boʻlsa, kalit yangilanishdan keyin almashadi. Ilovani barcha qurilmalaringizda yangilang: eski versiyalar yangi kalitni ololmaydi. Bulut papkasidagi ombor ham uni olmaydi."
-}

@@ -1,10 +1,12 @@
 package dev.sshkeymanager.android.device
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,7 +103,7 @@ class StartOverTest {
         // others may be the new vault's.
         listOf("vault/vault.kdbx", "device/key", "hosts/1/config").forEach { put(it, "new") }
         startOver.finish()
-        assertTrue(startOver.oldSshKey.exists())
+        assertTrue(startOver.oldSshKey.isThere())
         keystore = {}
         startOver.finish()
         assertEquals(listOf("device/key", "device/retire", "hosts/1/config", "other/kept", "vault/vault.kdbx"), files())
@@ -109,6 +111,31 @@ class StartOverTest {
         // A new one since is left alone.
         startOver.finish()
         assertEquals(1, sshKeyForgotten)
+    }
+
+    @Test
+    fun `an old SSH key that couldn't be noted is known all the same`() {
+        phone()
+        begin()
+        // Nothing can be written, as on a full disk.
+        put("ssh-key.old.tmp/in the way")
+        keystore = { error("busy") }
+        assertTrue(startOver.oldSshKey.isThere())
+        startOver.finish()
+        assertTrue(startOver.oldSshKey.isThere())
+        // A new one can't take its place before it is noted.
+        assertThrows(IOException::class.java) { startOver.oldSshKey.note() }
+
+        File(root, "ssh-key.old.tmp").deleteRecursively()
+        startOver.oldSshKey.note()
+        assertTrue(startOver.oldSshKey.isThere())
+        startOver.oldSshKey.gone()
+        assertFalse(startOver.oldSshKey.isThere())
+        // The rest goes at the next start, and the new key stays.
+        startOver.finish()
+        assertFalse(startOver.oldSshKey.isThere())
+        assertEquals(0, sshKeyForgotten)
+        assertEquals(listOf("device/retire", "other/kept"), files())
     }
 
     @Test

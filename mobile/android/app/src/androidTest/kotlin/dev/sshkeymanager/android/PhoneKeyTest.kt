@@ -14,6 +14,7 @@ import dev.sshkeymanager.android.biometric.KeyGoneException
 import dev.sshkeymanager.android.biometric.PromptText
 import dev.sshkeymanager.android.core.sshKeyFingerprint
 import dev.sshkeymanager.android.core.sshPublicKeyFromSpki
+import dev.sshkeymanager.android.device.OldSshKey
 import dev.sshkeymanager.android.device.StartOver
 import dev.sshkeymanager.android.terminal.KeystorePhoneKeys
 import dev.sshkeymanager.android.terminal.PhoneKeyState
@@ -51,7 +52,7 @@ import org.junit.runner.RunWith
 class PhoneKeyTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val old get() = File(app.cacheDir, "ssh-key.old")
-    private val keys get() = KeystorePhoneKeys(app, old)
+    private val keys get() = KeystorePhoneKeys(app, OldSshKey(old, File(app.cacheDir, "vault.deleting")))
     private val pin get() = InstrumentationRegistry.getArguments().getString("pin") ?: "1234"
 
     @Before

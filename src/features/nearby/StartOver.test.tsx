@@ -103,7 +103,7 @@ describe('starting over', () => {
   it('names the devices that had everything', async () => {
     api.nearbyStartOverPreview.mockResolvedValue({ ...PREVIEW, onlyHere: [] });
     open();
-    expect(await screen.findByText(/other devices had everything/)).toBeInTheDocument();
+    expect(await screen.findByText(/other devices had every password/)).toBeInTheDocument();
     expect(screen.getByText(/Phone \(Dec 20, 2026\), Desk/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save a copy…' })).not.toBeInTheDocument();
   });
@@ -124,7 +124,7 @@ describe('starting over', () => {
     open();
     expect(await screen.findByText(/\/Dropbox\/work\.kdbx/)).toBeInTheDocument();
     expect(screen.getByText(/app’s backups of the vault/)).toBeInTheDocument();
-    expect(screen.queryByText(/other devices had everything/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/other devices had every password/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save a copy…' })).not.toBeInTheDocument();
   });
 

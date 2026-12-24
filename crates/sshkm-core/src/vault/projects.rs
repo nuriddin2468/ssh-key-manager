@@ -708,7 +708,7 @@ impl Vault {
         projects
     }
 
-    /// The projects, and when each was made and last changed:
+    /// The projects, and when each last changed:
     /// [`Self::only_here`]'s.
     pub(super) fn project_times(&self) -> Vec<RecordTimes> {
         self.stored_projects()
@@ -716,7 +716,6 @@ impl Vault {
             .filter(|(_, stored)| stored.is_live())
             .map(|(id, stored)| RecordTimes {
                 id,
-                made: stored.times().min().unwrap_or(i64::MAX),
                 changed: stored.latest(),
                 title: stored.name.v,
             })

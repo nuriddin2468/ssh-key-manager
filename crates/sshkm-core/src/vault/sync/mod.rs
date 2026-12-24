@@ -32,8 +32,8 @@ use serde::{Deserialize, Serialize};
 
 pub use self::apply::{Counts, VaultApplied, VaultChoices, VaultCounts};
 pub use self::copy::{PeerVault, check_moved};
-pub use self::only_here::{LastSync, OnlyHere, OnlyHereKind, record_times};
-pub(super) use self::only_here::{RecordTimes, millis};
+pub(super) use self::only_here::RecordTimes;
+pub use self::only_here::{LastSync, OnlyHere, OnlyHereKind, millis, record_times};
 pub use self::plan::{ChangeOp, ItemKind, Party, VaultChange, VaultConflict, VaultPlan};
 pub use self::undo::{Return, TouchOp, Touched, UndoOf, VaultHistory, VaultUndoPlan, VaultUndone};
 use crate::sync::{Base, Hashes};

@@ -188,7 +188,7 @@
     <string name="start_over_key">The phone makes a new key: put it on your servers again.</string>
     <string name="start_over_only">Only on this phone: %1$d</string>
     <string name="start_over_last_sync">Last synced with: %1$s.</string>
-    <string name="start_over_elsewhere">Your other devices had everything in the vault.</string>
+    <string name="start_over_elsewhere">Your other devices had every password, environment and project.</string>
     <string name="start_over_logins">Passwords · %1$d</string>
     <string name="start_over_environments">Environments · %1$d</string>
     <string name="start_over_shared">Shared values · %1$d</string>

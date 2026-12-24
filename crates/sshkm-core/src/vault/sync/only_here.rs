@@ -5,8 +5,9 @@
 //! ([`VaultBase`]): one that some device had alike then is there still, or
 //! its user changed or deleted it there since, which nobody here can know.
 //! What a sync showed to be otherwise there ([`LastSync::apart`]) isn't
-//! taken for alike. Projects and contacts have no snapshot, so they go by
-//! when they last changed.
+//! taken for alike. Projects and contacts have no snapshot: they go by when
+//! they last changed, against what the other device is known to have
+//! ([`LastSync::records`]).
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -54,23 +55,18 @@ pub struct LastSync<'a> {
     /// Items of `vault` that weren't alike when the sync ended: whether that
     /// device had another version (`true`) or none.
     pub apart: &'a BTreeMap<String, bool>,
-    /// The projects and contacts both had then ([`record_times`]).
+    /// The projects and contacts both had then ([`record_times`]). `None`
+    /// when that isn't known: the other device may have failed to keep them,
+    /// so none counts as being there.
     pub records: Option<&'a BTreeMap<String, i64>>,
-    /// When it was, for projects and contacts where `records` isn't known.
-    pub at: Option<OffsetDateTime>,
 }
 
 impl LastSync<'_> {
     /// Whether that device had the record `id` as it is here, and whether it
     /// had it at all.
     fn has(&self, id: &str, times: &RecordTimes) -> (bool, bool) {
-        if let Some(records) = self.records {
-            let had = records.get(id);
-            (had.is_some_and(|at| *at >= times.changed), had.is_some())
-        } else {
-            let at = self.at.map_or(i64::MIN, millis);
-            (at >= times.changed, at >= times.made)
-        }
+        let had = self.records.and_then(|records| records.get(id));
+        (had.is_some_and(|at| *at >= times.changed), had.is_some())
     }
 }
 
@@ -79,11 +75,11 @@ impl LastSync<'_> {
 pub(in crate::vault) struct RecordTimes {
     pub id: String,
     pub title: String,
-    pub made: i64,
     pub changed: i64,
 }
 
-pub(in crate::vault) fn millis(at: OffsetDateTime) -> i64 {
+/// `at` in milliseconds since 1970.
+pub fn millis(at: OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
 }
 

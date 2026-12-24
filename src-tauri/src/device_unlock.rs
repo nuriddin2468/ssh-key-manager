@@ -489,16 +489,20 @@ pub fn disable(data_dir: &Path, link: &DeviceLink) -> AppResult<()> {
 /// ([`disable`] had no way to). What the link it has now keeps under the same
 /// name isn't the old one's any more, and stays.
 pub fn delete_old_key(data_dir: &Path, old: &DeviceLink) -> AppResult<()> {
-    let taken = load_link(data_dir).is_some_and(|now| match old.scheme {
-        Scheme::Store => now.account() == old.account(),
-        Scheme::Bound => now.vault_id == old.vault_id,
-    });
-    if taken {
+    if load_link(data_dir).is_some_and(|now| took_name(&now, old)) {
         return Ok(());
     }
     match old.scheme {
         Scheme::Store => delete_store_item(old),
         Scheme::Bound => delete_bound_key(old),
+    }
+}
+
+/// Whether what `now` keeps is under the name `old` kept its key by.
+fn took_name(now: &DeviceLink, old: &DeviceLink) -> bool {
+    match old.scheme {
+        Scheme::Store => now.account() == old.account(),
+        Scheme::Bound => now.vault_id == old.vault_id,
     }
 }
 
@@ -731,6 +735,23 @@ mod tests {
         save_link(dir.path(), None).unwrap();
         save_link(dir.path(), None).unwrap();
         assert!(load_link(dir.path()).is_none());
+    }
+
+    #[test]
+    fn a_new_links_key_is_not_taken_for_the_old_ones() {
+        let stored = |vault: &str, slot: &str| DeviceLink {
+            scheme: Scheme::Store,
+            ..link(vault, slot)
+        };
+        // A stored key is by vault and slot, a bound one by vault.
+        assert!(took_name(&stored("v", "s"), &stored("v", "s")));
+        assert!(!took_name(&stored("v", "new"), &stored("v", "s")));
+        assert!(took_name(&link("v", "new"), &link("v", "s")));
+        assert!(!took_name(&link("other", "s"), &link("v", "s")));
+        let dir = tempfile::tempdir().unwrap();
+        save_link(dir.path(), Some(&link("v", "new"))).unwrap();
+        delete_old_key(dir.path(), &link("v", "s")).unwrap();
+        assert_eq!(load_link(dir.path()), Some(link("v", "new")));
     }
 
     #[test]

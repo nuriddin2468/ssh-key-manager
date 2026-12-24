@@ -84,7 +84,6 @@ pub fn ahead(data_dir: &Path, vault: &Vault, me: &Identity) -> Ahead {
                 .there
                 .as_ref()
                 .and_then(|there| there.records.as_ref()),
-            at: at.and_then(moment),
         });
         if let Some(at) = at.filter(|_| !state.vault.base.items.is_empty()) {
             elsewhere.push(Elsewhere {

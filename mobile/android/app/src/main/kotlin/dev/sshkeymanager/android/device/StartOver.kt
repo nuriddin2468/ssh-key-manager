@@ -7,6 +7,35 @@ import java.io.IOException
 import java.security.KeyStore
 
 /**
+ * Whether the phone's SSH key in Keystore is from before the user started
+ * over: it signs nothing then, and the next one made takes its place.
+ */
+class OldSshKey(
+    /** While it is there, the key is the old one. */
+    private val marker: File,
+    /** The vault's folder that is to go ([StartOver.aside]). */
+    private val aside: File,
+) {
+    /** In [aside]: [marker] was written for this start over. */
+    private val noted = File(aside, "ssh-key.noted")
+
+    /** Also until it could be noted, as on a full disk. */
+    fun isThere() = marker.exists() || (aside.exists() && !noted.exists())
+
+    /** Notes it once for a start over: by the next start the phone may have a new one. */
+    fun note() {
+        if (!aside.exists() || noted.exists()) return
+        write(marker, "")
+        write(noted, "")
+    }
+
+    /** The key is gone, or another has its name. */
+    fun gone() {
+        marker.delete()
+    }
+}
+
+/**
  * "Start over on this phone": the core moves the vault's folder to [aside]
  * in one step (`PhoneDevice.startOver`), and the app starts again. [finish]
  * then deletes the rest before anything reads it: an interrupted start over
@@ -45,23 +74,17 @@ class StartOver(
     /** [aside], once the rest is deleted. */
     private val done = File(root, "vault.deleted")
 
-    /** While it is there, the phone's SSH key in Keystore is from before the start over. */
-    val oldSshKey = File(root, "ssh-key.old")
+    val oldSshKey = OldSshKey(File(root, "ssh-key.old"), aside)
 
     /** Finishes a start over, if one was begun. What can't be deleted now is tried again at the next start. */
     fun finish() {
         if (aside.exists() && runCatching(::end).isFailure) return
         if (done.exists()) done.deleteRecursively()
-        if (oldSshKey.exists() && runCatching(forgetSshKey).isSuccess) oldSshKey.delete()
+        if (oldSshKey.isThere() && runCatching(forgetSshKey).isSuccess) oldSshKey.gone()
     }
 
     private fun end() {
-        // Once: by the next start the phone may have a new one.
-        val noted = File(aside, "ssh-key.noted")
-        if (!noted.exists()) {
-            write(oldSshKey, "")
-            write(noted, "")
-        }
+        oldSshKey.note()
         if (!File(vault, "vault.kdbx").exists()) forget()
         done.deleteRecursively()
         if (!aside.renameTo(done)) throw IOException("could not move ${aside.name}")
@@ -83,16 +106,6 @@ class StartOver(
         DeviceIdentity(device).retire(former.readLines().filter(String::isNotEmpty))
     }
 
-    /** Writes `text` in full, on disk, before `file` has its name. */
-    private fun write(file: File, text: String) {
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(text.toByteArray())
-            out.fd.sync()
-        }
-        if (!tmp.renameTo(file)) throw IOException("could not write ${file.name}")
-    }
-
     companion object {
         /** Every key the app has in Keystore: the phone's SSH key, fingerprint unlock's and the device key's wrapping keys. */
         fun forgetKeystore() {
@@ -109,4 +122,14 @@ class StartOver(
             check(store.getCertificate(KeystorePhoneKeys.ALIAS) == null) { "the old SSH key stays" }
         }
     }
+}
+
+/** Writes `text` in full, on disk, before `file` has its name. */
+private fun write(file: File, text: String) {
+    val tmp = File(file.parentFile, "${file.name}.tmp")
+    FileOutputStream(tmp).use { out ->
+        out.write(text.toByteArray())
+        out.fd.sync()
+    }
+    if (!tmp.renameTo(file)) throw IOException("could not write ${file.name}")
 }

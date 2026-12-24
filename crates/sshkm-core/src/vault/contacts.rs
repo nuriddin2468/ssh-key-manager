@@ -113,7 +113,7 @@ impl Vault {
         contacts
     }
 
-    /// The contacts, and when each was paired and last changed:
+    /// The contacts, and when each last changed:
     /// [`Self::only_here`]'s.
     pub(super) fn contact_times(&self) -> Vec<RecordTimes> {
         self.db
@@ -129,7 +129,6 @@ impl Vault {
                 id: key.to_owned(),
                 // One without a time that can be read is never taken for one
                 // that another device has.
-                made: time(&stored.paired).map_or(i64::MAX, millis),
                 changed: stored.changed().map_or(i64::MAX, millis),
                 title: stored.name,
             })

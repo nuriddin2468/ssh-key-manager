@@ -794,7 +794,7 @@ const uz = {
       staysKept: '~/.ssh dagi hamma narsa va ombor fayli: {{path}}',
       onlyHere: 'Faqat shu kompyuterda bor: {{count}}',
       lastSync: 'Oxirgi sinxronlash: {{devices}}.',
-      allElsewhere: 'Ombordagi hamma narsa boshqa qurilmalaringizda ham bor edi.',
+      allElsewhere: 'Barcha parollar, muhitlar va loyihalar boshqa qurilmalaringizda ham bor edi.',
       kind: {
         login: 'Parollar',
         environment: 'Muhitlar',

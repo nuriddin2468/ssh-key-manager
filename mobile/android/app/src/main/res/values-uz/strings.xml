@@ -184,7 +184,7 @@
     <string name="start_over_key">Telefon yangi kalit yaratadi: uni serverlarga qaytadan qoʻshing.</string>
     <string name="start_over_only">Faqat shu telefonda bor: %1$d</string>
     <string name="start_over_last_sync">Oxirgi sinxronlash: %1$s.</string>
-    <string name="start_over_elsewhere">Ombordagi hamma narsa boshqa qurilmalaringizda ham bor edi.</string>
+    <string name="start_over_elsewhere">Barcha parollar, muhitlar va loyihalar boshqa qurilmalaringizda ham bor edi.</string>
     <string name="start_over_logins">Parollar · %1$d</string>
     <string name="start_over_environments">Muhitlar · %1$d</string>
     <string name="start_over_shared">Umumiy qiymatlar · %1$d</string>

@@ -192,7 +192,7 @@
     <string name="start_over_key">Телефон создаст новый ключ: добавьте его на серверы заново.</string>
     <string name="start_over_only">Есть только на этом телефоне: %1$d</string>
     <string name="start_over_last_sync">Последняя синхронизация: %1$s.</string>
-    <string name="start_over_elsewhere">Всё из хранилища было и на других ваших устройствах.</string>
+    <string name="start_over_elsewhere">Все пароли, окружения и проекты были и на других ваших устройствах.</string>
     <string name="start_over_logins">Пароли · %1$d</string>
     <string name="start_over_environments">Окружения · %1$d</string>
     <string name="start_over_shared">Общие значения · %1$d</string>

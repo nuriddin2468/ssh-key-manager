@@ -778,7 +778,7 @@ const en = {
       staysKept: 'Everything in ~/.ssh and the vault’s file: {{path}}',
       onlyHere: 'Only on this computer: {{count}}',
       lastSync: 'Last synced with: {{devices}}.',
-      allElsewhere: 'Your other devices had everything in the vault.',
+      allElsewhere: 'Your other devices had every password, environment and project.',
       kind: {
         login: 'Passwords',
         environment: 'Environments',

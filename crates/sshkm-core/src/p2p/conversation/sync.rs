@@ -64,7 +64,7 @@ use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
-    record_times,
+    millis, record_times,
 };
 use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, RecoveryTold, learned_devices};
 
@@ -1042,12 +1042,16 @@ fn agree_vault(
 }
 
 /// Notes the projects and contacts both sides have once each wrote the
-/// other's: of a record both had, the later one.
+/// other's: of a record both had, the later one. A contact of this side's
+/// dated ahead of its clock isn't among them: the other may not have taken it.
 fn records_there(state: &mut SyncState, local: &SyncLocal, theirs: &Manifest) {
     let Some(left) = &mut state.there else {
         return;
     };
-    let mut records = record_times(&local.projects, &local.contacts);
+    let now = millis(OffsetDateTime::now_utc());
+    let mut records = record_times(&local.projects, &[]);
+    let contacts = record_times(&[], &local.contacts);
+    records.extend(contacts.into_iter().filter(|(_, at)| *at <= now));
     for (id, at) in record_times(&theirs.projects, &theirs.contacts) {
         let latest = records.entry(id).or_insert(at);
         *latest = at.max(*latest);
@@ -2329,7 +2333,6 @@ mod tests {
             vault: &state.vault,
             apart: &there.apart,
             records: there.records.as_ref(),
-            at: None,
         };
         side.real_vault()
             .only_here(&[last], &side.vault_hasher())
@@ -2392,23 +2395,26 @@ mod tests {
 
     #[test]
     fn a_sync_notes_the_projects_both_have_once_both_wrote_them() {
-        use crate::vault::projects::{ProjectColor, ProjectInput};
-        let project = |side: &Script, name: &str| {
-            let mut vault = side.real_vault();
-            let color = ProjectColor::default();
-            let name = name.to_owned();
-            vault.add_project(&ProjectInput { name, color }).unwrap();
-            *side.projects.lock().unwrap() = vault.project_records();
-        };
         let noted = |side: &Script| {
             let state = side.sync_state.lock().unwrap();
             state.there.as_ref().and_then(|there| there.records.clone())
         };
-        let (_dir, left, right, _) = vault_pair();
+        let (_dir, left, mut right, _) = vault_pair();
         project(&left, "Shop");
         project(&right, "Blog");
+        // The other never kept them: nothing says that it has them, however
+        // the vaults went.
+        right.records_fail = true;
+        let ((_, left), (_, mut right)) = talk(left, right, Purpose::Sync);
+        assert!(left.sync_state.lock().unwrap().there.is_some());
+        assert_eq!(noted(&left), None);
+        assert_eq!(only_here(&left), [("Shop".into(), false)]);
+
+        right.records_fail = false;
+        *left.projects.lock().unwrap() = left.real_vault().project_records();
         let ((_, left), (_, mut right)) = sync(left, right);
         assert_eq!(noted(&left).unwrap().len(), 2);
+        assert_eq!(only_here(&left), []);
         assert_eq!(noted(&left), noted(&right));
         // One that couldn't write them doesn't say it has them, so this side
         // goes on with what it had.
@@ -2417,6 +2423,48 @@ mod tests {
         right.records_fail = true;
         let ((_, left), _) = talk(left, right, Purpose::Sync);
         assert_eq!(noted(&left), before);
+        assert_eq!(only_here(&left), [("Later".into(), false)]);
+    }
+
+    /// Makes a project on `side`, which offers it from then on.
+    fn project(side: &Script, name: &str) {
+        use crate::vault::projects::{ProjectColor, ProjectInput};
+        let mut vault = side.real_vault();
+        let color = ProjectColor::default();
+        let name = name.to_owned();
+        vault.add_project(&ProjectInput { name, color }).unwrap();
+        *side.projects.lock().unwrap() = vault.project_records();
+    }
+
+    #[test]
+    fn a_contact_dated_ahead_is_not_noted_as_there() {
+        use crate::vault::ContactRecord;
+        let contact = |key: &str, at: OffsetDateTime| ContactRecord {
+            key: key.into(),
+            record: serde_json::json!({
+                "name": key,
+                "paired": at.format(&Rfc3339).unwrap(),
+                "modified": at.format(&Rfc3339).unwrap(),
+            })
+            .to_string(),
+        };
+        // As a vault keeps them, to the second.
+        let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+        let key = |seed: u8| PeerKey::from_bytes(&[seed; 32]).unwrap().to_string();
+        let mine = [
+            contact(&key(1), now - time::Duration::hours(1)),
+            contact(&key(2), now + time::Duration::hours(1)),
+            contact(&key(3), now + time::Duration::hours(1)),
+        ];
+        let (_dir, left, right, _) = vault_pair();
+        *left.contact_records.lock().unwrap() = mine.to_vec();
+        // One of the later two the other side has itself.
+        *right.contact_records.lock().unwrap() = mine[2..].to_vec();
+        let ((_, left), _) = sync(left, right);
+        let state = left.sync_state.lock().unwrap();
+        let there = state.there.as_ref().unwrap().records.as_ref().unwrap();
+        let noted: Vec<_> = there.keys().cloned().collect();
+        assert_eq!(noted, [1, 3].map(|seed| format!("contact:{}", key(seed))));
     }
 
     #[test]

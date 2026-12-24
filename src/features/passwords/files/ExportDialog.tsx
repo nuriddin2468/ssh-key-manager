@@ -4,7 +4,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
-import { useAppMutation } from '@/api/useAppMutation';
+import { errorMessage, useAppMutation } from '@/api/useAppMutation';
 import { useRouter } from '@/app/router';
 import type { Exported } from '@/bindings/Exported';
 import { Button } from '@/components/ui/Button';
@@ -89,7 +89,9 @@ export function ExportDialog({ onDone, copyOnly = false }: ExportDialogProps) {
     gcTime: 0,
   });
   const keyFirst = copyOnly && unsavedKey.data === true;
-  const ready = unlocked && master !== '' && !(copyOnly && unsavedKey.isPending);
+  // Not known, not saved: nothing else opens the copy.
+  const keyUnknown = copyOnly && unlocked && unsavedKey.isError;
+  const ready = unlocked && master !== '' && (!copyOnly || unsavedKey.isSuccess);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -162,6 +164,15 @@ export function ExportDialog({ onDone, copyOnly = false }: ExportDialogProps) {
             <Callout tone="warning" title={t('passwords.unsavedKeyTitle')}>
               {t('vaultFiles.export.copyKeyFirst')}
             </Callout>
+          ) : keyUnknown ? (
+            <div className="flex flex-col items-start gap-2">
+              <Callout tone="critical" role="alert" className="self-stretch">
+                {errorMessage(t, unsavedKey.error)}
+              </Callout>
+              <Button size="sm" onClick={() => void unsavedKey.refetch()}>
+                {t('common.retry')}
+              </Button>
+            </div>
           ) : (
             <TextField
               ref={masterField}

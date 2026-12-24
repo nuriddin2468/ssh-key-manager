@@ -447,6 +447,8 @@ impl VaultRuntime {
     pub fn set_unlocked(&self, vault: Vault) {
         // Logins read from a browser for the vault open before are not for this one.
         crate::commands::browser_import::forget();
+        // What a start over left has nothing to do with this one's files.
+        crate::nearby::start_over::vault_since(&self.data_dir, &self.paths());
         self.remember_projects(&vault);
         *lock(&self.unlocked) = Some(vault);
         self.touch();

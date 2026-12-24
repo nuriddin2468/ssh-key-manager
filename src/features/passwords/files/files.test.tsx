@@ -627,6 +627,19 @@ describe('ExportDialog', () => {
     expect(api.vaultExportKdbx).toHaveBeenCalledWith('master');
   });
 
+  it('saves no copy while it cannot tell whether the recovery key is saved', async () => {
+    const user = userEvent.setup();
+    api.vaultRecoveryKeyPending.mockRejectedValue({ code: 'io', message: 'disk' });
+    renderWithProviders(<ExportDialog copyOnly onDone={vi.fn()} />, { inDialog: true });
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save…' })).toBeDisabled();
+    expect(screen.queryByLabelText('Master password')).not.toBeInTheDocument();
+    api.vaultRecoveryKeyPending.mockResolvedValue(false);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.type(await screen.findByLabelText('Master password'), 'master');
+    expect(screen.getByRole('button', { name: 'Save…' })).toBeEnabled();
+  });
+
   it('has the recovery key saved first, as nothing else opens the copy', async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();

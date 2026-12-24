@@ -4939,12 +4939,11 @@ const uz = {
     askEachLogin: 'Har yangi login va sayt',
     askOnceAfterUnlock: 'Ochilgandan keyin bir marta',
     askNever: 'Hech qachon',
-    askEachLoginHint:
-      'Saytdagi har bir login uchun bir marta, ombor yoki ekran qulflangach esa yana.',
+    askEachLoginHint: 'Saytdagi har bir login uchun bir marta, qulflangach esa yana.',
     askOnceAfterUnlockHint:
-      'Ombor ochilgach, har bir brauzer uchun bir marta. Soʻng u ombor yoki ekran qulflanguncha istalgan login va 2FA kodini toʻldiradi.',
+      'Ombor ochilgach, har bir brauzer uchun bir marta. Soʻng u qulflanguncha istalgan login va 2FA kodini toʻldiradi.',
     askNeverHint:
-      'Ombor ochiqligida hech qachon. Brauzer kalitlarini nusxalagan dastur parollaringiz va 2FA kodlaringizni olishi mumkin.',
+      'Tanlangan login darhol toʻldiriladi. Brauzer kalitlarini nusxalagan dastur ham parollarni olishi mumkin.',
     connected: 'Ulangan brauzerlar',
     connectedNone: 'Hozircha yoʻq. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',
     connectedOn: '{{browser}} ({{computer}})',

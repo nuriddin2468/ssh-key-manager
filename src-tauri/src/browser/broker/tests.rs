@@ -41,7 +41,9 @@ impl Fake {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
-        let (vault, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+        // Most tests here are about the question, which is off by default.
+        vault.set_ask_before_fill(AskBeforeFill::EachLogin);
         Self {
             backups: dir.path().join("backups"),
             _dir: dir,
@@ -1213,6 +1215,21 @@ fn a_code_shown_without_asking_needs_an_earlier_yes() {
     // A level set back to asking forgets it all.
     env.set_ask(AskBeforeFill::EachLogin);
     assert_eq!(quiet(&env), error("notAllowed"));
+}
+
+#[test]
+fn a_vault_where_the_user_never_chose_fills_without_a_question() {
+    let (broker, env, extension) = paired();
+    let backups = env.backups.clone();
+    let paths = VaultPaths::new(backups.with_file_name("fresh.kdbx"));
+    let (fresh, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+    assert_eq!(fresh.ask_before_fill(), AskBeforeFill::Never);
+    env.set_ask(fresh.ask_before_fill());
+
+    let page = "https://github.com";
+    let github = env.add_with_otp("GitHub", "octo", page, OTP);
+    fill(&extension, &broker, &env, page, &github);
+    assert_eq!(env.prompts(), 0);
 }
 
 #[test]

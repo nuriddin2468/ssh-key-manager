@@ -76,7 +76,7 @@ fn fill_question(prompt: &FillPrompt) -> (Localized, Localized, Localized) {
     // One yes covers the login's 2FA codes too: say so where it has them.
     let codes = if prompt.otp {
         Localized::new(
-            ", its 2FA code too",
+            " with its 2FA code",
             ", вместе с кодом 2FA",
             "2FA kodi bilan birga ",
         )
@@ -91,15 +91,15 @@ fn fill_question(prompt: &FillPrompt) -> (Localized, Localized, Localized) {
         ),
         Localized::new(
             format!(
-                "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose this login there. Until you lock the vault or the screen, it then fills there without asking{}.",
+                "{browser} wants to fill {} on {site}.\n\nAllow it only if you just chose it there. It then fills there{}, without asking, until you lock the vault or the screen.",
                 login.en, codes.en
             ),
             format!(
-                "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы только что выбрали этот логин там. Пока вы не заблокируете хранилище или экран, он будет заполняться там без вопроса{}.",
+                "{browser} хочет заполнить {} на {site}.\n\nРазрешайте, только если вы сами его там выбрали. До блокировки хранилища или экрана он будет заполняться там без вопроса{}.",
                 login.ru, codes.ru
             ),
             format!(
-                "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat shu loginni hozirgina oʻsha yerda tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekranni qulflamaguningizcha, u yerda {}soʻramasdan toʻldiriladi.",
+                "{browser} {site} saytida {} loginini toʻldirmoqchi.\n\nFaqat uni oʻsha yerda oʻzingiz tanlagan boʻlsangiz, ruxsat bering. Ombor yoki ekran qulflanguncha u yerda {}soʻramasdan toʻldiriladi.",
                 login.uz, codes.uz
             ),
         ),

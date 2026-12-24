@@ -154,7 +154,7 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 **Browser autofill** (optional)
 - The SSH Key Manager extension for Chrome, Edge and Firefox fills a site's saved logins and their 2FA codes on that site only, and offers to save new ones, with the 2FA a site sets up. Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/ssh-key-manager/lkmgdcanagjeajepncgokapkbihahddb) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/ssh-key-manager/) and turn it on in **Settings → Browser autofill**.
 - Each browser is connected once, with a code you compare in the app.
-- Before a login fills a page for the first time, the app asks you, once for the password and the 2FA code, with Touch ID, Windows Hello or a system dialog, so a web page can't say yes for you. Your yes lasts until you lock the vault, the screen locks or the computer sleeps, and 12 hours at most.
+- A login fills only when you pick it in the menu, never by itself. If you want the app to ask first, with Touch ID, Windows Hello or a system dialog, turn it on in **Settings → Browser autofill → Ask before filling**: for each new login and site, or once after each unlock.
 - Vault locked? Unlock it from the browser: the app asks with Touch ID or Windows Hello, or in a small window of its own. You never type the master password in the browser.
 - The keys between the browser and the app change every day. If someone uses a copy of old keys, the app disconnects that browser and tells you.
 
@@ -193,7 +193,7 @@ The app checks GitHub for a new version once a day, as the desktop app does (tur
 - **Nothing leaves your computer.** The app sends none of your data anywhere. It goes online only to check GitHub for a new version of itself (you can turn this off in **Settings → Updates**) and when you ask it to reach a server: checking a host key, testing a connection or opening a terminal session. **Nearby** talks only to other computers running the app on your local network, directly and encrypted, and only while you use it, or, for your own computers, while your vault is unlocked (you can turn that off).
 - **Your private keys stay private.** The interface only ever sees public keys and fingerprints. Passphrases are used once and never stored, unless you save them in your password vault.
 - **Your passwords stay encrypted.** The vault is decrypted only in memory while it's unlocked, and the interface sees a password only when you choose to reveal it. There is no way in without the master password or the recovery key, so keep the recovery key somewhere safe.
-- **Browsers get only what you allow.** A login fills only on its own site, and only after you say yes in a prompt your system shows, not the web page.
+- **Browsers get only what you allow.** A login fills only on its own site, only in a browser you connected, and only when you pick it. The app can also ask you each time, in a prompt your system shows, not the web page.
 - **Your files stay standard.** Everything is plain OpenSSH, and you can stop using the app at any time.
 - **Mistakes can be undone.** Config files are backed up before every edit, and keys go to the Trash, not into oblivion.
 - **Administrator rights only when you save the hosts file.** The app never keeps them: it shows you the diff, asks for your password once, and backs up the file first.

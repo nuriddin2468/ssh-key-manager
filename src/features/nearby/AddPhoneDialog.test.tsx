@@ -213,7 +213,7 @@ describe('AddPhoneDialog', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: 'Get your vault from your phone' });
     expect(await within(dialog).findByRole('img', { name: 'QR code for your phone' })).toBeTruthy();
-    expect(within(dialog).getByText(/tap “Set up a new computer”/)).toBeTruthy();
+    expect(within(dialog).getByText(/My devices → “Set up a new computer”/)).toBeTruthy();
     expect(api.nearbyJoinInvite).toHaveBeenCalledWith(true);
     expect(api.nearbyInvite).not.toHaveBeenCalled();
 

@@ -59,7 +59,7 @@ it('puts what to know first before an update, and installs from there', async ()
   expect(within(dialog).getByRole('region', { name: /0\.8\.0/ })).toHaveTextContent(
     'SecuritySafer autofill.',
   );
-  expect(within(dialog).getByText(/saves a copy of your vault/)).toBeVisible();
+  expect(within(dialog).getByText(/Your vault, .* are backed up first/)).toBeVisible();
 
   await userEvent.click(within(dialog).getByRole('button', { name: 'Update and restart' }));
   expect(updater.installUpdate).toHaveBeenCalledOnce();

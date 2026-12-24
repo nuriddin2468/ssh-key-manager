@@ -9,6 +9,7 @@ import type { VaultLocation } from '@/bindings/VaultLocation';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { More } from '@/components/ui/More';
 import { cn } from '@/lib/cn';
 import { displayPath } from '@/lib/format';
 import { fileManagerName } from '@/lib/platform';
@@ -156,7 +157,10 @@ export function VaultLocationSection({ className }: VaultLocationSectionProps) {
         </div>
         <p className="flex gap-2.5 px-4 py-3 text-[12.5px] leading-[19px] text-subtle">
           <Cloud aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={1.75} />
-          <span>{t('vaultFiles.location.sync')}</span>
+          <span>
+            {t('vaultFiles.location.sync')}{' '}
+            <More about={t('vaultFiles.location.title')}>{t('vaultFiles.location.syncMore')}</More>
+          </span>
         </p>
       </div>
 

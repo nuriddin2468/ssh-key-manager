@@ -68,7 +68,7 @@ describe('browser autofill settings', () => {
     );
     expect(
       await screen.findByText(
-        /disk image.*\(\/Volumes\/SSH Key Manager\/.*Move the app to the Applications folder/,
+        /running from \/Volumes\/SSH Key Manager\/.*Move it to the Applications folder/,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Set up again' })).not.toBeInTheDocument();
@@ -78,9 +78,7 @@ describe('browser autofill settings', () => {
     show(status());
     const select = await screen.findByRole('combobox', { name: 'Ask before filling' });
     expect(select).toHaveTextContent('Each new login and site');
-    expect(select).toHaveAccessibleDescription(
-      /Asks once per login and site, for the password and 2FA code together/,
-    );
+    expect(select).toHaveAccessibleDescription(/Once per login and site/);
   });
 
   it('asks the app to change it; the app confirms asking less itself', async () => {
@@ -117,18 +115,14 @@ describe('browser autofill settings', () => {
     decline({ code: 'cancelled', message: 'not approved' });
     await waitFor(() => expect(select).toHaveTextContent('Each new login and site'));
     expect(select).not.toHaveAttribute('aria-busy');
-    expect(select).toHaveAccessibleDescription(
-      /Asks once per login and site, for the password and 2FA code together/,
-    );
+    expect(select).toHaveAccessibleDescription(/Once per login and site/);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it('hides it while the vault is locked', async () => {
     show(status({ paired: null, askBeforeFill: null }));
     expect(
-      await screen.findByText(
-        'Unlock the vault to see connected browsers and choose how often to ask before filling.',
-      ),
+      await screen.findByText('Unlock the vault to see connected browsers.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Ask before filling' })).not.toBeInTheDocument();
   });

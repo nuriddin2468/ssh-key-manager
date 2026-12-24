@@ -120,7 +120,7 @@ export function NearbyPage() {
 
   return (
     <>
-      <Toolbar title={t('nearby.title')} meta={t('nearby.meta')}>
+      <Toolbar title={t('nearby.title')}>
         <Tabs
           label={t('nearby.tabs.label')}
           value={tab}
@@ -369,12 +369,9 @@ export function NearbyPage() {
 
             {unlocked ? (
               <section aria-labelledby="nearby-contacts" className="flex flex-col gap-2.5">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <h2 id="nearby-contacts" className="text-[14px] leading-5 font-semibold">
-                    {t('nearby.contacts.title')}
-                  </h2>
-                  <span className="text-[12.5px] text-subtle">{t('nearby.contacts.hint')}</span>
-                </div>
+                <h2 id="nearby-contacts" className="text-[14px] leading-5 font-semibold">
+                  {t('nearby.contacts.title')}
+                </h2>
                 {contacts.isPending ? (
                   <div className="grid place-items-center py-4 text-subtle">
                     <Spinner className="size-5" />

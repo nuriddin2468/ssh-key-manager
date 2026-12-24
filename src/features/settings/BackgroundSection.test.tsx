@@ -40,9 +40,7 @@ describe('open at login', () => {
     const toggle = await openAtLogin();
     expect(toggle).not.toBeChecked();
     expect(toggle).toBeEnabled();
-    expect(toggle).toHaveAccessibleDescription(
-      'Starts in the tray without a window, so browser autofill and your devices work as soon as you log in.',
-    );
+    expect(toggle).toHaveAccessibleDescription('Starts in the tray, without a window.');
   });
 
   it('turns on through the app, and shows both switches as the system has them', async () => {
@@ -85,7 +83,7 @@ describe('open at login', () => {
   it('says the window opens once the background is turned off', async () => {
     show({ enabled: false, available: true, virtualFiles: 0 }, login({ enabled: true }));
     expect(await openAtLogin()).toHaveAccessibleDescription(
-      'Opens the window when you log in. To start in the background instead, turn on “Keep running when the window is closed”.',
+      'Opens the window. To start in the background, turn on “Keep running when the window is closed”.',
     );
   });
 
@@ -94,7 +92,7 @@ describe('open at login', () => {
     expect(
       await screen.findByRole('switch', { name: 'Keep running when the window is closed' }),
     ).toHaveAccessibleDescription(
-      /Serves 2 virtual \.env files\. If you turn this off, closing the window quits the app and the files go\.$/,
+      /If you turn this off, 2 virtual \.env files go when the window closes\.$/,
     );
   });
 
@@ -102,7 +100,7 @@ describe('open at login', () => {
     show({ enabled: false, available: false, virtualFiles: 0 }, login());
     const toggle = await openAtLogin();
     expect(toggle).toBeEnabled();
-    expect(toggle).toHaveAccessibleDescription('Opens the window when you log in.');
+    expect(toggle).toHaveAccessibleDescription('Opens the window.');
   });
 
   it('says how to allow an entry turned off in System Settings', async () => {
@@ -111,7 +109,7 @@ describe('open at login', () => {
     expect(toggle).not.toBeChecked();
     expect(toggle).toBeEnabled();
     expect(toggle).toHaveAccessibleDescription(
-      'Turned off in System Settings. Turn this switch on, then allow SSH Key Manager in Login Items.',
+      'Turned off in System Settings. Turn it on here, then allow SSH Key Manager in Login Items.',
     );
   });
 
@@ -119,7 +117,7 @@ describe('open at login', () => {
     show({ enabled: true, available: true, virtualFiles: 0 }, login({ blocker: 'mounted' }));
     const toggle = await openAtLogin();
     expect(toggle).toBeDisabled();
-    expect(toggle).toHaveAccessibleDescription(/move it to the Applications folder/);
+    expect(toggle).toHaveAccessibleDescription(/has to be in the Applications folder/);
   });
 
   it('can turn off an entry from a temporary copy', async () => {

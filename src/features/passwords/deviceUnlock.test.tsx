@@ -253,7 +253,7 @@ describe('device unlock that fails', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Some of its files are missing or damaged. Reinstall the .deb or .rpm package.',
+        'Some files are missing or damaged. Reinstall the .deb or .rpm package.',
       ),
     );
     expect(screen.queryByRole('button', { name: 'Unlock with system password' })).toBeNull();

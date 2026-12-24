@@ -127,9 +127,7 @@ describe('PhoneServersDialog', () => {
     });
     show(<PhoneServersDialog phone={{ ...PHONE, keyState: 'changed' }} onClose={vi.fn()} />);
     const dialog = await screen.findByRole('dialog', { name: 'Put Pixel 9’s key on your servers' });
-    expect(
-      within(dialog).getByText(/This isn’t the key this computer saw for Pixel 9 before/),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/Pixel 9’s key isn’t the one seen before/)).toBeInTheDocument();
     const add = await within(dialog).findByRole('button', { name: 'Add to 2 servers' });
     expect(add).toBeDisabled();
 
@@ -148,7 +146,7 @@ describe('PhoneServersDialog', () => {
     } satisfies ServerKeysAction);
     // The record changed meanwhile: nothing went on there.
     expect(
-      await within(dialog).findByText(/the phone’s key changed while this was open/),
+      await within(dialog).findByText(/the phone’s key changed meanwhile/),
     ).toBeInTheDocument();
   });
 });

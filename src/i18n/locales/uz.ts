@@ -15,6 +15,8 @@ const uz = {
     none: 'Yoʻq',
     dash: '—',
     and: '{{a}} va {{b}}',
+    more: 'Batafsil',
+    moreAbout: 'Batafsil: {{about}}',
   },
   app: {
     name: 'SSH Key Manager',
@@ -392,7 +394,7 @@ const uz = {
       removedSection: 'Oʻchirilgan kompyuterlar',
       removedState: 'Oʻchirilgan',
       removedNote:
-        '{{name}} endi ulangan kompyuter emas. Uning chati siz oʻchirmaguningizcha oʻqish uchun shu yerda saqlanadi; maxfiy qiymatlar baribir oʻz muddatida oʻchadi.',
+        '{{name}} endi ulanmagan. Chatni faqat oʻqish mumkin; maxfiy qiymatlar oʻz muddatida oʻchadi.',
       online: 'Onlayn',
       offline: 'Oflayn',
       onlineHint: 'Onlayn — u kompyuterda hozir «Yaqin atrofda» ochiq.',
@@ -406,15 +408,13 @@ const uz = {
       lastLine: 'Pauza',
       unread_one: '{{count}} ta oʻqilmagan',
       unread_other: '{{count}} ta oʻqilmagan',
-      noOne:
-        'Hozircha yozishadigan hech kim yoʻq. «Kompyuterlar» varagʻida kompyuterni ulang, keyin shu yerda yozing.',
+      noOne: 'Hozircha yozishadigan hech kim yoʻq. «Kompyuterlar» varagʻida kompyuterni ulang.',
       noneOpen: 'Kim bilan yozishishni tanlang.',
       empty:
-        'Hozircha xabar yoʻq. Ular shifrlanadi va ikkalangiz onlayn boʻlganingizda toʻgʻridan-toʻgʻri {{name}} ga boradi.',
+        'Hozircha xabar yoʻq. Ular shifrlanadi va ikkalangiz onlayn boʻlganingizda yetib boradi.',
       composer: '{{name}} uchun xabar',
       composerHint: 'Enter — yuborish, Shift+Enter — yangi qator.',
-      offlineHint:
-        '{{name}} oflayn. Xabarlar faqat ikkala kompyuterda «Yaqin atrofda» ochiq boʻlganda yetib boradi.',
+      offlineHint: '{{name}} oflayn. «Yaqin atrofda» ikkala kompyuterda ochiq boʻlishi kerak.',
       send: 'Yuborish',
       more: 'Boshqa narsa yuborish',
       groupHidden: 'Yashirin, muddatli',
@@ -435,7 +435,7 @@ const uz = {
       message: 'Yozish',
       messageTo: '{{name}} ga yozish',
       removeChat: 'Chatni ham oʻchirish',
-      vaultLocked: 'Chatlar ombor bilan himoyalangan. Oʻqish va yuborish uchun omborni oching.',
+      vaultLocked: 'Xabarlarni oʻqish va yuborish uchun omborni oching.',
       delivery: {
         sending: 'Yuborilmoqda…',
         delivered: 'Yetkazildi',
@@ -498,8 +498,7 @@ const uz = {
           '{{name}} buni hali qabul qila olmaydi: undagi SSH Key Manager’ni yangilash kerak.',
         ended: '{{name}} javob berguncha taklif muddati tugadi.',
         notConfirmed: 'Yuborildi. {{name}} saqlanganini tasdiqlamadi.',
-        keysDiffer:
-          'Yuborilgan server kaliti shu kompyuterdagisidan farq qiladi. Sizniki qoldirildi.',
+        keysDiffer: 'Yuborilgan server kaliti siznikidan farq qiladi. Sizniki qoldirildi.',
       },
       line: {
         paused: '{{name}} birdaniga juda koʻp yubordi. Chat bir daqiqaga toʻxtatildi.',
@@ -513,7 +512,7 @@ const uz = {
         hour: '1 soat',
         day: '1 kun',
         week: '7 kun',
-        note: 'Ikkala kompyuterda yashirin turadi va muddati tugagach ikkala chatdan oʻchiriladi. Shungacha {{name}} da undan nusxa olish mumkin.',
+        note: 'Muddati tugagach ikkala chatdan oʻchadi. Shungacha {{name}} da undan nusxa olish mumkin.',
         send: 'Yuborish',
       },
       variablesDialog: {
@@ -521,7 +520,7 @@ const uz = {
         environment: 'Muhit',
         pick: 'Nimani yuborish',
         none: 'Bu muhitda oʻzgaruvchi yoʻq.',
-        note: 'Qiymatlar yashirin turadi va muddati tugagach ikkala chatdan oʻchiriladi. Shungacha {{name}} da ularni muhitga qoʻshish mumkin.',
+        note: 'Muddati tugagach ikkala chatdan oʻchadi. Shungacha {{name}} da ularni muhitga qoʻshish mumkin.',
         send_one: '{{count}} ta oʻzgaruvchini yuborish',
         send_other: '{{count}} ta oʻzgaruvchini yuborish',
       },
@@ -547,20 +546,17 @@ const uz = {
       },
     },
     title: 'Yaqin atrofda',
-    meta: 'Shu tarmoqdagi kompyuterlar',
-    vaultLocked:
-      'Ulangan kompyuterlar parollar omborida saqlanadi. Kompyuterni ulash uchun omborni oching.',
-    vaultMissing:
-      'Ulangan kompyuterlar parollar omborida saqlanadi. Kompyuterni ulash uchun ombor yarating.',
+    vaultLocked: 'Kompyuterni ulash uchun omborni oching.',
+    vaultMissing: 'Kompyuterni ulash uchun parollar omborini yarating.',
     openPasswords: '«Parollar»ni ochish',
     getVault: 'Boshqa kompyuterimdan olish',
     thisDevice: 'Shu kompyuter',
     rename: 'Nomini oʻzgartirish',
     nameLabel: 'Boshqalar koʻradigan nom',
     visibleFor: 'Yana {{time}} boshqalarga koʻrinadi',
-    hidden: 'Yashirin. Shu tarmoqdagilar uni koʻrmaydi.',
+    hidden: 'Shu tarmoqdagilardan yashirin.',
     hiddenAfterAttempts:
-      'Yashirin: kod chiqmasdan oldin ulanish uch marta toʻxtatildi. Ulanishga tayyor boʻlganingizda uni yana koʻrsating.',
+      'Yashirin: ulanish uch marta uzildi. Tayyor boʻlganingizda uni yana koʻrsating.',
     show: '10 daqiqaga koʻrsatish',
     hide: 'Yashirish',
     found: 'Shu tarmoqda',
@@ -571,10 +567,9 @@ const uz = {
     lookingHint:
       'Hamkasbingizdan «Yaqin atrofda»ni ochib, «10 daqiqaga koʻrsatish»ni bosishni soʻrang.',
     byAddress: 'Manzil boʻyicha ulash…',
-    note: 'Kompyuterlar shu tarmoqda bevosita bogʻlanadi, hammasi shifrlanadi. Oʻrtada server yoʻq.',
+    note: 'Kompyuterlar bevosita bogʻlanadi, hammasi shifrlanadi.',
     contacts: {
       title: 'Ulangan kompyuterlar',
-      hint: 'Omborda saqlanadi',
       paired: 'Ulangan: {{date}}',
       empty: 'Hozircha hech kim yoʻq. Almashish uchun kompyuterni ulang.',
       remove: '{{name}} ni oʻchirish',
@@ -590,7 +585,7 @@ const uz = {
       hint: 'Boshqa kompyuter koʻrsatilgan paytda uni oʻz nomi yonida koʻrsatadi.',
       invalid: 'Manzil va portni kiriting, masalan 192.168.1.24:48213.',
       notLocal:
-        '«Yaqin atrofda» faqat shu tarmoqdagi kompyuterlarga ulanadi. Boshqa kompyuter koʻrsatayotgan manzilni tekshiring.',
+        'Bu shu tarmoqdagi kompyuter emas. Boshqa kompyuter koʻrsatayotgan manzilni tekshiring.',
     },
     item: {
       password: 'Parol',
@@ -609,16 +604,14 @@ const uz = {
     },
     send: {
       title: '«{{name}}»ni yuborish',
-      passwordText:
-        'Parol qabul qilingach, toʻgʻridan-toʻgʻri boshqa kompyuterga shifrlangan holda boradi.',
+      passwordText: 'Parol toʻgʻridan-toʻgʻri boshqa kompyuterga shifrlangan holda boradi.',
       hostText:
         'Manzil, foydalanuvchi, port va server kaliti boradi. Kirish kalitingiz shu yerda qoladi.',
-      groupText:
-        'Guruh yozuvlari boshqa kompyuterga boradi. U yerdagi hosts fayli oʻzgarishlar koʻrib chiqilib, administrator paroli bilan saqlangandagina oʻzgaradi.',
+      groupText: 'U yerdagi hosts fayli faqat koʻrib chiqilib, saqlangach oʻzgaradi.',
       keyText: 'Faqat ochiq qismi boradi. Yopiq kalit shu kompyuterda qoladi.',
       otp: '2FA sirini ham yuborish',
       otpHint: 'Qabul qiluvchi ham bu hisob uchun kodlarni oladi.',
-      vaultLocked: 'Yuborish uchun omborni oching: ulangan kompyuterlar unda saqlanadi.',
+      vaultLocked: 'Yuborish uchun omborni oching.',
       to: 'Kimga',
       sendTo: '{{name}} ga yuborish',
       send: 'Yuborish',
@@ -631,22 +624,21 @@ const uz = {
       offering: '{{peer}} qabul qilishi kutilmoqda…',
       offered: '{{peer}} sizga buni yubormoqchi.',
       offeredHost:
-        'Xost ~/.ssh/config ga, server kaliti known_hosts ga qoʻshiladi. Kirish kalitini oʻzingiz tanlaysiz.',
+        '~/.ssh/config va known_hosts ga qoʻshiladi. Kirish kalitini oʻzingiz tanlaysiz.',
       offeredPassword: 'Parol «Parollar»da saqlanadi.',
       offeredServerPassword:
-        'Parol «Parollar»da saqlanadi va faqat shu yerdagi server kaliti bir xil boʻlgan server uchun ishlatiladi.',
-      offeredGroup:
-        'Hosts faylingizga hozircha hech narsa yozilmaydi: avval oʻzgarishlarni koʻrasiz va ularni administrator paroli bilan saqlaysiz.',
-      offeredKey: '«Kalitlar»da faqat ochiq kalit sifatida saqlanadi: yopiq kalit egasida qoladi.',
+        '«Parollar»da saqlanadi, faqat server kaliti bir xil boʻlgan server uchun.',
+      offeredGroup: 'Hosts fayli hozircha oʻzgarmaydi: avval oʻzgarishlarni koʻrib, saqlaysiz.',
+      offeredKey: '«Kalitlar»da ochiq kalit sifatida saqlanadi. Yopiq kalit egasida qoladi.',
       sent: '{{peer}} da saqlandi.',
       sentGroup: 'Guruh {{peer}} ga yetkazildi. U yerdagi hosts fayli guruh saqlangach oʻzgaradi.',
       receivedHost: '{{name}} serveri ~/.ssh/config ga qoʻshildi.',
       receivedPassword: '«Parollar»da «{{name}}» nomi bilan saqlandi.',
       receivedKey: '«Kalitlar»da «{{name}}» nomi bilan saqlandi.',
       keysDiffer:
-        'Yuborilgan server kaliti shu kompyuterdagisidan farq qiladi. Sizniki qoldirildi; ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
+        'Yuborilgan server kaliti siznikidan farq qiladi; sizniki qoldirildi. Ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
       leftOut:
-        'Qoʻshilmadi, chunki ular dasturlarni kod bajarishga majbur qiladi: {{names}}. Ularga ishonsangiz, muhitga oʻzingiz qoʻshing.',
+        'Qoʻshilmadi, chunki kod ishga tushirishi mumkin: {{names}}. Ishonsangiz, oʻzingiz qoʻshing.',
       decline: 'Rad etish',
       accept: 'Qabul qilish',
       openHosts: '«Serverlar»ni ochish',
@@ -654,24 +646,23 @@ const uz = {
       openKeys: '«Kalitlar»ni ochish',
       anotherComputer: 'boshqa kompyuter',
       mismatchTitle: 'Shu kompyutermi?',
-      mismatch:
-        'Javob bergan kompyuter — {{peer}}, u sizda allaqachon ulangan, lekin endi oʻzini «{{announced}}» deb ataydi.',
+      mismatch: 'Bu {{peer}}, u allaqachon ulangan, lekin endi oʻzini «{{announced}}» deb ataydi.',
       mismatchHint:
-        'Faqat aynan shuni nazarda tutgan boʻlsangiz, yuboring: bu tarmoqda istalgan kompyuter oʻzini istalgan nom bilan atashi mumkin. Unga hali hech narsa yuborilmadi.',
+        'Faqat aynan shuni nazarda tutgan boʻlsangiz yuboring: kompyuter oʻzini istalgan nom bilan atashi mumkin. Hali hech narsa yuborilmadi.',
       dontSend: 'Yubormaslik',
       sendAnyway: 'Baribir yuborish',
     },
     join: {
       waiting: 'Boshqa kompyuteringiz kutilmoqda · {{time}} qoldi',
       steps:
-        'Boshqa kompyuteringizda «Yaqin atrofda»ni oching, «Shu tarmoqda» roʻyxatidan «{{name}}»ni toping va «Qurilmam sifatida qoʻshish»ni bosing. Soʻng ikkala ekranda bir xil kod borligini tekshiring.',
+        'Boshqa kompyuterda: «Yaqin atrofda» → «{{name}}» → «Qurilmam sifatida qoʻshish». Soʻng ikkala ekrandagi kodni solishtiring.',
       stop: 'Kutishni toʻxtatish',
       start: 'Omborni boshqa kompyuterimdan olish',
-      hint: 'SSH Key Manager’dan boshqa kompyuterda foydalanasizmi? Uning omborini mahalliy tarmoq orqali shu yerga koʻchiring.',
+      hint: 'SSH Key Manager’dan boshqa kompyuterda foydalanasizmi? Uning omborini shu yerga koʻchiring.',
     },
     devices: {
       title: 'Mening qurilmalarim',
-      hint: 'Bitta ombor, hammasi sinxron',
+      hint: 'Ombor umumiy, kirish kalitlari alohida',
       phone: 'Telefon',
       this: 'Shu kompyuter',
       synced: 'Sinxronlandi: {{time}}',
@@ -683,8 +674,7 @@ const uz = {
       syncWith: '{{name}} bilan sinxronlash',
       syncAll: 'Hozir sinxronlash',
       auto: 'Avtomatik sinxronlash',
-      autoHint:
-        'Ombor ochiq turganida, shu tarmoqdagi, bu ularda ham yoqilgan qurilmalaringiz bilan. Tanlovingiz kerak boʻlgan narsalar sizni kutadi.',
+      autoHint: 'Shu tarmoqda, ikkala qurilmada yoqilgan va ombor ochiq boʻlsa.',
       waits_one: '{{count}} ta oʻzgarish sizni kutmoqda',
       waits_other: '{{count}} ta oʻzgarish sizni kutmoqda',
       review: 'Koʻrib chiqish',
@@ -707,25 +697,22 @@ const uz = {
       keyBehindHere: 'Yangi sinxronlash kalitini hali olmagan. U bilan sinxronlang.',
       keyOld: 'Yangi sinxronlash kalitini olishi uchun undagi ilovani yangilang.',
       keyRecovery: 'Eski tiklash kalitida: sinxronlang va unda asosiy parolni kiriting.',
-      unreachable:
-        'Hozir qurilmalaringizdan birortasi ham shu tarmoqda yoʻq. Ulardan birida SSH Key Manager’ni ochib, omborni oching.',
+      unreachable: 'Qurilmalaringiz hozir shu tarmoqda yoʻq. Birida ilovani ochib, omborni oching.',
       remove: '{{name}}ni qurilmalarimdan olib tashlash',
       removeTitle: '{{name}} qurilmalaringizdan olib tashlansinmi?',
       removeText:
-        'U boshqa kompyuterlaringiz bilan sinxronlanmay qoʻyadi. Undagi ombor nusxasi va serverlardagi kalitlari oʻz holicha qoladi.',
+        'U sinxronlanmay qoʻyadi. Undagi ombor nusxasi va serverlardagi kalitlari qoladi.',
       removeConfirm: 'Olib tashlash',
       keyChanged: 'Kaliti oʻzgardi',
       removeItem: 'Qurilmalarimdan olib tashlash',
       removed: '{{name}} qurilmalaringizdan olib tashlandi.',
       empty:
-        'Hozircha faqat shu kompyuter. Boshqasini qoʻshish uchun unda SSH Key Manager’ni ochib, «Omborni boshqa kompyuterimdan olish»ni tanlang.',
+        'Hozircha faqat shu kompyuter. Boshqasida ilovani ochib, «Omborni boshqa kompyuterimdan olish»ni tanlang.',
       reachable: 'Qurilmalarim shu kompyuterni topa olsin',
-      reachableHint:
-        'Ombor ochiq turganida. Tarmoqdagi boshqalar faqat doim oʻzgarib turadigan nomni koʻradi.',
+      reachableHint: 'Ombor ochiq turganida. Boshqalar faqat oʻzgarib turadigan nomni koʻradi.',
       add: 'Qurilmam sifatida qoʻshish',
       addWith: '{{name}}ni qurilmam sifatida qoʻshish',
       more: '{{name}} uchun yana',
-      what: 'Ombor, serverlar, server kalitlari va shu roʻyxat qurilmalaringiz orasida sinxronlanadi. Kirish kalitlari har bir kompyuterda oʻziniki.',
     },
     computerKeys: {
       title: 'SSH kalitlari',
@@ -741,12 +728,10 @@ const uz = {
     phoneKey: {
       menu: 'Kalitini serverlarga qoʻshish…',
       key: '{{type}} kaliti',
-      compare:
-        'Telefon «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi. Ular mos kelishini tekshiring.',
+      compare: 'U telefondagi «Bu telefon kaliti» boʻlimidagi bilan bir xil boʻlishi kerak.',
       phoneCannot: 'Telefon ulana olmaydi: {{directive}}',
       running: 'Kirilmoqda…',
-      changed:
-        'Bu kompyuter {{name}} uchun avval koʻrgan kalit bu emas. Avval uni telefonda tekshiring.',
+      changed: '{{name}} kaliti avvalgisi emas. Avval uni telefonda tekshiring.',
       compared: '{{name}} «Bu telefon kaliti» boʻlimida xuddi shu barmoq izini koʻrsatadi',
       outcome: {
         added: 'Kalit qoʻshildi',
@@ -754,21 +739,18 @@ const uz = {
         removed: 'Olib tashlandi',
         absent: 'Kalitlari u yerda yoʻq edi',
         notOwnKey:
-          'Oʻzgartirilmadi: bu kompyuterning u yerda oʻz kaliti yoʻq. Boshqa kompyuteringizdan urinib koʻring.',
+          'Oʻzgartirilmadi: bu kompyuterning u yerda oʻz kaliti yoʻq. Boshqasidan urinib koʻring.',
         lostKey:
           'Oʻzgartirilmadi: bu kompyuterning oʻzi {{host}}ga {{key}} kaliti bilan kiradi. Avval uni oʻsha yerda almashtiring.',
         unknownKey: 'Oʻzgartirilmadi: bu kompyuter {{host}}ga qaysi kalit bilan kirgani aniq emas.',
         shared: 'Oʻzgartirilmadi: bu kalit boshqa qurilmangizga kerak boʻlishi mumkin.',
         left: 'Kalitlardan biri authorized_keys faylida qoldi: uni oʻsha yerda qoʻlda olib tashlang.',
-        keyChanged:
-          'Oʻzgartirilmadi: bu oyna ochiq turganida telefon kaliti oʻzgardi. Yopib, qaytadan qarang.',
+        keyChanged: 'Oʻzgartirilmadi: telefon kaliti shu orada oʻzgardi. Yopib, qaytadan qarang.',
         server: 'Kirildi, lekin authorized_keys oʻzgarmadi: {{output}}',
       },
       addTitle: '{{name}} kalitini serverlaringizga qoʻshish',
-      addText:
-        'Shunda {{name}} ularga oʻz kaliti bilan kiradi. Kalitni qoʻshmaguningizcha serverda hech narsa oʻzgarmaydi.',
-      addHosts:
-        'Bu kompyuterning ~/.ssh/config faylidagi serverlar. Telefon ulana oladiganlari belgilangan.',
+      addText: '{{name}} ularga oʻz kaliti bilan kiradi.',
+      addHosts: 'Telefon ulana oladiganlari belgilangan.',
       noHosts: 'Bu kompyuterning ~/.ssh/config faylida serverlar yoʻq.',
       add_one: '{{count}} ta serverga qoʻshish',
       add_other: '{{count}} ta serverga qoʻshish',
@@ -814,7 +796,7 @@ const uz = {
       kept: 'Avvalgi omboringiz shu yerda qoldi: {{path}}',
       setAside: 'Ilova papkasidagi boshqa ombor endi shu yerda: {{path}}',
       oldRecord:
-        'Agar bu kompyuter boshqa qurilmalaringiz roʻyxatida hali turgan boʻlsa, u yerda eski yozuvni oʻchiring.',
+        'Bu kompyuter boshqa qurilmalaringiz roʻyxatida hali boʻlsa, u yerda eski yozuvni oʻchiring.',
       newKey: 'Agar u yoʻqolgan boʻlsa, yangi SSH kalit yarating, eskisini serverlarga qaytarmang.',
       left: 'Hammasi oʻchmadi',
       leftText: 'Ilova keyingi ishga tushganda yana urinib koʻradi.',
@@ -824,7 +806,7 @@ const uz = {
       menuPhone: 'Telefon yoʻqoldi…',
       menuComputer: 'Kompyuter yoʻqoldi…',
       title: '{{name}} yoʻqolgan deb belgilansinmi?',
-      text: 'U darhol sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Boshqa qurilmalaringizning har biri u haqda bir marta soʻraydi.',
+      text: 'U darhol sinxronlanmay qoʻyadi. Buni bekor qilib boʻlmaydi.',
       doneTitle: '{{name}} yoʻqolgan deb belgilandi',
       keys: 'Serverlardan olib tashlanadigan kalitlar',
       agentKey: 'Boshqa kompyuterda ham boʻlishi mumkin.',
@@ -845,7 +827,7 @@ const uz = {
       find: 'Kalitni topish…',
       untold: 'Bu kompyuterlar boshqa kalitlar bilan kiradimi?',
       untoldHint:
-        'Ular oʻzida qaysi kalitlar borligini bildirmagan. Yuqoridagi kalit bilan kiradigani serverga kira olmay qoladi.',
+        'Ularda qaysi kalitlar borligi nomaʼlum. Yuqoridagi kalit bilan kiradigani serverga kira olmay qoladi.',
       untoldOther: '{{name}} boshqa kalitlar bilan kiradi',
       hosts: 'Server faqat bu kompyuter unga boshqa kalit bilan kirsa oʻzgaradi.',
       brought: 'Bu qurilmalar siznikimi?',
@@ -858,7 +840,7 @@ const uz = {
       confirmKeys_other: 'Belgilash va kalitlarini {{count}} ta serverdan olib tashlash',
       others: 'Endi boshqa qurilmalaringiz bilan sinxronlang: {{names}}.',
       leaveCloud:
-        '{{name}}ni {{service}}dan chiqaring: ombor uning papkasida, barcha oʻzgarishlar unga ham yetib boradi.',
+        '{{name}}ni {{service}}dan chiqaring: ombordagi barcha oʻzgarishlar oʻsha yerga tushadi.',
       leaveFolder:
         'Ombor papkasini {{name}} bilan ulashishni toʻxtating: barcha oʻzgarishlar unga ham yetib boradi.',
       git: 'Uning kalitlarini bu saytlardan ham olib tashlang',
@@ -873,8 +855,7 @@ const uz = {
       accounts:
         'Hisoblaringizda ham uning seanslarini tugating: unda brauzer seanslari, tokenlar va .env fayllari bor edi.',
       recovery: 'Soʻng yangi tiklash kalitini yarating: eskisi omborni hali ham ochadi.',
-      people:
-        'Siz almashgan odamlar unga hali ham ishonadi: uni ulangan kompyuterlaridan oʻchirishni soʻrang.',
+      people: 'Siz almashgan odamlar unga hali ham ishonadi: uni oʻchirishni soʻrang.',
       noticeText: 'Nima qolganini koʻring: serverlardagi kalitlari, parollaringiz.',
       continue: 'Davom etish…',
       skip: 'Oʻtkazib yuborish',
@@ -922,7 +903,7 @@ const uz = {
       cameFrom: '{{kind}} · {{from}} orqali qoʻshilgan: {{date}}',
       firstName: '{{origin}}, «{{name}}» nomi bilan',
       effect:
-        '{{name}} qurilmalaringiz bilan sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Undagi ombor nusxasi oʻzida qoladi.',
+        '{{name}} sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Undagi ombor nusxasi oʻzida qoladi.',
       mark: '{{name}}ni yoʻqolgan deb belgilash',
       send: 'Javob berish',
       keep: 'Ikkalasini qoldirish',
@@ -932,41 +913,40 @@ const uz = {
     },
     keyNotice: {
       title: '{{name}}ning oʻz SSH kaliti bor',
-      text: 'Uni bu kompyuter kira oladigan serverlarga qoʻshing, shunda telefon ularga shu kalit bilan kiradi.',
+      text: 'Uni serverlarga qoʻshing, shunda telefon ularga kira oladi.',
       changedTitle: '{{name}} kaliti oʻzgardi',
       changedText:
-        'Bu kompyuter avval koʻrgan kalit bu emas. U biror serverga qoʻshilishidan oldin barmoq izini telefondagisi bilan solishtiring.',
+        'Avval kalit boshqa edi. Serverga qoʻshishdan oldin barmoq izini telefondagisi bilan solishtiring.',
       compare: 'Solishtirish…',
     },
     phone: {
       add: 'Telefon qoʻshish',
       title: 'Telefon qoʻshish',
-      description: 'Telefon omborni oladi va kompyuterlaringiz bilan Wi‑Fi orqali sinxronlanadi.',
+      description: 'Telefon omborni oladi va Wi‑Fi orqali sinxronlanadi.',
       qr: 'Telefon uchun QR kod',
       step1: 'Telefoningizda SSH Key Manager’ni oching va «Kodni skanerlash»ni bosing.',
-      step2: 'Kamerani shu kodga qarating. Soʻng ikkala ekranda bir xil olti raqam chiqadi.',
+      step2: 'Kamerani shu kodga qarating, soʻng ikkala ekrandagi olti raqamni solishtiring.',
       left: 'Bir marta ishlaydi. {{time}} qoldi.',
       expired: 'Kodning muddati tugadi. Qaytadan urinish uchun yangisini koʻrsating.',
       newCode: 'Yangi kod koʻrsatish',
       wifi: 'Telefon shu kompyuter bilan bir xil Wi‑Fi tarmogʻida boʻlishi kerak.',
       share:
-        'Bu kodni ekran namoyishi va yozuvlarda koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
+        'Bu kodni boshqalarga koʻrsatmang: uni koʻrgan shu tarmoqdagi har kim ulanishga urinib koʻrishi mumkin.',
       app: {
         link: 'Telefonda hali ilova yoʻqmi?',
         title: 'Ilovani telefonga oʻrnating',
         description:
-          'Android uchun SSH Key Manager bepul va hisob talab qilmaydi. U Android 10 yoki yangirogʻi oʻrnatilgan 64-bitli telefonda ishlaydi.',
+          'Bepul, hisob kerak emas. Android 10 yoki yangirogʻi oʻrnatilgan 64-bitli telefon kerak.',
         qr: 'Yuklab olish sahifasining QR kodi',
         failed: 'Kodni koʻrsatib boʻlmadi. Oynani yopib, qayta urinib koʻring.',
         copyLink: 'Havolani nusxalash',
         linkCopied: 'Havola nusxalandi',
         step1: 'Telefonda bu kodni kamera bilan skanerlang va sahifani oching.',
         step2:
-          'APK faylni yuklab oling va oching. Birinchi marta Android brauzerdan oʻrnatishga ruxsat soʻraydi: ruxsat bering, soʻng «Oʻrnatish»ni bosing.',
+          'APK faylni yuklab oling va oching. Android soʻrasa, brauzerdan oʻrnatishga ruxsat bering.',
         step3: 'Ilovani oching, soʻng shu yerdagi kodga qayting.',
         fingerprint: 'Imzo sertifikati (SHA-256)',
-        fingerprintHint:
-          'APK’ni oʻrnatishdan oldin tekshirish uchun uning imzo sertifikatini shu bilan solishtiring.',
+        fingerprintHint: 'APK’ni tekshirish uchun uning imzo sertifikatini shu bilan solishtiring.',
         copyFingerprint: 'Barmoq izini nusxalash',
         fingerprintCopied: 'Barmoq izi nusxalandi',
         back: 'Kodga qaytish',
@@ -974,10 +954,8 @@ const uz = {
       join: {
         button: 'Telefonimdan olish',
         title: 'Omborni telefoningizdan oling',
-        description:
-          'Telefon shu kompyuterga omborni, soʻng serverlaringiz va ularning kalitlarini beradi.',
-        step1:
-          'Telefoningizda SSH Key Manager’ni oching, «Mening qurilmalarim»ga oʻting va «Yangi kompyuterni sozlash»ni bosing.',
+        description: 'Telefon shu kompyuterga ombor va serverlaringizni beradi.',
+        step1: 'Telefondagi ilovada: «Mening qurilmalarim» → «Yangi kompyuterni sozlash».',
       },
     },
     own: {
@@ -993,16 +971,15 @@ const uz = {
       confirm: 'Qoʻshish',
       wrongMaster: 'Bu asosiy parol emas.',
       location:
-        'Omboringiz {{path}} ichida. Agar bu papka {{peer}} bilan allaqachon sinxronlansa (Dropbox, iCloud Drive, OneDrive), omborni u yerda oʻsha papkadan oching.',
+        'Omboringiz {{path}} ichida. Bu papka {{peer}}da ham boʻlsa, omborni u yerda oʻsha papkadan oching.',
       approving: '{{peer}}da tasdiqlash kutilmoqda…',
       transfer: 'Ombor koʻchirilmoqda… {{percent}}%',
       setMaster:
-        'Ombor shu yerda. Bu kompyuter uchun asosiy parol oʻrnating; u {{peer}}dagi paroldan farq qilishi mumkin.',
+        'Bu kompyuter uchun asosiy parol oʻrnating. U {{peer}}dagi paroldan farq qilishi mumkin.',
       finish: 'Tayyor',
       added: '{{peer}} endi qurilmangiz.',
       addedVault: 'Omboringiz endi {{peer}}da, u oʻz asosiy parolini oʻrnatadi.',
-      joined:
-        'Ombor shu kompyuterda va ochiq. Serverlarni shu yerga olib kelish uchun sinxronlang.',
+      joined: 'Ombor shu yerda va ochiq. Serverlarni olib kelish uchun sinxronlang.',
       syncNow: 'Hozir sinxronlash',
       descriptionFromPhone:
         'Omborni faqat oʻz telefoningizdan va ikkala ekranda bir xil kod boʻlsagina qabul qiling.',
@@ -1014,7 +991,7 @@ const uz = {
       notMine: 'Bu mening omborim emas',
       notMineTitle: 'Kelgan ombor oʻchirilsinmi?',
       notMineBody:
-        'U faqat xotirada edi: shu kompyuterda undan hech narsa qolmaydi. Soʻng oʻz omboringizni oʻz qurilmangizdan oling.',
+        'Shu kompyuterda undan hech narsa qolmaydi. Oʻz omboringizni oʻz qurilmangizdan oling.',
       notMineConfirm: 'Oʻchirish',
       joinedPhone: 'Ombor shu kompyuterda va ochiq.',
       firstSync: 'Serverlaringiz va ularning kalitlari {{peer}}dan olib kelinmoqda…',
@@ -1058,9 +1035,9 @@ const uz = {
       deferred_one: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferred_other: '{{count}} ta oʻzgarish keyingi sinxronlashda tanlovingizni kutadi.',
       deferredThere_one:
-        '{{count}} ta oʻzgarish {{peer}}da tasdiqlashni kutmoqda. Koʻrib chiqish uchun u yerdan sinxronlang.',
+        '{{count}} ta oʻzgarish {{peer}}da kutmoqda. Koʻrib chiqish uchun u yerdan sinxronlang.',
       deferredThere_other:
-        '{{count}} ta oʻzgarish {{peer}}da tasdiqlashni kutmoqda. Koʻrib chiqish uchun u yerdan sinxronlang.',
+        '{{count}} ta oʻzgarish {{peer}}da kutmoqda. Koʻrib chiqish uchun u yerdan sinxronlang.',
       conflictsLeft_one:
         'Ikkala kompyuterda oʻzgartirilgan {{count}} ta narsa tanlovingizni kutmoqda.',
       conflictsLeft_other:
@@ -1069,7 +1046,7 @@ const uz = {
       failed_other: '{{count}} ta oʻzgarishni ~/.ssh/config ga yozib boʻlmadi.',
       keysDiffer: 'Server kalitlari har xil',
       keysDifferText:
-        'Shu kompyuter va {{peer}} bu serverlarning turli kalitlariga ishonadi. Har biri oʻzinikini saqladi; ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
+        'Bu yerda va {{peer}}da bu serverlarning kalitlari har xil. Ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
       openHosts: '«Serverlar»ni ochish',
       notice: '{{peer}} bilan sinxronlandi',
       undoToast: 'Bekor qilish…',
@@ -1125,19 +1102,19 @@ const uz = {
           name: 'Nomi',
         },
         offCloudHere:
-          'Ombor sinxronlanmadi: bu kompyuterda u {{service}}da turibdi va uni oʻzi sinxronlaydi. Shu faylni {{peer}}da oching.',
+          'Ombor sinxronlanmadi: bu yerda u {{service}}da turibdi. Shu faylni {{peer}}da oching.',
         offCloudThere:
-          'Ombor sinxronlanmadi: {{peer}}da u {{service}}da turibdi va uni oʻzi sinxronlaydi. Shu faylni bu kompyuterda oching.',
+          'Ombor sinxronlanmadi: {{peer}}da u {{service}}da turibdi. Shu faylni bu yerda oching.',
         offVersion: 'Ombor sinxronlanmadi: {{peer}}da ilovaning yangi versiyasi kerak.',
         cloud:
-          'Omboringiz {{service}}da turibdi va u orqali sinxronlanadi. Bu yerda faqat serverlar va server kalitlari sinxronlanadi.',
+          'Ombor {{service}} orqali sinxronlanadi. Bu yerda faqat serverlar va server kalitlari.',
       },
     },
     history: {
       open: 'Sinxronlash tarixi',
       title: 'Sinxronlash tarixi',
       description:
-        'Qurilmalaringiz bilan oxirgi 30 kundagi sinxronlashlar. Birini ochib, bu yerda nimani oʻzgartirganini koʻring yoki uni bekor qiling.',
+        'Oxirgi 30 kun. Sinxronlashni ochib, nimani oʻzgartirganini koʻring yoki uni bekor qiling.',
       empty: 'Hali sinxronlash boʻlmagan',
       emptyText: 'Qurilmalaringizdan biri bilan har bir sinxronlash bu yerda 30 kun saqlanadi.',
       startedHere: 'Shu yerda boshlangan',
@@ -1150,10 +1127,10 @@ const uz = {
       undoneAlready: 'Bu sinxronlash allaqachon bekor qilingan, bekor qiladigan narsa qolmadi.',
       unreadable: 'Oʻqib boʻlmaydi',
       unreadableText:
-        'Yozuv ilovadan tashqarida oʻzgartirilgan yoki bu kompyuterda endi yoʻq qurilma kaliti bilan yaratilgan. Uni ochib ham, bekor qilib ham boʻlmaydi.',
+        'Yozuv ilovadan tashqarida oʻzgartirilgan yoki kaliti bu kompyuterda endi yoʻq. Uni ochib ham, bekor qilib ham boʻlmaydi.',
       nothingHere: 'Bu yerda hech narsa oʻzgarmadi',
       allSyncs: 'Barcha sinxronlashlar',
-      busy: 'Hozir boshqa ish ketmoqda: qurilmangiz bilan sinxronlash, boshqa bekor qilish yoki yangi tiklash kaliti yaratilmoqda. U tugagach, qayta urinib koʻring.',
+      busy: 'Boshqa sinxronlash, bekor qilish yoki tiklash kalitini almashtirish ketmoqda. U tugagach, qayta urinib koʻring.',
       opening: 'Bekor qilish nima qilishi tekshirilmoqda…',
       back: 'Orqaga',
       when: '{{date}} · {{who}}',
@@ -1183,7 +1160,7 @@ const uz = {
       preview: {
         title: '{{peer}} bilan sinxronlashni bekor qilish',
         intro:
-          'Bekor qilish bu yerdagi hamma narsani shu sinxronlashdan oldingi holiga qaytaradi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+          'Bu yerdagini shu sinxronlashdan oldingi holiga qaytaradi. Boshqa qurilmalar buni keyingisida oladi.',
         goesBack: 'Avvalgi holiga qaytadi',
         since: 'Sinxronlashdan keyin oʻzgargan',
         sinceHint: 'Har biri uchun tanlang. Tanlanmagani hozirgidek qoladi.',
@@ -1195,10 +1172,9 @@ const uz = {
         unavailable: 'Ularning oldingi versiyalari saqlanmagan, shuning uchun oʻzgarmaydi.',
         off: {
           undone: 'Bu sinxronlashning parollari, muhitlari va papkalari allaqachon qaytarilgan.',
-          otherVault:
-            'Bu sinxronlash boshqa omborniki edi, shuning uchun uning parollari, muhitlari va papkalari oʻzgarmaydi.',
+          otherVault: 'Bu boshqa ombor edi: uning parollari, muhitlari va papkalari oʻzgarmaydi.',
           noCopy:
-            'Ombordagi elementlarning oldingi versiyalari saqlanmagan, shuning uchun faqat sinxronlash qoʻshgan narsalar olib tashlanadi. Qolgani oʻzgarmaydi.',
+            'Oldingi versiyalar saqlanmagan: faqat qoʻshilganlari olib tashlanadi, qolgani oʻzgarmaydi.',
         },
         does: {
           add: 'Qaytariladi',
@@ -1216,21 +1192,19 @@ const uz = {
         confirm: 'Sinxronlashni bekor qilish',
       },
       done: {
-        text: 'Sinxronlash bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
-        partly:
-          'Sinxronlash qisman bekor qilindi. Boshqa qurilmalaringiz buni keyingi sinxronlashda oladi.',
+        text: 'Bekor qilindi. Boshqa qurilmalar buni keyingi sinxronlashda oladi.',
+        partly: 'Qisman bekor qilindi. Boshqa qurilmalar buni keyingi sinxronlashda oladi.',
         skipped:
-          'Siz koʻrib turganingizda oʻzgardi va shundayligicha qoldi: {{names}}. Tanlash uchun sinxronlashni yana bekor qiling.',
-        failed:
-          'Qaytarib boʻlmadi: {{names}}. Qayta urinish uchun sinxronlashni yana bekor qiling.',
+          'Shu orada oʻzgardi va shundayligicha qoldi: {{names}}. Tanlash uchun yana bekor qiling.',
+        failed: 'Qaytarib boʻlmadi: {{names}}. Qayta urinish uchun yana bekor qiling.',
         kept: 'Baʼzi papkalar va umumiy qiymatlar qoldi: ulardan hali foydalanilmoqda.',
         notBack: '{{item}} «Shaxsiy»ga qaytdi: {{project}} oʻchirilgan.',
         hostsLeft:
-          '~/.ssh/config siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun serverlar oʻzgarmadi. Ularni qaytarish uchun sinxronlashni yana bekor qiling.',
+          '~/.ssh/config oʻzgardi yoki yozilmadi, shuning uchun serverlar oʻzgarmadi. Qaytarish uchun yana bekor qiling.',
         keysLeft:
-          'known_hosts siz koʻrib turganingizda oʻzgardi yoki yozib boʻlmadi, shuning uchun server kalitlari qoldi. Ularni olib tashlash uchun sinxronlashni yana bekor qiling.',
+          'known_hosts oʻzgardi yoki yozilmadi, shuning uchun server kalitlari qoldi. Olib tashlash uchun yana bekor qiling.',
         vaultLeft:
-          'Omborni saqlab boʻlmadi, shuning uchun parollar, muhitlar va papkalar oʻzgarmadi. Qayta urinish uchun sinxronlashni yana bekor qiling.',
+          'Omborni saqlab boʻlmadi, unda hech narsa oʻzgarmadi. Qayta urinish uchun yana bekor qiling.',
         nothing: 'Hech narsa oʻzgarmadi: hammasi sinxronlashdan keyin oʻzgargan edi.',
         keysRemoved_one: '{{count}} ta server kaliti olib tashlandi',
         keysRemoved_other: '{{count}} ta server kaliti olib tashlandi',
@@ -1256,12 +1230,11 @@ const uz = {
       peerDeclined: 'Boshqa kompyuterda kodlar har xil deb belgilandi yoki rad etildi.',
       cancelled: 'Siz bekor qildingiz.',
       peerLeft:
-        'Boshqa kompyuter ulanishni uzdi. Ehtimol, u boshqasi bilan ulanmoqda. Birozdan keyin qayta urinib koʻring.',
+        'Boshqa kompyuter ulanishni uzdi. Ehtimol, u band. Birozdan keyin qayta urinib koʻring.',
       timedOut: 'Hech kim oʻz vaqtida javob bermadi.',
       vaultLocked: 'Ombor qulflangan. Uni oching va qayta urinib koʻring.',
       version: 'Boshqa kompyuterdagi ilova boshqacha ulanadi. Ikkalasini ham yangilang.',
-      unsupported:
-        'Boshqa kompyuter bu versiya ocha olmaydigan narsa yubordi. Uni koʻrish uchun SSH Key Manager’ni yangilang.',
+      unsupported: 'Bu versiya yuborilgan narsani ocha olmaydi. SSH Key Manager’ni yangilang.',
       peerUnsupported:
         'Boshqa kompyuter buni hali qabul qila olmaydi: undagi SSH Key Manager’ni yangilash kerak.',
       broken: 'Ulanish uzildi. Qayta urinib koʻring.',
@@ -1269,10 +1242,9 @@ const uz = {
       turned: 'Siz rad etdingiz, shuning uchun hech narsa saqlanmadi.',
       notSaved: 'Qabul qiluvchi kompyuterda saqlab boʻlmadi.',
       otherVault:
-        'U kompyuterda oʻz ombori bor, ikki ombor esa hech qachon birlashtirilmaydi. Ikkalasida bitta ombordan foydalaning yoki hali ombori yoʻq kompyuterni qoʻshing.',
+        'U kompyuterda oʻz ombori bor, ikkitasini birlashtirib boʻlmaydi. Ikkalasida bittasidan foydalaning yoki ombori yoʻq kompyuterni qoʻshing.',
       notOwn: 'U kompyuter qurilmangiz emas yoki unda boshqa ombor bor.',
-      autoOff:
-        'Boshqa qurilma avtomatik sinxronlanmaydi, shuning uchun hech narsa oʻzgarmadi. Qoʻlda sinxronlang yoki u yerda «Avtomatik sinxronlash»ni yoqing. Eski ilovani avval yangilang.',
+      autoOff: 'U yerda avtomatik sinxronlash oʻchiq yoki ilova eski. Qoʻlda sinxronlang.',
       lossAsked:
         '«Mening qurilmalarim»da yoʻqolgan qurilma haqida javob bering, soʻng qayta sinxronlang.',
       peerLossAsked:
@@ -1351,9 +1323,9 @@ const uz = {
     settings: {
       title: 'Tezkor qidiruv',
       enable: 'Tezkor qidiruvni istalgan ilovadan ochish',
-      hint: 'Ilova oynasiga oʻtmasdan serverga ulaning yoki parol, foydalanuvchi nomi va 2FA kodini nusxalang.',
+      hint: 'Serverlarga ulaning, parol va 2FA kodlarini nusxalang.',
       wayland:
-        'Wayland’da birikma faqat oldinda X11 ilovasi turganda ishlashi mumkin. Uning oʻrniga ish stoli sozlamalarida ilovani --quick-search bilan ishga tushiradigan birikma qoʻyish mumkin.',
+        'Wayland’da faqat X11 ilovalari ustida ishlashi mumkin. Oʻrniga ish stoli sozlamalarida ilovani --quick-search bilan ishga tushiradigan birikma qoʻying.',
       shortcut: 'Tugmalar birikmasi',
       change: 'Oʻzgartirish',
       recording: 'Yangi birikmani bosing',
@@ -2329,8 +2301,7 @@ const uz = {
       'Buyruqlar tarixida topildi. Maʼlumotlarni tekshiring va uni ~/.ssh/config ga qoʻshing.',
     settingsTitle: 'Buyruqlar tarixi',
     enable: 'Buyruqlar tarixidan serverlarni taklif qilish',
-    enableHint:
-      '«Serverlar» ochilganda shu kompyuterdagi zsh, bash, fish va PowerShell tarixi oʻqiladi. Undan faqat serverlar olinadi.',
+    enableHint: 'Shu kompyuterdagi buyruqlar tarixini oʻqiydi va undan faqat serverlarni oladi.',
     dismissedTitle: 'Yashirilgan serverlar',
     dismissedCount_one: '{{count}} ta server taklif qilinmaydi',
     dismissedCount_other: '{{count}} ta server taklif qilinmaydi',
@@ -2679,7 +2650,8 @@ const uz = {
     },
     breaches: {
       label: 'Parollarni maʼlum sizib chiqishlar boʻyicha tekshirish',
-      hint: 'Har bir parol SHA-1 xeshining dastlabki 5 belgisini Have I Been Pwned ga (api.pwnedpasswords.com) yuboradi, qolganini shu kompyuterda solishtiradi. Parollarning oʻzi kompyuterdan chiqmaydi.',
+      hint: 'Have I Been Pwned’ga har bir parol xeshining 5 belgisini yuboradi, parolning oʻzini emas.',
+      more: 'api.pwnedpasswords.com ga SHA-1 xeshining dastlabki 5 belgisi ketadi, qolgani shu kompyuterda solishtiriladi.',
       turnOn: 'Yoqish',
       turnOnLabel: 'Sizib chiqishlar tekshiruvini yoqish',
       off: 'Oʻchiq',
@@ -3030,8 +3002,7 @@ const uz = {
     deviceUnavailable: '{{method}} hozir mavjud emas. Asosiy parolni kiriting.',
     deviceNotNow: '{{method}} hozir mavjud emas. Keyinroq urinib koʻring.',
     deviceFailed: '{{method}} bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
-    deviceHint:
-      'Kompyuteringiz yonidagi begonadan himoya qiladi, lekin hisobingizda ishlayotgan zararli dasturdan asosiy paroldek yaxshi himoya qilmaydi.',
+    deviceHint: 'Zararli dasturlardan asosiy paroldek yaxshi himoya qilmaydi.',
     deviceEnableTitle: '{{method}}ni yoqish',
     deviceEnableText: 'Asosiy parolni kiriting, soʻng {{method}} orqali bir marta tasdiqlang.',
     deviceEnableButton: 'Yoqish',
@@ -3044,10 +3015,9 @@ const uz = {
         fingerprint: 'Barmoq izi bilan ochish',
       },
       hint: {
-        systemPassword:
-          'Kompyuterga kirish parolingizni soʻraydi. Uni bilgan har kim bu yerda omborni ocha oladi.',
+        systemPassword: 'Kompyuter parolini bilgan har kim bu yerda omborni ocha oladi.',
         fingerprint:
-          'Barmoq izingizni yoki kompyuterga kirish parolingizni soʻraydi. Shu parolni bilgan har kim bu yerda omborni ocha oladi.',
+          'Barmoq izi yoki kompyuter paroli. Parolni bilgan har kim bu yerda omborni ocha oladi.',
       },
       enableText: 'Asosiy parolni kiriting, soʻng tizim oynasida bir marta tasdiqlang.',
       on: {
@@ -3072,11 +3042,9 @@ const uz = {
       failed: 'Tizim oynasi bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
       blocked: {
         needsPackage:
-          'AppImage tizim oynasini qoʻsha olmaydi. Uning oʻrniga .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar oʻz holicha qoladi.',
-        incomplete:
-          'Buning uchun kerakli fayllarning bir qismi yoʻq yoki buzilgan. .deb yoki .rpm paketini qayta oʻrnating.',
-        needsPkexec:
-          'Tizim oynasini koʻrsatish uchun pkexec kerak. pkexec paketini oʻrnating (Fedorada — polkit).',
+          'AppImage’da mavjud emas. .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar saqlanib qoladi.',
+        incomplete: 'Baʼzi fayllar yoʻq yoki buzilgan. .deb yoki .rpm paketini qayta oʻrnating.',
+        needsPkexec: 'Buning uchun pkexec paketini oʻrnating (Fedorada — polkit).',
         needsKeyring:
           'Buning uchun ish stolining kalitlar toʻplamini (GNOME Keyring yoki KWallet) yoqing.',
         passwordlessRule:
@@ -3238,7 +3206,7 @@ const uz = {
     lockOnScreenLock: 'Ekran qulflanganda qulflash',
     lockOnMinimize: 'Oyna yigʻilganda yoki yopilganda qulflash',
     unlockKeys: 'Ombor ochilganda saqlangan SSH kalitlarni faollashtirish',
-    unlockKeysHint: 'Parol iboralari omborda boʻlgan kalitlar ssh-agentga qoʻshiladi.',
+    unlockKeysHint: 'Parol iboralari omborda boʻlgan kalitlarni ssh-agentga qoʻshadi.',
     changeMaster: 'Asosiy parol',
     changeMasterButton: 'Oʻzgartirish…',
     changeMasterTitle: 'Asosiy parolni oʻzgartirish',
@@ -3854,14 +3822,13 @@ const uz = {
     securityTitle: 'Bu yangilanish xavfsizlik muammolarini tuzatadi',
     securityHint: 'Qolgan oʻzgarishlar siz uchun muhim boʻlmasa ham, uni tezroq oʻrnating.',
     beforeYouUpdate: 'Yangilashdan oldin',
-    backupHint:
-      'Oʻrnatishdan oldin ilova ombor, ~/.ssh/config va known_hosts nusxasini boshqa zaxira nusxalar qatorida saqlaydi.',
+    backupHint: 'Avval ombor, ~/.ssh/config va known_hosts nusxasi saqlanadi.',
     noNotes: 'Bu versiya oʻzgarishlar tavsifisiz chiqqan.',
     allVersions: 'Barcha versiyalar',
     updated: '{{version}} versiyasiga yangilandi',
     updatedHint: 'Mana nima oʻzgardi.',
     history: 'Har bir versiyada nima oʻzgargan',
-    historyHint: 'Avval yangilari. Yangi versiyalar tavsifini ilova yangilashdan oldin koʻrsatadi.',
+    historyHint: 'Avval yangilari.',
     kind: {
       notice: 'Muhim',
       security: 'Xavfsizlik',
@@ -4330,15 +4297,16 @@ const uz = {
       move: 'Koʻchirish…',
       useFile: 'Boshqa ombor faylidan foydalanish…',
       backToDefault: 'Standart joyga qaytarish',
-      sync: 'Ombordan bir nechta kompyuterda foydalanish uchun uni Dropbox, iCloud Drive yoki OneDrive papkasiga koʻchiring, qolganlarida esa xuddi shu faylni tanlang. Ikki kompyuter uni bir vaqtda oʻzgartirsa, hech narsa yoʻqolmaydi: boshqa versiya zaxira nusxalar yonida alohida nusxa sifatida saqlanadi.',
+      sync: 'Bir nechta kompyuter uchun: faylni Dropbox, iCloud Drive yoki OneDrive’ga koʻchiring va qolganlarida uni tanlang.',
+      syncMore:
+        'Ikki kompyuter uni bir vaqtda oʻzgartirsa, hech narsa yoʻqolmaydi: boshqa versiya zaxira nusxalar yonida saqlanadi.',
       moveTitle: 'Ombor {{folder}} ga koʻchirilsinmi?',
-      moveText:
-        'Ombor fayllarining ikkalasi shu papkaga koʻchadi. Ombor ochiq boʻlsa, ochiqligicha qoladi.',
+      moveText: 'Ombor fayllarining ikkalasi shu papkaga koʻchadi.',
       moveConfirm: 'Koʻchirish',
       moved: 'Ombor {{folder}} ga koʻchirildi',
       useFileTitle: '{{file}} ga oʻtilsinmi?',
       useFileText:
-        'Joriy ombor yopiladi va joyida qoladi. Boshqasini uning asosiy paroli, tiklash kaliti yoki KeePass paroli bilan oching.',
+        'Joriy ombor yopiladi va joyida qoladi. Boshqasini oʻz paroli yoki tiklash kaliti bilan oching.',
       useFileConfirm: 'Oʻtish',
       switched: 'Hozir {{file}} ishlatilmoqda',
       switchBackTitle: 'Standart omborga qaytilsinmi?',
@@ -4348,7 +4316,7 @@ const uz = {
       switchedBack: 'Hozir standart ombor ishlatilmoqda',
       moveBackTitle: 'Ombor ilova papkasiga qaytarilsinmi?',
       moveBackText:
-        'Ombor fayllarining ikkalasi {{folder}} dan ketadi. U yerdagi ombordan foydalanadigan boshqa kompyuterlar oʻzgarishlaringizni koʻrmay qoladi.',
+        'Ombor fayllarining ikkalasi {{folder}} dan ketadi. Ulardan u yerda foydalanadigan kompyuterlar oʻzgarishlaringizni koʻrmay qoladi.',
       moveBackConfirm: 'Koʻchirish',
       movedBack: 'Ombor ilova papkasiga qaytarildi',
       targetExists: 'Bu papkada shu nomli ombor fayli allaqachon bor. Boshqa papka tanlang.',
@@ -5000,46 +4968,38 @@ const uz = {
   background: {
     title: 'Fon rejimi',
     enable: 'Oyna yopilganda ham ishlash',
-    hintMac:
-      'Brauzerda avtomatik toʻldirish, qurilmalaringiz va terminal seanslari ishlashda davom etadi. Ilovani menyu satridagi belgisi orqali ochish yoki undan chiqish mumkin.',
+    hintMac: 'Avtomatik toʻldirish, sinxronlash va terminal ishlayveradi. Belgisi — menyu satrida.',
     hintWindows:
-      'Brauzerda avtomatik toʻldirish, qurilmalaringiz va terminal seanslari ishlashda davom etadi. Ilovani bildirishnomalar sohasidagi belgisi orqali ochish yoki undan chiqish mumkin.',
+      'Avtomatik toʻldirish, sinxronlash va terminal ishlayveradi. Belgisi — bildirishnomalar sohasida.',
     hintLinux:
-      'Brauzerda avtomatik toʻldirish, qurilmalaringiz va terminal seanslari ishlashda davom etadi. Ilovani traydagi belgisi orqali ochish yoki undan chiqish mumkin. Ish stolida tray belgilari koʻrinmasa, ilovani ilovalar menyusidan qayta oching — oyna qaytadi.',
+      'Avtomatik toʻldirish, sinxronlash va terminal ishlayveradi. Belgisi — trayda; koʻrinmasa, ilovani ilovalar menyusidan qayta oching.',
     unavailable:
-      'Ish stolida ilova belgisi uchun tray yoʻq. libayatana-appindicator3-1 paketini oʻrnating va ilovani qayta ishga tushiring.',
-    virtualFiles_one:
-      '{{count}} ta virtual .env faylni beradi. Buni oʻchirsangiz, oyna yopilganda ilova yopiladi va fayl yoʻqoladi.',
-    virtualFiles_other:
-      '{{count}} ta virtual .env faylni beradi. Buni oʻchirsangiz, oyna yopilganda ilova yopiladi va fayllar yoʻqoladi.',
+      'Ish stolida tray yoʻq. libayatana-appindicator3-1 paketini oʻrnating va ilovani qayta ishga tushiring.',
+    virtualFiles_one: 'Oʻchirsangiz, oyna yopilganda {{count}} ta virtual .env fayl yoʻqoladi.',
+    virtualFiles_other: 'Oʻchirsangiz, oyna yopilganda {{count}} ta virtual .env fayl yoʻqoladi.',
     login: 'Tizimga kirganda ochish',
-    loginHintMac:
-      'Menyu satrida oynasiz ishga tushadi: brauzerda avtomatik toʻldirish va qurilmalaringiz tizimga kirishingiz bilan ishlaydi.',
-    loginHintWindows:
-      'Bildirishnomalar sohasida oynasiz ishga tushadi: brauzerda avtomatik toʻldirish va qurilmalaringiz tizimga kirishingiz bilan ishlaydi.',
-    loginHintLinux:
-      'Trayda oynasiz ishga tushadi: brauzerda avtomatik toʻldirish va qurilmalaringiz tizimga kirishingiz bilan ishlaydi.',
+    loginHintMac: 'Menyu satrida, oynasiz ishga tushadi.',
+    loginHintWindows: 'Bildirishnomalar sohasida, oynasiz ishga tushadi.',
+    loginHintLinux: 'Trayda, oynasiz ishga tushadi.',
     loginHintWindow:
-      'Tizimga kirganda oyna ochiladi. Fonda ishga tushishi uchun «Oyna yopilganda ham ishlash»ni yoqing.',
-    loginHintNoTray: 'Tizimga kirganda oyna ochiladi.',
+      'Oyna ochiladi. Fonda ishga tushishi uchun «Oyna yopilganda ham ishlash»ni yoqing.',
+    loginHintNoTray: 'Oyna ochiladi.',
     loginTurnedOff:
-      'macOS sozlamalarida (System Settings) oʻchirilgan. Ushbu kalitni yoqing, soʻng Login Items boʻlimida SSH Key Manager ilovasiga ruxsat bering.',
+      'macOS sozlamalarida (System Settings) oʻchirilgan. Bu yerda yoqing, soʻng Login Items boʻlimida SSH Key Manager’ga ruxsat bering.',
     loginMounted:
-      'Ilova oʻz disk obrazidan, boshqa diskdan yoki yuklab olingan joyidan ishga tushirilgan. Uni tizimga kirganda ochish uchun Applications jildiga koʻchiring va oʻsha yerdan oching.',
+      'Tizimga kirganda ochilishi uchun ilova Applications jildida boʻlishi kerak. Uni oʻsha yerga koʻchirib oching.',
     loginTemporary:
-      'Ilova vaqtinchalik jilddan ishga tushirilgan. Uni tizimga kirganda ochish uchun (AppImage uchun .AppImage faylining oʻzini) doimiy jildga koʻchiring va oʻsha yerdan oching.',
+      'Ilova vaqtinchalik jilddan ishga tushirilgan. Uni (yoki .AppImage faylini) doimiy jildga koʻchirib, oʻsha yerdan oching.',
   },
   browser: {
     title: 'Brauzerda avtomatik toʻldirish',
     unlockFor: 'Brauzerda avtomatik toʻldirish uchun.',
-    unlockInApp:
-      'Bu ombor faqat tiklash kaliti bilan ochiladi. Uni ochish uchun SSH Key Manager’ni oching.',
+    unlockInApp: 'Bu ombor faqat tiklash kaliti bilan ochiladi. Uni SSH Key Manager’da oching.',
     enable: 'Parollarni brauzerda toʻldirish',
     enableHint:
-      'Chrome, Edge va Firefox uchun SSH Key Manager kengaytmasi ombordagi loginlarni toʻldiradi va yangilarini saqlashni taklif qiladi.',
+      'SSH Key Manager kengaytmasi ombordagi loginlarni toʻldiradi va yangilarini saqlashni taklif qiladi.',
     extension: 'Kengaytma',
-    extensionHint:
-      'Chrome, Edge, Brave va Chromium asosidagi boshqa brauzerlar hamda Firefox uchun.',
+    extensionHint: 'Chrome, Edge, Brave, Chromium asosidagi boshqa brauzerlar va Firefox.',
     browsers: 'Brauzerlar',
     notSetUp: '{{name}} · sozlanmagan',
     noBrowsers: 'Mos brauzer topilmadi',
@@ -5049,28 +5009,25 @@ const uz = {
     askOnceAfterUnlock: 'Ochilgandan keyin bir marta',
     askNever: 'Hech qachon',
     askEachLoginHint:
-      'Saytdagi har bir login uchun parol va 2FA kodi haqida birga bir marta, ombor yoki ekranni qulflaganingizdan keyin esa yana soʻraydi.',
+      'Saytdagi har bir login uchun bir marta, ombor yoki ekran qulflangach esa yana.',
     askOnceAfterUnlockHint:
-      'Omborni ochganingizdan keyin har bir brauzer uchun bir marta soʻraydi. Keyin u brauzer ombor yoki ekran qulflanguncha istalgan login va 2FA kodini toʻldiradi.',
+      'Ombor ochilgach, har bir brauzer uchun bir marta. Soʻng u ombor yoki ekran qulflanguncha istalgan login va 2FA kodini toʻldiradi.',
     askNeverHint:
-      'Ombor ochiqligida ulangan brauzerlar loginlarni soʻramasdan toʻldiradi. Brauzer kalitlarini nusxalagan dastur parollaringiz va 2FA kodlaringizni olishi mumkin.',
+      'Ombor ochiqligida hech qachon. Brauzer kalitlarini nusxalagan dastur parollaringiz va 2FA kodlaringizni olishi mumkin.',
     connected: 'Ulangan brauzerlar',
-    connectedNone:
-      'Hali hech qanday brauzer ulanmagan. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',
+    connectedNone: 'Hozircha yoʻq. Kengaytmani oʻrnating, uni oching va «Ulash»ni tanlang.',
     connectedOn: '{{browser}} ({{computer}})',
     connectedSince: 'Ulangan: {{date}}',
     disconnect: 'Uzish',
     disconnectTitle: '{{browser}} uzilsinmi?',
-    disconnectText:
-      'U bu ombordagi parollarni boshqa toʻldirmaydi. Uni kengaytmadan qayta ulash mumkin.',
+    disconnectText: 'U parollarni boshqa toʻldirmaydi. Uni kengaytmadan qayta ulash mumkin.',
     disconnected: '{{browser}} uzildi',
-    locked:
-      'Ulangan brauzerlarni koʻrish va toʻldirishdan oldin qanchalik tez-tez soʻrashni tanlash uchun omborni oching.',
+    locked: 'Ulangan brauzerlarni koʻrish uchun omborni oching.',
     problem: 'Brauzerlar ilovaga ulana olmayapti: {{error}}',
     temporary:
-      'Brauzerlar sozlanmadi: SSH Key Manager vaqtinchalik jilddan ({{path}}) ishga tushirilgan, u ilova yopilganda yoʻqoladi. Ilovani (AppImage uchun .AppImage faylining oʻzini) doimiy jildga koʻchiring va uni oʻsha yerdan oching.',
+      'Brauzerlar sozlanmadi: ilova vaqtinchalik jilddan ({{path}}) ishga tushirilgan. Uni (yoki .AppImage faylini) doimiy jildga koʻchirib, oʻsha yerdan oching.',
     mounted:
-      'Brauzerlar sozlanmadi: SSH Key Manager Applications jildidan emas, oʻz disk obrazidan, boshqa diskdan yoki yuklab olingan joyidan ({{path}}) ishga tushirilgan. Ilovani Applications jildiga koʻchiring va uni oʻsha yerdan oching.',
+      'Brauzerlar sozlanmadi: ilova {{path}} dan ishga tushirilgan. Uni Applications jildiga koʻchirib, oʻsha yerdan oching.',
     pairTitle: '{{browser}} ulansinmi?',
     pairText:
       'SSH Key Manager kengaytmasi omboringizdagi parollarni toʻldirish va saqlashga ruxsat soʻramoqda.',
@@ -5080,7 +5037,7 @@ const uz = {
     pairConnect: 'Ulash',
     pairExpired: 'Ulanish soʻrovining vaqti tugadi',
     extensionOutdated:
-      '{{browser}} brauzeridagi SSH Key Manager kengaytmasi eskirgan. Uni yangilang va qayta ulang. Agar brauzerning kengaytmalar doʻkoni hali yangilanishni taklif qilmasa, bir necha kundan keyin qayta urinib koʻring.',
+      '{{browser}} brauzeridagi kengaytma eskirgan. Uni yangilang va qayta ulang. Doʻkonda yangilanish hali boʻlmasa, bir necha kundan keyin urinib koʻring.',
     paired: '{{browser}} ulandi',
     unlockRequest: 'Brauzerda parollarni toʻldirish uchun omborni oching',
   },

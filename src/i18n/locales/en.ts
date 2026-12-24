@@ -2247,8 +2247,7 @@ const en = {
     searchLabel: 'Search the hosts file',
     searchPlaceholder: 'Name, address or comment',
     bannerTitle: 'Names are checked here before DNS',
-    bannerText:
-      'ssh, git and your browser use these lines before DNS. Look up a name to see where it goes.',
+    bannerText: 'Look up a name to see where it goes in ssh, git and your browser.',
     lookUp: 'Look up a name',
     lookUpShort: 'Look up',
     filterAll: 'All',

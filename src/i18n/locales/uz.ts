@@ -2304,8 +2304,7 @@ const uz = {
     searchLabel: 'Hosts faylidan qidirish',
     searchPlaceholder: 'Nom, manzil yoki izoh',
     bannerTitle: 'Nomlar DNS dan oldin shu yerda tekshiriladi',
-    bannerText:
-      'ssh, git va brauzer bu qatorlardan DNS dan oldin foydalanadi. Nom qayerga olib borishini tekshiring.',
+    bannerText: 'Nom ssh, git va brauzerda qayerga olib borishini tekshiring.',
     lookUp: 'Nomni tekshirish',
     lookUpShort: 'Tekshirish',
     filterAll: 'Hammasi',

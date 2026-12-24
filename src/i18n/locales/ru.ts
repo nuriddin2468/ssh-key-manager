@@ -2448,8 +2448,7 @@ const ru = {
     searchLabel: 'Поиск по файлу hosts',
     searchPlaceholder: 'Имя, адрес или комментарий',
     bannerTitle: 'Имена проверяются здесь раньше DNS',
-    bannerText:
-      'ssh, git и браузер берут эти строки раньше DNS. Проверьте имя, чтобы увидеть, куда оно ведёт.',
+    bannerText: 'Проверьте, куда имя ведёт в ssh, git и браузере.',
     lookUp: 'Проверить имя',
     lookUpShort: 'Проверить',
     filterAll: 'Все',

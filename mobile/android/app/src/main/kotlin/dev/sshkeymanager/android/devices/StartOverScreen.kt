@@ -3,7 +3,6 @@ package dev.sshkeymanager.android.devices
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import dev.sshkeymanager.android.core.OnlyHere
 import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.ui.components.ConfirmFields
 import dev.sshkeymanager.android.ui.components.Heading
+import dev.sshkeymanager.android.ui.components.ListSubheading
 import dev.sshkeymanager.android.ui.components.UserConfirm
 
 /** How the user starts over on this phone, or doesn't. */
@@ -69,10 +69,7 @@ private fun OnlyHereList(items: List<OnlyHere>) {
         val shown = if (all) items else items.take(FIRST)
         shown.groupBy { it.kind }.forEach { (kind, ofKind) ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    stringResource(kind.label, items.count { it.kind == kind }),
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                ListSubheading(stringResource(kind.label, items.count { it.kind == kind }))
                 ofKind.forEach { item ->
                     val title = item.title.ifEmpty { stringResource(R.string.start_over_untitled) }
                     Line(if (item.changed) stringResource(R.string.start_over_changed, title) else title)

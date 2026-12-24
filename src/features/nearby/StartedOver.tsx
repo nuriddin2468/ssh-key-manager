@@ -64,11 +64,18 @@ export function StartedOver() {
           title={t('nearby.startOver.hosts', { count: done.changedHosts.length })}
         >
           <p>{t('nearby.startOver.hostsText')}</p>
-          <ul className="selectable mt-1 max-h-[140px] overflow-y-auto font-mono text-[12px] break-words">
-            {done.changedHosts.map((host) => (
-              <li key={host}>{host}</li>
-            ))}
-          </ul>
+          <section
+            aria-label={t('nearby.startOver.hosts', { count: done.changedHosts.length })}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
+            tabIndex={0}
+            className="mt-1 max-h-[140px] overflow-y-auto"
+          >
+            <ul className="selectable font-mono text-[12px] break-words">
+              {done.changedHosts.map((host) => (
+                <li key={host}>{host}</li>
+              ))}
+            </ul>
+          </section>
           <Button size="sm" className="mt-2" onClick={() => navigate({ page: 'hosts' })}>
             {t('nearby.sync.openHosts')}
           </Button>

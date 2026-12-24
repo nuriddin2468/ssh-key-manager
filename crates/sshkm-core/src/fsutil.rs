@@ -263,10 +263,8 @@ pub fn sweep_private_temps(path: &Path) {
 fn remove_leftover(path: &Path, kind: fs::FileType) -> bool {
     if kind.is_file() || is_fifo(kind) {
         fs::remove_file(path).is_ok()
-    } else if kind.is_dir() {
-        fs::remove_dir_all(path).is_ok()
     } else {
-        false
+        kind.is_dir() && fs::remove_dir_all(path).is_ok()
     }
 }
 

@@ -296,7 +296,7 @@ describe('the folder of its part', () => {
       'local is saved, but .env.local wasn’t written',
       expect.objectContaining({
         description:
-          'Check that you can read and write the file and its folder, then sync again. permission denied How the file stands shows under the environment.',
+          'Couldn’t read or write it. Check that the file and its folder can be read and written, then sync again. permission denied',
       }),
     );
     expect(success).not.toHaveBeenCalled();

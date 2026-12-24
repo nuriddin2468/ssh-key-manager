@@ -70,11 +70,14 @@ export function stateLabel(t: TFunction, state: FileState): string {
 }
 
 /**
- * A sentence on what the state means and what to do next. A failure's own
- * message, in English from the backend, is for `title`: see [`stateDetail`].
+ * What to do about the state, beside its label; `null` when the label and the
+ * row's button say it all. A failure's own message, in English from the
+ * backend, is for `title`: see [`stateDetail`].
  */
-export function stateText(t: TFunction, state: FileState): string {
+export function stateText(t: TFunction, state: FileState): string | null {
   switch (state.type) {
+    case 'missing':
+      return null;
     case 'invalid': {
       const lines = state.problems.map((problem) => problem.line);
       return t('envs.files.explain.invalid', { count: lines.length, lines: lines.join(', ') });
@@ -122,7 +125,7 @@ export function levelStateLabel(t: TFunction, state: FileState, level: FileLevel
 }
 
 /** What a state means for a file at `level`, as [`stateText`]. */
-export function levelStateText(t: TFunction, state: FileState, level: FileLevel): string {
+export function levelStateText(t: TFunction, state: FileState, level: FileLevel): string | null {
   if (level === 'virtual' && state.type === 'conflict') {
     return t('envs.files.explain.conflictVirtual');
   }

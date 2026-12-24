@@ -53,22 +53,18 @@ const en = {
     removeNamed: 'Remove {{name}} from {{project}}',
     removeGoneTitle: 'Remove {{name}} from {{project}}?',
     removeGoneText:
-      'It isn’t found on this computer, but your other devices may still have it. It goes from {{project}} on all your devices; you can undo it right after.',
+      'It isn’t on this computer, but may be on another. It goes from {{project}} on all your devices; you can undo it right after.',
     removeGoneConfirm: 'Remove',
     removeGoneCancel: 'Keep',
     welcomeTitle: 'Start with a key or a server',
-    welcomeText:
-      'Generate an SSH key or add a server you connect to. Once you have a few, projects group them.',
+    welcomeText: 'Create an SSH key or add a server. Later you can group them into projects.',
     generateKey: 'Generate key',
     addHost: 'Add server',
     personal: 'Personal',
-    personalText:
-      'Everything that isn’t in a project. It stays on your devices and is never shared.',
+    personalText: 'Everything that isn’t in a project. Never shared.',
     personalEmptyTitle: 'Everything is in a project',
-    personalEmptyText:
-      'Servers, keys, logins and environments that aren’t in any project show up here.',
-    noVault:
-      'Projects are kept in your password vault, so they sync to your other devices with it. Create a vault to start using them.',
+    personalEmptyText: 'What isn’t in any project shows up here.',
+    noVault: 'Projects are kept in the password vault. Create one to start.',
     createVault: 'Create vault',
     newProject: 'New project',
     newProjectEllipsis: 'New project…',
@@ -77,7 +73,7 @@ const en = {
     delete: 'Delete project…',
     deleteTitle: 'Delete {{name}}?',
     deleteText:
-      'The project goes away on all your devices. Its servers, keys, logins, environments and folders stay where they are.',
+      'It goes on all your devices. What’s in it stays: servers, keys, logins, environments and folders.',
     deleteConfirm: 'Delete project',
     deleteCancel: 'Keep project',
     deleted: '{{name}} deleted',
@@ -90,12 +86,11 @@ const en = {
       lockedUnknown: 'The vault is locked. Unlock it to see your projects.',
       lookTitle: 'Find projects you already have',
       lookText:
-        'The app can look through your environments, code folders, ~/.ssh/config and vault. Nothing changes until you accept a suggestion.',
+        'Looks through your environments, code folders, ~/.ssh/config and vault, and suggests projects.',
       look: 'Look for projects',
       reviewSuggestions_one: 'Review {{count}} suggested project',
       reviewSuggestions_other: 'Review {{count}} suggested projects',
-      locked:
-        'The vault is locked. Logins, environments and their problems show once you unlock it.',
+      locked: 'Unlock the vault to see logins, environments and their problems.',
       suggestTitle_one: '{{count}} suggested project',
       suggestTitle_other: '{{count}} suggested projects',
       review: 'Review',
@@ -103,7 +98,7 @@ const en = {
       noIssues: 'No issues found',
       introTitle: 'Group your work into projects',
       introText:
-        'A project ties together the servers, keys, logins, environments and folders of one piece of work, so you can connect, run and copy from one page. Everything else stays in Personal.',
+        'Servers, keys, logins, environments and folders of one piece of work, on one page.',
       open: 'Open {{name}}',
       empty: 'Nothing added yet',
       noProblems: 'No problems',
@@ -113,8 +108,7 @@ const en = {
       moreProblems_other: '+{{count}} more',
     },
     emptyTitle: 'Nothing in {{name}} yet',
-    emptyText:
-      'Add the servers, keys, logins, environments and folders this project uses. They stay where they are; the project only groups them.',
+    emptyText: 'Add its servers, keys, logins, environments and folders. They stay where they are.',
     add: 'Add',
     addHosts: 'Servers…',
     addKeys: 'Keys…',
@@ -138,7 +132,7 @@ const en = {
     hostsFileReviewHint: 'Shows the change for review first',
     hostsFileSeveralNote:
       'More than one entry will be on for {{names}}; the first in the file wins.',
-    hostsFileMissingNote: 'Not in the hosts file, so nothing is added for: {{names}}.',
+    hostsFileMissingNote: 'Not in the hosts file, so not added: {{names}}.',
     newHost: 'New server…',
     newKey: 'Generate key…',
     newLogin: 'New login…',
@@ -148,8 +142,7 @@ const en = {
     openIn: 'Open {{name}} in {{section}}',
     backTo: 'Back to {{name}}',
     addTitle: 'Add to {{name}}',
-    addDescription:
-      'Pick from your library. Items stay where they are and can be in several projects.',
+    addDescription: 'Items stay where they are and can be in several projects.',
     addKinds: 'What to add',
     addSearch: 'Filter',
     addNothing: 'Everything of this kind is in the project already.',
@@ -180,18 +173,17 @@ const en = {
     unlockToChange: 'Projects are kept in the vault. Unlock it to change them.',
     unlockToJoin: '{{name}} is saved. Unlock the vault to add it to {{project}}.',
     attach: {
-      joinFullSome: 'One of these projects is full: a project holds up to 1,000 of each kind.',
+      joinFullSome: 'One of the projects is full: up to 1,000 of each kind.',
       joinGone: 'The project was deleted in the meantime.',
-      joinFull: '{{project}} is full: a project holds up to 1,000 of each kind.',
+      joinFull: '{{project}} is full: up to 1,000 of each kind.',
       importJoined_one: '{{count}} entry already in the vault was added to {{projects}}',
       importJoined_other: '{{count}} entries already in the vault were added to {{projects}}',
       and: 'and',
       label: 'Project',
       notJoined: '{{name}} is saved, but wasn’t added to {{projects}}',
-      keyToo: 'Key {{key}} is added to {{project}} too: you sign in to this server with it.',
-      jumpToo:
-        'Jump server {{jump}} is added to {{project}} too: this server is reached through it.',
-      needsToo: '{{what}} are added to {{project}} too: this server needs them to connect.',
+      keyToo: '{{project}} also gets key {{key}}: you sign in here with it.',
+      jumpToo: '{{project}} also gets {{jump}}: this server is reached through it.',
+      needsToo: '{{project}} also gets {{what}}: this server needs them to connect.',
       key: 'key {{name}}',
       keyStart: 'Key {{name}}',
       jump: 'jump server {{name}}',
@@ -225,7 +217,7 @@ const en = {
       importIntoPersonal: 'Into Personal.',
       importGone: 'The project {{project}} no longer exists. Choose another.',
       importFull:
-        '{{project}} has no room for these logins: a project holds up to 1,000 logins. Choose another project or Personal.',
+        '{{project}} has no room for these logins: up to 1,000. Choose another project or Personal.',
     },
     lockedTitle: 'Vault locked',
     lockedText: 'Unlock the vault to see this project’s logins and environments.',
@@ -272,7 +264,7 @@ const en = {
       more: 'Folder of {{name}}',
       title: 'Folder for {{part}}',
       titleProject: 'Folder for {{project}}’s environments',
-      text: 'Every stage of {{part}}, local and remote, opens its terminal here. Your other devices get it with the project.',
+      text: 'Every stage of {{part}} opens its terminal here, on your other devices too.',
       legend: 'Folder',
       automatic: 'Automatic',
       automaticFile: '{{path}}, where its .env file is',
@@ -324,11 +316,10 @@ const en = {
     form: {
       newTitle: 'New project',
       editTitle: 'Rename or change color',
-      description:
-        'A project groups the servers, keys, logins, environments and folders of one piece of work.',
+      description: 'Servers, keys, logins, environments and folders of one piece of work.',
       name: 'Name',
       namePlaceholder: 'e.g. Shop',
-      nameHint: 'Its logins get the tag project/<name> in the vault, so KeePassXC shows it too.',
+      nameHint: 'In KeePassXC, its logins have the tag project/<name>.',
       color: 'Color',
       nameEmpty: 'Give the project a name.',
       nameLong: 'Use 64 characters at most.',
@@ -341,8 +332,7 @@ const en = {
     },
     suggest: {
       title: 'Suggested projects',
-      intro:
-        'Found in your environments, code folders, ~/.ssh/config and vault. Nothing changes until you accept one.',
+      intro: 'Nothing changes until you accept a suggestion.',
       lookIn: 'Look in another folder…',
       whyLabel: 'Why',
       why: {
@@ -367,7 +357,7 @@ const en = {
       showDismissed: 'Show dismissed suggestions',
       restored: 'Dismissed suggestions are back',
       emptyTitle: 'No suggestions right now',
-      emptyText: 'When servers, environments or code folders belong together, they show up here.',
+      emptyText: 'Servers, environments and code folders that belong together show up here.',
       lockedTitle: 'Unlock to see suggestions',
       lockedText: 'Projects are kept in the vault, and suggestions come partly from it.',
     },
@@ -2208,8 +2198,7 @@ const en = {
   },
   historyHosts: {
     askTitle: 'Find servers in your shell history?',
-    askText:
-      'SSH Key Manager can check your shell history for servers you connect to with ssh, scp, sftp or mosh, and offer to add them. This happens only on this computer, and only the servers are taken from your commands.',
+    askText: 'Only servers are taken from it, and it all stays on this computer.',
     find: 'Find servers',
     decline: 'No thanks',
     declined: 'You can turn this on later in Settings.',
@@ -2235,9 +2224,9 @@ const en = {
     noneFound: 'No new servers in your shell history.',
     secretsTitle: 'Passwords in your shell history',
     secretsText_one:
-      'A command in {{files}} includes a password. It isn’t shown or kept here. Delete that line and change the password.',
+      'A command in {{files}} includes a password. Delete that line and change the password.',
     secretsText_other:
-      '{{count}} commands in {{files}} include passwords. They aren’t shown or kept here. Delete those lines and change the passwords.',
+      '{{count}} commands in {{files}} include passwords. Delete those lines and change the passwords.',
     addDescription: 'Found in your shell history. Check the details, then add it to ~/.ssh/config.',
     settingsTitle: 'Shell history',
     enable: 'Suggest servers from shell history',
@@ -4253,7 +4242,7 @@ const en = {
     newEnv: 'New environment',
     emptyTitle: 'Keep your .env files in the vault',
     emptyText:
-      'Store variables for dev, staging and prod, encrypted with your passwords. Import a .env file to start, or add variables yourself.',
+      'Variables for dev, staging and prod, encrypted with your passwords. Import a .env file or add them yourself.',
     noMatches: 'No environments match your search.',
     listLabel: 'Projects and environments',
     trash: 'Recycle bin',
@@ -4275,7 +4264,7 @@ const en = {
     importInto: 'Import from .env file…',
     send: 'Send to a computer nearby…',
     moveToTrash: 'Move to recycle bin',
-    trashNote: 'This environment is in the recycle bin. Restore it to change, run or export it.',
+    trashNote: 'In the recycle bin. Restore it to change, run or export it.',
     run: 'Run in terminal',
     runIn: 'Run in shell',
     exportEnv: 'Export…',
@@ -4293,7 +4282,7 @@ const en = {
     removeVarText: 'It leaves {{env}} along with its value.',
     removeVar: 'Remove',
     deleteTitle: 'Delete {{name}} forever?',
-    deleteText: 'Its variables and their values are gone for good. You can’t undo this.',
+    deleteText: 'Its variables and values are gone for good. You can’t undo this.',
     copied: '{{name}} copied',
     secretHint: 'Secret: protected in the vault like a password',
     secret: 'Secret',
@@ -4346,8 +4335,7 @@ const en = {
       project: 'Project',
       part: 'Part',
       partPlaceholder: 'backend',
-      partHint:
-        'Optional. Shown only when a project has more than one, such as backend and frontend.',
+      partHint: 'Optional, for projects with several parts, such as backend and frontend.',
       partsIn: 'In {{project}}:',
       folder: 'Folder',
       folderHint: 'Every stage of {{part}} opens its terminal here.',
@@ -4401,8 +4389,7 @@ const en = {
       into: 'Environment',
       intoHint: 'A variable it has already gets the file’s value.',
       plaintextTitle: 'The file stays where it is',
-      plaintext:
-        'The app only reads it. Once the variables are in the vault, consider deleting the file: its values sit on disk in plain text.',
+      plaintext: 'Its values are in plain text. Delete the file once they’re in the vault.',
       submit_one: 'Import {{count}} variable',
       submit_other: 'Import {{count}} variables',
       choose: 'Choose file…',
@@ -4424,21 +4411,19 @@ const en = {
         tooLong: 'Line {{line}}: {{name}} is too long to store.',
         replaced: 'Line {{line}}: {{name}} is set again further down, and that value counts.',
         tooMany: 'Line {{line}} and after: an environment holds up to 1000 variables.',
-        reference: 'Line {{line}}: {{name}} refers to a vault entry, which only the vault sets.',
+        reference: 'Line {{line}}: {{name}} refers to a vault entry; a file can’t set that.',
       },
     },
     export: {
       done_one: '{{count}} variable saved to {{file}}',
       done_other: '{{count}} variables saved to {{file}}',
-      dockerLineBreak:
-        'A Docker env file can’t hold a value with line breaks. Choose another format.',
-      badTarget:
-        'Choose another place: exports never go into ~/.ssh or over the vault’s own files.',
+      dockerLineBreak: 'A Docker env file can’t hold line breaks. Choose another format.',
+      badTarget: 'Choose another place: not ~/.ssh, and not the vault’s own files.',
       title: 'Export {{name}}',
       description: 'Write the variables to a file for the tool that needs them.',
       gitTitle: 'This file could end up in Git',
       gitText:
-        '{{file}} would be in the Git repository {{repository}}, which doesn’t ignore it. One “git add” and its secrets are in the history. Add it to .gitignore, or save it somewhere else.',
+        'Git in {{repository}} doesn’t ignore {{file}}, so its secrets could be committed. Add it to .gitignore or save it somewhere else.',
       format: 'Format',
       formats: {
         dotenv: '.env file',
@@ -4458,7 +4443,7 @@ const en = {
       },
       plaintextTitle: 'Values are saved in plain text',
       plaintext:
-        'Anyone who can read the file sees every secret in it. Keep it out of shared and synced folders, and delete it when you’re done.',
+        'Anyone who can read the file sees its secrets. Keep it out of shared and synced folders, and delete it when you’re done.',
       elsewhere: 'Choose another place',
       anyway: 'Save anyway',
       submit: 'Save…',
@@ -4480,9 +4465,9 @@ const en = {
     kind: {
       local: 'Local',
       remote: 'Remote',
-      localHint: 'On your computer. It can be written to .env files.',
+      localHint: 'On your computer. Can be written to .env files.',
       remoteHint:
-        'A server, staging or production. Used through Run in terminal; a file only while the vault is unlocked.',
+        'A server, staging or production. Runs in the terminal; a file only while the vault is unlocked.',
       makeLocal: 'Make local',
       makeRemote: 'Make remote',
       nowLocal: '{{name}} is local now',
@@ -4490,7 +4475,7 @@ const en = {
       stopFilesFirst: 'First keep its files only while the vault is unlocked',
       prodTitle: 'Make {{name}} local?',
       prodText:
-        '{{name}} looks like production. A local environment can be written to .env files on this computer, values included. Keep production values off this disk unless you need them here.',
+        '{{name}} looks like production. A local environment can be written to .env files on this disk, values included.',
     },
     views: {
       label: 'Show',
@@ -4513,16 +4498,14 @@ const en = {
       statusFailed: 'Couldn’t check the files',
       errors: {
         undoChanged:
-          '{{env}} changed again since, so this edit can’t be undone. Change the values in the environment instead.',
-        undoGone:
-          'This edit can’t be undone anymore: its earlier version is no longer in the environment’s history.',
+          '{{env}} changed again since, so this can’t be undone. Change the values in the environment.',
+        undoGone: 'This edit can’t be undone: its earlier version is no longer in the history.',
         notDeleted:
-          '{{file}} holds values the vault doesn’t have, so it wasn’t deleted. Stop writing without deleting it, or compare it first.',
-        fileBack: '{{file}} is back. Compare it with the vault to choose which values to keep.',
-        template:
-          'That’s a template to commit, like .env.example. Choose the file the app should write values to.',
+          '{{file}} has values the vault doesn’t, so it wasn’t deleted. Compare it first, or stop writing without deleting it.',
+        fileBack: '{{file}} is back. Compare it with the vault to choose what to keep.',
+        template: 'That’s a template to commit. Choose the file the app should write values to.',
         notEnvName: 'Use a .env file’s name, like .env or apps/web/.env.local.',
-        link: 'That file is a symbolic link, and the app never writes through one. Choose another file.',
+        link: 'That’s a symbolic link, and the app doesn’t write through them. Choose another file.',
         notAFile: 'That’s a folder, a pipe or a device, not a file.',
         outside: 'A link on the way leads out of the project’s folder. Choose a file inside it.',
         protected:
@@ -4533,15 +4516,14 @@ const en = {
       risk: {
         title: 'Before {{file}} is written',
         description: 'Its values will be on disk in plain text there.',
-        gitUntracked:
-          'Git doesn’t ignore this file in {{repository}}. Committing the folder would take its values along.',
+        gitUntracked: 'In {{repository}}, committing the folder would take its values along.',
         gitTracked:
-          'This file is committed to Git in {{repository}}. Values written into it go into the next commit unless it’s removed with git rm --cached.',
-        cloud: '{{service}} copies this folder to its servers, values included.',
-        cloudOther: 'A cloud service copies this folder to its servers, values included.',
+          'Its values go into the next commit in {{repository}}, unless you run git rm --cached on it.',
+        cloud: '{{service}} uploads this folder, values included.',
+        cloudOther: 'A cloud service uploads this folder, values included.',
         gitUnknownTitle: 'Git can’t be checked yet',
         gitUnknown:
-          'This folder isn’t on this computer, so the app can’t check whether Git ignores the file. Make sure Git ignores it before you commit there.',
+          'The folder isn’t on this computer. Make sure Git ignores the file before you commit there.',
         notYet: 'Its folder isn’t here yet, so the file is written once that folder exists.',
         ignoreAndWrite: 'Add to .gitignore and write',
         writeAnyway: 'Write anyway',
@@ -4549,7 +4531,7 @@ const en = {
       },
       add: 'Add file…',
       remoteNote:
-        'Remote environments are used through Run in terminal. If a tool needs a file, add one that’s on disk only while the vault is unlocked.',
+        'Remote environments run in the terminal. If a tool needs a file, add one that’s there only while the vault is unlocked.',
       level: {
         legend: 'How the file is kept',
         always: 'All the time',
@@ -4561,44 +4543,42 @@ const en = {
         badge: 'While unlocked',
         remoteTitle: '{{name}} is remote',
         remoteText:
-          'Its values, often staging or production ones, will be on this disk while the vault is unlocked. Add a file only if a tool here needs it.',
+          'Its values, often staging or production, will be on this disk while the vault is unlocked.',
         virtual: 'Virtual file',
         virtualHint:
-          'Values never touch the disk: the app hands them to each tool that reads the file, while it runs. Read-only.',
+          'Values never touch the disk: tools get them from the app while it runs. Read-only.',
         nowVirtualKeepRunning:
           '{{file}} is a virtual file now. “Keep running when the window is closed” is on.',
-        virtualWindows:
-          'Virtual files, which keep nothing on disk, work on macOS and Linux only: Windows can’t serve a file this way.',
+        virtualWindows: 'Virtual files, which keep nothing on disk, work only on macOS and Linux.',
         virtualTitle: 'Available while the app runs',
         virtualKeepMac:
-          'Closing the window keeps the app in the menu bar, so tools can still read the file.',
+          'The app stays in the menu bar when you close the window, so the file does too.',
         virtualKeepLinux:
-          'Closing the window keeps the app in the tray, so tools can still read the file.',
+          'The app stays in the tray when you close the window, so the file does too.',
         virtualTurnOnMac:
-          'Adding it turns on “Keep running when the window is closed”, so the app stays in the menu bar and tools can still read the file.',
+          'This turns on “Keep running when the window is closed”: the app stays in the menu bar.',
         virtualTurnOnLinux:
-          'Adding it turns on “Keep running when the window is closed”, so the app stays in the tray and tools can still read the file.',
+          'This turns on “Keep running when the window is closed”: the app stays in the tray.',
         virtualNoTray:
-          'Your desktop has no tray: closing the window quits the app, and the file is gone until you open the app again.',
+          'No tray here: closing the window quits the app, and the file is gone until you open it again.',
         virtualReadOnly: 'If two tools read it at the same instant, one gets an empty file.',
         badgeVirtual: 'Virtual',
         makeVirtual: 'Make virtual',
         nowVirtual: '{{file}} is virtual now: the app serves it while it runs',
         remoteTextVirtual:
-          'Its values, often staging or production ones, go to any tool here that reads the file while the vault is unlocked. Add a file only if a tool here needs it.',
+          'While the vault is unlocked, any tool here that reads the file gets its values, often staging or production.',
         makeWhileUnlocked: 'Keep only while unlocked',
         makeAlways: 'Keep all the time',
         nowWhileUnlocked: '{{file}} is on disk only while the vault is unlocked now',
         nowAlways: '{{file}} stays on disk all the time now',
         left_one: 'A .env file stayed on disk',
         left_other: '{{count}} .env files stayed on disk',
-        leftText_one:
-          '{{files}} has changes the vault couldn’t take, so it wasn’t removed. Unlock the vault to settle it.',
+        leftText_one: '{{files}} has changes the vault doesn’t. Unlock the vault to settle it.',
         leftText_other:
-          '{{files}} have changes the vault couldn’t take, so they weren’t removed. Unlock the vault to settle them.',
+          '{{files}} have changes the vault doesn’t. Unlock the vault to settle them.',
       },
       emptyText:
-        'Write this environment to a .env file in one of its projects’ folders. Edits you make in the file come back to the vault.',
+        'Write this environment to a .env file in a project’s folder. Edits in the file come back to the vault.',
       listLabel: 'Files {{env}} is written to',
       state: {
         inSync: 'In sync',
@@ -4630,37 +4610,29 @@ const en = {
         inSync: 'The file holds what the vault holds.',
         fileChanged: 'The file changed. Its values are on their way to the vault.',
         vaultChanged: 'The vault changed. The file is being rewritten.',
-        conflict:
-          'The file and the vault both changed since they were last in sync. Nothing changes until you keep one side.',
+        conflict: 'Choose what to keep: the file or the vault.',
         conflictVirtual:
-          'A tool saved a regular file in its place, and the vault changed too. That file stays on disk until you keep one side; then the virtual file comes back.',
-        missing: 'The file was deleted. It isn’t written again until you ask.',
-        folderMissing:
-          'The folder isn’t on this computer. Nothing is created; the file is written once the folder is here.',
+          'A tool saved a regular file in its place. Choose what to keep: that file or the vault.',
+        folderMissing: 'The file is written once the folder is here.',
         duplicate: 'Another environment writes the same file, so this one doesn’t.',
-        invalid_one:
-          'Line {{lines}} can’t be read. Fix it in the file: until then nothing changes either way, so a typo can’t remove variables.',
-        invalid_other:
-          'Lines {{lines}} can’t be read. Fix them in the file: until then nothing changes either way, so a typo can’t remove variables.',
+        invalid_one: 'Fix line {{lines}} in the file. Until then nothing changes either way.',
+        invalid_other: 'Fix lines {{lines}} in the file. Until then nothing changes either way.',
         inactive: {
-          remote:
-            'The file stays as it is. Make the environment local, or keep the file only while the vault is unlocked, to write it again.',
-          inTrash: 'The file stays as it is. Restore the environment to write it again.',
+          remote: 'Make the environment local, or keep the file only while the vault is unlocked.',
+          inTrash: 'Restore the environment to write it again.',
           notInProject:
-            'The file stays as it is. Add the folder back to a project that holds this environment, or stop writing to the file.',
+            'Add the folder back to the environment’s project, or stop writing to the file.',
           unsupported:
-            'This computer can’t serve virtual files. To use the file here, choose Keep all the time or Keep only while unlocked from its menu; that applies on all your computers.',
+            'Choose Keep all the time or Keep only while unlocked in its menu. That applies on all your computers.',
         },
         refused: {
-          link: 'It’s a symbolic link, and the app never writes through one. Replace it with a regular file or stop writing to it.',
-          notAFile: 'It’s a folder, a pipe or a device, not a file. Stop writing to it.',
-          outside:
-            'A link on the way leads out of the project’s folder, so the app doesn’t touch it. Stop writing to it.',
-          protected:
-            'It’s in the SSH folder or it’s one of the vault’s own files, where the app never writes. Stop writing to it.',
-          name: 'This binding came from another computer or app version and names a file the app doesn’t write. Stop writing to it.',
+          link: 'Replace it with a regular file or stop writing to it.',
+          notAFile: 'It’s a folder, a pipe or a device. Stop writing to it.',
+          outside: 'Stop writing to it, or choose a file inside the project’s folder.',
+          protected: 'It’s in the SSH folder, or one of the vault’s own files. Stop writing to it.',
+          name: 'It was added on another computer or by another app version. Stop writing to it.',
         },
-        failed: 'Check that you can read and write the file and its folder, then sync again.',
+        failed: 'Check that the file and its folder can be read and written, then sync again.',
       },
       compare: 'Compare…',
       compareLabel: 'Compare {{file}} with the vault',
@@ -4672,8 +4644,7 @@ const en = {
       openEnvLabel: 'Open {{env}}',
       bind: {
         title: 'Write to a file',
-        description:
-          'The vault’s values are written to this file, and edits made in it come back to the vault.',
+        description: 'The vault’s values go into the file, and edits in it come back.',
         folder: 'Folder',
         folderHint: 'A folder of {{project}}.',
         noFolders: '{{project}} has no folder yet. Add one to it first.',
@@ -4687,8 +4658,8 @@ const en = {
         done: '{{file}} is written now',
         later: '{{file}} is added. It’s written once its folder exists.',
         notIgnored:
-          '{{file}} is added, but .gitignore couldn’t be changed. Add the file to it yourself before you commit.',
-        differs: '{{file}} already holds other values. Compare them to choose which to keep.',
+          '{{file}} is added, but .gitignore couldn’t be changed. Add it there yourself before you commit.',
+        differs: '{{file}} already has other values. Compare them to choose what to keep.',
       },
       unbind: {
         title: 'Stop writing to {{file}}?',
@@ -4696,16 +4667,14 @@ const en = {
         textVirtual: 'The virtual file goes: tools won’t find a file there anymore.',
         delete: 'Delete the file too',
         deleteHint: 'Only if it holds exactly the vault’s values, so nothing is lost.',
-        keepWhileUnlocked:
-          'It’s on disk only while the vault is unlocked. Kept, it stays when the vault locks, and the app won’t remove it.',
+        keepWhileUnlocked: 'If you don’t delete it, it stays on disk when the vault locks too.',
         confirm: 'Stop writing',
         done: '{{file}} isn’t written anymore',
         deleted: '{{file}} deleted',
       },
       conflict: {
         title: '{{file}} and the vault both changed',
-        description:
-          'Values are compared inside the vault; only names are shown. Keep one side, and the other gets its values.',
+        description: 'Only names are shown. The side you keep replaces the other’s values.',
         onlyVault: 'Only in the vault',
         onlyFile: 'Only in the file',
         different: 'Different values',
@@ -4727,17 +4696,15 @@ const en = {
     },
     shared: {
       title: 'Share {{name}} with other environments',
-      description:
-        'They use one value from then on: change it once, in any of them or in one of their files, and it changes everywhere.',
+      description: 'One value for all of them: change it anywhere, and it changes everywhere.',
       descriptionShared_one:
-        'Used by {{count}} environment. Change it once, and it changes in each of them and in their files.',
+        'Used by {{count}} environment. A change applies there and in its files.',
       descriptionShared_other:
-        'Used by {{count}} environments. Change it once, and it changes in each of them and in their files.',
+        'Used by {{count}} environments. A change applies in all of them and their files.',
       listLabel: 'Environments',
       noOthers: 'There’s no other environment to share it with.',
       uses: 'Uses it already',
-      replaceNote:
-        'An environment that has {{name}} uses the shared value in place of its own; its earlier value stays in its history.',
+      replaceNote: 'If an environment already has {{name}}, its own value moves to its history.',
       own: 'Use its own value here',
       share: 'Share',
       done_one: '{{name}} is shared with {{count}} more environment',
@@ -4745,14 +4712,13 @@ const en = {
       ownDone: '{{name}} has its own value here now',
       badge_one: 'Shared value, used by {{count}} environment',
       badge_other: 'Shared value, used by {{count}} environments',
-      gone: 'It refers to a vault entry the app can’t use here (deleted, or not a shared value): give it a value of its own, and its files are written again',
+      gone: 'Its vault entry is deleted or isn’t a shared value. Set a value of its own, and the files are written again',
       shareLabel: 'Share {{name}} with other environments',
-      editHint: 'A shared value: changing it changes it in every environment that uses it.',
+      editHint: 'Shared: a change applies in every environment that uses it.',
     },
     agents: {
       title: 'Keep AI tools from reading .env files',
-      description:
-        'In {{folder}}. Each tool reads its own ignore file. The app adds a line for each file it writes here and changes nothing else.',
+      description: 'In {{folder}}. Adds a line for each .env file to the tools’ ignore files.',
       listLabel: 'AI tools and their ignore files',
       later: 'Files you add to this folder later get the same lines.',
       otherTools_one: '{{count}} other tool',
@@ -4802,27 +4768,27 @@ const en = {
       nothing: 'No files match this filter.',
       emptyTitle: 'No files yet',
       emptyText:
-        'Write a local environment to a .env file from its page, or take a file found in a project’s folder under management.',
+        'Write a local environment to a .env file, or add one found in a project’s folder.',
       openEnvs: 'Open Environments',
       noUnmanaged: 'No other .env files in the projects’ folders.',
       truncated: 'Some folders are too large to look through to the end.',
       gitUntracked: 'Not ignored by Git',
-      gitUntrackedText: 'Committing the folder would take the file’s values along.',
+      gitUntrackedText: 'Committing the folder would take the values along.',
       gitTracked: 'Committed to Git',
       gitTrackedText:
-        'It’s in the repository’s history already, values included. Ignoring it won’t take it out: run git rm --cached on it and change the values that were committed.',
+        'Its values are in the repository’s history. Run git rm --cached on it and change them.',
       ignore: 'Add to .gitignore…',
       ignoreLabel: 'Add {{file}} to .gitignore',
       ignoreTitle: 'Add {{file}} to .gitignore?',
       ignoreText:
-        'Adds a line for this file to .gitignore in {{repository}}. Commit that change so everyone working there gets it.',
+        'Adds a line to .gitignore in {{repository}}. Commit it, so everyone there gets it.',
       ignoreConfirm: 'Add the line',
       ignored: 'Git ignores {{file}} now',
       ignoreFailed: 'Couldn’t add {{file}} to .gitignore. Add it yourself before you commit.',
       cloudBadge: 'In {{service}}',
-      cloudText: '{{service}} copies this folder to its servers, values included.',
+      cloudText: '{{service}} uploads this folder, values included.',
       cloudBadgeOther: 'In a cloud folder',
-      cloudTextOther: 'A cloud service copies this folder to its servers, values included.',
+      cloudTextOther: 'A cloud service uploads this folder, values included.',
       services: {
         iCloudDrive: 'iCloud Drive',
         dropbox: 'Dropbox',
@@ -4840,7 +4806,7 @@ const en = {
     adopt: {
       title: 'Take {{file}} under management',
       description:
-        'Its variables go into the vault, and from then on the environment is written to this file. The file keeps its lines.',
+        'Its variables go into the vault, and the app keeps the file in sync from then on.',
       where: 'Environment',
       toNew: 'New environment',
       toNewHint: 'Local, with the file’s variables',
@@ -4855,11 +4821,9 @@ const en = {
       submit: 'Take under management',
       done: '{{file}} is written by {{env}} now',
       fileProblem: '{{env}} is saved, but {{file}} wasn’t written',
-      fileProblemNext: 'How the file stands shows under the environment.',
     },
     share: {
-      sendText:
-        'The variables and their values go straight to the other computer, encrypted, once they accept. They get it as a new environment.',
+      sendText: 'The variables and values go straight to the other computer, encrypted.',
       offered: 'It’s added to Environments as a new environment.',
       item: 'Environment',
       received: 'Added to Environments as “{{name}}”.',

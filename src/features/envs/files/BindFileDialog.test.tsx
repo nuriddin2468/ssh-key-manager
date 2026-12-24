@@ -138,7 +138,7 @@ describe('writing an environment to a file whose folder isn’t made yet', () =>
     fireEvent.click(await screen.findByRole('button', { name: 'Add to .gitignore and write' }));
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(toast.warning).toHaveBeenCalledWith(
-      '.env.local is added, but .gitignore couldn’t be changed. Add the file to it yourself before you commit.',
+      '.env.local is added, but .gitignore couldn’t be changed. Add it there yourself before you commit.',
     );
     // Nothing that sounds like all is well, nor "the file no longer exists".
     expect(toast.success).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe('how long a file stays on disk', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Virtual file' }));
     expect(await screen.findByText('Available while the app runs')).toBeInTheDocument();
     expect(
-      screen.getByText(/Adding it turns on “Keep running when the window is closed”/),
+      screen.getByText(/This turns on “Keep running when the window is closed”/),
     ).toBeInTheDocument();
     expect(screen.getByText(/one gets an empty file/)).toBeInTheDocument();
     await addFile();
@@ -194,7 +194,9 @@ describe('how long a file stays on disk', () => {
     api.envsFilesCheck.mockResolvedValue(check);
     const onDone = show({ ...env, name: 'staging', kind: 'remote' });
     fireEvent.click(await screen.findByRole('radio', { name: 'Virtual file' }));
-    expect(screen.getByText(/go to any tool here that reads the file/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/any tool here that reads the file gets its values/),
+    ).toBeInTheDocument();
     await addFile();
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(api.envsFilesBind).toHaveBeenCalledWith('env-1', file, 'virtual');
@@ -206,7 +208,7 @@ describe('how long a file stays on disk', () => {
       show();
       await screen.findByRole('radio', { name: 'All the time' });
       expect(screen.queryByRole('radio', { name: 'Virtual file' })).toBeNull();
-      expect(screen.getByText(/work on macOS and Linux only/)).toBeInTheDocument();
+      expect(screen.getByText(/work only on macOS and Linux/)).toBeInTheDocument();
     } finally {
       where.platform = 'macos';
     }

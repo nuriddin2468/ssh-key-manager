@@ -293,6 +293,7 @@ function FileRow({
   const git = report?.git?.state;
   const missing = report ? missingNames(report) : [];
   const Icon = look?.icon;
+  const explained = state && needsAction(state) ? levelStateText(t, state, level) : null;
   return (
     <li className="flex items-center gap-2.5 rounded-xl border border-ink/[0.07] bg-ink/[0.025] px-3 py-2">
       <span
@@ -332,9 +333,9 @@ function FileRow({
             <Badge tone="info">{t('envs.center.exampleBadge', { count: missing.length })}</Badge>
           ) : null}
         </span>
-        {state && needsAction(state) ? (
+        {state && explained ? (
           <span className="text-[12px] leading-[17px] text-muted" title={stateDetail(state)}>
-            {levelStateText(t, state, level)}
+            {explained}
           </span>
         ) : null}
         {missing.length > 0 && report?.example ? (

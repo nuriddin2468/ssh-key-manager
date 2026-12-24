@@ -293,6 +293,7 @@ function FileReportRow({ report, onCompare, onIgnore }: FileReportRowProps) {
       },
     },
   );
+  const explained = report.state.type === 'inSync' ? null : stateText(t, report.state);
   return (
     <li
       className={cn(
@@ -316,11 +317,11 @@ function FileReportRow({ report, onCompare, onIgnore }: FileReportRowProps) {
             {stateLabel(t, report.state)}
           </span>
         </div>
-        {report.state.type === 'inSync' ? null : (
+        {explained ? (
           <p className="text-[12.5px] text-muted" title={stateDetail(report.state)}>
-            {stateText(t, report.state)}
+            {explained}
           </p>
-        )}
+        ) : null}
         <p
           className="selectable truncate font-mono text-[11.5px] text-subtle"
           title={report.location ?? bindingPath(report.file)}

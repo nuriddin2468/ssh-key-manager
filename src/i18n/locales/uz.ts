@@ -55,22 +55,19 @@ const uz = {
     removeNamed: '{{name}}ni {{project}} loyihasidan olib tashlash',
     removeGoneTitle: '{{name}} {{project}} loyihasidan olib tashlansinmi?',
     removeGoneText:
-      'U bu kompyuterda topilmadi, lekin boshqa qurilmalaringizda boʻlishi mumkin. U barcha qurilmalaringizdagi {{project}} loyihasidan olib tashlanadi; darhol bekor qilish mumkin.',
+      'U bu kompyuterda yoʻq, boshqasida boʻlishi mumkin. {{project}} loyihasidan barcha qurilmalaringizda olib tashlanadi; darhol bekor qilish mumkin.',
     removeGoneConfirm: 'Olib tashlash',
     removeGoneCancel: 'Qoldirish',
     welcomeTitle: 'Kalit yoki serverdan boshlang',
     welcomeText:
-      'SSH kalit yarating yoki ulanadigan serveringizni qoʻshing. Ular bir nechta boʻlganda, loyihalar ularni birlashtiradi.',
+      'SSH kalit yarating yoki server qoʻshing. Keyin ularni loyihalarga birlashtirish mumkin.',
     generateKey: 'Kalit yaratish',
     addHost: 'Server qoʻshish',
     personal: 'Shaxsiy',
-    personalText:
-      'Hech qaysi loyihaga kirmagan hamma narsa. Faqat qurilmalaringizda turadi va hech kimga ulashilmaydi.',
+    personalText: 'Hech qaysi loyihaga kirmagan hamma narsa. Hech kimga ulashilmaydi.',
     personalEmptyTitle: 'Hammasi loyihalarda',
-    personalEmptyText:
-      'Hech qaysi loyihaga kirmagan serverlar, kalitlar, loginlar va muhitlar shu yerda koʻrinadi.',
-    noVault:
-      'Loyihalar parollar omborida saqlanadi va u bilan birga boshqa qurilmalaringizga sinxronlanadi. Boshlash uchun ombor yarating.',
+    personalEmptyText: 'Hech qaysi loyihaga kirmagan narsalar shu yerda koʻrinadi.',
+    noVault: 'Loyihalar parollar omborida saqlanadi. Boshlash uchun uni yarating.',
     createVault: 'Ombor yaratish',
     newProject: 'Yangi loyiha',
     newProjectEllipsis: 'Yangi loyiha…',
@@ -79,7 +76,7 @@ const uz = {
     delete: 'Loyihani oʻchirish…',
     deleteTitle: '{{name}} oʻchirilsinmi?',
     deleteText:
-      'Loyiha barcha qurilmalaringizdan yoʻqoladi. Uning serverlari, kalitlari, loginlari, muhitlari va papkalari joyida qoladi.',
+      'U barcha qurilmalaringizdan yoʻqoladi. Ichidagilar qoladi: serverlar, kalitlar, loginlar, muhitlar va papkalar.',
     deleteConfirm: 'Loyihani oʻchirish',
     deleteCancel: 'Qoldirish',
     deleted: '{{name}} oʻchirildi',
@@ -92,12 +89,11 @@ const uz = {
       lockedUnknown: 'Ombor qulflangan. Loyihalaringizni koʻrish uchun uni oching.',
       lookTitle: 'Mavjud loyihalaringizni toping',
       lookText:
-        'Ilova muhitlar, kod papkalari, ~/.ssh/config va omborni koʻrib chiqishi mumkin. Taklifni qabul qilmaguningizcha hech narsa oʻzgarmaydi.',
+        'Muhitlar, kod papkalari, ~/.ssh/config va omborni koʻrib, loyihalar taklif qiladi.',
       look: 'Loyihalarni qidirish',
       reviewSuggestions_one: '{{count}} ta taklif qilingan loyihani koʻrib chiqish',
       reviewSuggestions_other: '{{count}} ta taklif qilingan loyihani koʻrib chiqish',
-      locked:
-        'Ombor qulflangan. Loginlar, muhitlar va ularning muammolari ombor ochilgach koʻrinadi.',
+      locked: 'Loginlar, muhitlar va muammolarini koʻrish uchun omborni oching.',
       suggestTitle_one: '{{count}} ta taklif qilingan loyiha',
       suggestTitle_other: '{{count}} ta taklif qilingan loyiha',
       review: 'Koʻrib chiqish',
@@ -105,7 +101,7 @@ const uz = {
       noIssues: 'Muammolar topilmadi',
       introTitle: 'Ishlaringizni loyihalarga ajrating',
       introText:
-        'Loyiha bitta ishning serverlari, kalitlari, loginlari, muhitlari va papkalarini birlashtiradi: ulanish, ishga tushirish va nusxa olish bitta sahifada. Qolgan hammasi «Shaxsiy»da qoladi.',
+        'Bitta ishning serverlari, kalitlari, loginlari, muhitlari va papkalari bitta sahifada.',
       open: 'Ochish: {{name}}',
       empty: 'Hozircha hech narsa qoʻshilmagan',
       noProblems: 'Muammo yoʻq',
@@ -116,7 +112,7 @@ const uz = {
     },
     emptyTitle: '{{name}} hozircha boʻsh',
     emptyText:
-      'Bu loyiha ishlatadigan serverlar, kalitlar, loginlar, muhitlar va papkalarni qoʻshing. Ular joyida qoladi — loyiha ularni faqat birlashtiradi.',
+      'Serverlar, kalitlar, loginlar, muhitlar va papkalarni qoʻshing. Ular joyida qoladi.',
     add: 'Qoʻshish',
     addHosts: 'Serverlar…',
     addKeys: 'Kalitlar…',
@@ -140,8 +136,7 @@ const uz = {
     hostsFileReviewHint: 'Avval oʻzgarishni koʻrib chiqish uchun koʻrsatadi',
     hostsFileSeveralNote:
       '{{names}} uchun bir nechta yozuv yoqiladi; fayldagi birinchisi ishlaydi.',
-    hostsFileMissingNote:
-      'Bu nomlar hosts faylida yoʻq, shuning uchun ular uchun hech narsa qoʻshilmaydi: {{names}}.',
+    hostsFileMissingNote: 'Hosts faylida yoʻq, shuning uchun qoʻshilmadi: {{names}}.',
     newHost: 'Yangi server…',
     newKey: 'Kalit yaratish…',
     newLogin: 'Yangi login…',
@@ -151,8 +146,7 @@ const uz = {
     openIn: '«{{section}}» boʻlimida ochish: {{name}}',
     backTo: 'Orqaga: {{name}}',
     addTitle: '{{name}} loyihasiga qoʻshish',
-    addDescription:
-      'Kutubxonadan tanlang. Hammasi joyida qoladi va bir nechta loyihada boʻlishi mumkin.',
+    addDescription: 'Hammasi joyida qoladi va bir nechta loyihada boʻlishi mumkin.',
     addKinds: 'Nima qoʻshiladi',
     addSearch: 'Filtr',
     addNothing: 'Bu turdagi hamma narsa allaqachon loyihada.',
@@ -183,20 +177,17 @@ const uz = {
     unlockToChange: 'Loyihalar omborda saqlanadi. Ularni oʻzgartirish uchun omborni oching.',
     unlockToJoin: '{{name}} saqlandi. Uni {{project}} qoʻshish uchun omborni oching.',
     attach: {
-      joinFullSome:
-        'Loyihalardan biri toʻlgan: loyihada har bir turdan 1000 tagacha narsa boʻladi.',
+      joinFullSome: 'Loyihalardan biri toʻlgan: har bir turdan 1000 tagacha.',
       joinGone: 'Loyiha shu orada oʻchirildi.',
-      joinFull: '{{project}} loyihasi toʻlgan: loyihada har bir turdan 1000 tagacha narsa boʻladi.',
+      joinFull: '{{project}} loyihasi toʻlgan: har bir turdan 1000 tagacha.',
       importJoined_one: 'Omborda allaqachon bor {{count}} ta yozuv {{projects}} qoʻshildi',
       importJoined_other: 'Omborda allaqachon bor {{count}} ta yozuv {{projects}} qoʻshildi',
       and: 'va',
       label: 'Loyiha',
       notJoined: '{{name}} saqlandi, lekin {{projects}} qoʻshilmadi',
-      keyToo: '{{key}} kaliti ham {{project}} loyihasiga qoʻshiladi: bu serverga u bilan kirasiz.',
-      jumpToo:
-        '{{jump}} oraliq serveri ham {{project}} loyihasiga qoʻshiladi: bu serverga u orqali ulaniladi.',
-      needsToo:
-        '{{what}} ham {{project}} loyihasiga qoʻshiladi: ularsiz bu serverga ulanib boʻlmaydi.',
+      keyToo: '{{project}} loyihasiga {{key}} kaliti ham qoʻshiladi: bu yerga u bilan kirasiz.',
+      jumpToo: '{{project}} loyihasiga {{jump}} ham qoʻshiladi: bu serverga u orqali ulaniladi.',
+      needsToo: '{{project}} loyihasiga {{what}} ham qoʻshiladi: ularsiz ulanib boʻlmaydi.',
       key: '{{name}} kaliti',
       keyStart: '{{name}} kaliti',
       jump: '{{name}} oraliq serveri',
@@ -233,7 +224,7 @@ const uz = {
       importIntoPersonal: '«Shaxsiy»ga.',
       importGone: '{{project}} loyihasi endi yoʻq. Boshqasini tanlang.',
       importFull:
-        '{{project}} loyihasida bu loginlarga joy yoʻq: loyihada 1000 tagacha login boʻladi. Boshqa loyihani yoki «Shaxsiy»ni tanlang.',
+        '{{project}} loyihasida bu loginlarga joy yoʻq: 1000 tagacha. Boshqa loyihani yoki «Shaxsiy»ni tanlang.',
     },
     lockedTitle: 'Ombor qulflangan',
     lockedText: 'Loyihaning loginlari va muhitlarini koʻrish uchun omborni oching.',
@@ -280,7 +271,7 @@ const uz = {
       more: '{{name}} papkasi',
       title: '{{part}} uchun papka',
       titleProject: '{{project}} muhitlari papkasi',
-      text: '{{part}} ning barcha bosqichlari, mahalliy va masofaviy, terminalni shu yerda ochadi. Boshqa qurilmalaringizga loyiha bilan birga oʻtadi.',
+      text: '{{part}} ning barcha bosqichlari terminalni shu yerda ochadi, boshqa qurilmalaringizda ham.',
       legend: 'Papka',
       automatic: 'Avtomatik',
       automaticFile: '{{path}}, .env fayli shu yerda',
@@ -332,12 +323,10 @@ const uz = {
     form: {
       newTitle: 'Yangi loyiha',
       editTitle: 'Nomini yoki rangini oʻzgartirish',
-      description:
-        'Loyiha bitta ishning serverlari, kalitlari, loginlari, muhitlari va papkalarini birlashtiradi.',
+      description: 'Bitta ishning serverlari, kalitlari, loginlari, muhitlari va papkalari.',
       name: 'Nomi',
       namePlaceholder: 'masalan, Doʻkon',
-      nameHint:
-        'Uning loginlari omborda project/<nom> tegini oladi, shuning uchun u KeePassXC da ham koʻrinadi.',
+      nameHint: 'KeePassXC da uning loginlari project/<nom> tegini oladi.',
       color: 'Rang',
       nameEmpty: 'Loyihaga nom bering.',
       nameLong: 'Koʻpi bilan 64 ta belgi.',
@@ -350,8 +339,7 @@ const uz = {
     },
     suggest: {
       title: 'Taklif qilingan loyihalar',
-      intro:
-        'Muhitlaringiz, kod papkalaringiz, ~/.ssh/config va ombordan topildi. Taklifni qabul qilmaguningizcha hech narsa oʻzgarmaydi.',
+      intro: 'Taklifni qabul qilmaguningizcha hech narsa oʻzgarmaydi.',
       lookIn: 'Boshqa papkadan qidirish…',
       whyLabel: 'Nega',
       why: {
@@ -376,8 +364,7 @@ const uz = {
       showDismissed: 'Yashirilgan takliflarni koʻrsatish',
       restored: 'Yashirilgan takliflar qaytdi',
       emptyTitle: 'Hozircha takliflar yoʻq',
-      emptyText:
-        'Serverlar, muhitlar yoki kod papkalari bir-biriga bogʻliq boʻlsa, shu yerda koʻrinadi.',
+      emptyText: 'Bir-biriga bogʻliq serverlar, muhitlar va kod papkalari shu yerda koʻrinadi.',
       lockedTitle: 'Takliflarni koʻrish uchun qulfni oching',
       lockedText: 'Loyihalar omborda saqlanadi va takliflar qisman undan olinadi.',
     },
@@ -2267,8 +2254,7 @@ const uz = {
   },
   historyHosts: {
     askTitle: 'Buyruqlar tarixidan serverlarni topaylikmi?',
-    askText:
-      'SSH Key Manager buyruqlar tarixidan ssh, scp, sftp yoki mosh orqali ulanadigan serverlaringizni topib, ularni qoʻshishni taklif qilishi mumkin. Bu faqat shu kompyuterda bajariladi va buyruqlaringizdan faqat serverlar olinadi.',
+    askText: 'Undan faqat serverlar olinadi va hammasi shu kompyuterda qoladi.',
     find: 'Serverlarni topish',
     decline: 'Kerak emas',
     declined: 'Buni keyinroq Sozlamalarda yoqishingiz mumkin.',
@@ -2294,9 +2280,9 @@ const uz = {
     noneFound: 'Buyruqlar tarixida yangi serverlar yoʻq.',
     secretsTitle: 'Buyruqlar tarixida parollar bor',
     secretsText_one:
-      '{{files}} dagi {{count}} ta buyruqda parol bor. U bu yerda koʻrsatilmaydi va saqlanmaydi. Oʻsha qatorni oʻchiring va parolni almashtiring.',
+      '{{files}} dagi {{count}} ta buyruqda parol bor. Oʻsha qatorni oʻchiring va parolni almashtiring.',
     secretsText_other:
-      '{{files}} dagi {{count}} ta buyruqda parol bor. Ular bu yerda koʻrsatilmaydi va saqlanmaydi. Oʻsha qatorlarni oʻchiring va parollarni almashtiring.',
+      '{{files}} dagi {{count}} ta buyruqda parol bor. Oʻsha qatorlarni oʻchiring va parollarni almashtiring.',
     addDescription:
       'Buyruqlar tarixida topildi. Maʼlumotlarni tekshiring va uni ~/.ssh/config ga qoʻshing.',
     settingsTitle: 'Buyruqlar tarixi',
@@ -4341,7 +4327,7 @@ const uz = {
     newEnv: 'Yangi muhit',
     emptyTitle: '.env fayllaringizni omborda saqlang',
     emptyText:
-      'dev, staging va prod oʻzgaruvchilari parollaringiz bilan birga shifrlanadi. .env faylini import qiling yoki oʻzgaruvchilarni oʻzingiz qoʻshing.',
+      'dev, staging va prod oʻzgaruvchilari, parollar bilan birga shifrlangan. .env faylini import qiling yoki oʻzingiz qoʻshing.',
     noMatches: 'Hech narsa topilmadi.',
     listLabel: 'Loyihalar va muhitlar',
     trash: 'Savat',
@@ -4363,8 +4349,7 @@ const uz = {
     importInto: '.env faylidan import qilish…',
     send: 'Yaqindagi kompyuterga yuborish…',
     moveToTrash: 'Savatga tashlash',
-    trashNote:
-      'Bu muhit savatda. Uni oʻzgartirish, ishga tushirish yoki eksport qilish uchun avval tiklang.',
+    trashNote: 'Muhit savatda. Undan foydalanish uchun tiklang.',
     run: 'Terminalda ishga tushirish',
     runIn: 'Shellda ishga tushirish',
     exportEnv: 'Eksport…',
@@ -4382,7 +4367,7 @@ const uz = {
     removeVarText: 'Oʻzgaruvchi qiymati bilan birga {{env}}dan olib tashlanadi.',
     removeVar: 'Olib tashlash',
     deleteTitle: '{{name}} butunlay oʻchirilsinmi?',
-    deleteText: 'Uning oʻzgaruvchilari va qiymatlari butunlay yoʻqoladi. Buni qaytarib boʻlmaydi.',
+    deleteText: 'Oʻzgaruvchilari va qiymatlari yoʻqoladi. Buni qaytarib boʻlmaydi.',
     copied: '{{name}} nusxalandi',
     secretHint: 'Maxfiy: omborda parol kabi himoyalangan',
     secret: 'Maxfiy',
@@ -4435,8 +4420,7 @@ const uz = {
       project: 'Loyiha',
       part: 'Qism',
       partPlaceholder: 'backend',
-      partHint:
-        'Ixtiyoriy. Loyihada bittadan ortiq qism boʻlsagina koʻrinadi, masalan backend va frontend.',
+      partHint: 'Ixtiyoriy. Bir nechta qismli loyihalar uchun, masalan backend va frontend.',
       partsIn: '{{project}}:',
       folder: 'Papka',
       folderHint: '{{part}} ning barcha bosqichlari terminalni shu yerda ochadi.',
@@ -4492,8 +4476,7 @@ const uz = {
       into: 'Muhit',
       intoHint: 'Unda allaqachon bor oʻzgaruvchi fayldagi qiymatni oladi.',
       plaintextTitle: 'Fayl joyida qoladi',
-      plaintext:
-        'Ilova uni faqat oʻqiydi. Oʻzgaruvchilar omborga tushgach, faylni oʻchirib tashlagan maʼqul: undagi qiymatlar ochiq matnda turadi.',
+      plaintext: 'Undagi qiymatlar ochiq matnda. Importdan keyin faylni oʻchirgan maʼqul.',
       submit_one: '{{count}} ta oʻzgaruvchini import qilish',
       submit_other: '{{count}} ta oʻzgaruvchini import qilish',
       choose: 'Faylni tanlash…',
@@ -4519,21 +4502,20 @@ const uz = {
         tooMany:
           '{{line}}-qator va undan keyingilari: muhitda koʻpi bilan 1000 ta oʻzgaruvchi boʻladi.',
         reference:
-          '{{line}}-qator: {{name}} ombor yozuviga havola qiladi, buni faqat omborning oʻzi belgilaydi.',
+          '{{line}}-qator: {{name}} ombor yozuviga havola qiladi, faylda buni belgilab boʻlmaydi.',
       },
     },
     export: {
       done_one: '{{count}} ta oʻzgaruvchi {{file}} fayliga saqlandi',
       done_other: '{{count}} ta oʻzgaruvchi {{file}} fayliga saqlandi',
       dockerLineBreak:
-        'Docker muhit fayli qator koʻchirilgan qiymatni saqlay olmaydi. Boshqa format tanlang.',
-      badTarget:
-        'Boshqa joy tanlang: eksport hech qachon ~/.ssh ga yoki ombor fayllari ustiga yozilmaydi.',
+        'Docker fayli qator koʻchirilgan qiymatni saqlamaydi. Boshqa format tanlang.',
+      badTarget: 'Boshqa joy tanlang: ~/.ssh ham, ombor fayllari ham emas.',
       title: '{{name}}ni eksport qilish',
       description: 'Oʻzgaruvchilarni kerakli dastur uchun faylga yozing.',
       gitTitle: 'Fayl Git ga tushib qolishi mumkin',
       gitText:
-        '{{file}} uni eʼtiborsiz qoldirmaydigan {{repository}} Git repozitoriysida boʻladi. Bitta «git add» — va maxfiy maʼlumotlar tarixga tushadi. Faylni .gitignore ga qoʻshing yoki boshqa joyga saqlang.',
+        '{{repository}}da Git {{file}}ni eʼtiborsiz qoldirmaydi: maxfiy qiymatlar commitga tushishi mumkin. Uni .gitignore ga qoʻshing yoki boshqa joyga saqlang.',
       format: 'Format',
       formats: {
         dotenv: '.env fayli',
@@ -4553,7 +4535,7 @@ const uz = {
       },
       plaintextTitle: 'Qiymatlar ochiq matnda saqlanadi',
       plaintext:
-        'Faylni oʻqiy oladigan har kim undagi barcha maxfiy maʼlumotlarni koʻradi. Uni umumiy va sinxronlanadigan papkalarga qoʻymang, ishingiz tugagach oʻchirib tashlang.',
+        'Faylni oʻqigan har kim maxfiy qiymatlarni koʻradi. Uni umumiy va sinxronlanadigan papkalarga qoʻymang, ishingiz tugagach oʻchiring.',
       elsewhere: 'Boshqa joy tanlash',
       anyway: 'Baribir saqlash',
       submit: 'Saqlash…',
@@ -4575,9 +4557,9 @@ const uz = {
     kind: {
       local: 'Mahalliy',
       remote: 'Masofaviy',
-      localHint: 'Kompyuteringizda. Uni .env fayllarga yozish mumkin.',
+      localHint: 'Kompyuteringizda. .env fayllarga yozish mumkin.',
       remoteHint:
-        'Server, staging yoki production. «Terminalda ishga tushirish» orqali ishlatiladi; fayl faqat ombor ochiqligida.',
+        'Server, staging yoki production. Terminalda ishga tushadi; fayl faqat ombor ochiqligida.',
       makeLocal: 'Mahalliy qilish',
       makeRemote: 'Masofaviy qilish',
       nowLocal: '{{name}} endi mahalliy',
@@ -4585,7 +4567,7 @@ const uz = {
       stopFilesFirst: 'Avval uning fayllarini faqat ombor ochiqligida saqlang',
       prodTitle: '{{name}} mahalliy qilinsinmi?',
       prodText:
-        '{{name}} productionga oʻxshaydi. Mahalliy muhitni shu kompyuterdagi .env fayllarga qiymatlari bilan yozish mumkin. Kerak boʻlmasa, production qiymatlarini bu diskda saqlamang.',
+        '{{name}} productionga oʻxshaydi. Mahalliy muhitni shu diskdagi .env fayllarga qiymatlari bilan yozish mumkin.',
     },
     views: {
       label: 'Koʻrsatish',
@@ -4608,17 +4590,15 @@ const uz = {
       statusFailed: 'Fayllarni tekshirib boʻlmadi',
       errors: {
         undoChanged:
-          '{{env}} shundan beri yana oʻzgardi, shuning uchun bu tahrirni bekor qilib boʻlmaydi. Qiymatlarni muhitda oʻzgartiring.',
-        undoGone:
-          'Bu tahrirni endi bekor qilib boʻlmaydi: uning avvalgi versiyasi muhit tarixida qolmagan.',
+          '{{env}} shundan beri oʻzgardi, tahrirni bekor qilib boʻlmaydi. Qiymatlarni muhitda oʻzgartiring.',
+        undoGone: 'Bu tahrirni bekor qilib boʻlmaydi: avvalgi versiyasi tarixda qolmagan.',
         notDeleted:
-          '{{file}}da omborda yoʻq qiymatlar bor, shuning uchun u oʻchirilmadi. Oʻchirmasdan yozishni toʻxtating yoki avval solishtiring.',
+          '{{file}}da omborda yoʻq qiymatlar bor, shuning uchun u oʻchirilmadi. Avval solishtiring yoki faylni oʻchirmang.',
         fileBack:
-          '{{file}} yana paydo boʻldi. Qaysi qiymatlarni qoldirishni tanlash uchun uni ombor bilan solishtiring.',
-        template:
-          'Bu commit qilinadigan shablon, masalan .env.example. Ilova qiymatlarni yozadigan faylni tanlang.',
+          '{{file}} yana paydo boʻldi. Uni ombor bilan solishtirib, nimani qoldirishni tanlang.',
+        template: 'Bu commit qilinadigan shablon. Qiymatlar yoziladigan faylni tanlang.',
         notEnvName: '.env fayl nomini ishlating, masalan .env yoki apps/web/.env.local.',
-        link: 'Bu fayl ramziy havola, ilova esa hech qachon havola orqali yozmaydi. Boshqa fayl tanlang.',
+        link: 'Bu ramziy havola, ilova ular orqali yozmaydi. Boshqa fayl tanlang.',
         notAFile: 'Bu fayl emas, papka, kanal yoki qurilma.',
         outside:
           'Yoʻldagi havola loyiha papkasidan tashqariga olib boradi. Uning ichidagi faylni tanlang.',
@@ -4629,15 +4609,14 @@ const uz = {
       risk: {
         title: '{{file}} yozilishidan oldin',
         description: 'Uning qiymatlari u yerda diskda ochiq matnda boʻladi.',
-        gitUntracked:
-          'Git {{repository}}da bu faylni eʼtiborsiz qoldirmaydi. Papkani commit qilish uning qiymatlarini ham olib ketadi.',
+        gitUntracked: '{{repository}}da papka commit qilinsa, qiymatlar ham commitga tushadi.',
         gitTracked:
-          'Bu fayl {{repository}}da Gitga commit qilingan. Unga yozilgan qiymatlar, git rm --cached bilan olib tashlanmasa, keyingi commitga tushadi.',
-        cloud: '{{service}} bu papkani qiymatlari bilan birga oʻz serverlariga koʻchiradi.',
-        cloudOther: 'Bulut xizmati bu papkani qiymatlari bilan birga oʻz serverlariga koʻchiradi.',
+          'Fayl uchun git rm --cached bajarilmasa, qiymatlar {{repository}}dagi keyingi commitga tushadi.',
+        cloud: '{{service}} bu papkani qiymatlari bilan bulutga yuklaydi.',
+        cloudOther: 'Bulut xizmati bu papkani qiymatlari bilan yuklaydi.',
         gitUnknownTitle: 'Gitni hozircha tekshirib boʻlmaydi',
         gitUnknown:
-          'Bu papka kompyuterda yoʻq, shuning uchun ilova Git faylni eʼtiborsiz qoldirishini tekshira olmaydi. U yerda commit qilishdan oldin Git uni eʼtiborsiz qoldirishiga ishonch hosil qiling.',
+          'Papka bu kompyuterda yoʻq. Commit qilishdan oldin Git faylni eʼtiborsiz qoldirishiga ishonch hosil qiling.',
         notYet: 'Uning papkasi hali yoʻq — papka paydo boʻlgach, fayl yoziladi.',
         ignoreAndWrite: '.gitignore ga qoʻshib yozish',
         writeAnyway: 'Baribir yozish',
@@ -4645,7 +4624,7 @@ const uz = {
       },
       add: 'Fayl qoʻshish…',
       remoteNote:
-        'Masofaviy muhitlar «Terminalda ishga tushirish» orqali ishlatiladi. Dasturga fayl kerak boʻlsa, faqat ombor ochiqligida diskda boʻladigan fayl qoʻshing.',
+        'Masofaviy muhitlar terminalda ishga tushadi. Dasturga fayl kerak boʻlsa, u faqat ombor ochiqligida diskda boʻladi.',
       level: {
         legend: 'Fayl qanday saqlanadi',
         always: 'Doim',
@@ -4653,34 +4632,30 @@ const uz = {
         alwaysRemoteHint: 'Masofaviy muhit uchun emas: avval uni mahalliy qiling.',
         whileUnlocked: 'Faqat ombor ochiqligida',
         whileUnlockedHint:
-          'Ombor qulflanganda yoki ilova yopilganda oʻchiriladi. Zaxira nusxalar va bulutli sinxronlash imkon boʻlgan joyda uni oʻtkazib yuboradi.',
+          'Ombor qulflanganda yoki ilova yopilganda oʻchiriladi. Zaxira nusxalar va bulutlar imkon qadar uni oʻtkazib yuboradi.',
         badge: 'Ombor ochiqligida',
         remoteTitle: '{{name}} — masofaviy muhit',
         remoteText:
-          'Uning qiymatlari (koʻpincha staging yoki production) ombor ochiq turganda shu diskda boʻladi. Faylni faqat bu yerdagi dasturga kerak boʻlsa qoʻshing.',
+          'Uning qiymatlari, koʻpincha staging yoki production, ombor ochiq turganda shu diskda boʻladi.',
         virtual: 'Virtual fayl',
         virtualHint:
-          'Qiymatlar diskka tushmaydi: ilova ishlab turganda ularni faylni oʻqigan har bir dasturga beradi. Faqat oʻqish uchun.',
+          'Qiymatlar diskka tushmaydi: dasturlar ularni ishlab turgan ilovadan oladi. Faqat oʻqish uchun.',
         nowVirtualKeepRunning: '{{file}} endi virtual fayl. «Oyna yopilganda ham ishlash» yoqildi.',
         virtualWindows:
-          'Diskda hech narsa saqlamaydigan virtual fayllar faqat macOS va Linuxda ishlaydi: Windows faylni bunday bera olmaydi.',
+          'Diskda hech narsa saqlamaydigan virtual fayllar faqat macOS va Linuxda ishlaydi.',
         virtualTitle: 'Ilova ishlab turganda mavjud',
-        virtualKeepMac:
-          'Oyna yopilganda ilova menyu satrida qoladi, shuning uchun dasturlar faylni oʻqiy oladi.',
-        virtualKeepLinux:
-          'Oyna yopilganda ilova trayda qoladi, shuning uchun dasturlar faylni oʻqiy oladi.',
-        virtualTurnOnMac:
-          'Qoʻshilganda «Oyna yopilganda ham ishlash» yoqiladi: ilova menyu satrida qoladi va dasturlar faylni oʻqiy oladi.',
-        virtualTurnOnLinux:
-          'Qoʻshilganda «Oyna yopilganda ham ishlash» yoqiladi: ilova trayda qoladi va dasturlar faylni oʻqiy oladi.',
+        virtualKeepMac: 'Oyna yopilganda ilova menyu satrida qoladi, fayl ham ochiq turadi.',
+        virtualKeepLinux: 'Oyna yopilganda ilova trayda qoladi, fayl ham ochiq turadi.',
+        virtualTurnOnMac: 'Bu «Oyna yopilganda ham ishlash»ni yoqadi: ilova menyu satrida qoladi.',
+        virtualTurnOnLinux: 'Bu «Oyna yopilganda ham ishlash»ni yoqadi: ilova trayda qoladi.',
         virtualNoTray:
-          'Ish stolida tray yoʻq: oyna yopilganda ilova ham yopiladi va ilovani qayta ochmaguningizcha fayl boʻlmaydi.',
+          'Bu yerda tray yoʻq: oyna yopilsa, ilova ham yopiladi va uni qayta ochguningizcha fayl boʻlmaydi.',
         virtualReadOnly: 'Ikki dastur uni aynan bir vaqtda oʻqisa, biri boʻsh fayl oladi.',
         badgeVirtual: 'Virtual',
         makeVirtual: 'Virtual qilish',
         nowVirtual: '{{file}} endi virtual: ilova ishlab turganda uni beradi',
         remoteTextVirtual:
-          'Uning qiymatlari (koʻpincha staging yoki production) ombor ochiq turganda faylni oʻqigan bu yerdagi har qanday dasturga beriladi. Faylni faqat bu yerdagi dasturga kerak boʻlsa qoʻshing.',
+          'Ombor ochiq turganda bu yerdagi har qanday dastur uning qiymatlarini, koʻpincha staging yoki production, oʻqiy oladi.',
         makeWhileUnlocked: 'Faqat ombor ochiqligida saqlash',
         makeAlways: 'Doim saqlash',
         nowWhileUnlocked: '{{file}} endi faqat ombor ochiqligida diskda boʻladi',
@@ -4688,12 +4663,12 @@ const uz = {
         left_one: '.env fayl diskda qoldi',
         left_other: '{{count}} ta .env fayl diskda qoldi',
         leftText_one:
-          '{{files}} faylida ombor qabul qila olmagan oʻzgarishlar bor, shuning uchun u oʻchirilmadi. Buni hal qilish uchun omborni oching.',
+          '{{files}}da omborda yoʻq oʻzgarishlar bor. Buni hal qilish uchun omborni oching.',
         leftText_other:
-          '{{files}} fayllarida ombor qabul qila olmagan oʻzgarishlar bor, shuning uchun ular oʻchirilmadi. Buni hal qilish uchun omborni oching.',
+          '{{files}}da omborda yoʻq oʻzgarishlar bor. Buni hal qilish uchun omborni oching.',
       },
       emptyText:
-        'Bu muhitni uning loyihalaridan birining papkasidagi .env faylga yozing. Faylda qilgan tahrirlaringiz omborga qaytadi.',
+        'Muhitni loyiha papkasidagi .env faylga yozing. Fayldagi tahrirlar omborga qaytadi.',
       listLabel: '{{env}} yoziladigan fayllar',
       state: {
         inSync: 'Mos',
@@ -4725,38 +4700,30 @@ const uz = {
         inSync: 'Faylda omborda nima boʻlsa, shu bor.',
         fileChanged: 'Fayl oʻzgardi. Uning qiymatlari omborga saqlanmoqda.',
         vaultChanged: 'Ombor oʻzgardi. Fayl qayta yozilmoqda.',
-        conflict:
-          'Oxirgi moslashtirishdan beri fayl ham, ombor ham oʻzgardi. Bir tomonni tanlamaguningizcha hech narsa oʻzgarmaydi.',
+        conflict: 'Nimani qoldirishni tanlang: faylnimi yoki ombornimi.',
         conflictVirtual:
-          'Virtual fayl oʻrniga oddiy fayl saqlandi, ombor ham oʻzgardi. Bir tomonni tanlamaguningizcha bu fayl diskda qoladi; keyin virtual fayl qaytadi.',
-        missing: 'Fayl oʻchirildi. Siz soʻramaguningizcha u qayta yozilmaydi.',
-        folderMissing:
-          'Bu papka kompyuterda yoʻq. Hech narsa yaratilmaydi: papka paydo boʻlgach, fayl yoziladi.',
+          'Dastur uning oʻrniga oddiy fayl saqladi. Nimani qoldirishni tanlang: shu faylnimi yoki ombornimi.',
+        folderMissing: 'Papka paydo boʻlgach, fayl yoziladi.',
         duplicate: 'Shu faylni boshqa muhit yozadi, shuning uchun bu muhit unga tegmaydi.',
         invalid_one:
-          '{{lines}}-qatorni oʻqib boʻlmaydi. Uni faylda tuzating: shungacha hech tomonda hech narsa oʻzgarmaydi, xato oʻzgaruvchilarni oʻchirib yubormaydi.',
+          'Fayldagi {{lines}}-qatorni tuzating. Shungacha faylda ham, omborda ham hech narsa oʻzgarmaydi.',
         invalid_other:
-          '{{lines}}-qatorlarni oʻqib boʻlmaydi. Ularni faylda tuzating: shungacha hech tomonda hech narsa oʻzgarmaydi, xato oʻzgaruvchilarni oʻchirib yubormaydi.',
+          'Fayldagi {{lines}}-qatorlarni tuzating. Shungacha faylda ham, omborda ham hech narsa oʻzgarmaydi.',
         inactive: {
-          remote:
-            'Fayl oʻz holicha qoladi. Uni qayta yozish uchun muhitni mahalliy qiling yoki faylni faqat ombor ochiqligida saqlang.',
-          inTrash: 'Fayl oʻz holicha qoladi. Uni qayta yozish uchun muhitni tiklang.',
-          notInProject:
-            'Fayl oʻz holicha qoladi. Papkani shu muhit bor loyihaga qaytaring yoki faylga yozishni toʻxtating.',
+          remote: 'Muhitni mahalliy qiling yoki faylni faqat ombor ochiqligida saqlang.',
+          inTrash: 'Uni qayta yozish uchun muhitni tiklang.',
+          notInProject: 'Papkani shu muhit loyihasiga qaytaring yoki faylga yozishni toʻxtating.',
           unsupported:
-            'Bu kompyuter virtual fayllarni qoʻllamaydi. Faylni bu yerda ishlatish uchun menyusidan «Doim saqlash» yoki «Faqat ombor ochiqligida saqlash»ni tanlang; bu barcha kompyuterlaringizda amal qiladi.',
+            'Menyusidan «Doim saqlash» yoki «Faqat ombor ochiqligida saqlash»ni tanlang. Bu barcha kompyuterlaringizda amal qiladi.',
         },
         refused: {
-          link: 'Bu ramziy havola, ilova esa hech qachon havola orqali yozmaydi. Uni oddiy fayl bilan almashtiring yoki yozishni toʻxtating.',
-          notAFile: 'Bu fayl emas, papka, kanal yoki qurilma. Unga yozishni toʻxtating.',
-          outside:
-            'Yoʻldagi havola loyiha papkasidan tashqariga olib boradi, shuning uchun ilova unga tegmaydi. Unga yozishni toʻxtating.',
-          protected:
-            'U SSH papkasida yoki ombor fayllaridan biri — ilova u yerga yozmaydi. Unga yozishni toʻxtating.',
-          name: 'Bu bogʻlanish boshqa kompyuter yoki versiyadan kelgan va ilova yozmaydigan faylni nomlaydi. Unga yozishni toʻxtating.',
+          link: 'Uni oddiy fayl bilan almashtiring yoki yozishni toʻxtating.',
+          notAFile: 'Bu papka, kanal yoki qurilma. Unga yozishni toʻxtating.',
+          outside: 'Unga yozishni toʻxtating yoki loyiha papkasi ichidagi faylni tanlang.',
+          protected: 'U SSH papkasida yoki ombor fayli. Unga yozishni toʻxtating.',
+          name: 'U boshqa kompyuterda yoki ilovaning boshqa versiyasida qoʻshilgan. Unga yozishni toʻxtating.',
         },
-        failed:
-          'Fayl va uning papkasini oʻqish va yozish mumkinligini tekshiring, soʻng qayta moslashtiring.',
+        failed: 'Fayl va papkasiga kirish huquqlarini tekshiring, soʻng qayta moslashtiring.',
       },
       compare: 'Solishtirish…',
       compareLabel: '{{file}}ni ombor bilan solishtirish',
@@ -4768,8 +4735,7 @@ const uz = {
       openEnvLabel: '{{env}}ni ochish',
       bind: {
         title: 'Faylga yozish',
-        description:
-          'Ombordagi qiymatlar shu faylga yoziladi, unda qilingan tahrirlar esa omborga qaytadi.',
+        description: 'Ombordagi qiymatlar faylga yoziladi, undagi tahrirlar omborga qaytadi.',
         folder: 'Papka',
         folderHint: '{{project}} loyihasining papkasi.',
         noFolders: '{{project}} loyihasida hali papka yoʻq. Avval unga papka qoʻshing.',
@@ -4783,9 +4749,8 @@ const uz = {
         done: '{{file}} endi yoziladi',
         later: '{{file}} qoʻshildi. Papkasi paydo boʻlgach, u yoziladi.',
         notIgnored:
-          '{{file}} qoʻshildi, lekin .gitignore ni oʻzgartirib boʻlmadi. Commit qilishdan oldin faylni unga oʻzingiz qoʻshing.',
-        differs:
-          '{{file}}da boshqa qiymatlar bor. Qaysilarini qoldirishni tanlash uchun ularni solishtiring.',
+          '{{file}} qoʻshildi, lekin .gitignore oʻzgarmadi. Commitdan oldin uni u yerga oʻzingiz qoʻshing.',
+        differs: '{{file}}da boshqa qiymatlar bor. Ularni solishtirib, nimani qoldirishni tanlang.',
       },
       unbind: {
         title: '{{file}}ga yozish toʻxtatilsinmi?',
@@ -4793,8 +4758,7 @@ const uz = {
         textVirtual: 'Virtual fayl yoʻqoladi: dasturlar u yerda endi fayl topmaydi.',
         delete: 'Faylni ham oʻchirish',
         deleteHint: 'Faqat unda aynan ombordagi qiymatlar boʻlsa, hech narsa yoʻqolmasligi uchun.',
-        keepWhileUnlocked:
-          'Hozir u faqat ombor ochiqligida diskda boʻladi. Qoldirilsa, ombor qulflanganda ham qoladi va ilova uni oʻchirmaydi.',
+        keepWhileUnlocked: 'Oʻchirilmasa, u ombor qulflangandan keyin ham diskda qoladi.',
         confirm: 'Yozishni toʻxtatish',
         done: '{{file}} endi yozilmaydi',
         deleted: '{{file}} oʻchirildi',
@@ -4802,7 +4766,7 @@ const uz = {
       conflict: {
         title: '{{file}} ham, ombor ham oʻzgargan',
         description:
-          'Qiymatlar ombor ichida solishtiriladi, bu yerda faqat nomlar koʻrinadi. Bir tomonni qoldiring — ikkinchisi uning qiymatlarini oladi.',
+          'Faqat nomlar koʻrsatilgan. Siz qoldirgan tomon ikkinchisining qiymatlarini almashtiradi.',
         onlyVault: 'Faqat omborda',
         onlyFile: 'Faqat faylda',
         different: 'Har xil qiymatlar',
@@ -4825,16 +4789,15 @@ const uz = {
     shared: {
       title: '{{name}} qiymatini boshqa muhitlar bilan ulashish',
       description:
-        'Bundan keyin ularda bitta qiymat boʻladi: uni bir marta — istalganida yoki uning faylida — oʻzgartirsangiz, hamma joyda oʻzgaradi.',
+        'Hammasi uchun bitta qiymat: istalgan joyda oʻzgartirsangiz, hamma joyda oʻzgaradi.',
       descriptionShared_one:
-        '{{count}} ta muhitda ishlatiladi. Uni bir marta oʻzgartirsangiz, ularning har birida va fayllarida oʻzgaradi.',
+        '{{count}} ta muhitda ishlatiladi. Oʻzgarish ularning hammasi va fayllariga tegishli.',
       descriptionShared_other:
-        '{{count}} ta muhitda ishlatiladi. Uni bir marta oʻzgartirsangiz, ularning har birida va fayllarida oʻzgaradi.',
+        '{{count}} ta muhitda ishlatiladi. Oʻzgarish ularning hammasi va fayllariga tegishli.',
       listLabel: 'Muhitlar',
       noOthers: 'Ulashish uchun boshqa muhit yoʻq.',
       uses: 'Allaqachon ishlatadi',
-      replaceNote:
-        '{{name}} bor muhit oʻz qiymati oʻrniga umumiy qiymatni ishlatadi; avvalgi qiymati uning tarixida qoladi.',
+      replaceNote: 'Muhitda {{name}} allaqachon boʻlsa, oʻz qiymati tarixga oʻtadi.',
       own: 'Bu yerda oʻz qiymati',
       share: 'Ulashish',
       done_one: '{{name}} yana {{count}} ta muhit bilan ulashildi',
@@ -4842,14 +4805,14 @@ const uz = {
       ownDone: 'Endi {{name}} bu yerda oʻz qiymatiga ega',
       badge_one: 'Umumiy qiymat, {{count}} ta muhitda ishlatiladi',
       badge_other: 'Umumiy qiymat, {{count}} ta muhitda ishlatiladi',
-      gone: 'U bu yerda ishlatib boʻlmaydigan ombor yozuviga havola qiladi (oʻchirilgan yoki umumiy qiymat emas): oʻz qiymatini bering, shunda fayllari yana yoziladi',
+      gone: 'Ombor yozuvi oʻchirilgan yoki umumiy qiymat emas. Oʻz qiymatini bering, shunda fayllar yana yoziladi',
       shareLabel: '{{name}} qiymatini boshqa muhitlar bilan ulashish',
-      editHint: 'Umumiy qiymat: uni oʻzgartirish uni ishlatadigan barcha muhitlarda oʻzgartiradi.',
+      editHint: 'Umumiy qiymat: oʻzgarish uni ishlatadigan barcha muhitlarga tegishli.',
     },
     agents: {
       title: '.env fayllarni AI vositalaridan yashirish',
       description:
-        '{{folder}} ichida. Har bir vosita oʻzining istisno faylini oʻqiydi. Ilova bu yerda yozadigan har bir fayl uchun qator qoʻshadi va boshqa hech narsani oʻzgartirmaydi.',
+        '{{folder}} ichida. Vositalarning istisno fayllariga har bir .env fayl uchun qator qoʻshadi.',
       listLabel: 'AI vositalari va ularning istisno fayllari',
       later: 'Bu papkaga keyin qoʻshadigan fayllaringiz ham shunday qatorlarni oladi.',
       otherTools_one: 'Yana {{count}} ta vosita',
@@ -4899,29 +4862,28 @@ const uz = {
       nothing: 'Bu filtrga mos fayl yoʻq.',
       emptyTitle: 'Hali fayl yoʻq',
       emptyText:
-        'Mahalliy muhitni uning sahifasidan .env faylga yozing yoki loyiha papkasida topilgan faylni boshqaruvga oling.',
+        'Mahalliy muhitni .env faylga yozing yoki loyiha papkasida topilgan faylni qoʻshing.',
       openEnvs: 'Muhitlarni ochish',
       noUnmanaged: 'Loyiha papkalarida boshqa .env fayl yoʻq.',
       truncated: 'Baʼzi papkalar oxirigacha koʻrib chiqish uchun juda katta.',
       gitUntracked: 'Git eʼtiborsiz qoldirmaydi',
-      gitUntrackedText: 'Papkani commit qilish fayldagi qiymatlarni ham olib ketadi.',
+      gitUntrackedText: 'Qiymatlar papka bilan birga commitga tushadi.',
       gitTracked: 'Gitda bor',
       gitTrackedText:
-        'U allaqachon qiymatlari bilan repozitoriy tarixida. Eʼtiborsiz qoldirish uni u yerdan olib tashlamaydi: unga git rm --cached ni bajaring va commitga tushgan qiymatlarni almashtiring.',
+        'Qiymatlar repozitoriy tarixida. Fayl uchun git rm --cached ni bajaring va ularni almashtiring.',
       ignore: '.gitignore ga qoʻshish…',
       ignoreLabel: '{{file}}ni .gitignore ga qoʻshish',
       ignoreTitle: '{{file}} .gitignore ga qoʻshilsinmi?',
       ignoreText:
-        '{{repository}}dagi .gitignore ga shu fayl uchun qator qoʻshiladi. U yerda ishlaydiganlarning hammasida boʻlishi uchun bu oʻzgarishni commit qiling.',
+        '{{repository}}dagi .gitignore ga qator qoʻshadi. Hammada boʻlishi uchun uni commit qiling.',
       ignoreConfirm: 'Qator qoʻshish',
       ignored: 'Git endi {{file}}ni eʼtiborsiz qoldiradi',
       ignoreFailed:
-        '{{file}}ni .gitignore ga qoʻshib boʻlmadi. Commit qilishdan oldin uni oʻzingiz qoʻshing.',
+        '{{file}}ni .gitignore ga qoʻshib boʻlmadi. Commitdan oldin uni oʻzingiz qoʻshing.',
       cloudBadge: '{{service}}da',
-      cloudText: '{{service}} bu papkani qiymatlari bilan birga oʻz serverlariga koʻchiradi.',
+      cloudText: '{{service}} bu papkani qiymatlari bilan bulutga yuklaydi.',
       cloudBadgeOther: 'Bulutli papkada',
-      cloudTextOther:
-        'Bulut xizmati bu papkani qiymatlari bilan birga oʻz serverlariga koʻchiradi.',
+      cloudTextOther: 'Bulut xizmati bu papkani qiymatlari bilan yuklaydi.',
       services: {
         iCloudDrive: 'iCloud Drive',
         dropbox: 'Dropbox',
@@ -4938,8 +4900,7 @@ const uz = {
     },
     adopt: {
       title: '{{file}}ni boshqaruvga olish',
-      description:
-        'Uning oʻzgaruvchilari omborga tushadi, shundan keyin muhit shu faylga yoziladi. Fayl qatorlari saqlanib qoladi.',
+      description: 'Uning oʻzgaruvchilari omborga tushadi, ilova esa faylni sinxron saqlaydi.',
       where: 'Muhit',
       toNew: 'Yangi muhit',
       toNewHint: 'Mahalliy, fayl oʻzgaruvchilari bilan',
@@ -4954,11 +4915,10 @@ const uz = {
       submit: 'Boshqaruvga olish',
       done: '{{file}}ni endi {{env}} yozadi',
       fileProblem: '{{env}} saqlandi, lekin {{file}} yozilmadi',
-      fileProblemNext: 'Faylning holati muhitda koʻrinadi.',
     },
     share: {
       sendText:
-        'Oʻzgaruvchilar va qiymatlari qabul qilingach, toʻgʻridan-toʻgʻri boshqa kompyuterga shifrlangan holda boradi. U yerda yangi muhit paydo boʻladi.',
+        'Oʻzgaruvchilar va qiymatlar toʻgʻridan-toʻgʻri boshqa kompyuterga shifrlangan holda boradi.',
       offered: 'U «Muhitlar»ga yangi muhit sifatida qoʻshiladi.',
       item: 'Muhit',
       received: '«Muhitlar»ga «{{name}}» nomi bilan qoʻshildi.',

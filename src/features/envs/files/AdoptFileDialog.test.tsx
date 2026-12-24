@@ -85,8 +85,7 @@ describe('a file taken under management that isn’t written', () => {
     expect(warning).toHaveBeenCalledWith(
       'Site · marketing-site · local is saved, but .env wasn’t written',
       expect.objectContaining({
-        description:
-          'The file could not be read or written. disk full How the file stands shows under the environment.',
+        description: 'The file could not be read or written. disk full',
       }),
     );
     expect(success).not.toHaveBeenCalled();

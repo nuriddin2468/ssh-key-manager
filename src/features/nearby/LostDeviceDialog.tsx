@@ -6,7 +6,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { ShieldAlert } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { queryClient, useConfig, useKeys, useVaultStatus } from '@/api/queries';
@@ -18,6 +18,7 @@ import type { MyDevice } from '@/bindings/MyDevice';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { DangerButton } from '@/components/ui/DangerButton';
 import {
   Dialog,
   DialogBody,
@@ -402,17 +403,6 @@ function Content({ device, onClose }: { device: DeviceToLose; onClose: () => voi
         <NewRecoveryKeyDialog onDone={renewed} />
       </Dialog>
     </>
-  );
-}
-
-function DangerButton(props: {
-  loading?: boolean;
-  disabled: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button variant="danger" size="lg" className="field border-critical-solid/40" {...props} />
   );
 }
 

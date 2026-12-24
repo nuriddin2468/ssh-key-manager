@@ -187,6 +187,12 @@ function lock(reason: 'manual' | 'idle') {
   window.dispatchEvent(new CustomEvent(LOCKED_EVENT, { detail: reason }));
 }
 
+/** This computer has no vault any more, as after starting over. */
+export function removeMockVault(): void {
+  exists = false;
+  lock('manual');
+}
+
 window.setInterval(() => {
   const minutes = settings.autoLockMinutes;
   if (unlocked && minutes !== null && Date.now() - lastActivity >= minutes * 60_000) {

@@ -482,7 +482,7 @@ fn start_over_prompt(preview: &StartOverPreview) -> Prompt {
     let title = Localized::new(
         "Start over on this computer?",
         "Начать заново на этом компьютере?",
-        "Bu kompyuterda qaytadan boshlansinmi?",
+        "Shu kompyuterda qaytadan boshlansinmi?",
     );
     let approve = Localized::new(
         "Delete and start over",
@@ -496,19 +496,19 @@ fn start_over_prompt(preview: &StartOverPreview) -> Prompt {
                 "The app will stop using the vault, which stays here:\n{kept}\n\n\
                  The app’s backups of it, the sync history and all chats will be deleted. \
                  This can’t be undone.\n\n\
-                 SSH keys and hosts stay. The app will restart."
+                 SSH keys and servers stay. The app will restart."
             ),
             format!(
                 "Приложение перестанет использовать хранилище, но файл останется:\n{kept}\n\n\
                  Его резервные копии в приложении, история синхронизаций и все чаты \
                  удалятся. Отменить это нельзя.\n\n\
-                 SSH-ключи и хосты останутся. Приложение перезапустится."
+                 SSH-ключи и серверы останутся. Приложение перезапустится."
             ),
             format!(
                 "Ilova ombordan foydalanmay qoʻyadi, fayl esa shu yerda qoladi:\n{kept}\n\n\
                  Uning ilovadagi zaxira nusxalari, sinxronlash tarixi va barcha chatlar \
                  oʻchiriladi. Buni qaytarib boʻlmaydi.\n\n\
-                 SSH kalitlar va xostlar qoladi. Ilova qayta ishga tushadi."
+                 SSH kalitlar va serverlar qoladi. Ilova qayta ishga tushadi."
             ),
         )
     } else {
@@ -521,13 +521,13 @@ fn start_over_prompt(preview: &StartOverPreview) -> Prompt {
             format!(
                 "The vault will be deleted from this computer, with its backups, sync \
                  history and all chats. This can’t be undone.\n\n\
-                 {}SSH keys and hosts stay. The app will restart.",
+                 {}SSH keys and servers stay. The app will restart.",
                 part("Only on this computer:", only.as_ref().map(|only| &only.en))
             ),
             format!(
                 "Хранилище удалится с этого компьютера вместе с резервными копиями, \
                  историей синхронизаций и всеми чатами. Отменить это нельзя.\n\n\
-                 {}SSH-ключи и хосты останутся. Приложение перезапустится.",
+                 {}SSH-ключи и серверы останутся. Приложение перезапустится.",
                 part(
                     "Есть только на этом компьютере:",
                     only.as_ref().map(|only| &only.ru)
@@ -535,8 +535,8 @@ fn start_over_prompt(preview: &StartOverPreview) -> Prompt {
             ),
             format!(
                 "Ombor zaxira nusxalari, sinxronlash tarixi va barcha chatlar bilan birga \
-                 bu kompyuterdan oʻchiriladi. Buni qaytarib boʻlmaydi.\n\n\
-                 {}SSH kalitlar va xostlar qoladi. Ilova qayta ishga tushadi.",
+                 shu kompyuterdan oʻchiriladi. Buni qaytarib boʻlmaydi.\n\n\
+                 {}SSH kalitlar va serverlar qoladi. Ilova qayta ishga tushadi.",
                 part(
                     "Faqat shu kompyuterda bor:",
                     only.as_ref().map(|only| &only.uz)
@@ -574,21 +574,21 @@ fn only_here_words(only: &[OnlyHere]) -> Option<Localized> {
             OnlyHereKind::Environment => "environments",
             OnlyHereKind::Shared => "shared values",
             OnlyHereKind::Project => "projects",
-            OnlyHereKind::Contact => "contacts",
+            OnlyHereKind::Contact => "paired computers",
         }),
         words(|kind| match kind {
             OnlyHereKind::Login => "пароли",
             OnlyHereKind::Environment => "окружения",
             OnlyHereKind::Shared => "общие значения",
             OnlyHereKind::Project => "проекты",
-            OnlyHereKind::Contact => "контакты",
+            OnlyHereKind::Contact => "подключённые компьютеры",
         }),
         words(|kind| match kind {
             OnlyHereKind::Login => "parollar",
             OnlyHereKind::Environment => "muhitlar",
             OnlyHereKind::Shared => "umumiy qiymatlar",
             OnlyHereKind::Project => "loyihalar",
-            OnlyHereKind::Contact => "kontaktlar",
+            OnlyHereKind::Contact => "ulangan kompyuterlar",
         }),
     ))
 }

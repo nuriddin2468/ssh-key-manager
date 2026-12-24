@@ -121,6 +121,8 @@ import type { ServerKeysAction } from '@/bindings/ServerKeysAction';
 import type { SharedValue } from '@/bindings/SharedValue';
 import type { ShellInfo } from '@/bindings/ShellInfo';
 import type { SshPing } from '@/bindings/SshPing';
+import type { StartedOver } from '@/bindings/StartedOver';
+import type { StartOverPreview } from '@/bindings/StartOverPreview';
 import type { Strength } from '@/bindings/Strength';
 import type { SyncDecisions } from '@/bindings/SyncDecisions';
 import type { SyncHistoryItem } from '@/bindings/SyncHistoryItem';
@@ -484,6 +486,16 @@ export const api = {
   /** The user is done here with the device `key` lost at `lost`. */
   nearbyLostHandled: (key: string, lost: string) =>
     call<void>('nearby_lost_handled', { key, lost }),
+  /** What starting over on this computer would take away for good. Needs the vault unlocked. */
+  nearbyStartOverPreview: () => call<StartOverPreview>('nearby_start_over_preview'),
+  /**
+   * Starts over on this computer once the user confirms in a system dialog:
+   * its vault goes and the app restarts.
+   */
+  nearbyStartOver: () => call<void>('nearby_start_over'),
+  /** What starting over did here, while this computer has no vault and the user hasn't hidden it. */
+  nearbyStartedOver: () => call<StartedOver | null>('nearby_started_over'),
+  nearbyStartedOverRead: () => call<void>('nearby_started_over_read'),
   /** Whether the user's devices can find this computer while the vault is unlocked. */
   nearbySetReachable: (reachable: boolean) =>
     call<NearbyStatus>('nearby_set_reachable', { reachable }),

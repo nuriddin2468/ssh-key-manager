@@ -47,6 +47,8 @@
 //   automatic sync. A few seconds in, an
 //   automatic sync with the iMac changes something here: a toast with
 //   "Undo…", and an "Automatic" sync in the history.
+// - `?nearby=alone`: this computer is the user's only device.
+// - `?startOver=`: see `startOver.ts`.
 
 import type { Contact } from '@/bindings/Contact';
 import type { ConversationKind } from '@/bindings/ConversationKind';
@@ -91,6 +93,7 @@ import {
   setLostKeys,
 } from './lostKeys';
 import { PHONE_FINGERPRINT, PHONE_KEY, phoneKeyInstalled } from './phoneKey';
+import { startOverHandlers } from './startOver';
 import { historyHandlers, keepSyncRecord } from './syncHistory';
 import { recoveryKey, takeRecoveryKey, vaultHandlers } from './vault';
 
@@ -491,6 +494,7 @@ setLostKeys(PIXEL, {
     keys: (imac?.keys ?? []).map((key) => lostKey({ ...key, here: key.name === 'id_ed25519' })),
   });
 }
+if (SWITCH === 'alone') mine.length = 1;
 if (SWITCH === 'auto') {
   const computer = (key: string, name: string, hours: number): MyDevice => ({
     key,
@@ -1173,6 +1177,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
   nearby_removed_devices: () => removedDevices,
   nearby_vault_folder: () => folder,
   ...lostKeysHandlers,
+  ...startOverHandlers,
   nearby_devices_mine: ({ devices: keys }) => {
     for (const device of mine) {
       if (device.learned && (keys as string[]).includes(device.key)) {

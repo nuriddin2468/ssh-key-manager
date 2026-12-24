@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
   nearbySync: vi.fn(),
   nearbySetReachable: vi.fn(),
   nearbySetAuto: vi.fn(),
+  nearbyStartOverPreview: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
@@ -148,6 +149,17 @@ describe('MyDevices', () => {
     expect(api.nearbyDevicesMine).toHaveBeenCalledWith(['aW1hYw==']);
   });
 
+  it('can start over with no other devices too', async () => {
+    const user = userEvent.setup();
+    api.nearbyDevices.mockResolvedValue([device('dGhpcw==', 'macbook', { this: true })]);
+    api.nearbyStartOverPreview.mockResolvedValue({ onlyHere: [], kept: null });
+    show(status(false));
+    await user.click(await screen.findByRole('button', { name: 'Start over on this computer…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Start over on this computer?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('marks any other device lost from its menu, and one removed before', async () => {
     const user = userEvent.setup();
     api.nearbyRemovedDevices.mockResolvedValue([
@@ -155,9 +167,14 @@ describe('MyDevices', () => {
     ]);
     const opened = renderHook(() => useOpenLostDevice()).result;
     show(status(false));
-    expect(
-      within(await row('macbook')).queryByRole('button', { name: /^More/ }),
-    ).not.toBeInTheDocument();
+    // Not this computer itself: there it is starting over.
+    await user.click(
+      within(await row('macbook')).getByRole('button', { name: 'More for macbook' }),
+    );
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Start over on this computer…',
+    ]);
+    await user.keyboard('{Escape}');
 
     await user.click(within(await row('iMac')).getByRole('button', { name: 'More for iMac' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Computer lost…' }));

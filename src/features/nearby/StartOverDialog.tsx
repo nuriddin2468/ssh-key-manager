@@ -6,6 +6,7 @@
 import { FileDown, RotateCcw } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
 import { errorMessage, useAppMutation } from '@/api/useAppMutation';
@@ -51,7 +52,14 @@ function Content({ onClose }: { onClose: () => void }) {
   const preview = useStartOverPreview();
   const start = useAppMutation(() => api.nearbyStartOver(), {
     // The app restarts: nothing more to show here.
-    onError: (error) => error.code === 'cancelled',
+    onError: (error) => {
+      if (error.code === 'cancelled') return true;
+      if (error.code !== 'conflict') return false;
+      // The vault's file is in another place now, and what the dialog says of it is not so.
+      toast.error(t('nearby.startOver.moved'));
+      void preview.refetch();
+      return true;
+    },
   });
   const kept = preview.data?.kept ?? null;
   return (

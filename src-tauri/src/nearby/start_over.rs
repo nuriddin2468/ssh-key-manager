@@ -155,6 +155,15 @@ impl Note {
         }
     }
 
+    /// Notes the device unlock there is, for its key to be deleted.
+    fn keep_unlock(&mut self, data_dir: &Path) {
+        if let Some(link) = device_unlock::load_link(data_dir)
+            && !self.unlock.contains(&link)
+        {
+            self.unlock.push(link);
+        }
+    }
+
     /// Whether it was cut short before the vault went: the one the app has is
     /// the one it had, `used` being what its settings name now.
     fn never_went(&self, used: Option<&Path>, data_dir: &Path) -> bool {
@@ -362,11 +371,17 @@ fn finish_with(data_dir: &Path, backup_dir: &Path, delete_key: &DeleteKey<'_>) -
             // They may name a vault the user has got since.
             log::warn!("start over: the vault's settings can't be read: {error}");
             if let Some(mut note) = note.filter(|note| !note.done && !note.since) {
-                for path in vaults_files(data_dir) {
-                    if is_there(&path) && !note.left.contains(&path) {
-                        note.left.push(path);
-                    }
+                let mut left = vaults_files(data_dir);
+                left.retain(|path| is_there(path));
+                // What is the old vault's for certain, noted by name for when
+                // there is another: only once that one's file went.
+                if is_there(&going) && !is_there(&default.database) {
+                    let of = std::slice::from_ref(&default);
+                    left.extend(vault::backups_of(of, None, backup_dir).unwrap_or_default());
+                    note.keep_unlock(data_dir);
                 }
+                left.retain(|path| !note.left.contains(path));
+                note.left.append(&mut left);
                 note.save_or_warn(data_dir);
             }
             return false;
@@ -428,11 +443,7 @@ fn finish_with(data_dir: &Path, backup_dir: &Path, delete_key: &DeleteKey<'_>) -
         return false;
     }
     note.begun = true;
-    if let Some(link) = device_unlock::load_link(data_dir)
-        && !note.unlock.contains(&link)
-    {
-        note.unlock.push(link);
-    }
+    note.keep_unlock(data_dir);
     note.save_or_warn(data_dir);
     note.left = clean(data_dir, backup_dir, note.kept.as_deref());
     note.unlock.retain(|link| {
@@ -637,6 +648,7 @@ impl Nearby {
                 preview.kept.as_deref(),
                 &mut note,
             )?;
+            state.vault.vault_went();
             Ok(slot.take())
         });
         match taken {
@@ -1306,6 +1318,11 @@ mod tests {
         assert!(note.left.contains(&computer.at("chats")));
         assert!(note.left.contains(&computer.at(GOING_FILE)));
         assert!(!note.left.contains(&settings));
+        let backups = note
+            .left
+            .iter()
+            .filter(|path| path.starts_with(computer.backups()));
+        assert_eq!(backups.count(), computer.vault_backups());
         after.insert(
             computer.at(NOTE_FILE),
             before[&computer.at(NOTE_FILE)].clone(),
@@ -1314,6 +1331,69 @@ mod tests {
         std::fs::remove_file(settings).unwrap();
         assert!(computer.finish());
         computer.assert_started_over();
+    }
+
+    #[test]
+    fn what_is_noted_while_the_settings_cannot_be_read_goes_with_a_vault_since() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        computer.take().unwrap();
+        new_key(&computer);
+        let settings = computer.at(crate::vault::SETTINGS_FILE);
+        write(&settings, "{ cut sho");
+        assert!(!computer.finish());
+        let old = computer.vault_backups();
+        // The user gets a vault before the next start.
+        std::fs::remove_file(computer.default().keys).unwrap();
+        computer.vault_at(&computer.default());
+        vault_since(&computer.data(), &computer.default());
+        let new = computer.vault_backups() - old;
+        std::fs::remove_file(settings).unwrap();
+        assert!(old > 0 && new > 0);
+        assert!(!computer.finish());
+        assert_eq!(computer.vault_backups(), new);
+        assert_eq!(computer.note(), None);
+        Computer::opens(&computer.default());
+    }
+
+    #[test]
+    fn a_vault_that_never_went_keeps_its_backups_whatever_the_settings_say() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        let before = tree(&computer.data());
+        Note::default().save(&computer.data()).unwrap();
+        let settings = computer.at(crate::vault::SETTINGS_FILE);
+        write(&settings, "{ cut sho");
+        assert!(!computer.finish());
+        std::fs::remove_file(settings).unwrap();
+        assert!(!computer.finish());
+        assert_eq!(tree(&computer.data()), before);
+    }
+
+    #[test]
+    fn opening_a_vault_says_that_there_is_one_since() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.take().unwrap();
+        assert!(computer.finish());
+        computer.vault_at(&computer.default());
+        let runtime = computer.runtime();
+        let vault = || Vault::unlock(&computer.default(), &master()).unwrap();
+        runtime.set_unlocked(vault());
+        assert!(runtime.is_unlocked());
+        assert!(computer.note().unwrap().since);
+
+        // Not one that was being opened while the user started over.
+        let runtime = computer.runtime();
+        let late = vault();
+        computer.take().unwrap();
+        runtime.vault_went();
+        runtime.set_unlocked(late);
+        assert!(!runtime.is_unlocked());
+        assert!(!computer.note().unwrap().since);
+        assert!(computer.finish());
     }
 
     /// A start over that left a backup it couldn't delete, and a vault since.

@@ -147,6 +147,24 @@ describe('starting over', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('shows what goes now when the vault was moved meanwhile', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText(/all chats/);
+    api.nearbyStartOver.mockRejectedValue({ code: 'conflict', message: 'moved' });
+    api.nearbyStartOverPreview.mockResolvedValue({
+      onlyHere: [],
+      elsewhere: [],
+      kept: '/Dropbox/work.kdbx',
+    });
+    await user.click(await confirm());
+    expect(await screen.findByText(/\/Dropbox\/work\.kdbx/)).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      'The vault was moved meanwhile. Check what will be deleted now.',
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('closes when the vault locks', async () => {
     open();
     await confirm();

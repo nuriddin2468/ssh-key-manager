@@ -60,6 +60,9 @@ use crate::CoreError;
 const DATABASE_FILE: &str = "vault.kdbx";
 /// Backups of the database, one per change, in the vault's folder.
 const BACKUPS_DIR: &str = "backups";
+/// What the app notes in a folder [`PhoneVault::move_aside`] moved: that the
+/// phone's SSH key since isn't the old one's (`OldSshKey`, StartOver.kt).
+const ASIDE_NOTE: &str = "ssh-key.noted";
 
 /// The name of the key the user's devices share, and what goes with the
 /// recovery key, in a vault a computer gave; `None` for one without the
@@ -396,12 +399,19 @@ impl PhoneVault {
 
     /// Moves the folder of the open vault, its key slots and backups with it,
     /// to `aside` in one step, and locks the vault: there is none here from
-    /// then on. What was at `aside` is deleted first. If it fails, the vault
-    /// stays as it is, open.
+    /// then on. What was at `aside` is deleted first, [`ASIDE_NOTE`] after the
+    /// rest. If it fails, the vault stays as it is, open.
     pub(crate) fn move_aside(&self, aside: &Path) -> Result<(), CoreError> {
         let mut open = lock(&self.open);
         if open.is_none() {
             return Err(locked());
+        }
+        if let Ok(before) = std::fs::read_dir(aside) {
+            for path in before.filter_map(Result::ok).map(|entry| entry.path()) {
+                if path.file_name() != Some(ASIDE_NOTE.as_ref()) {
+                    fsutil::remove_all(&path)?;
+                }
+            }
         }
         fsutil::move_dir(self.folder(), aside)?;
         drop(open.take());

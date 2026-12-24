@@ -779,6 +779,7 @@ const en = {
       onlyHere: 'Only on this computer: {{count}}',
       lastSync: 'Last synced with: {{devices}}.',
       allElsewhere: 'Your other devices had every password, environment and project.',
+      moved: 'The vault was moved meanwhile. Check what will be deleted now.',
       kind: {
         login: 'Passwords',
         environment: 'Environments',

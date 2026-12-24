@@ -1104,6 +1104,20 @@ fn resolve_symlinks(path: &Path) -> Result<PathBuf> {
     )))
 }
 
+/// Deletes a file, or a folder with what is in it; a link only itself.
+pub fn remove_all(path: &Path) -> Result<()> {
+    let folder = fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir());
+    let removed = if folder {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    match removed {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(Error::io(e, path)),
+        _ => Ok(()),
+    }
+}
+
 /// Moves the folder `from` to `to` on the same drive, in one step: after a
 /// crash it is whole at one of them. A folder already at `to` is deleted
 /// first.

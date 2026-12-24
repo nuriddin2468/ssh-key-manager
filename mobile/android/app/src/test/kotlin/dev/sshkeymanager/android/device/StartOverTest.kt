@@ -131,11 +131,13 @@ class StartOverTest {
         assertTrue(startOver.oldSshKey.isThere())
         startOver.oldSshKey.gone()
         assertFalse(startOver.oldSshKey.isThere())
-        // The rest goes at the next start, and the new key stays.
+        // At the next start the new key stays, as do the new vault's others.
+        keystore = {}
+        put("vault/vault.kdbx", "new")
         startOver.finish()
         assertFalse(startOver.oldSshKey.isThere())
-        assertEquals(0, sshKeyForgotten)
-        assertEquals(listOf("device/retire", "other/kept"), files())
+        assertEquals(0 to 0, keysForgotten to sshKeyForgotten)
+        assertEquals("new", File(vault, "vault.kdbx").readText())
     }
 
     @Test

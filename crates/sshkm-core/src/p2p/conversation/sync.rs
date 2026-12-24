@@ -64,7 +64,7 @@ use crate::vault::envs::files::CloudService;
 use crate::vault::projects::ProjectRecord;
 use crate::vault::sync::{
     Counts, Party, VaultBase, VaultChange, VaultChoices, VaultConflict, VaultCounts, VaultPlan,
-    millis, record_times,
+    record_times,
 };
 use crate::vault::{ContactRecord, DeviceRecord, MAX_DATABASE_SIZE, RecoveryTold, learned_devices};
 
@@ -1042,16 +1042,14 @@ fn agree_vault(
 }
 
 /// Notes the projects and contacts both sides have once each wrote the
-/// other's: of a record both had, the later one. A contact of this side's
-/// dated ahead of its clock isn't among them: the other may not have taken it.
+/// other's: of a project both had, the later version. The contacts are those
+/// the other said it has: it takes none dated ahead of its clock, which this
+/// side can't know. A new one is among them from the next sync on.
 fn records_there(state: &mut SyncState, local: &SyncLocal, theirs: &Manifest) {
     let Some(left) = &mut state.there else {
         return;
     };
-    let now = millis(OffsetDateTime::now_utc());
     let mut records = record_times(&local.projects, &[]);
-    let contacts = record_times(&[], &local.contacts);
-    records.extend(contacts.into_iter().filter(|(_, at)| *at <= now));
     for (id, at) in record_times(&theirs.projects, &theirs.contacts) {
         let latest = records.entry(id).or_insert(at);
         *latest = at.max(*latest);
@@ -2437,7 +2435,7 @@ mod tests {
     }
 
     #[test]
-    fn a_contact_dated_ahead_is_not_noted_as_there() {
+    fn a_contact_is_noted_as_there_once_the_other_says_so() {
         use crate::vault::ContactRecord;
         let contact = |key: &str, at: OffsetDateTime| ContactRecord {
             key: key.into(),
@@ -2448,23 +2446,26 @@ mod tests {
             })
             .to_string(),
         };
-        // As a vault keeps them, to the second.
+        // As a vault keeps it, to the second.
         let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
         let key = |seed: u8| PeerKey::from_bytes(&[seed; 32]).unwrap().to_string();
-        let mine = [
-            contact(&key(1), now - time::Duration::hours(1)),
-            contact(&key(2), now + time::Duration::hours(1)),
-            contact(&key(3), now + time::Duration::hours(1)),
-        ];
+        let mine = [contact(&key(1), now), contact(&key(2), now)];
+        let noted = |side: &Script| -> Vec<String> {
+            let state = side.sync_state.lock().unwrap();
+            let there = state.there.as_ref().unwrap().records.as_ref().unwrap();
+            there.keys().cloned().collect()
+        };
+        let both = [1, 2].map(|seed| format!("contact:{}", key(seed)));
         let (_dir, left, right, _) = vault_pair();
         *left.contact_records.lock().unwrap() = mine.to_vec();
-        // One of the later two the other side has itself.
-        *right.contact_records.lock().unwrap() = mine[2..].to_vec();
+        *right.contact_records.lock().unwrap() = mine[1..].to_vec();
+        let ((_, left), (_, right)) = sync(left, right);
+        // The other may have refused the first, by its own clock.
+        assert_eq!(noted(&left), both[1..]);
+        *left.contact_records.lock().unwrap() = mine.to_vec();
+        *right.contact_records.lock().unwrap() = mine.to_vec();
         let ((_, left), _) = sync(left, right);
-        let state = left.sync_state.lock().unwrap();
-        let there = state.there.as_ref().unwrap().records.as_ref().unwrap();
-        let noted: Vec<_> = there.keys().cloned().collect();
-        assert_eq!(noted, [1, 3].map(|seed| format!("contact:{}", key(seed))));
+        assert_eq!(noted(&left), both);
     }
 
     #[test]

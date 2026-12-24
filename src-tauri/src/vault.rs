@@ -19,7 +19,7 @@
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -160,6 +160,8 @@ pub struct VaultRuntime {
     session: AtomicU64,
     /// Bumped whenever the vault locks, for any reason.
     locks: AtomicU64,
+    /// See [`Self::vault_went`].
+    went: AtomicBool,
     /// For [`UNLOCKED_EVENT`]; set when the timer starts.
     app: OnceLock<AppHandle>,
     /// Told after every change saved and every unlock: the managed `.env`
@@ -275,6 +277,7 @@ impl VaultRuntime {
             clipboard: Mutex::new(ClipboardState::default()),
             session: AtomicU64::new(0),
             locks: AtomicU64::new(0),
+            went: AtomicBool::new(false),
             app: OnceLock::new(),
             after_change: OnceLock::new(),
             after_save: OnceLock::new(),
@@ -419,6 +422,13 @@ impl VaultRuntime {
         work(&mut guard)
     }
 
+    /// The user started over, and the app restarts: from here on it opens no
+    /// vault. An unlock that was on its way would bring the old one back.
+    /// Called while the vault is held ([`Self::exclusive`]).
+    pub fn vault_went(&self) {
+        self.went.store(true, Ordering::SeqCst);
+    }
+
     pub fn is_unlocked(&self) -> bool {
         lock(&self.unlocked).is_some()
     }
@@ -447,10 +457,17 @@ impl VaultRuntime {
     pub fn set_unlocked(&self, vault: Vault) {
         // Logins read from a browser for the vault open before are not for this one.
         crate::commands::browser_import::forget();
-        // What a start over left has nothing to do with this one's files.
-        crate::nearby::start_over::vault_since(&self.data_dir, &self.paths());
-        self.remember_projects(&vault);
-        *lock(&self.unlocked) = Some(vault);
+        {
+            let mut unlocked = lock(&self.unlocked);
+            if self.went.load(Ordering::SeqCst) {
+                log::info!("the vault went while it was unlocked; the app restarts");
+                return;
+            }
+            // What a start over left has nothing to do with this one's files.
+            crate::nearby::start_over::vault_since(&self.data_dir, &self.paths());
+            self.remember_projects(&vault);
+            *unlocked = Some(vault);
+        }
         self.touch();
         if let Some(app) = self.app.get() {
             let _ = app.emit(UNLOCKED_EVENT, ());

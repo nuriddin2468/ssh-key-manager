@@ -69,7 +69,9 @@ pub use self::import::{
     browser_profiles,
 };
 pub use self::import::{CsvFormat, ImportComparison, ImportOutcome, ImportPreview, ImportRow};
-pub use self::location::{check_database, cloud_service, copy_files, remove_backups, remove_files};
+pub use self::location::{
+    backups_of, check_database, cloud_service, copy_files, remove_backups, remove_files,
+};
 pub use self::own_devices::{
     ComputerKey, ComputerKeys, DeviceKind, DeviceRecord, DeviceSshKey, KeyStep, KeyTold,
     LostDevice, LostHere, MAX_COMPUTER_KEYS, MAX_RECORDS, OwnDevice, RecoveryMaking, RecoveryTold,

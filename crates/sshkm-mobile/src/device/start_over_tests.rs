@@ -92,6 +92,7 @@ fn the_vault_goes_in_one_step_with_its_keys_and_backups() {
     // Something an interrupted one left goes first.
     fs::create_dir(aside(&pair.phone)).unwrap();
     fs::write(aside(&pair.phone).join("old"), "x").unwrap();
+    fs::write(aside(&pair.phone).join("ssh-key.noted"), "").unwrap();
 
     start_over(&pair.phone, password(MASTER)).unwrap();
     assert!(!folder.exists());
@@ -127,4 +128,30 @@ fn a_start_over_that_fails_leaves_the_vault_open_and_whole() {
     pair.phone.vault.unlock(MASTER.into()).unwrap();
     let titles = titles(&pair.phone);
     assert!(titles.contains(&"Bank".to_owned()) && titles.contains(&"Mail".to_owned()));
+}
+
+/// What says that the phone's SSH key is a new one goes last: a start over
+/// that can't delete what is left of an earlier one leaves the key as it was.
+#[cfg(unix)]
+#[test]
+fn what_cannot_be_deleted_of_an_earlier_one_keeps_its_note() {
+    use std::os::unix::fs::PermissionsExt;
+    let pair = paired();
+    let before = aside(&pair.phone);
+    fs::create_dir_all(before.join("a stuck folder")).unwrap();
+    fs::write(before.join("a stuck folder/old"), "x").unwrap();
+    fs::write(before.join("ssh-key.noted"), "").unwrap();
+    let mode = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(before.join("a stuck folder"), mode).unwrap();
+    };
+    mode(0o500);
+    let result = start_over(&pair.phone, password(MASTER));
+    mode(0o700);
+    assert!(result.is_err());
+    assert!(before.join("ssh-key.noted").exists());
+    // The vault is as it was, and the next try goes through.
+    assert!(vault_folder(&pair.phone).join("vault.kdbx").exists());
+    start_over(&pair.phone, password(MASTER)).unwrap();
+    assert!(!before.join("ssh-key.noted").exists());
 }

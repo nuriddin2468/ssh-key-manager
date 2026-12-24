@@ -795,6 +795,7 @@ const uz = {
       onlyHere: 'Faqat shu kompyuterda bor: {{count}}',
       lastSync: 'Oxirgi sinxronlash: {{devices}}.',
       allElsewhere: 'Barcha parollar, muhitlar va loyihalar boshqa qurilmalaringizda ham bor edi.',
+      moved: 'Ombor shu orada koʻchirildi. Endi nima oʻchirilishini koʻring.',
       kind: {
         login: 'Parollar',
         environment: 'Muhitlar',

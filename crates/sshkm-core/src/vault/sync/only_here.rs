@@ -78,8 +78,7 @@ pub(in crate::vault) struct RecordTimes {
     pub changed: i64,
 }
 
-/// `at` in milliseconds since 1970.
-pub fn millis(at: OffsetDateTime) -> i64 {
+pub(in crate::vault) fn millis(at: OffsetDateTime) -> i64 {
     i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
 }
 

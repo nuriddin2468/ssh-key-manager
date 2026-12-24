@@ -1534,8 +1534,9 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     before that step, the vault is as it was; after it, the next start finishes. A vault the
     device has got since is never touched, also while its file is away. What can't be
     deleted is listed and tried again at every start; once there is a vault again, only
-    the old one's file, its backups and its keys in the credential store are, as every other
-    name in the app's folder is the new one's. The old device key and the phone's old SSH key are never used again,
+    what was noted of the old one is (its file, its backups by name, its keys in the
+    credential store), as every other name in the app's folder is the new one's. The old
+    device key and the phone's old SSH key are never used again,
     also while the credential store or Keystore refuses to delete them.
   - The files are deleted, not overwritten, and the system's own backups (Time Machine) are
     out of the app's reach. Whoever had the device may have a copy of the vault too: against

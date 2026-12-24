@@ -102,6 +102,21 @@ pub fn remove_backups(
     kept: Option<&VaultPaths>,
     backup_dir: &Path,
 ) -> Vec<PathBuf> {
+    let Ok(copies) = backups_of(vaults, kept, backup_dir) else {
+        return vec![backup_dir.to_path_buf()];
+    };
+    copies
+        .into_iter()
+        .filter(|path| fs::remove_file(path).is_err())
+        .collect()
+}
+
+/// The copies of vaults that [`remove_backups`] deletes.
+pub fn backups_of(
+    vaults: &[VaultPaths],
+    kept: Option<&VaultPaths>,
+    backup_dir: &Path,
+) -> io::Result<Vec<PathBuf>> {
     let kept: Vec<PathBuf> = kept
         .into_iter()
         .flat_map(|paths| [&paths.database, &paths.keys])
@@ -126,18 +141,17 @@ pub fn remove_backups(
         .collect();
     let entries = match fs::read_dir(backup_dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
-        Err(_) => return vec![backup_dir.to_path_buf()],
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
     };
-    entries
+    Ok(entries
         .filter_map(io::Result::ok)
         // A link is only ever removed itself, never what it leads to.
         .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
         .map(|entry| entry.path())
         .filter(|path| named.contains(path) || is_vault_file(path))
         .filter(|path| !kept.contains(&fsutil::real_path(path)))
-        .filter(|path| fs::remove_file(path).is_err())
-        .collect()
+        .collect())
 }
 
 /// Whether `path` is a KeePass database or a vault's key slots, by what is

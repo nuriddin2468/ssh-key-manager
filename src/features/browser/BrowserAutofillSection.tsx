@@ -24,7 +24,6 @@ import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/Switch';
 import { Tile } from '@/components/ui/Tile';
 import { useVaultMutation } from '@/features/passwords/vault';
-import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { useBrowserStatus } from './queries';
 
@@ -215,11 +214,7 @@ export function BrowserAutofillSection() {
               <div className="flex min-h-[52px] items-center gap-3 px-4 py-2">
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium">{t('browser.ask')}</span>
-                  {/* Never gives the most away: its hint reads as a warning, as the page's others do. */}
-                  <span
-                    id={`${switchId}-ask`}
-                    className={cn('text-[12px]', ask === 'never' ? 'text-warning' : 'text-subtle')}
-                  >
+                  <span id={`${switchId}-ask`} className="text-[12px] text-subtle">
                     {t(ASK_HINT[ask])}
                   </span>
                 </span>

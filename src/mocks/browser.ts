@@ -12,7 +12,7 @@ import { vaultHandlers } from './vault';
 type Handler = (args: Record<string, unknown>) => unknown;
 
 let enabled = true;
-let askBeforeFill: AskBeforeFill = 'eachLogin';
+let askBeforeFill: AskBeforeFill = 'never';
 let paired: PairedBrowser[] = [
   {
     id: 'mock-chrome-0123456789',

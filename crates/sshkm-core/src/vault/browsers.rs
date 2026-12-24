@@ -32,7 +32,7 @@ use crate::{Error, Result};
 const BROWSER_PREFIX: &str = "sshkm.browser.";
 /// How often the app asks before a browser fills a login
 /// ([`AskBeforeFill`]): outside [`BROWSER_PREFIX`], so it is never read as a
-/// pairing. Absent means the default.
+/// pairing. Absent, where the user never chose, means the default.
 const ASK_KEY: &str = "sshkm.autofill.ask";
 
 /// Forgets how often to ask before a fill, for a vault that moves to another
@@ -80,11 +80,12 @@ pub struct PairedBrowser {
 pub enum AskBeforeFill {
     /// The first time a browser fills a login on a page in the user's
     /// session.
-    #[default]
     EachLogin,
     /// The first time a browser fills any login in the user's session.
     OnceAfterUnlock,
-    /// Never: a paired browser fills whenever the vault is unlocked.
+    /// Never: a paired browser fills whenever the vault is unlocked. The
+    /// default, for a vault where the user never chose.
+    #[default]
     Never,
 }
 
@@ -399,25 +400,23 @@ impl Vault {
             .and_then(|item| item.value.as_ref())
         {
             Some(CustomDataValue::String(name)) => AskBeforeFill::from_name(name),
-            _ => AskBeforeFill::default(),
+            // Something else is stored: nothing this version wrote.
+            Some(_) => AskBeforeFill::EachLogin,
+            None => AskBeforeFill::default(),
         }
     }
 
-    /// Sets how often the user is asked before a browser fills a login. The
-    /// default is stored as nothing, so a vault that never changed it stays
-    /// as it was.
+    /// Sets how often the user is asked before a browser fills a login. What
+    /// they chose is stored even if it is the default, so it stays theirs if
+    /// the default changes.
     pub fn set_ask_before_fill(&mut self, ask: AskBeforeFill) {
-        if ask == AskBeforeFill::default() {
-            self.db.meta.custom_data.remove(ASK_KEY);
-        } else {
-            self.db.meta.custom_data.insert(
-                ASK_KEY.to_owned(),
-                CustomDataItem {
-                    value: Some(CustomDataValue::String(ask.name().to_owned())),
-                    last_modification_time: Some(Times::now()),
-                },
-            );
-        }
+        self.db.meta.custom_data.insert(
+            ASK_KEY.to_owned(),
+            CustomDataItem {
+                value: Some(CustomDataValue::String(ask.name().to_owned())),
+                last_modification_time: Some(Times::now()),
+            },
+        );
     }
 
     /// The logins to offer on a page, those for its very host first.
@@ -964,7 +963,7 @@ mod tests {
     #[test]
     fn how_often_to_ask_stays_on_its_computer_when_the_vault_moves() {
         let (dir, mut vault) = vault();
-        vault.set_ask_before_fill(AskBeforeFill::Never);
+        vault.set_ask_before_fill(AskBeforeFill::OnceAfterUnlock);
         vault.save(&dir.path().join("backups")).unwrap();
         let secret = vault.share_secret();
         // As this version sends it, and as an older one did: the saved
@@ -977,13 +976,9 @@ mod tests {
             let there = VaultPaths::new(dir.path().join(how).join("vault.kdbx"));
             std::fs::create_dir_all(there.database.parent().unwrap()).unwrap();
             let joined = Vault::join(&there, &bytes, &secret, &s("another master")).unwrap();
-            assert_eq!(joined.ask_before_fill(), AskBeforeFill::EachLogin, "{how}");
+            assert_eq!(joined.ask_before_fill(), AskBeforeFill::Never, "{how}");
             let reopened = Vault::unlock(&there, &s("another master")).unwrap();
-            assert_eq!(
-                reopened.ask_before_fill(),
-                AskBeforeFill::EachLogin,
-                "{how}"
-            );
+            assert_eq!(reopened.ask_before_fill(), AskBeforeFill::Never, "{how}");
         }
         // The sender keeps its own.
         let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
@@ -991,28 +986,31 @@ mod tests {
             Vault::unlock(&paths, &s("master"))
                 .unwrap()
                 .ask_before_fill(),
-            AskBeforeFill::Never
+            AskBeforeFill::OnceAfterUnlock
         );
     }
 
     #[test]
     fn how_often_to_ask_is_kept_in_the_vault_and_is_no_pairing() {
         let (dir, mut vault) = vault();
-        assert_eq!(vault.ask_before_fill(), AskBeforeFill::EachLogin);
-        vault.set_ask_before_fill(AskBeforeFill::Never);
+        // Never chosen: nothing is stored, and nothing is asked.
+        assert!(!vault.db.meta.custom_data.contains_key(ASK_KEY));
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::Never);
+        vault.set_ask_before_fill(AskBeforeFill::EachLogin);
         vault.save(&dir.path().join("backups")).unwrap();
         let mut vault = Vault::unlock(
             &VaultPaths::new(dir.path().join("vault.kdbx")),
             &s("master"),
         )
         .unwrap();
-        assert_eq!(vault.ask_before_fill(), AskBeforeFill::Never);
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::EachLogin);
         assert_eq!(vault.paired_browsers(), Vec::new());
         vault.set_ask_before_fill(AskBeforeFill::OnceAfterUnlock);
         assert_eq!(vault.ask_before_fill(), AskBeforeFill::OnceAfterUnlock);
-        // The default is stored as nothing.
-        vault.set_ask_before_fill(AskBeforeFill::EachLogin);
-        assert!(!vault.db.meta.custom_data.contains_key(ASK_KEY));
+        // Choosing the default is a choice too: it is stored.
+        vault.set_ask_before_fill(AskBeforeFill::Never);
+        assert!(vault.db.meta.custom_data.contains_key(ASK_KEY));
+        assert_eq!(vault.ask_before_fill(), AskBeforeFill::Never);
         // A value this version doesn't know asks the most.
         for value in [
             CustomDataValue::String("sometimes".into()),

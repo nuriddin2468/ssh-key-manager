@@ -367,7 +367,8 @@ mod tests {
         use AskBeforeFill::{EachLogin, Never, OnceAfterUnlock};
         let dir = tempfile::tempdir().unwrap();
         let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
-        let (vault, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+        let (mut vault, _) = Vault::create(&paths, &SecretString::from("master")).unwrap();
+        vault.set_ask_before_fill(EachLogin);
         let vault = RefCell::new(vault);
         let backups = dir.path().join("backups");
         // Changes the vault's setting to `to`; the user answers `yes`.

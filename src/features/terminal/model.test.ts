@@ -274,7 +274,7 @@ describe('what the section says', () => {
     );
     expect(rejected.title).toBe('The server didn’t accept the password');
     expect(rejected.detail).toBe(
-      'The saved password for ubuntu didn’t work. It may have been changed on the server.',
+      'The saved password for ubuntu may have been changed on the server.',
     );
     expect(rejected.fixes).toEqual(['enterPassword', 'retry', 'output']);
 

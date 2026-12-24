@@ -38,7 +38,7 @@ use sshkm_app_lib::browser::broker::{
 };
 use sshkm_app_lib::browser::{endpoint_file, serve};
 use sshkm_core::browser::protocol::VaultLock;
-use sshkm_core::vault::{EntryInput, PairedBrowser, SecretField, Vault, VaultPaths};
+use sshkm_core::vault::{AskBeforeFill, EntryInput, PairedBrowser, SecretField, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 
 type AppResult<T> = Result<T, sshkm_app_lib::AppError>;
@@ -229,6 +229,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
     let master = SecretString::from("master");
     let (mut vault, _) = Vault::create(&paths, &master)?;
+    // The test goes through the app's question, which is off by default.
+    vault.set_ask_before_fill(AskBeforeFill::EachLogin);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let approve_after = args
         .iter()

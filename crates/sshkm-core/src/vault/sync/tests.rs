@@ -917,7 +917,7 @@ fn how_often_to_ask_before_a_fill_stays_on_its_computer() {
         assert_eq!(a.vault.ask_before_fill(), AskBeforeFill::Never);
         assert_eq!(b.vault.ask_before_fill(), AskBeforeFill::OnceAfterUnlock);
     }
-    // A side that never changed it keeps asking the most.
+    // A side that asks the most goes on asking.
     b.vault.set_ask_before_fill(AskBeforeFill::EachLogin);
     b.save();
     sync(&mut a, &mut b);

@@ -294,12 +294,12 @@ translates.
     Windows Hello, else in a small window of its own (`browser/unlock.rs`,
     `unlock.html`) whose capability allows only the unlock commands; the main
     window stays hidden.
-  - A login fills a page only after the user allowed it, in Touch ID, Windows Hello
-    or a native dialog (`browser/prompt.rs`); a yes to one login lasts for the vault
+  - A login fills once the user picks it. If they chose to be asked first, it fills only
+    after a yes in Touch ID, Windows Hello or a native dialog (`browser/prompt.rs`); a yes to one login lasts for the vault
     runtime's session, which ends when the vault is locked by hand, the screen locks
     or the computer sleeps (`VaultRuntime::end_session` logs why), and a yes to a
     whole browser until the vault locks for any reason (`VaultRuntime::locks`). How
-    often it asks (each login and page, once per browser after each unlock, or never)
+    often it asks (each login and page, once per browser after each unlock, or never, the default)
     is `AskBeforeFill`, kept in the vault's database custom data, which never syncs
     and which `Vault::moved_copy` and `Vault::join` leave out of a vault moved to a new
     device; the broker reads it from the vault on each fill and forgets what was

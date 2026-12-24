@@ -252,9 +252,10 @@ app and the extension protect your data.
 SSH Key Manager for Android keeps your vault on the phone, encrypted, and has no
 account, analytics, crash reporting or ads. It goes online only:
 
-- to ask GitHub which version is the latest, at most once a day while the app is
-  open, as the computer app does, and to download that version when you tap
-  **Update**. You can turn the daily check off in **Settings → Updates**. It is a
+- to ask GitHub which version is the latest, at most once a day, also while the
+  app is closed, and to download that version when you tap **Update**, or by
+  itself over Wi‑Fi if you turned on **Update automatically** (off unless you
+  do). You can turn the daily check off in **Settings → Updates**. It is a
   plain download of a file from this repository's releases: GitHub sees the
   phone's IP address and that the request comes from `SSHKeyManager-Android/`
   and the app's version (not the phone's model or Android version, which
@@ -283,4 +284,4 @@ Questions about privacy: [open an issue](https://github.com/nuriddin2468/ssh-key
 Security problems: report them privately through
 [GitHub security advisories](https://github.com/nuriddin2468/ssh-key-manager/security/advisories/new).
 
-Last updated: 23 December 2026.
+Last updated: 24 December 2026.

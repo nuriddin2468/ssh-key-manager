@@ -715,6 +715,8 @@
     <string name="settings_updates">Yangilanishlar</string>
     <string name="settings_update_check">Yangilanishlarni tekshirish</string>
     <string name="settings_update_check_body">Kuniga bir marta GitHub’dan soʻraydi. Ombordan hech narsa yuborilmaydi.</string>
+    <string name="settings_update_auto">Avtomatik yangilash</string>
+    <string name="settings_update_auto_body">Wi‑Fi orqali, ilovadan foydalanmayotganingizda.</string>
     <string name="settings_update_check_now">Tekshirish</string>
     <string name="update_idle">Hali tekshirilmagan</string>
     <string name="update_checking">Yangilanishlar tekshirilmoqda…</string>
@@ -726,7 +728,7 @@
     <string name="update_update">Yangilash</string>
     <string name="update_downloading">%1$s versiyasi yuklab olinmoqda…</string>
     <string name="update_installing">%1$s versiyasi oʻrnatilmoqda…</string>
-    <string name="update_installing_body">Android tasdiqlashni soʻraydi va ilovani yopadi. Soʻrov koʻrinmasa, bekor qiling va qayta urinib koʻring.</string>
+    <string name="update_installing_body">Android tasdiqlashni soʻrashi mumkin, soʻng ilova yopiladi. Soʻrov koʻrinmasa, bekor qiling va qayta urinib koʻring.</string>
     <string name="update_cancel">Yangilashni bekor qilish</string>
     <string name="update_failed_check">Yangilanishlarni tekshirib boʻlmadi</string>
     <string name="update_failed_download">Yangilanishni yuklab olib boʻlmadi</string>
@@ -739,6 +741,8 @@
     <string name="update_refused_other">Bu fayl ushbu ilovaning yangilanishi emas. Hech narsa oʻrnatilmadi.</string>
     <string name="update_permission_title">Ilovaga yangilanishlarni oʻrnatishga ruxsat berilsinmi?</string>
     <string name="update_permission_body">SSH Key Manager’ga ilovalar oʻrnatishga ruxsat bering, soʻng qaytib, «Yangilash»ni yana bosing. Android bir marta soʻraydi.</string>
+    <string name="update_permission_body_auto">SSH Key Manager’ga ilovalar oʻrnatishga ruxsat bering. Android bir marta soʻraydi.</string>
+    <string name="update_permission_missing">Android hali ilovaga yangilanishlarni oʻrnatishga ruxsat bermagan.</string>
     <string name="update_permission_open">Sozlamalarni ochish</string>
     <string name="update_sessions_title">Ochiq seanslar yopilsinmi?</string>
     <plurals name="update_sessions_body">
@@ -754,6 +758,11 @@
     <string name="update_kind_new">Yangi</string>
     <string name="update_kind_improved">Yaxshilandi</string>
     <string name="update_kind_fixed">Tuzatildi</string>
+    <string name="update_auto_title">Avtomatik yangilansinmi?</string>
+    <string name="update_auto_body">Yangi versiyalar Wi‑Fi orqali, ilovadan foydalanmayotganingizda oʻrnatiladi.</string>
+    <string name="update_updated">Ilova %1$s versiyasiga yangilandi</string>
+    <string name="update_channel_description">Yangi versiya chiqqanda</string>
+    <string name="update_notification_body">Yangilash uchun bosing.</string>
     <!-- Sync history (docs/sync-history.md) -->
     <string name="history_open">Sinxronlash tarixi</string>
     <string name="history_title">Sinxronlash tarixi</string>

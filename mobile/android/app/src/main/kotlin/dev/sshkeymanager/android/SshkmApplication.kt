@@ -34,6 +34,11 @@ class SshkmApplication : Application() {
     val graphIfMade: AppGraph?
         @Synchronized get() = current
 
+    /** Whether any of the app's screens is started. Read from other threads too. */
+    @Volatile
+    var onScreen = false
+        private set
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(SecureWindows)
@@ -73,12 +78,16 @@ class SshkmApplication : Application() {
         private var main = 0
 
         override fun onActivityStarted(activity: Activity) {
+            onScreen = true
             if (started++ == 0) graph.session.appForeground()
             if (activity is MainActivity && main++ == 0) graph.autoSync.foreground()
         }
 
         override fun onActivityStopped(activity: Activity) {
-            if (--started == 0) graph.session.appBackground()
+            if (--started == 0) {
+                onScreen = false
+                graph.session.appBackground()
+            }
             if (activity is MainActivity && --main == 0) graph.autoSync.background()
         }
 

@@ -21,8 +21,11 @@
   Every window is FLAG_SECURE (SshkmApplication).
 
   The app's own updates (update/): REQUEST_INSTALL_PACKAGES, so it can hand a
-  newer APK of itself to Android's installer, which asks the user; the user
-  allows it once, in "Install unknown apps". INTERNET reaches GitHub for it.
+  newer APK of itself to Android's installer; the user allows it once, in
+  "Install unknown apps". UPDATE_PACKAGES_WITHOUT_USER_ACTION lets it update
+  itself, and nothing else, without Android's question (Android 12+).
+  RECEIVE_BOOT_COMPLETED keeps the update check's jobs after a restart; no
+  receiver of ours runs at boot. INTERNET reaches GitHub for it.
 
   Autofill (step F): the service only the system may bind
   (BIND_AUTOFILL_SERVICE), and the activity its suggestions open, which no
@@ -43,6 +46,8 @@
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Scanning needs a camera, but a phone without one still opens the vault. -->
     <uses-feature
@@ -168,6 +173,23 @@
         <receiver
             android:name=".update.InstallReceiver"
             android:exported="false" />
+
+        <!-- The daily check and the automatic install (update/UpdateJobs.kt).
+             Only the system binds it. -->
+        <service
+            android:name=".update.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- After an update: plans the check again. Sent by the system to this
+             app alone. -->
+        <receiver
+            android:name=".update.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

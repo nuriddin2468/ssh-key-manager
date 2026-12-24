@@ -85,8 +85,8 @@ fun LoginsScreen(
     onServers: () -> Unit,
     onEnvironments: () -> Unit,
     onDevices: () -> Unit,
-    /** The update banner (update/UpdateUi.kt), above the fingerprint offer. */
-    banner: @Composable () -> Unit = {},
+    /** The update banner (update/UpdateUi.kt), above the fingerprint offer; it makes no offer of its own next to that one. */
+    banner: @Composable (offers: Boolean) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val offer by viewModel.fingerprintOffer.collectAsStateWithLifecycle()
@@ -137,7 +137,7 @@ fun LoginsScreen(
                 item(key = "filters") {
                     Filters(state = state, onFilter = viewModel::filter)
                 }
-                item(key = "update") { banner() }
+                item(key = "update") { banner(offer == null) }
                 offer?.let { kind ->
                     item(key = "offer") {
                         OfferCard(

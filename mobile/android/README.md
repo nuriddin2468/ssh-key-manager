@@ -448,8 +448,9 @@ F-Droid and Google Play may follow.
 
 ### The update check
 
-The app checks for a new version at most once a day while it's on screen (Settings →
-Updates, on unless turned off), or on **Check now** (`update/Updater.kt`). It reads
+The app checks for a new version at most once a day (Settings → Updates, on unless turned
+off), when it comes on screen or, while it's closed, in a job (`update/UpdateJobs.kt`), or
+on **Check now** (`update/Updater.kt`). It reads
 `latest-android.json`, which the release's `publish` job attaches: the version, its
 `versionCode`, the APK's address, size and SHA-256, the signing certificate's SHA-256, and
 the notes of the versions from 0.12.0 on. The core parses it (`readAppUpdate` in
@@ -461,16 +462,31 @@ limits are shortened or left out, so no release can stop older phones from updat
 `User-Agent: SSHKeyManager-Android/<version>` and nothing about the phone, and start on
 github.com; redirects may go to `*.githubusercontent.com`, where GitHub serves release
 files. A newer version shows a banner on the
-logins list. **Update** asks first if SSH sessions are open, then, the first time, sends
+logins list, and one notification if the app is closed and may notify; the app doesn't ask
+for that permission for it. The manifest of the last check that worked is kept in
+`noBackupFilesDir/latest-android.json`, so the offer is still there after Android ends the
+process, and the notes can be shown once after the update. **Update** asks first if SSH sessions are open, then, the first time, sends
 the user to "Install unknown apps" for this app (`REQUEST_INSTALL_PACKAGES`). The APK is
 downloaded into `cacheDir/update/`, checked (`update/ApkCheck.kt`: size, SHA-256, package,
 version, the one signer the installed app has and the file names) and handed to a
-`PackageInstaller` session; Android asks the user, and its answer comes to
+`PackageInstaller` session; Android may ask the user, and its answer comes to
 `InstallReceiver`. The folder is deleted whatever happens. If the user leaves Android's
 question (Home, recents), no answer comes: **Cancel update** on the banner, or in
 Settings, gives up the install session and offers the update again. On a phone with Google
 Play Protect, Android may first offer to scan the app, as for any APK from outside Google
 Play; either answer goes on to install it.
+
+**Update automatically** (Settings → Updates, off unless turned on; the logins list offers
+it once) installs a new version without the user. It needs Android 12: from there on an app
+may update itself without Android's question (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`, and
+"Install unknown apps" allowed once). A second job waits for a network that isn't metered
+and a battery that isn't low, downloads and checks the APK as above, and hands it over only
+while the app isn't in use: nothing on screen, the vault locked, no SSH session open, as
+installing ends the app. In use, or when the download fails, it tries again later. If
+Android wants the user after all, refuses the update or doesn't answer in two minutes, the
+version is left to the user: the banner and the notification come as with the switch off,
+and it isn't tried by itself again. After any update the logins list says once which
+version it is now, with its notes.
 
 The phones read `releases/latest/download/latest-android.json`, so the latest release must
 carry the APK and its manifest:
@@ -498,6 +514,8 @@ adb shell run-as dev.sshkeymanager.android sh -c \
 The first line is the manifest's address and the second what every APK's address starts
 with; the APK must then be at `<second line>v<version>/ssh-key-manager-android-<version>.apk`.
 The app reads the file when it starts; delete it and restart the app to go back to GitHub.
+The jobs run at once with `adb shell cmd jobscheduler run -f dev.sshkeymanager.android 3`
+(the check, which still waits a day after the last one) and `4` (the automatic install).
 
 ## Layout
 

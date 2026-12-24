@@ -35,6 +35,8 @@ import dev.sshkeymanager.android.core.AppUpdate
 import dev.sshkeymanager.android.core.ChangeKind
 import dev.sshkeymanager.android.ui.components.ActionCard
 import dev.sshkeymanager.android.ui.components.CardAction
+import dev.sshkeymanager.android.ui.components.Note
+import dev.sshkeymanager.android.ui.components.NoteTone
 import dev.sshkeymanager.android.ui.components.SecondaryButton
 import dev.sshkeymanager.android.ui.components.SwitchRow
 
@@ -55,7 +57,8 @@ class UpdateFlow(
     sealed interface Ask {
         data class Sessions(val update: AppUpdate, val count: Int) : Ask
 
-        data class Permission(val update: AppUpdate) : Ask
+        /** To install [update], or updates by themselves if there is none. */
+        data class Permission(val update: AppUpdate?) : Ask
     }
 
     /** "Update": asks about open sessions, then about the permission, then updates. */
@@ -73,6 +76,12 @@ class UpdateFlow(
             }
     }
 
+    /** "Update automatically": turned on, and the permission it needs asked for. */
+    fun turnOnAutoInstall() {
+        updater.setAutoInstall(true)
+        if (!updater.canInstall()) asking = Ask.Permission(null)
+    }
+
     fun dismiss() {
         asking = null
     }
@@ -86,6 +95,7 @@ fun rememberUpdateFlow(updater: Updater, openSessions: () -> Int): UpdateFlow = 
 fun UpdateDialogs(flow: UpdateFlow) {
     val context = LocalContext.current
     val state by flow.updater.state.collectAsStateWithLifecycle()
+    val updated by flow.updater.updated.collectAsStateWithLifecycle()
     val confirm = (state as? UpdateState.Installing)?.confirm
     LaunchedEffect(confirm) {
         if (confirm != null) {
@@ -94,7 +104,11 @@ fun UpdateDialogs(flow: UpdateFlow) {
         }
     }
     flow.whatsNew?.let { update ->
-        WhatsNewDialog(update, onUpdate = { flow.start(update) }, onClose = { flow.whatsNew = null })
+        WhatsNewDialog(
+            update,
+            onUpdate = if (update == updated) null else ({ flow.start(update) }),
+            onClose = { flow.whatsNew = null },
+        )
     }
     when (val ask = flow.asking) {
         is UpdateFlow.Ask.Sessions ->
@@ -113,7 +127,9 @@ fun UpdateDialogs(flow: UpdateFlow) {
             AlertDialog(
                 onDismissRequest = flow::dismiss,
                 title = { Text(stringResource(R.string.update_permission_title)) },
-                text = { Text(stringResource(R.string.update_permission_body)) },
+                text = {
+                    Text(stringResource(if (ask.update != null) R.string.update_permission_body else R.string.update_permission_body_auto))
+                },
                 confirmButton = {
                     TextButton(onClick = {
                         flow.dismiss()
@@ -126,13 +142,19 @@ fun UpdateDialogs(flow: UpdateFlow) {
     }
 }
 
-/** The banner on the logins list while a newer version is offered, downloading or installing. */
+/**
+ * The banner on the logins list: while a newer version is offered,
+ * downloading or installing, or else once after an update, or else, if this
+ * is the place for an offer ([offers]), the one to update automatically.
+ */
 @Composable
-fun UpdateBanner(flow: UpdateFlow) {
+fun UpdateBanner(flow: UpdateFlow, offers: Boolean = true) {
     val state by flow.updater.state.collectAsStateWithLifecycle()
+    val choices by flow.updater.choices.collectAsStateWithLifecycle()
+    val updated by flow.updater.updated.collectAsStateWithLifecycle()
     when (val current = state) {
         is UpdateState.Available ->
-            if (flow.updater.bannerFor(current.update)) {
+            if (choices.bannerFor(current.update)) {
                 ActionCard(
                     title = stringResource(R.string.update_available, current.update.version),
                     body = stringResource(R.string.update_banner_body),
@@ -141,6 +163,8 @@ fun UpdateBanner(flow: UpdateFlow) {
                     CardAction(stringResource(R.string.update_whats_new)) { flow.whatsNew = current.update }
                     CardAction(stringResource(R.string.update_update)) { flow.start(current.update) }
                 }
+            } else {
+                QuietCard(flow, updated, offers && choices.offersAutoInstall)
             }
         is UpdateState.Downloading ->
             ActionCard(
@@ -163,8 +187,9 @@ fun UpdateBanner(flow: UpdateFlow) {
             ) {
                 CardAction(stringResource(R.string.update_cancel), flow.updater::cancelInstall)
             }
-        is UpdateState.Failed ->
-            current.update?.let { update ->
+        is UpdateState.Failed -> {
+            val update = current.update
+            if (update != null) {
                 ActionCard(
                     title = stringResource(failureTitle(current)),
                     body = failureBody(current)?.let { stringResource(it) },
@@ -173,8 +198,31 @@ fun UpdateBanner(flow: UpdateFlow) {
                     CardAction(stringResource(R.string.action_close), flow.updater::dismissFailure)
                     CardAction(stringResource(R.string.action_retry)) { flow.start(update) }
                 }
+            } else {
+                QuietCard(flow, updated, offers && choices.offersAutoInstall)
             }
-        else -> Unit
+        }
+        else -> QuietCard(flow, updated, offers && choices.offersAutoInstall)
+    }
+}
+
+/** With no newer version to tell of: what was updated, or the offer to do it automatically. */
+@Composable
+private fun QuietCard(flow: UpdateFlow, updated: AppUpdate?, offer: Boolean) {
+    when {
+        updated != null ->
+            ActionCard(title = stringResource(R.string.update_updated, updated.version), body = null) {
+                CardAction(stringResource(R.string.action_close), flow.updater::dismissUpdated)
+                CardAction(stringResource(R.string.update_whats_new)) { flow.whatsNew = updated }
+            }
+        offer ->
+            ActionCard(
+                title = stringResource(R.string.update_auto_title),
+                body = stringResource(R.string.update_auto_body),
+            ) {
+                CardAction(stringResource(R.string.offer_not_now)) { flow.updater.setAutoInstall(false) }
+                CardAction(stringResource(R.string.offer_turn_on), flow::turnOnAutoInstall)
+            }
     }
 }
 
@@ -201,9 +249,10 @@ private fun failureBody(state: UpdateState.Failed): Int? =
             }
     }
 
-/** The notes of each version newer than the installed one. */
+/** The notes of each version newer than the installed one, or, without [onUpdate], of those an update brought. */
 @Composable
-fun WhatsNewDialog(update: AppUpdate, onUpdate: () -> Unit, onClose: () -> Unit) {
+fun WhatsNewDialog(update: AppUpdate, onUpdate: (() -> Unit)?, onClose: () -> Unit) {
+    val close = @Composable { TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.update_whats_new_title, update.version)) },
@@ -243,8 +292,10 @@ fun WhatsNewDialog(update: AppUpdate, onUpdate: () -> Unit, onClose: () -> Unit)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_update)) } },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_close)) } },
+        confirmButton = {
+            if (onUpdate != null) TextButton(onClick = onUpdate) { Text(stringResource(R.string.update_update)) } else close()
+        },
+        dismissButton = if (onUpdate != null) close else null,
     )
 }
 
@@ -260,21 +311,36 @@ private fun kindLabel(kind: ChangeKind): Int? =
         ChangeKind.OTHER -> null
     }
 
-/** Settings → Updates: the switch, where the check is, and "Check now". */
+/** Settings → Updates: the switches, where the check is, and "Check now". */
 @Composable
 fun UpdateSettings(flow: UpdateFlow) {
     val updater = flow.updater
     val state by updater.state.collectAsStateWithLifecycle()
-    var auto by remember { mutableStateOf(updater.autoCheck) }
+    val choices by updater.choices.collectAsStateWithLifecycle()
     SwitchRow(
         title = stringResource(R.string.settings_update_check),
-        checked = auto,
-        onChange = {
-            updater.autoCheck = it
-            auto = it
-        },
+        checked = choices.autoCheck,
+        onChange = updater::setAutoCheck,
         body = stringResource(R.string.settings_update_check_body),
     )
+    // Before Android 12 every update is confirmed.
+    if (choices.canInstallItself) {
+        SwitchRow(
+            title = stringResource(R.string.settings_update_auto),
+            checked = choices.autoCheck && choices.autoInstall,
+            onChange = { on -> if (on) flow.turnOnAutoInstall() else updater.setAutoInstall(false) },
+            body = stringResource(R.string.settings_update_auto_body),
+            enabled = choices.autoCheck,
+        )
+        if (choices.autoCheck && choices.autoInstall && !choices.canInstall) {
+            val context = LocalContext.current
+            Note(NoteTone.Warning, stringResource(R.string.update_permission_missing))
+            SecondaryButton(
+                stringResource(R.string.update_permission_open),
+                onClick = { runCatching { context.startActivity(AndroidUpdateSystem.installSettings(context)) } },
+            )
+        }
+    }
     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
     Text(
         when (val current = state) {

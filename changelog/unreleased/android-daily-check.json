@@ -1,0 +1,6 @@
+{
+  "kind": "notice",
+  "en": "Android: the app now looks for a new version once a day even while it’s closed, and can show a notification. To turn this off, use Settings → Updates.",
+  "ru": "Android: приложение теперь раз в день проверяет, нет ли новой версии, даже когда оно закрыто, и может показать уведомление. Отключить это можно в «Настройки» → «Обновления».",
+  "uz": "Android: ilova endi yopiq boʻlsa ham kuniga bir marta yangi versiyani tekshiradi va bildirishnoma koʻrsatishi mumkin. Buni «Sozlamalar» → «Yangilanishlar»da oʻchirish mumkin."
+}

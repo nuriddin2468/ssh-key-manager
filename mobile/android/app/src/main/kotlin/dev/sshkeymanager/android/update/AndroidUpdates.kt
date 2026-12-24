@@ -23,13 +23,17 @@ val CoreManifestReader =
 
 /**
  * Android's package manager and installer. The APK goes to Android through
- * a [PackageInstaller] session, which asks the user before it installs; the
- * answer comes to [InstallReceiver].
+ * a [PackageInstaller] session; the answer comes to [InstallReceiver]. From
+ * Android 12 on the session asks for no question: the user tapped Update, or
+ * turned "Update automatically" on. Android grants that to an app updating
+ * itself (UPDATE_PACKAGES_WITHOUT_USER_ACTION), and may still ask.
  */
 class AndroidUpdateSystem(private val app: Application) : UpdateSystem {
     override fun installed(): ApkFacts = app.packageManager.installedFacts(app.packageName)
 
     override fun archive(file: File): ApkFacts? = app.packageManager.archiveFacts(file)
+
+    override val canInstallItself = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     override fun canInstall(): Boolean = app.packageManager.canRequestPackageInstalls()
 
@@ -40,6 +44,9 @@ class AndroidUpdateSystem(private val app: Application) : UpdateSystem {
                 setAppPackageName(app.packageName)
                 setSize(file.length())
                 setInstallReason(PackageManager.INSTALL_REASON_USER)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
             }
         val id = installer.createSession(params)
         try {

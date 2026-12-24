@@ -887,8 +887,13 @@ Settings then asks to move the app to Applications.
   - IP addresses and single-label names must match exactly.
 - Look-alike and punycode domains get nothing. A login picked by its id is checked
   again, so a browser cannot ask for another site's password by naming its id.
-- Before a login first fills a page, the app asks the user, once for its password and
-  its 2FA code together: with Touch ID or Windows Hello where the computer has it, otherwise in a native dialog. The question names
+- While the vault is unlocked, a login the user picks fills without another question. **So
+  a program that copied a connected browser's keys gets any password and 2FA code while
+  the vault is unlocked**, until the copy is caught when the browser changes its keys. Any
+  program running as the user can read the browser's own files, where the extension keeps
+  them. Who wants a question against that turns on **Ask before filling** (below).
+- With **Each new login and site** chosen there, before a login first fills a page the app
+  asks the user, once for its password and its 2FA code together: with Touch ID or Windows Hello where the computer has it, otherwise in a native dialog. The question names
   the browser, the login and the page, and its text comes from the vault and the app;
   the page only picked the login. The system draws it outside the browser, so neither
   a page nor a program holding the extension's keys can answer it. (A program running
@@ -916,7 +921,7 @@ Settings then asks to move the app to Applications.
     the vault from the phone) starts there at the default, whatever the sender's
     version put in. A vault file shared through a cloud folder carries it along, as it
     does the pairings.
-    - **Each new login and site**, the default: as above.
+    - **Each new login and site**: as above.
     - **Once after each unlock**: the first fill of each browser after the vault
       unlocks asks once, naming the browser, the login and the site (in the dialog and
       in the Touch ID or Windows Hello reason) and saying that a yes covers every
@@ -927,8 +932,11 @@ Settings then asks to move the app to Applications.
       asks for itself. This gives up the question for every other login: a program
       holding that browser's keys gets any password and 2FA code, each on its own
       site, once the user allowed the browser after unlocking.
-    - **Never**: no question. A program holding a paired browser's keys gets any
-      password and 2FA code while the vault is unlocked. Everything else here still holds: the
+    - **Never**, the default, for a vault where the user never chose: no question. A
+      program holding a paired browser's keys gets any password and 2FA code while the
+      vault is unlocked. It was **Each new login and site** up to 0.13, which stored that
+      choice as nothing, so whoever kept it or went back to it there gets the new default.
+      Everything else here still holds: the
       vault must be unlocked, the origin and look-alike checks, the limits on checks,
       questions and changes, and a copy of the keys is still caught when the browser
       changes them.
@@ -938,7 +946,7 @@ Settings then asks to move the app to Applications.
       so two changes at once can't turn a tightening into a loosening nobody confirmed.
       Changing the level forgets what browsers were allowed, and a yes to a question
       asked before the change allows only the fill it showed.
-    - A value the app doesn't know reads as the default.
+    - A value the app doesn't know reads as **Each new login and site**.
   - One question is open at a time. A browser waits at most a minute for the answer;
     a yes given later lets the next pick fill at once.
   - A browser may ask at most five times a minute, so a program holding its keys can't
@@ -960,9 +968,10 @@ Settings then asks to move the app to Applications.
     that nothing covers the menu or fades it, not even a layer that lets clicks through
     or a see-through frame around it. Firefox has no way to tell that, so there a
     script on the site could still lay a see-through decoy over the menu, or show the
-    site's own sign-in page in a see-through frame; the app's question then names the
-    login before it first fills that page. Later fills of that login there in the same
-    session aren't asked about.
+    site's own sign-in page in a see-through frame, and have the user pick that site's
+    login without knowing. With **Each new login and site** chosen, the app's question
+    names the login before it first fills that page; later fills of that login there in
+    the same session aren't asked about. By default nothing asks.
   - Fields that are nearly transparent, smaller than 8 pixels, or outside the window get
     no menu.
 - On a field for a 2FA code the menu works the same way: it opens and takes a pick by

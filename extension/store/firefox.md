@@ -150,7 +150,7 @@ The Hub takes these from the package's `_locales/<language>/messages.json`.
 ### Description
 
 The description takes some Markdown: lists, bold and links. Copy only what is inside the
-block: with its ```` ```markdown ```` line, the store shows no description at all. Check the
+block: with its ` ```markdown ` line, the store shows no description at all. Check the
 preview after saving.
 
 ```markdown

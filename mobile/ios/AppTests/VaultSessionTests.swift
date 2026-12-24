@@ -13,12 +13,15 @@ private actor FakeVault: VaultBridge {
     /// Holds the next unlock until the test lets it go on.
     private var held: CheckedContinuation<Void, Never>?
     private var holds = false
+    /// Runs once, when the next `info()` has its answer but hasn't given it.
+    private var meanwhile: (@Sendable () async -> Void)?
 
     init(_ status: VaultStatus) { self.status = status }
 
     func fail(_ code: ErrorCode?) { failure = code }
     func hold() { holds = true }
     func has(_ logins: [Login]) { listed = logins }
+    func beforeAnswering(_ work: @escaping @Sendable () async -> Void) { meanwhile = work }
     var waiting: Bool { held != nil }
     func go() {
         held?.resume()
@@ -29,9 +32,14 @@ private actor FakeVault: VaultBridge {
         if let failure { throw CoreError.Failed(code: failure, detail: "made up") }
     }
 
-    func info() throws -> VaultInfo {
+    func info() async throws -> VaultInfo {
         try check()
-        return VaultInfo(status: status, vaultId: nil, hasMasterPassword: true, deviceSlots: [])
+        let info = VaultInfo(status: status, vaultId: nil, hasMasterPassword: true, deviceSlots: [])
+        if let work = meanwhile {
+            meanwhile = nil
+            await work()
+        }
+        return info
     }
     func setMasterPassword(_ master: String) throws {
         tried.append(master)
@@ -45,7 +53,10 @@ private actor FakeVault: VaultBridge {
         status = .unlocked
     }
     func lock() { if status == .unlocked { status = .locked } }
-    func logins() throws -> [Login] { listed }
+    func logins() throws -> [Login] {
+        guard status == .unlocked else { throw CoreError.Failed(code: .vaultLocked, detail: "made up") }
+        return listed
+    }
     func receiveTestVault() { status = .received }
 }
 
@@ -110,6 +121,17 @@ struct VaultSessionTests {
         await session.lock()
         await vault.go()
         _ = await unlock.value
+        #expect(session.state == .locked)
+    }
+
+    /// The app leaves the screen after the vault said it is open and before
+    /// its logins are read.
+    @Test func aLockWhileTheLoginsAreReadIsNoFailure() async {
+        let vault = FakeVault(.unlocked)
+        await vault.has([login("Mail")])
+        let session = VaultSession(vault: vault)
+        await vault.beforeAnswering { await session.lock() }
+        await session.refresh()
         #expect(session.state == .locked)
     }
 

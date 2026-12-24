@@ -102,20 +102,21 @@ final class VaultSession {
         return true
     }
 
-    /// Reads where the vault stands.
+    /// Reads where the vault stands. If a lock comes meanwhile, what was read
+    /// is of the vault before it, and so is a failure: `lock()` reads again.
     private func settle() async {
+        let before = locks
         do {
             switch try await vault.info().status {
             case .missing: state = .missing
             case .received: state = .received
             case .locked: state = .locked
             case .unlocked:
-                let before = locks
                 let logins = try await vault.logins().filter { !$0.inTrash && $0.kind == .login }
                 if locks == before { state = .unlocked(logins) }
             }
         } catch {
-            state = .failed(Problem(error))
+            if locks == before { state = .failed(Problem(error)) }
         }
     }
 }

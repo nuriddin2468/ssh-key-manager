@@ -93,6 +93,10 @@ core takes found services from the app and gives it a port to announce, as it do
   which may fail while the question is on screen, and gives an app no way to read the answer.
   So the app tries again while the user answers, and says where the switch is when nothing is
   found. The Simulator doesn't ask.
+  - macOS has the same permission, and the computer may be the side that lost it: the desktop
+    app then neither finds nor is found, though connections to it still work.
+    [#148](https://github.com/nuriddin2468/ssh-key-manager/pull/148) is about that, not yet
+    confirmed on a real Mac. Look there too when an iPhone finds no computer.
 - **The device key** is a Keychain item (`WhenUnlockedThisDeviceOnly`). Keychain items
   outlive a deleted app in practice, though Apple doesn't document it: an app that starts
   without its folder removes what an earlier install left.

@@ -4,6 +4,9 @@ name: CI iOS
 # that nothing waits for them: GitHub is short of Macs. By hand:
 # `gh workflow run "CI iOS" --ref <branch>`.
 #
+# Not for `Cargo.lock`: every release changes it, and these jobs would then take the
+# Macs that release.yml waits for. After an update of dependencies, run it by hand.
+#
 # On Apple silicon only: the app's scripts build the simulator's core for it, and
 # Xcode 26 doesn't run on GitHub's Intel Macs.
 on:
@@ -12,7 +15,6 @@ on:
     paths:
       - "mobile/ios/**"
       - "crates/**"
-      - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/ci-ios.yml"
       - "!**.md"

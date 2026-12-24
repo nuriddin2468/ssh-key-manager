@@ -1,0 +1,113 @@
+# SSH Key Manager for iPhone
+
+The iPhone app: Swift and SwiftUI over the Rust core (`crates/sshkm-core`),
+reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
+iOS makes different are in [docs/ios.md](../../docs/ios.md).
+
+**Not for people yet.** Today (step 1) the app sets a master password for a
+vault, lists its logins, locks it and opens it again. The vault is a made-up
+one that only debug builds have: a real one comes with pairing (step 3).
+
+iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
+third-party code besides the Rust crates.
+
+## What you need
+
+- A Mac with Apple silicon and Xcode 26 or newer, with an iOS simulator.
+- Rust (the toolchain in `rust-toolchain.toml`) with the iPhone's targets:
+
+  ```sh
+  rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+  ```
+
+The simulator needs no Apple account.
+
+## Building and running
+
+From this folder:
+
+```sh
+scripts/build-core.sh --simulator   # the Rust core, into Core/
+open SSHKeyManager.xcodeproj        # then Run, on a simulator
+```
+
+Run `build-core.sh` again after a change in `crates/`: Xcode doesn't build the
+Rust part. It makes `SshkmCoreFFI.xcframework` (a static library), the Swift
+bindings and the app's version (the workspace's, from `Cargo.toml`). Nothing
+generated is committed.
+
+| Command | What it builds |
+| --- | --- |
+| `scripts/build-core.sh` | the debug core, for the simulator and the iPhone |
+| `scripts/build-core.sh --simulator` | the debug core for the simulator only, in half the time |
+| `scripts/build-core.sh release` | the release core, without the made-up vault |
+
+A Release build of the app refuses the debug core, and a Debug build the
+release one ("Check the core", a build phase), so the made-up vault can't get
+into an app for people.
+
+The release core unwinds on a Rust panic instead of aborting, as Android's
+does: UniFFI turns a panic inside a call into an error, and the app stays open.
+
+### On a real iPhone
+
+Nobody has tried it yet. It needs a signing team, which stays out of the
+repository: put it in `Config/Local.xcconfig`, which git ignores.
+
+```
+DEVELOPMENT_TEAM = <your team id>
+```
+
+A fork also needs a bundle id of its own (`SSHKM_BUNDLE_ID` in the same file).
+
+## Checks
+
+```sh
+scripts/test.sh          # the app's unit tests, on a booted simulator
+scripts/test-core.sh     # the Rust crates' tests, on iOS's own system library
+```
+
+Both take a simulator's UDID when more than one is booted.
+
+The UI test (`AppUITests`) makes a vault, locks it and opens it as a person
+would. It runs in Xcode or with `xcodebuild test`, which need macOS's
+developer mode (`DevToolsSecurity -status`); where that is off,
+`xcodebuild test` waits for good, and `scripts/test.sh` still works.
+
+`.github/workflows/ci-ios.yml` runs all of it on `main`, and by hand on a
+branch: `gh workflow run "CI iOS" --ref <branch>`.
+
+## Security from the start
+
+- **The vault's folder** (`App/Vault/AppFolder.swift`) can be read only while
+  the iPhone is unlocked (`FileProtectionType.complete`), and stays out of
+  iCloud and computer backups.
+- **Locking.** The vault locks as the app goes to the background: iOS stops
+  the app soon after, so no timer could do it later. The list leaves the
+  screen before the core is done.
+- **The app switcher** gets a cover instead of the app. iOS lets no app forbid
+  screenshots.
+- **Keyboards of other apps** are off in the whole app. A field that shows its
+  secret has no suggestions or autocorrection.
+- **Secrets in Swift.** A `String` can't be wiped, so a master password lives
+  there no longer than its field: the field empties once it was used. The core
+  wipes its own copies.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `App/SSHKeyManagerApp.swift` | The app: the cover, locking, the keyboards |
+| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession`), the folder, the wording of errors (`Problem`) |
+| `App/UI/` | The design tokens, by the desktop app's names, and shared components |
+| `App/Screens/` | The screens |
+| `App/Localizable.xcstrings` | The texts, in three languages |
+| `Core/` | The Swift package around the Rust core |
+| `Config/App.xcconfig` | Bundle id, oldest iOS, version |
+| `AppTests/`, `AppUITests/` | Unit tests (some with the real core) and the UI test |
+
+Files added to `App/` and the test folders join their targets by themselves:
+the project uses Xcode's synchronized folders.
+
+The core's calls block, so `CoreVault` runs them on a queue of its own, never
+on the main thread or Swift's shared ones.

@@ -1377,7 +1377,7 @@ const en = {
     copyPath: 'Copy path',
     trashTitle: 'Move {{name}} to the Trash?',
     trashText:
-      'The key files go to the Trash, so you can restore them. Servers that use this key will stop connecting with it.',
+      'You can restore them from the Trash. Servers that use this key will stop connecting with it.',
     trashed: '{{name}} moved to the Trash',
     unlocked: '{{name}} unlocked',
     locked: '{{name}} locked',
@@ -1406,7 +1406,7 @@ const en = {
     action: 'Rotate key',
     title: 'Rotate {{name}}',
     description:
-      'Replace it with a new Ed25519 key on the servers that use it. Nothing is removed until the new key works.',
+      'A new Ed25519 key replaces it on your servers. The old one stays until the new one works.',
     progress: 'Step {{step}} of {{total}}',
     back: 'Back',
     continue: 'Continue',
@@ -1422,21 +1422,20 @@ const en = {
       cleanup: 'Retire the old key',
     },
     hosts: {
-      text: 'These servers sign in with {{name}}. The new key goes to each one you tick.',
-      none: 'No server in your SSH config uses {{name}}. You can still create the new key and retire this one.',
+      text: 'They sign in with {{name}}. Tick the ones to get the new key.',
+      none: 'No server in your SSH config uses {{name}}. You can still replace it.',
       via: 'via {{host}}',
       lastSignedIn: 'signed in {{when}}',
       reasonConfig: 'In its config',
       reasonPattern: 'Through a pattern',
       reasonDefault: 'Default key',
       passwordOnly: 'Password sign-in',
-      passwordHint: 'Its config turns key sign-in off, so this key isn’t used.',
-      defaultHint:
-        'No key is set for this server, so ssh offers its default keys, this one too. It may sign in with another.',
+      passwordHint: 'Key sign-in is off in its config.',
+      defaultHint: 'No key is set for it, so it may sign in with another one.',
       moved: 'Moved',
       others_one: 'Other servers ({{count}})',
       others_other: 'Other servers ({{count}})',
-      othersHint: 'Tick a server if you know it uses this key, through ssh-agent for example.',
+      othersHint: 'Tick a server if you know it uses this key, for example through ssh-agent.',
       othersLabel: 'Other servers',
       selected_one: '{{count}} server selected',
       selected_other: '{{count}} servers selected',
@@ -1444,13 +1443,13 @@ const en = {
     },
     key: {
       text: 'The new Ed25519 key replaces {{name}} on the servers you chose.',
-      lost: 'The new key made to replace {{name}} is gone. Create another; the servers start over.',
+      lost: 'The new key for {{name}} is gone. Create another; the servers start over.',
       agentHint: 'Lets the app sign in with the new key without asking for its passphrase.',
       create: 'Create key',
       ready: 'The new key {{name}} is ready.',
     },
     move: {
-      text: 'For each server, the app signs in with {{old}} to add {{key}}, then signs in with {{key}} alone. Only then does the server’s config switch to it.',
+      text: 'The app adds {{key}} with {{old}} and checks that it signs in. Only then does the server’s config switch.',
       noHosts: 'No servers to move. {{key}} is ready to use.',
       start_one: 'Move {{count}} server',
       start_other: 'Move {{count}} servers',
@@ -1475,24 +1474,22 @@ const en = {
       byHand: 'added by hand',
       failedBefore: '“{{step}}” failed last time.',
       addedByHand: 'I added it myself',
-      byHandHint:
-        'Git services such as GitHub don’t let apps add keys over SSH. Add the public key on the website, then choose “I added it myself”.',
+      byHandHint: 'Add the public key on the service’s website, then choose “I added it myself”.',
       copyPublic: 'Copy public key',
       installAgain: 'Add the key again',
       hostMoved: 'Moved to the new key',
       otherKey: 'Signed in, but with another key',
       otherKeyHint:
-        'The server didn’t accept {{key}}. Check that its sshd reads ~/.ssh/authorized_keys and accepts Ed25519 keys.',
+        'The server didn’t accept {{key}}. Check that sshd reads ~/.ssh/authorized_keys and accepts Ed25519.',
       installFailed: 'Signed in, but couldn’t add the key. The server said:',
       hostGone: '{{alias}} is no longer in your SSH config.',
     },
     cleanup: {
       serversTitle: 'Old key on servers',
-      serversText:
-        'The new key works on these servers. Remove {{name}} from them so it no longer signs in there.',
+      serversText: 'The new key works here. Remove {{name}}, so it no longer signs in.',
       remove_one: 'Remove from {{count}} server',
       remove_other: 'Remove from {{count}} servers',
-      noServers: 'No server has moved yet, so the old key stays on every server.',
+      noServers: 'No server has the new key yet, so the old one stays.',
       noHosts: 'You chose no servers, so no server changes.',
       removed: 'Removed',
       removeFailed: 'Signed in, but couldn’t remove the key. The server said:',
@@ -2149,14 +2146,13 @@ const en = {
     headline_other: '{{count}} keys unlocked',
     lockAll: 'Lock all keys',
     lockAllTitle: 'Lock every key?',
-    lockAllText:
-      'ssh-agent forgets all keys. Connections ask for passphrases until you unlock keys again.',
+    lockAllText: 'Connections ask for passphrases until you unlock keys again.',
     lockedAll: 'All keys locked',
     unlockedNow: 'Unlocked now',
     readyToUnlock: 'Ready to unlock',
     readyHint: 'Private keys in ~/.ssh the agent does not hold',
     allUnlocked: 'Every key in ~/.ssh is unlocked.',
-    noneUnlocked: 'No keys are unlocked. ssh asks for a passphrase until you add one.',
+    noneUnlocked: 'No keys are unlocked, so ssh asks for a passphrase.',
     for: 'For',
     lifetime1h: '1 hour',
     lifetime8h: '8 hours',
@@ -2171,9 +2167,9 @@ const en = {
     hardware: 'Security key · touch on every use',
     note: 'The agent forgets every key when you log out.',
     stoppedTitle: 'ssh-agent is not running',
-    stoppedMac: 'macOS starts it automatically when you log in. Try logging out and back in.',
+    stoppedMac: 'macOS starts it when you log in. Log out and back in.',
     stoppedWindows:
-      'Start the “OpenSSH Authentication Agent” service in Services, or run in an administrator PowerShell:',
+      'Start the “OpenSSH Authentication Agent” service, or run in an administrator PowerShell:',
     stoppedLinux: 'Start one in your shell, or turn on your desktop’s keyring:',
     unlockTitle: 'Unlock {{name}}',
     unlockDescription: 'Enter the passphrase to add this key to ssh-agent.',
@@ -2181,10 +2177,10 @@ const en = {
     savedTitle: 'Passphrase saved in your vault',
     savedUse: 'Unlock with saved passphrase',
     orType: 'Or type the passphrase',
-    savedLocked: 'Its passphrase is saved in your vault. Unlock the vault to use it.',
+    savedLocked: 'Unlock the vault to use the saved passphrase.',
     openVault: 'Unlock vault',
     savedOutdated:
-      'The saved passphrase no longer opens this key. Type the current one, then update the entry in Passwords.',
+      'The saved passphrase no longer fits. Type the current one and update it in Passwords.',
     savedGone: 'Your vault no longer has a passphrase for this key.',
     inVault: 'Passphrase saved in vault',
     unlockSaved_one: 'Unlock {{count}} with a saved passphrase',
@@ -2478,9 +2474,9 @@ const en = {
     headlineWarning_other: '{{count}} things to improve',
     headlineInfo: 'Everything important is in order',
     headlineClear: 'Everything looks good',
-    leadCritical: 'They put your keys or connections at risk. The rest can wait.',
+    leadCritical: 'They put your keys or connections at risk.',
     leadWarning: 'Nothing urgent, but each fix makes your setup safer.',
-    leadInfo: 'Only suggestions are left. Look at them when you have a minute.',
+    leadInfo: 'Only suggestions are left.',
     leadClear: 'Nothing needs your attention right now.',
     checksPassed: '{{passed}} of {{total}} checks passed',
     checksOff_one: '{{count}} turned off',
@@ -2558,9 +2554,9 @@ const en = {
     showIgnored: 'Show',
     hideIgnored: 'Hide',
     restore: 'Restore',
-    privacy: 'Checks run on this computer. Nothing is sent anywhere.',
+    privacy: 'Checks run on this computer and send nothing.',
     privacyBreaches:
-      "Checks run on this computer. The breach check sends only the first 5 characters of each password's SHA-1 hash to Have I Been Pwned.",
+      'Checks run on this computer. Only the breach check goes online, and it never sends a password.',
     action: {
       fixPermissions: 'Fix permissions',
       addPassphrase: 'Add passphrase',
@@ -2596,8 +2592,8 @@ const en = {
     },
     leaks: {
       title: 'Leak scanner',
-      lead: "Finds your vault's secrets in AI tools' history, the shell history and your code folders. Reads files on this computer and sends nothing.",
-      lockedText: 'Unlock the vault to scan: the scanner looks for the exact values it keeps.',
+      lead: 'Looks for your vault’s secrets in AI tools’ history, the shell history and code folders. Sends nothing.',
+      lockedText: 'Unlock the vault to scan for its values.',
       scan: 'Scan',
       scanAgain: 'Scan again',
       unlock: 'Unlock',
@@ -2608,7 +2604,7 @@ const en = {
       sourceHistory: 'Shell history',
       sourceHistoryHint: 'zsh, bash, fish and PowerShell',
       sourceFolders: 'Folders',
-      sourceFoldersHint: 'In Git repositories, the files Git would commit; .env files anywhere.',
+      sourceFoldersHint: 'The files Git would commit, and .env files anywhere.',
       addFolder: 'Add folder…',
       removeFolder: 'Remove {{folder}}',
       notScanned: 'Not scanned yet.',
@@ -2627,34 +2623,33 @@ const en = {
         cancelled: 'Scan stopped. The results of the last full scan stay.',
         noSources: 'Choose where to look first.',
         nothingToFind:
-          'Nothing to look for: no secret in the vault is long or unusual enough to find without false alarms.',
+          'Nothing to look for: the vault’s secrets are too short or common to search for.',
         locked: 'The vault locked, so the scan stopped.',
       },
       kinds: {
         leakAi: {
           title: 'Sent to an AI tool',
           text_one:
-            "It's in a session file of {{tools}}, so it went to the AI provider. Rotate it: get a new value where it was issued, save it here, then revoke the old one.",
+            'It’s in a session file of {{tools}}, so the AI provider has it. Get a new value, save it here and revoke the old one.',
           text_other:
-            "It's in {{count}} session files of {{tools}}, so it went to the AI provider. Rotate it: get a new value where it was issued, save it here, then revoke the old one.",
+            'It’s in {{count}} session files of {{tools}}, so the AI provider has it. Get a new value, save it here and revoke the old one.',
         },
         leakRepository: {
           title: 'In a file Git would commit',
-          text_one:
-            "It's in a file of {{repositories}} that is committed or goes in with the next commit. Rotate it, then take it out of the file.",
+          text_one: 'It’s in a file of {{repositories}}. Rotate it, then take it out of the file.',
           text_other:
-            "It's in {{count}} files of {{repositories}} that are committed or go in with the next commit. Rotate it, then take it out of the files.",
+            'It’s in {{count}} files of {{repositories}}. Rotate it, then take it out of the files.',
         },
         leakLocalFile: {
           title: 'Copied to a local file',
           text_one:
-            "A copy sits in a file outside the vault. Delete it if you don't need it, and rotate the secret if others could read the file.",
+            'Delete the file if you don’t need it. If others could read it, rotate the secret.',
           text_other:
-            "Copies sit in {{count}} files outside the vault. Delete the ones you don't need, and rotate the secret if others could read them.",
+            'It’s in {{count}} files. Delete the ones you don’t need. If others could read them, rotate the secret.',
         },
         leakHistory: {
           title: 'In your shell history',
-          text: 'A command in your {{shells}} history shows it. Rotate it, then delete those lines from the history.',
+          text: 'It’s in a command in your {{shells}} history. Rotate it, then delete those lines.',
         },
       },
       openVariable: 'Open variable',
@@ -2684,13 +2679,12 @@ const en = {
       redactTitleMany_one: 'Redact {{secret}} in {{count}} session file?',
       redactTitleMany_other: 'Redact {{secret}} in {{count}} session files?',
       redactText:
-        "Every place the value is in {{file}} is replaced with [REDACTED]; the rest of the session stays. This can't be undone. It doesn't take the value back from the AI provider, so rotate it too.",
+        'The value in {{file}} becomes [REDACTED]. This can’t be undone. The AI provider still has it, so rotate it too.',
       redactTextMany:
-        "Every place the value is in these files is replaced with [REDACTED]; the rest of each session stays. This can't be undone. It doesn't take the value back from the AI provider, so rotate it too.",
-      redactStale_one:
-        "{{count}} file wasn't changed: the value or the file changed since the scan. Scan again to see where it is now.",
+        'The value in these files becomes [REDACTED]. This can’t be undone. The AI provider still has it, so rotate it too.',
+      redactStale_one: '{{count}} file wasn’t changed: it’s different since the scan. Scan again.',
       redactStale_other:
-        "{{count}} files weren't changed: the value or the files changed since the scan. Scan again to see where it is now.",
+        '{{count}} files weren’t changed: they’re different since the scan. Scan again.',
       redactConfirm: 'Redact',
       redacted_one: 'Redacted in {{count}} file',
       redacted_other: 'Redacted in {{count}} files',
@@ -2709,7 +2703,7 @@ const en = {
         },
         reusedPassword: {
           title: 'Reused password',
-          text: 'Also used by {{names}}. If one place leaks it, the others are exposed too.',
+          text: 'Also used by {{names}}. A leak in one place exposes them all.',
         },
         oldPassword: {
           title: 'Old password',
@@ -2730,17 +2724,15 @@ const en = {
         },
         breachedPassword: {
           title: 'Password found in data breaches',
-          text_one:
-            'Seen {{times}} time in leaked password lists, which attackers try first. Change it everywhere you use it.',
-          text_other:
-            'Seen {{times}} times in leaked password lists, which attackers try first. Change it everywhere you use it.',
+          text_one: 'Seen {{times}} time in leaked lists. Change it everywhere you use it.',
+          text_other: 'Seen {{times}} times in leaked lists. Change it everywhere you use it.',
         },
       },
     },
     kinds: {
       dsaKey: {
         title: 'DSA key',
-        text: 'DSA is insecure and OpenSSH no longer accepts it. Create an Ed25519 key and retire this one.',
+        text: 'OpenSSH no longer accepts DSA. Create an Ed25519 key instead.',
       },
       rsaTooShort: {
         title: 'RSA key shorter than 2048 bits',
@@ -2748,7 +2740,7 @@ const en = {
       },
       rsaBelowRecommended: {
         title: 'RSA key shorter than 3072 bits',
-        text: '{{bits}}-bit RSA is below current recommendations. Create an Ed25519 key, add it to your servers, then retire this one.',
+        text: 'A {{bits}}-bit key is weaker than recommended.',
       },
       unencryptedKey: {
         title: 'Private key without a passphrase',
@@ -2756,51 +2748,49 @@ const en = {
       },
       privateKeyPermissions: {
         title: 'Private key readable by other users',
-        text: 'OpenSSH refuses keys like this. Fixing limits access to your account.',
-        textMode:
-          'Permissions are {{mode}}. OpenSSH refuses keys like this. Fixing sets them to 600.',
+        text: 'OpenSSH refuses such keys. Fixing leaves access only to you.',
+        textMode: 'OpenSSH refuses keys with permissions {{mode}}. Fixing sets 600.',
       },
       sshDirPermissions: {
         title: '~/.ssh is open to other users',
-        text: 'Other accounts on this computer can list or change your SSH files.',
+        text: 'Other accounts here can see or change your SSH files.',
         textMode:
-          'Permissions are {{mode}}. Other accounts can list or change your SSH files. Fixing sets them to 700.',
+          'Permissions are {{mode}}: other accounts can see or change your SSH files. Fixing sets 700.',
       },
       configPermissions: {
         title: '~/.ssh/config is writable by others',
         text: 'ssh refuses to read a config file other users can change.',
-        textMode:
-          'Permissions are {{mode}}. ssh refuses to read a config file other users can change. Fixing sets them to 600.',
+        textMode: 'ssh won’t read a config with permissions {{mode}}. Fixing sets 600.',
       },
       missingPublicKey: {
         title: 'Private key without its .pub file',
-        text: 'Some tools need the .pub file to pick this key. It can be recreated from the private key.',
+        text: 'Some tools need it. It can be recreated from the private key.',
       },
       orphanPublicKey: {
         title: 'Public key without a private key',
-        text: 'Nothing on this computer can sign with it. Fine for keys on a security key or in another agent.',
+        text: 'That’s fine if the private key is on a security key or in another agent.',
       },
       pairMismatch: {
         title: '.pub file belongs to another key',
-        text: 'The public key file does not match its private key. Recreate it so servers and tools are not confused.',
+        text: 'Recreate it from the private key.',
       },
       duplicateKey: {
         title: 'Same key in several files',
-        text: 'This key is stored in {{count}} files. Keep one copy to avoid confusion.',
+        text: 'It’s in {{count}} files. Keep one copy.',
       },
       identityFileMissing: {
         title: 'IdentityFile does not exist',
-        text: '{{path}} is listed in ~/.ssh/config but missing. ssh silently skips it.',
+        text: '{{path}} is in ~/.ssh/config, but there’s no such file. ssh skips it.',
       },
       legacyFormat: {
         title: 'Key in an old file format',
-        text: 'This key uses the legacy {{format}} format. ssh-keygen -p saves the same key in the newer OpenSSH format.',
+        text: 'The format is {{format}}. ssh-keygen -p saves the same key in the OpenSSH format.',
       },
       hostsFileRedirect: {
         title: 'Name redirected by the hosts file',
-        text: '{{name}} is sent to {{address}} instead of its real servers. If you did not add this line, someone may be intercepting your git and ssh traffic.',
+        text: '{{name}} goes to {{address}}, not its real servers. If you didn’t add this line, someone may be intercepting your traffic.',
         textLocalhost:
-          'localhost points to {{address}}, which is another computer. Apps that connect to themselves through localhost would reach it instead.',
+          'localhost points to {{address}}, another computer. Apps that connect to localhost end up there.',
       },
       hostsFileExpired: {
         title: 'Temporary hosts entry is still on',
@@ -2808,30 +2798,30 @@ const en = {
       },
       hostsFileConflict: {
         title: 'Name listed with different addresses',
-        text: '{{name}} is listed with {{addresses}}. The first entry wins, so it goes to {{address}}.',
+        text: '{{name}} has {{addresses}}. The first one wins: {{address}}.',
       },
       strictHostKeyCheckingOff: {
         title: 'Server keys accepted without asking',
-        text: "StrictHostKeyChecking {{value}} makes ssh trust any server it hasn't seen before, so a first connection could reach an impostor unnoticed. Without it, ssh asks again.",
+        text: 'With StrictHostKeyChecking {{value}}, a first connection could reach an impostor unnoticed.',
         textDiscarded:
-          'StrictHostKeyChecking {{value}} accepts any key without asking, and UserKnownHostsFile /dev/null forgets every key. Anyone between you and the server can pose as it.',
+          'With StrictHostKeyChecking {{value}} and UserKnownHostsFile /dev/null, anyone in between can pose as the server.',
       },
       knownHostsDiscarded: {
         title: 'Server keys are never saved',
-        text: "UserKnownHostsFile {{value}} forgets every server's key, so ssh can't notice when one changes.",
+        text: 'With UserKnownHostsFile {{value}}, ssh can’t notice when a server’s key changes.',
       },
       agentForwarding: {
         title: 'Agent forwarding is on',
         textWildcard:
-          "Every server this applies to can sign in elsewhere with your keys while you're connected. Turn it on only for the servers that need it.",
-        text: "This server can sign in elsewhere with your keys while you're connected. Keep it only if you need it there.",
+          'While you’re connected, any of these servers can use your keys. Turn it on only where you need it.',
+        text: 'While you’re connected, this server can use your keys. Keep it only if you need it.',
       },
       tooManyAgentKeys: {
         title: 'Too many keys offered',
         text_one:
-          'ssh-agent holds {{count}} key, and ssh may try it on {{hosts}} before the key their config names. Servers usually stop after 6 tries with "Too many authentication failures". IdentitiesOnly yes makes ssh offer only the named key.',
+          'ssh-agent holds {{count}} key, and servers usually stop after 6 tries. Affected: {{hosts}}.',
         text_other:
-          'ssh-agent holds {{count}} keys, and ssh may try them all on {{hosts}} before the key their config names. Servers usually stop after 6 tries with "Too many authentication failures". IdentitiesOnly yes makes ssh offer only the named key.',
+          'ssh-agent holds {{count}} keys, and servers usually stop after 6 tries. Affected: {{hosts}}.',
         hostsMore_one: '{{list}} and {{count}} more',
         hostsMore_other: '{{list}} and {{count}} more',
       },
@@ -2842,21 +2832,20 @@ const en = {
     meta_one: '{{count}} entry',
     meta_other: '{{count}} entries',
     loadFailed: 'Couldn’t open the vault',
-    keysTooNew: 'A newer version of SSH Key Manager changed this vault. Update the app to open it.',
+    keysTooNew: 'A newer version of the app changed this vault. Update the app to open it.',
     unsavedKeyTitle: 'Your new recovery key isn’t saved yet',
     unsavedKeyText: 'The vault locked before you confirmed you saved it.',
     unsavedKeyCardText:
-      'The vault locked before you confirmed you saved it. Show it again and save it: if you forget the master password, it’s the only way back in.',
+      'Show it again and save it: it’s the only way back in if you forget the master password.',
     unsavedKeyShow: 'Show key',
     unsavedKeyLater: 'Later',
     createTitle: 'Keep passwords next to your keys',
-    createText: 'Server passwords, key passphrases and website logins in one encrypted vault.',
+    createText: 'Server passwords, key passphrases and website logins, encrypted.',
     pointFile: 'An encrypted KeePass file on this computer.',
     pointLocal: 'Nothing leaves it. No account, no cloud.',
     pointKeepass: 'KeePassXC can open it with your recovery key.',
     masterPassword: 'Master password',
-    masterHint:
-      'You type it to open the vault. A few unrelated words are strong and easy to remember.',
+    masterHint: 'It opens the vault. A few unrelated words are strong and easy to remember.',
     repeatMaster: 'Repeat master password',
     match: 'Passwords match',
     mismatch: 'Passwords do not match',
@@ -2869,30 +2858,26 @@ const en = {
     strength3: 'Good',
     strength4: 'Strong',
     recoveryTitle: 'Save your recovery key',
-    recoveryText:
-      'Print it or write it down, and keep it away from this computer. KeePassXC opens the vault file with it too.',
+    recoveryText: 'Print it or write it down, and keep it away from this computer.',
     recoveryWarning:
-      'If you forget the master password, this key is the only way back in. Nobody can reset it for you.',
+      'If you forget the master password, only this key opens the vault. Nobody can reset it.',
     recoveryKey: 'Recovery key',
     copyKey: 'Copy',
     keyCopied: 'Recovery key copied',
-    keyCopiedHint:
-      'Paste it somewhere safe. It’s kept out of clipboard history and cleared in {{seconds}} s.',
+    keyCopiedHint: 'Paste it somewhere safe. It’s cleared from the clipboard in {{seconds}} s.',
     savedIt: 'I’ve saved my recovery key',
     continue: 'Continue',
     lockedTitle: 'The vault is locked',
     lockedText: 'Enter your master password to open it.',
     unlockVaultTitle: 'Unlock the vault',
-    unlockNeedsRecovery:
-      'This computer opens the vault with the recovery key. Do that in Passwords.',
+    unlockNeedsRecovery: 'Open the vault with the recovery key in Passwords.',
     unlock: 'Unlock',
     wrongMaster: 'Wrong master password',
     // The vault's two files don't go together; next to the way in below.
     stillSyncing: 'The vault’s files may still be syncing. Wait, or use a recovery key.',
     forgot: 'Forgot it? Use the recovery key',
     recoverTitle: 'Use your recovery key',
-    recoverText:
-      'Enter the recovery key you saved when you created the vault, then choose a new master password.',
+    recoverText: 'Enter the recovery key you saved, then choose a new master password.',
     recoverKnownText: 'Enter the new or the old one. The master password stays the same.',
     recoveryPlaceholder: 'XXXX-XXXX-XXXX-…',
     newMaster: 'New master password',
@@ -2902,7 +2887,7 @@ const en = {
     backToUnlock: 'Use the master password instead',
     setupTitle: 'Set a master password',
     setupText:
-      'This vault has no master password on this computer yet. Enter the recovery key or this KeePass file’s password, then choose a master password.',
+      'Enter the vault’s recovery key or KeePass password, then choose a master password for this computer.',
     recoveryOrPassword: 'Recovery key or KeePass password',
     wrongRecoveryOrPassword: 'This doesn’t open the vault',
     searchLabel: 'Search passwords',
@@ -2916,7 +2901,7 @@ const en = {
     unlockWithDevice: 'Unlock with {{method}}',
     orMaster: 'or use the master password',
     deviceGone:
-      '{{method}} is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+      '{{method}} no longer opens this vault. Use the master password and turn it on again in Settings.',
     deviceUnavailable: '{{method}} isn’t available right now. Use the master password.',
     deviceNotNow: '{{method}} isn’t available right now. Try again later.',
     deviceFailed: '{{method}} didn’t confirm it’s you. Try again.',
@@ -2935,7 +2920,7 @@ const en = {
       hint: {
         systemPassword: 'Anyone who knows this computer’s password can open the vault here.',
         fingerprint:
-          'Your fingerprint or this computer’s password. Anyone who knows the password can open the vault here.',
+          'Your fingerprint or this computer’s password. Anyone who knows the password can open the vault.',
       },
       enableText: 'Enter your master password, then confirm once in the system dialog.',
       on: {
@@ -2948,21 +2933,18 @@ const en = {
       },
       gone: {
         systemPassword:
-          'Unlocking with the system password is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+          'The system password no longer opens this vault. Use the master password and turn it on again in Settings.',
         fingerprint:
-          'Unlocking with your fingerprint is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+          'Your fingerprint no longer opens this vault. Use the master password and turn it on again in Settings.',
       },
       unavailable: {
-        systemPassword:
-          'Unlocking with the system password isn’t available right now. Use the master password.',
-        fingerprint:
-          'Unlocking with your fingerprint isn’t available right now. Use the master password.',
+        systemPassword: 'The system password can’t be used right now. Use the master password.',
+        fingerprint: 'Your fingerprint can’t be used right now. Use the master password.',
       },
       notNow: 'The system dialog isn’t available right now. Try again later.',
       failed: 'The system dialog didn’t confirm it’s you. Try again.',
       blocked: {
-        needsPackage:
-          'Not available in the AppImage. Install the .deb or .rpm package; your vault and settings stay.',
+        needsPackage: 'Not available in the AppImage. Install the .deb or .rpm; your vault stays.',
         incomplete: 'Some files are missing or damaged. Reinstall the .deb or .rpm package.',
         needsPkexec: 'Install the pkexec package (on Fedora, polkit) to use this.',
         needsKeyring: 'Turn on your desktop’s keyring (GNOME Keyring or KWallet) to use this.',
@@ -3129,23 +3111,22 @@ const en = {
     changeMasterButton: 'Change…',
     changeMasterTitle: 'Change master password',
     changeMasterText:
-      'The recovery key stays the same. Old copies of the vault’s files, such as backups or cloud versions, still open with the old password: if it may have leaked, create a new recovery key too.',
+      'Old copies of the vault still open with the old password. If it may have leaked, create a new recovery key too.',
     currentMaster: 'Current master password',
     masterChanged: 'Master password changed',
     newRecoveryKey: 'Recovery key',
     newRecoveryButton: 'Create new…',
     newRecoveryTitle: 'Create a new recovery key',
     newRecoveryText:
-      'The current recovery key stops opening this vault and the backups the app keeps. Copies made elsewhere, such as exports, cloud versions or Time Machine, still open with it. Enter your master password to continue.',
+      'The old key stops opening the vault and the app’s backups. Exports, cloud versions and Time Machine still open with it.',
     newRecoveryDevice: 'If you unlock with {{method}}, turn it on again afterwards.',
     newRecoveryOthers:
       'Your other devices get the new key too. If one is lost, mark it lost first.',
     newRecoveryKeepOld:
-      'Your other devices switch once you enter the master password there. Keep the old key until then.',
+      'Keep the old key until you’ve entered the master password on your other devices.',
     newRecoverySubmit: 'Create new key',
     newRecoveryDone: 'Done',
-    newRecoveryBusy:
-      'A sync with one of your devices, or the Undo of one, is under way. Try again when it ends.',
+    newRecoveryBusy: 'A sync with one of your devices is under way. Try again when it ends.',
     unlockForSecurity: 'Unlock the vault to change its master password or recovery key.',
     openPasswords: 'Open Passwords',
     vaultFile: 'Vault file',
@@ -3158,7 +3139,7 @@ const en = {
     lockedChangedHint: 'It was changed on another computer. Unlock it again to continue.',
     conflictCopy: 'Your version: {{path}}',
     keysConflict:
-      'The vault’s keys were changed on another computer at the same time. Nothing was changed here. Try again.',
+      'The vault’s keys were just changed on another computer, so nothing changed here. Try again.',
   },
   tools: {
     title: 'Tools',
@@ -3990,8 +3971,7 @@ const en = {
       keepassxc: 'KeePassXC',
       generic: 'Other CSV',
     },
-    conflict:
-      'The vault was changed on another computer at the same time, so nothing was saved. Try again.',
+    conflict: 'The vault was just changed on another computer, so nothing was saved. Try again.',
     import: {
       title: 'Import passwords',
       description: 'Bring your logins over from a browser or another password manager.',
@@ -4029,15 +4009,14 @@ const en = {
           'In LastPass, open Advanced Options → Export and confirm with your master password.',
         otherExport: 'Export your passwords from the other app as a CSV file.',
         otherColumns:
-          'Its first row names the columns. Title, URL, username, password, notes, TOTP and folder are recognized, as are most other common names.',
+          'The first row names the columns, such as title, url, username, password, notes, totp and folder.',
         chooseFile: 'Choose the exported file below. It’s usually in your Downloads folder.',
       },
       cleanupTitle: 'Stop {{name}} offering them too',
-      cleanupText:
-        'Once you’ve checked the logins here, delete them in {{name}}. In the SSH Key Manager extension, you can also turn off the browser’s own suggestions.',
+      cleanupText: 'Check the logins here, then delete them in {{name}}.',
       plaintextTitle: 'Export files aren’t encrypted',
       plaintext:
-        'Anyone who opens the CSV file can read your passwords. Once they’re in the vault, move the file to the Trash.',
+        'Anyone who opens the CSV file can read your passwords. After the import, move it to the Trash.',
       choose: 'Choose CSV file…',
       chooseOther: 'Choose another file',
       reading: 'Reading the file…',
@@ -4063,7 +4042,7 @@ const en = {
       inVault: 'Already in vault',
       passwordDiffers: 'Different password',
       passwordDiffersHint:
-        'The vault has another password for this login. Importing replaces it; the old one stays in the entry’s history.',
+        'The vault has another password. Importing replaces it; the old one stays in the history.',
       compare: 'Compare',
       compareHide: 'Hide',
       compareFor: 'Compare the passwords of {{title}}',
@@ -4075,13 +4054,12 @@ const en = {
       vaultNoDate: 'Date unknown',
       showPasswords: 'Show passwords',
       hidePasswords: 'Hide passwords',
-      compareHint:
-        'Importing this row keeps the password from the file. The vault’s password stays in the entry’s history.',
+      compareHint: 'Importing takes the password from the file; the vault’s stays in the history.',
       noPassword: 'No password',
       otp: '2FA',
       otpUnreadable: '2FA for KeePassXC',
       otpUnreadableHint:
-        'This app can’t make codes from this 2FA secret. It is kept, protected like a password, and KeePassXC shows it.',
+        'The app can’t make codes from this 2FA secret. It’s kept, and KeePassXC shows it.',
       folder: 'Folder: {{folder}}',
       submit_one: 'Import {{count}} entry',
       submit_other: 'Import {{count}} entries',
@@ -4094,18 +4072,18 @@ const en = {
       updated_other: '{{count}} entries updated',
       doneTitle: 'Delete the export file',
       doneText:
-        '{{file}} still holds these passwords in plain text. Move it to the Trash, then empty the Trash.',
+        '{{file}} still has these passwords in plain text. Move it to the Trash and empty the Trash.',
       trash: 'Move to Trash',
       keep: 'Keep file',
       trashed: '{{file}} moved to the Trash',
       notExport: 'This file doesn’t look like a password export: it has no Password column.',
-      notText: 'This file couldn’t be read. Save it as a UTF-8 CSV file and try again.',
+      notText: 'Couldn’t read this file. Save it as a UTF-8 CSV and try again.',
       tooLarge: 'This file is too large to import.',
       changed: 'The file changed after you chose it. Choose it again.',
       unlockFirst: 'Unlock the vault to import passwords.',
       browser: {
         title: 'Import from {{name}}',
-        lead: 'Your saved logins go straight into the vault. No export file is made.',
+        lead: 'Saved logins go straight into the vault, without an export file.',
         profile: 'Profile',
         permissionTitle: {
           macos: 'macOS will ask for permission',
@@ -4116,35 +4094,33 @@ const en = {
         },
         permission: {
           macos:
-            'To read the passwords, the app needs {{name}}’s key from your keychain. Enter your Mac login password and click Allow.',
+            'macOS will ask for access to {{name}}’s key. Enter your Mac password and click Allow.',
           linux:
-            'The app reads {{name}}’s key from your keyring (GNOME Keyring or KWallet). If it’s locked, you’ll be asked to unlock it.',
+            'If your keyring (GNOME Keyring or KWallet) is locked, you’ll be asked to unlock it for {{name}}’s key.',
           windows:
-            'The app reads the passwords as you. Any that {{name}} protects for its own use can’t be read; for those, you’ll be offered a CSV export.',
-          firefox:
-            'If you did, you’ll be asked for it here. It’s used once to read the passwords and isn’t saved.',
+            '{{name}} may protect some passwords so that only it can read them. For those, you’ll be offered a CSV export.',
+          firefox: 'If you did, you’ll be asked for it once. It isn’t saved.',
           firefoxLocked: 'Enter it to read the passwords. It’s used once and isn’t saved.',
         },
         primary: 'Firefox Primary Password',
         primaryHint: 'The one you set in {{name}} under Settings → Privacy & Security.',
         wrongPrimary: 'That’s not the Primary Password. Try again.',
-        denied:
-          'Access wasn’t allowed, so nothing was read. Try again and click Allow, or use a CSV file instead.',
+        denied: 'Access wasn’t allowed. Try again and click Allow, or use a CSV file.',
         submit: 'Import from {{name}}',
         reading: 'Reading {{name}}…',
         done: 'Done',
         inBrowser: 'In {{name}}',
         browserNoDate: '{{name}} has no date',
         compareHint:
-          'Importing this login keeps the password from {{name}}. The vault’s password stays in the entry’s history.',
+          'Importing takes the password from {{name}}; the vault’s stays in the history.',
         useCsv: 'Use a CSV file instead',
         from: '{{name}} · {{profile}}',
         tableLabel: 'Logins in {{profile}}',
         nothing: 'This profile has no saved passwords.',
         someAppBound_one:
-          '{{count}} password wasn’t read: only {{name}} can decrypt it. To bring it over too, export a CSV file from {{name}}.',
+          '{{count}} password wasn’t read: only {{name}} can decrypt it. Bring it over with a CSV file from {{name}}.',
         someAppBound_other:
-          '{{count}} passwords weren’t read: only {{name}} can decrypt them. To bring them over too, export a CSV file from {{name}}.',
+          '{{count}} passwords weren’t read: only {{name}} can decrypt them. Bring them over with a CSV file from {{name}}.',
         someUnreadable_one: '{{count}} password couldn’t be decrypted and isn’t listed.',
         someUnreadable_other: '{{count}} passwords couldn’t be decrypted and aren’t listed.',
         fallbackTitle: {
@@ -4154,25 +4130,24 @@ const en = {
         },
         fallback: {
           appBound:
-            'On Windows, {{name}} encrypts saved passwords so that only it can read them. Export them to a CSV file instead, as shown below.',
+            'On Windows, only {{name}} can read its passwords. Export them to a CSV file, as shown below.',
           keyUnavailable:
-            'Your system has no key for {{name}}’s passwords, so the app can’t read them directly. Export them to a CSV file instead.',
-          unsupported:
-            '{{name}} stores these passwords in a way the app can’t read yet. Export them to a CSV file instead.',
+            'Your system has no key for {{name}}’s passwords. Export them to a CSV file.',
+          unsupported: 'The app can’t read {{name}}’s passwords yet. Export them to a CSV file.',
         },
       },
     },
     export: {
       title: 'Export passwords',
-      description: 'Save a copy of the vault as a backup, or to move it to another app.',
+      description: 'A backup copy, or a file for another app.',
       format: 'Format',
       kdbx: 'KeePass database',
-      kdbxHint: 'Encrypted. Opens in KeePassXC and other KeePass apps with your recovery key.',
+      kdbxHint: 'Encrypted. Opens in KeePass apps with your recovery key.',
       csv: 'CSV file',
       csvHint: 'Plain text, for importing into another password manager.',
       csvWarningTitle: 'Anyone with this file can read every password',
       csvWarning:
-        'The CSV file isn’t encrypted. Don’t save it in a synced or shared folder, and delete it once you’ve imported it elsewhere.',
+        'Don’t save it in a synced or shared folder, and delete it after importing it elsewhere.',
       master: 'Master password',
       masterHint: 'Needed to export your passwords in plain text.',
       wrongMaster: 'Wrong master password.',
@@ -4185,10 +4160,9 @@ const en = {
       exportedCsv_one: '{{count}} entry exported to {{file}}',
       exportedCsv_other: '{{count}} entries exported to {{file}}',
       exportedKdbx: 'Vault copied to {{file}}',
-      badTarget:
-        'Choose another place. An export can’t replace the vault itself or go into the SSH folder.',
+      badTarget: 'Choose another place: not the vault itself, and not the SSH folder.',
       privateDriveOnly:
-        'This drive can’t keep the file private to you, as is often the case with USB sticks, memory cards and network drives. Choose a folder on your computer’s own drive.',
+        'On this drive, others could read the file. Choose a folder on your computer’s own drive.',
     },
     location: {
       title: 'Vault file',
@@ -4198,33 +4172,30 @@ const en = {
       move: 'Move…',
       useFile: 'Use another vault file…',
       backToDefault: 'Back to default',
-      sync: 'For several computers: move the file to Dropbox, iCloud Drive or OneDrive and choose it on the others.',
+      sync: 'For several computers, move the file to Dropbox, iCloud Drive or OneDrive.',
       syncMore:
-        'If two computers change it at once, nothing is lost: the other version is kept next to the backups.',
+        'Choose the same file on the other computers. If two change it at once, the other version is kept next to the backups.',
       moveTitle: 'Move the vault to {{folder}}?',
       moveText: 'Both vault files move to this folder.',
       moveConfirm: 'Move vault',
       moved: 'Vault moved to {{folder}}',
       useFileTitle: 'Switch to {{file}}?',
       useFileText:
-        'The current vault locks and stays where it is. Unlock the other one with its password or recovery key.',
+        'The current vault stays where it is. Open the other one with its password or recovery key.',
       useFileConfirm: 'Switch vault',
       switched: 'Now using {{file}}',
       switchBackTitle: 'Switch back to the default vault?',
-      switchBackText:
-        'The vault in the app’s folder opens instead. {{file}} locks and stays where it is.',
+      switchBackText: '{{file}} stays where it is.',
       switchBackConfirm: 'Switch vault',
       switchedBack: 'Now using the default vault',
       moveBackTitle: 'Move the vault back to the app’s folder?',
-      moveBackText:
-        'Both vault files leave {{folder}}. Computers that use them there will stop seeing your changes.',
+      moveBackText: 'Computers that use the vault in {{folder}} will stop seeing your changes.',
       moveBackConfirm: 'Move vault',
       movedBack: 'Vault moved back to the app’s folder',
       targetExists: 'That folder already has a vault file with this name. Choose another folder.',
       alreadyThere: 'The vault is already in this folder.',
       notKeepass: 'This isn’t a KeePass database (.kdbx).',
-      oldKeepass:
-        'KeePass 1 databases (.kdb) aren’t supported. Open the file in KeePassXC and save it as .kdbx.',
+      oldKeepass: 'KeePass 1 files (.kdb) aren’t supported. Save it as .kdbx in KeePassXC.',
     },
     openExisting: {
       button: 'Open an existing vault…',

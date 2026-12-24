@@ -1418,8 +1418,7 @@ const uz = {
     regeneratePublic: '.pub faylini qayta yaratish',
     copyPath: 'Yoʻlni nusxalash',
     trashTitle: '{{name}} savatga tashlansinmi?',
-    trashText:
-      'Kalit fayllari savatga tushadi, ularni tiklash mumkin. Bu kalitdan foydalanadigan serverlar u bilan ulana olmay qoladi.',
+    trashText: 'Fayllarini savatdan tiklash mumkin. Serverlar bu kalit bilan ulana olmay qoladi.',
     trashed: '{{name}} savatga tashlandi',
     unlocked: '{{name}} agentda faollashtirildi',
     locked: '{{name}} agentdan olib tashlandi',
@@ -1449,7 +1448,7 @@ const uz = {
     action: 'Kalitni almashtirish',
     title: '{{name}} ni almashtirish',
     description:
-      'Uni ishlatadigan serverlarda yangi Ed25519 kalitga almashtiring. Yangi kalit ishlamaguncha hech narsa oʻchirilmaydi.',
+      'Serverlarda uni yangi Ed25519 kalit almashtiradi. Yangisi ishlamaguncha eskisi qoladi.',
     progress: '{{total}} qadamdan {{step}}-qadam',
     back: 'Orqaga',
     continue: 'Davom etish',
@@ -1465,23 +1464,21 @@ const uz = {
       cleanup: 'Eski kalitni olib tashlang',
     },
     hosts: {
-      text: 'Bu serverlar {{name}} bilan kiradi. Yangi kalit belgilangan har biriga qoʻshiladi.',
-      none: 'SSH sozlamalaridagi hech bir server {{name}} dan foydalanmaydi. Baribir yangi kalit yaratib, bunisini olib tashlashingiz mumkin.',
+      text: 'Ular {{name}} bilan kiradi. Yangi kalit beriladiganlarini belgilang.',
+      none: 'SSH sozlamalaridagi hech bir server {{name}} dan foydalanmaydi. Uni baribir almashtirish mumkin.',
       via: '{{host}} orqali',
       lastSignedIn: 'kirilgan: {{when}}',
       reasonConfig: 'Xost sozlamalarida',
       reasonPattern: 'Shablon orqali',
       reasonDefault: 'Standart kalit',
       passwordOnly: 'Parol bilan kirish',
-      passwordHint:
-        'Xost sozlamalarida kalit bilan kirish oʻchirilgan, shuning uchun bu kalit ishlatilmaydi.',
-      defaultHint:
-        'Bu server uchun kalit koʻrsatilmagan, shuning uchun ssh standart kalitlarni, jumladan shunisini ham taklif qiladi. Ehtimol, u boshqa kalit bilan kiradi.',
+      passwordHint: 'Sozlamalarida kalit bilan kirish oʻchirilgan.',
+      defaultHint: 'U uchun kalit koʻrsatilmagan, ehtimol, boshqasi bilan kiradi.',
       moved: 'Oʻtkazildi',
       others_one: 'Boshqa serverlar ({{count}})',
       others_other: 'Boshqa serverlar ({{count}})',
       othersHint:
-        'Server bu kalitdan foydalanishini bilsangiz (masalan, ssh-agent orqali), uni belgilang.',
+        'Server bu kalitdan foydalanishini bilsangiz, belgilang, masalan ssh-agent orqali.',
       othersLabel: 'Boshqa serverlar',
       selected_one: '{{count}} ta server tanlandi',
       selected_other: '{{count}} ta server tanlandi',
@@ -1489,13 +1486,13 @@ const uz = {
     },
     key: {
       text: 'Yangi Ed25519 kalit tanlangan serverlarda {{name}} oʻrnini egallaydi.',
-      lost: '{{name}} oʻrniga yaratilgan yangi kalit oʻchirilgan. Boshqasini yarating — serverlar qaytadan boshlaydi.',
+      lost: '{{name}} oʻrniga yaratilgan kalit yoʻq. Boshqasini yarating, serverlar qaytadan boshlaydi.',
       agentHint: 'Ilova yangi kalit bilan uning parol iborasini soʻramasdan kira oladi.',
       create: 'Kalit yaratish',
       ready: '{{name}} yangi kaliti tayyor.',
     },
     move: {
-      text: 'Har bir server uchun ilova {{old}} bilan kirib, {{key}} ni qoʻshadi, soʻng faqat {{key}} bilan kiradi. Shundan keyingina server sozlamalari unga oʻtadi.',
+      text: 'Ilova {{old}} yordamida {{key}} ni qoʻshadi va kirishni tekshiradi. Shundan keyingina server sozlamalari oʻtadi.',
       noHosts: 'Oʻtkaziladigan server yoʻq. {{key}} ishlatishga tayyor.',
       start_one: '{{count}} ta serverni oʻtkazish',
       start_other: '{{count}} ta serverni oʻtkazish',
@@ -1520,25 +1517,23 @@ const uz = {
       byHand: 'qoʻlda qoʻshilgan',
       failedBefore: 'Oldingi safar «{{step}}» qadami bajarilmadi.',
       addedByHand: 'Qoʻlda qoʻshdim',
-      byHandHint:
-        'GitHub kabi Git xizmatlari ilovalarga SSH orqali kalit qoʻshishga ruxsat bermaydi. Ochiq kalitni saytda qoʻshing, soʻng «Qoʻlda qoʻshdim» ni bosing.',
+      byHandHint: 'Ochiq kalitni xizmat saytida qoʻshing, soʻng «Qoʻlda qoʻshdim» ni bosing.',
       copyPublic: 'Ochiq kalitni nusxalash',
       installAgain: 'Kalitni qayta qoʻshish',
       hostMoved: 'Yangi kalitga oʻtkazildi',
       otherKey: 'Kirildi, lekin boshqa kalit bilan',
       otherKeyHint:
-        'Server {{key}} ni qabul qilmadi. sshd ~/.ssh/authorized_keys faylini oʻqishini va Ed25519 kalitlarini qabul qilishini tekshiring.',
+        'Server {{key}} ni qabul qilmadi. sshd ~/.ssh/authorized_keys ni oʻqishi va Ed25519 ni qabul qilishini tekshiring.',
       installFailed: 'Kirildi, lekin kalitni qoʻshib boʻlmadi. Server javobi:',
       hostGone: '{{alias}} endi SSH sozlamalarida yoʻq.',
     },
     cleanup: {
       serversTitle: 'Serverlardagi eski kalit',
       serversText:
-        'Yangi kalit bu serverlarda ishlaydi. {{name}} u yerga endi kirita olmasligi uchun uni ulardan oʻchiring.',
+        'Yangi kalit bu yerda ishlaydi. {{name}} endi kirita olmasligi uchun uni oʻchiring.',
       remove_one: '{{count}} ta serverdan oʻchirish',
       remove_other: '{{count}} ta serverdan oʻchirish',
-      noServers:
-        'Hali birorta server oʻtkazilmagan, shuning uchun eski kalit barcha serverlarda qoladi.',
+      noServers: 'Yangi kalit hali birorta serverda yoʻq, shuning uchun eskisi qoladi.',
       noHosts: 'Serverlar tanlanmagan, shuning uchun serverlarda hech narsa oʻzgarmaydi.',
       removed: 'Oʻchirildi',
       removeFailed: 'Kirildi, lekin kalitni oʻchirib boʻlmadi. Server javobi:',
@@ -2201,14 +2196,13 @@ const uz = {
     headline_other: '{{count}} ta kalit faol',
     lockAll: 'Hammasini bloklash',
     lockAllTitle: 'Barcha kalitlar bloklansinmi?',
-    lockAllText:
-      'ssh-agent barcha kalitlarni unutadi. Kalitlarni qayta faollashtirmaguningizcha ulanishlar parol iborasini soʻraydi.',
+    lockAllText: 'Kalitlarni qayta faollashtirmaguningizcha ulanishlar parol iborasini soʻraydi.',
     lockedAll: 'Barcha kalitlar bloklandi',
     unlockedNow: 'Hozir faol',
     readyToUnlock: 'Faollashtirish mumkin',
     readyHint: '~/.ssh dagi agentda boʻlmagan yopiq kalitlar',
     allUnlocked: '~/.ssh dagi barcha kalitlar faol.',
-    noneUnlocked: 'Faol kalitlar yoʻq. Kalit qoʻshmaguningizcha ssh parol iborasini soʻraydi.',
+    noneUnlocked: 'Faol kalitlar yoʻq, shuning uchun ssh parol iborasini soʻraydi.',
     for: 'Muddati',
     lifetime1h: '1 soat',
     lifetime8h: '8 soat',
@@ -2223,23 +2217,20 @@ const uz = {
     hardware: 'Apparat kalit · har safar tegish kerak',
     note: 'Tizimdan chiqqaningizda agent barcha kalitlarni unutadi.',
     stoppedTitle: 'ssh-agent ishlamayapti',
-    stoppedMac:
-      'macOS uni tizimga kirganingizda avtomatik ishga tushiradi. Tizimdan chiqib, qayta kirib koʻring.',
+    stoppedMac: 'macOS uni tizimga kirganda ishga tushiradi. Tizimdan chiqib, qayta kiring.',
     stoppedWindows:
-      '“OpenSSH Authentication Agent” xizmatini “Xizmatlar” oynasida ishga tushiring yoki administrator PowerShell’ida bajaring:',
-    stoppedLinux:
-      'Agentni qobiqda ishga tushiring yoki ish stolingizning kalitlar toʻplamini yoqing:',
+      '“OpenSSH Authentication Agent” xizmatini ishga tushiring yoki administrator PowerShell’ida bajaring:',
+    stoppedLinux: 'Uni qobiqda ishga tushiring yoki ish stolining kalitlar toʻplamini yoqing:',
     unlockTitle: '{{name}} ni faollashtirish',
     unlockDescription: 'Kalitni ssh-agentga qoʻshish uchun parol iborasini kiriting.',
     unlockPassphrase: 'Parol iborasi',
     savedTitle: 'Parol iborasi omborda saqlangan',
     savedUse: 'Saqlangan ibora bilan faollashtirish',
     orType: 'Yoki parol iborasini kiriting',
-    savedLocked:
-      'Bu kalitning parol iborasi omborda saqlangan. Undan foydalanish uchun omborni oching.',
+    savedLocked: 'Saqlangan parol iborasidan foydalanish uchun omborni oching.',
     openVault: 'Omborni ochish',
     savedOutdated:
-      'Saqlangan parol iborasi bu kalitga endi mos kelmaydi. Joriy iborani kiriting va «Parollar» boʻlimida yozuvni yangilang.',
+      'Saqlangan parol iborasi endi mos kelmaydi. Joriysini kiriting va uni «Parollar»da yangilang.',
     savedGone: 'Omborda bu kalit uchun parol iborasi endi yoʻq.',
     inVault: 'Parol iborasi omborda',
     unlockSaved_one: '{{count}} ta kalitni saqlangan ibora bilan faollashtirish',
@@ -2538,10 +2529,9 @@ const uz = {
     headlineWarning_other: 'Yaxshilash mumkin: {{count}} ta',
     headlineInfo: 'Muhim narsalarning hammasi joyida',
     headlineClear: 'Hammasi joyida',
-    leadCritical:
-      'Ular kalitlaringiz yoki ulanishlaringizni xavf ostiga qoʻyadi. Qolganlari kutishi mumkin.',
+    leadCritical: 'Ular kalitlaringiz yoki ulanishlaringizni xavf ostiga qoʻyadi.',
     leadWarning: 'Shoshilinch narsa yoʻq, lekin har bir tuzatish sozlamalarni xavfsizroq qiladi.',
-    leadInfo: 'Faqat tavsiyalar qoldi. Vaqtingiz boʻlganda koʻrib chiqing.',
+    leadInfo: 'Faqat tavsiyalar qoldi.',
     leadClear: 'Hozir eʼtibor talab qiladigan narsa yoʻq.',
     checksPassed: '{{total}} ta tekshiruvdan {{passed}} tasi oʻtdi',
     checksOff_one: '{{count}} tasi oʻchiq',
@@ -2619,9 +2609,9 @@ const uz = {
     showIgnored: 'Koʻrsatish',
     hideIgnored: 'Yashirish',
     restore: 'Qaytarish',
-    privacy: 'Tekshiruvlar shu kompyuterda bajariladi. Hech narsa hech qayerga yuborilmaydi.',
+    privacy: 'Tekshiruvlar shu kompyuterda bajariladi, hech narsa yuborilmaydi.',
     privacyBreaches:
-      'Tekshiruvlar shu kompyuterda bajariladi. Sizib chiqishlar tekshiruvi Have I Been Pwned ga har bir parol SHA-1 xeshining faqat dastlabki 5 belgisini yuboradi.',
+      'Tekshiruvlar shu kompyuterda. Internetga faqat sizib chiqishlar tekshiruvi chiqadi va u parol yubormaydi.',
     action: {
       fixPermissions: 'Ruxsatlarni tuzatish',
       addPassphrase: 'Parol iborasi qoʻshish',
@@ -2658,8 +2648,8 @@ const uz = {
     },
     leaks: {
       title: 'Sizib chiqishlarni qidirish',
-      lead: 'Ombordagi sirlarni AI vositalari tarixi, shell tarixi va kod papkalaringizdan qidiradi. Faqat shu kompyuterdagi fayllarni oʻqiydi, hech narsa yubormaydi.',
-      lockedText: 'Tekshirish uchun omborni oching: qidiruv undagi aniq qiymatlar boʻyicha boradi.',
+      lead: 'Ombordagi sirlarni AI vositalari va shell tarixidan hamda kod papkalaridan qidiradi. Hech narsa yubormaydi.',
+      lockedText: 'Ombordagi qiymatlarni qidirish uchun uni oching.',
       scan: 'Tekshirish',
       scanAgain: 'Qayta tekshirish',
       unlock: 'Ochish',
@@ -2670,8 +2660,7 @@ const uz = {
       sourceHistory: 'Shell tarixi',
       sourceHistoryHint: 'zsh, bash, fish va PowerShell',
       sourceFolders: 'Papkalar',
-      sourceFoldersHint:
-        'Git repozitoriylarida Git commit qiladigan fayllar; .env fayllari — hamma joyda.',
+      sourceFoldersHint: 'Git commit qiladigan fayllar va barcha .env fayllar.',
       addFolder: 'Papka qoʻshish…',
       removeFolder: '{{folder}} ni olib tashlash',
       notScanned: 'Hali tekshirilmagan.',
@@ -2690,34 +2679,34 @@ const uz = {
         cancelled: 'Tekshiruv toʻxtatildi. Oxirgi toʻliq tekshiruv natijalari qoladi.',
         noSources: 'Avval qayerdan qidirishni tanlang.',
         nothingToFind:
-          'Qidiradigan narsa yoʻq: omborda notoʻgʻri signalsiz topiladigan darajada uzun va noodatiy sir yoʻq.',
+          'Qidiradigan narsa yoʻq: ombordagi sirlar qidirish uchun juda qisqa yoki oddiy.',
         locked: 'Ombor qulflandi, tekshiruv toʻxtadi.',
       },
       kinds: {
         leakAi: {
           title: 'AI vositasiga yuborilgan',
           text_one:
-            'U {{tools}} seans faylida bor — demak, AI provayderiga yuborilgan. Uni almashtiring: berilgan joyda yangi qiymat oling, shu yerga saqlang va eskisini bekor qiling.',
+            'U {{tools}} seans faylida bor, demak, AI provayderida ham. Yangi qiymat oling, shu yerga saqlang va eskisini bekor qiling.',
           text_other:
-            'U {{tools}} ning {{count}} ta seans faylida bor — demak, AI provayderiga yuborilgan. Uni almashtiring: berilgan joyda yangi qiymat oling, shu yerga saqlang va eskisini bekor qiling.',
+            'U {{tools}} ning {{count}} ta seans faylida bor, demak, AI provayderida ham. Yangi qiymat oling, shu yerga saqlang va eskisini bekor qiling.',
         },
         leakRepository: {
           title: 'Git commit qiladigan faylda',
           text_one:
-            'U {{repositories}} repozitoriysidagi faylda — u Gitda yoki keyingi commit bilan unga tushadi. Uni almashtiring, keyin fayldan olib tashlang.',
+            'U {{repositories}} repozitoriysidagi faylda. Uni almashtiring va fayldan olib tashlang.',
           text_other:
-            'U {{repositories}} repozitoriysidagi {{count}} ta faylda — ular Gitda yoki keyingi commit bilan unga tushadi. Uni almashtiring, keyin fayllardan olib tashlang.',
+            'U {{repositories}} repozitoriysidagi {{count}} ta faylda. Uni almashtiring va fayllardan olib tashlang.',
         },
         leakLocalFile: {
           title: 'Mahalliy fayldagi nusxa',
           text_one:
-            'Nusxasi ombordan tashqaridagi faylda turibdi. Kerak boʻlmasa, oʻchiring; faylni boshqalar oʻqigan boʻlishi mumkin boʻlsa, sirni almashtiring.',
+            'Fayl kerak boʻlmasa, oʻchiring. Boshqalar oʻqigan boʻlishi mumkin boʻlsa, sirni almashtiring.',
           text_other:
-            'Nusxalari ombordan tashqaridagi {{count}} ta faylda turibdi. Keraksizlarini oʻchiring; fayllarni boshqalar oʻqigan boʻlishi mumkin boʻlsa, sirni almashtiring.',
+            'U {{count}} ta faylda. Keraksizlarini oʻchiring. Boshqalar oʻqigan boʻlishi mumkin boʻlsa, sirni almashtiring.',
         },
         leakHistory: {
           title: 'Shell tarixida',
-          text: 'U {{shells}} tarixidagi buyruqda koʻrinadi. Uni almashtiring, soʻng bu qatorlarni tarixdan oʻchiring.',
+          text: 'U {{shells}} tarixidagi buyruqda. Uni almashtiring va oʻsha qatorlarni oʻchiring.',
         },
       },
       openVariable: 'Oʻzgaruvchini ochish',
@@ -2747,13 +2736,13 @@ const uz = {
       redactTitleMany_one: '{{secret}} {{count}} ta seans faylidan oʻchirilsinmi?',
       redactTitleMany_other: '{{secret}} {{count}} ta seans faylidan oʻchirilsinmi?',
       redactText:
-        '{{file}} dagi qiymat hamma joyda [REDACTED] bilan almashtiriladi, seansning qolgan qismi oʻzgarmaydi. Buni qaytarib boʻlmaydi. AI provayderi qiymatni allaqachon olgan, shuning uchun uni ham almashtiring.',
+        '{{file}} dagi qiymat [REDACTED] bilan almashadi. Buni qaytarib boʻlmaydi. AI provayderida u qoladi, shuning uchun uni ham almashtiring.',
       redactTextMany:
-        'Bu fayllardagi qiymat hamma joyda [REDACTED] bilan almashtiriladi, seanslarning qolgan qismi oʻzgarmaydi. Buni qaytarib boʻlmaydi. AI provayderi qiymatni allaqachon olgan, shuning uchun uni ham almashtiring.',
+        'Bu fayllardagi qiymat [REDACTED] bilan almashadi. Buni qaytarib boʻlmaydi. AI provayderida u qoladi, shuning uchun uni ham almashtiring.',
       redactStale_one:
-        '{{count}} ta fayl oʻzgarmadi: tekshiruvdan keyin qiymat yoki fayl oʻzgargan. U hozir qayerda ekanini koʻrish uchun qayta tekshiring.',
+        '{{count}} ta fayl oʻzgarmadi: tekshiruvdan keyin boshqacha boʻlgan. Qayta tekshiring.',
       redactStale_other:
-        '{{count}} ta fayl oʻzgarmadi: tekshiruvdan keyin qiymat yoki fayllar oʻzgargan. U hozir qayerda ekanini koʻrish uchun qayta tekshiring.',
+        '{{count}} ta fayl oʻzgarmadi: tekshiruvdan keyin boshqacha boʻlgan. Qayta tekshiring.',
       redactConfirm: 'Oʻchirish',
       redacted_one: '{{count}} ta faylda oʻchirildi',
       redacted_other: '{{count}} ta faylda oʻchirildi',
@@ -2774,7 +2763,7 @@ const uz = {
         },
         reusedPassword: {
           title: 'Takroriy parol',
-          text: 'U bu yerlarda ham ishlatilgan: {{names}}. Bir joyda sizib chiqsa, qolganlari ham xavf ostida qoladi.',
+          text: 'Bular ham ishlatadi: {{names}}. Bir joydagi sizish hammasini ochib qoʻyadi.',
         },
         oldPassword: {
           title: 'Eski parol',
@@ -2796,16 +2785,16 @@ const uz = {
         breachedPassword: {
           title: 'Parol sizib chiqqan bazalarda bor',
           text_one:
-            'Sizib chiqqan parollar roʻyxatlarida {{times}} marta uchraydi, hujumchilar esa ularni birinchi sinaydi. Uni ishlatilgan hamma joyda almashtiring.',
+            'Sizib chiqqan roʻyxatlarda {{times}} marta uchraydi. Uni ishlatilgan hamma joyda almashtiring.',
           text_other:
-            'Sizib chiqqan parollar roʻyxatlarida {{times}} marta uchraydi, hujumchilar esa ularni birinchi sinaydi. Uni ishlatilgan hamma joyda almashtiring.',
+            'Sizib chiqqan roʻyxatlarda {{times}} marta uchraydi. Uni ishlatilgan hamma joyda almashtiring.',
         },
       },
     },
     kinds: {
       dsaKey: {
         title: 'DSA kaliti',
-        text: 'DSA xavfsiz emas va OpenSSH uni endi qabul qilmaydi. Ed25519 kalit yarating va bundan voz keching.',
+        text: 'OpenSSH endi DSA ni qabul qilmaydi. Oʻrniga Ed25519 kalit yarating.',
       },
       rsaTooShort: {
         title: '2048 bitdan qisqa RSA kalit',
@@ -2813,7 +2802,7 @@ const uz = {
       },
       rsaBelowRecommended: {
         title: '3072 bitdan qisqa RSA kalit',
-        text: '{{bits}} bitli RSA hozirgi tavsiyalardan past. Ed25519 kalit yarating, uni serverlarga qoʻshing, keyin bundan voz keching.',
+        text: '{{bits}} bitli kalit tavsiya etilganidan zaifroq.',
       },
       unencryptedKey: {
         title: 'Parol iborasisiz yopiq kalit',
@@ -2821,51 +2810,49 @@ const uz = {
       },
       privateKeyPermissions: {
         title: 'Yopiq kalitni boshqa foydalanuvchilar oʻqiy oladi',
-        text: 'OpenSSH bunday kalitlardan foydalanmaydi. Tuzatish kirishni faqat sizning hisobingizga qoldiradi.',
-        textMode:
-          'Ruxsatlar: {{mode}}. OpenSSH bunday kalitlardan foydalanmaydi. Tuzatish ularni 600 ga oʻrnatadi.',
+        text: 'OpenSSH bunday kalitlarni rad etadi. Tuzatish kirishni faqat sizga qoldiradi.',
+        textMode: 'OpenSSH {{mode}} ruxsatli kalitlarni rad etadi. Tuzatish 600 ga oʻrnatadi.',
       },
       sshDirPermissions: {
         title: '~/.ssh boshqa foydalanuvchilarga ochiq',
-        text: 'Bu kompyuterdagi boshqa hisoblar SSH fayllaringizni koʻra yoki oʻzgartira oladi.',
+        text: 'Bu yerdagi boshqa hisoblar SSH fayllaringizni koʻra yoki oʻzgartira oladi.',
         textMode:
-          'Ruxsatlar: {{mode}}. Boshqa hisoblar SSH fayllaringizni koʻra yoki oʻzgartira oladi. Tuzatish ularni 700 ga oʻrnatadi.',
+          'Ruxsatlar {{mode}}: boshqa hisoblar SSH fayllaringizni koʻra yoki oʻzgartira oladi. Tuzatish 700 ga oʻrnatadi.',
       },
       configPermissions: {
         title: '~/.ssh/config ni boshqalar oʻzgartira oladi',
         text: 'ssh boshqa foydalanuvchilar oʻzgartira oladigan konfiguratsiyani oʻqimaydi.',
-        textMode:
-          'Ruxsatlar: {{mode}}. ssh boshqalar oʻzgartira oladigan konfiguratsiyani oʻqimaydi. Tuzatish ularni 600 ga oʻrnatadi.',
+        textMode: 'ssh {{mode}} ruxsatli konfiguratsiyani oʻqimaydi. Tuzatish 600 ga oʻrnatadi.',
       },
       missingPublicKey: {
         title: '.pub faylisiz yopiq kalit',
-        text: 'Baʼzi dasturlar bu kalitni tanlash uchun .pub faylga muhtoj. Uni yopiq kalitdan qayta yaratish mumkin.',
+        text: 'U baʼzi dasturlarga kerak. Uni yopiq kalitdan qayta yaratish mumkin.',
       },
       orphanPublicKey: {
         title: 'Yopiq kalitsiz ochiq kalit',
-        text: 'Bu kompyuterda u bilan imzolab boʻlmaydi. Apparat kalitdagi yoki boshqa agentdagi kalitlar uchun bu odatiy holat.',
+        text: 'Yopiq kalit apparat kalitda yoki boshqa agentda boʻlsa, bu odatiy holat.',
       },
       pairMismatch: {
         title: '.pub fayli boshqa kalitga tegishli',
-        text: 'Ochiq kalit fayli yopiq kalitga mos kelmaydi. Serverlar va dasturlar adashmasligi uchun uni qayta yarating.',
+        text: 'Uni yopiq kalitdan qayta yarating.',
       },
       duplicateKey: {
         title: 'Bitta kalit bir nechta faylda',
-        text: 'Bu kalit {{count}} ta faylda saqlangan. Chalkashlik boʻlmasligi uchun bitta nusxasini qoldiring.',
+        text: 'U {{count}} ta faylda. Bitta nusxasini qoldiring.',
       },
       identityFileMissing: {
         title: 'IdentityFile mavjud emas',
-        text: '{{path}} ~/.ssh/config da koʻrsatilgan, lekin fayl yoʻq. ssh uni jimgina oʻtkazib yuboradi.',
+        text: '{{path}} ~/.ssh/config da bor, lekin bunday fayl yoʻq. ssh uni oʻtkazib yuboradi.',
       },
       legacyFormat: {
         title: 'Eski formatdagi kalit',
-        text: 'Bu kalit eskirgan {{format}} formatida saqlangan. ssh-keygen -p buyrugʻi xuddi shu kalitni yangi OpenSSH formatida saqlaydi.',
+        text: 'Hozir bu {{format}}. ssh-keygen -p shu kalitni OpenSSH formatida saqlaydi.',
       },
       hostsFileRedirect: {
         title: 'Hosts fayli nomni yoʻnaltirmoqda',
-        text: '{{name}} haqiqiy serverlari oʻrniga {{address}} ga yuboriladi. Agar bu qatorni siz qoʻshmagan boʻlsangiz, kimdir git va ssh trafigingizni ushlab qolayotgan boʻlishi mumkin.',
+        text: '{{name}} haqiqiy serverlariga emas, {{address}} ga boradi. Bu qatorni siz qoʻshmagan boʻlsangiz, trafik ushlab qolinayotgan boʻlishi mumkin.',
         textLocalhost:
-          'localhost {{address}} ga, yaʼni boshqa kompyuterga ishora qiladi. localhost orqali oʻziga ulanadigan dasturlar oʻsha yerga tushadi.',
+          'localhost boshqa kompyuterga, {{address}} ga ishora qiladi. localhost ga ulanadigan dasturlar oʻsha yerga tushadi.',
       },
       hostsFileExpired: {
         title: 'Vaqtinchalik hosts yozuvi hali yoqilgan',
@@ -2873,30 +2860,30 @@ const uz = {
       },
       hostsFileConflict: {
         title: 'Nom turli manzillar bilan koʻrsatilgan',
-        text: '{{name}} {{addresses}} manzillari bilan koʻrsatilgan. Birinchi yozuv ishlaydi, shuning uchun nom {{address}} ga olib boradi.',
+        text: '{{name}} manzillari: {{addresses}}. Birinchisi ishlaydi: {{address}}.',
       },
       strictHostKeyCheckingOff: {
         title: 'Server kalitlari soʻralmasdan qabul qilinadi',
-        text: 'StrictHostKeyChecking {{value}} tufayli ssh har qanday yangi serverga ishonadi, shuning uchun birinchi ulanish sezdirmasdan soxta serverga tushishi mumkin. Bu sozlamasiz ssh yana soʻraydi.',
+        text: 'StrictHostKeyChecking {{value}} tufayli birinchi ulanish sezdirmasdan soxta serverga tushishi mumkin.',
         textDiscarded:
-          'StrictHostKeyChecking {{value}} har qanday kalitni soʻramasdan qabul qiladi, UserKnownHostsFile /dev/null esa barcha kalitlarni unutadi. Siz bilan server orasidagi har qanday vositachi oʻzini server deb koʻrsata oladi.',
+          'StrictHostKeyChecking {{value}} va UserKnownHostsFile /dev/null tufayli har qanday vositachi oʻzini server deb koʻrsata oladi.',
       },
       knownHostsDiscarded: {
         title: 'Server kalitlari saqlanmaydi',
-        text: 'UserKnownHostsFile {{value}} serverlar kalitini unutadi, shuning uchun ssh kalit oʻzgarganini sezmaydi.',
+        text: 'UserKnownHostsFile {{value}} tufayli ssh server kaliti oʻzgarganini sezmaydi.',
       },
       agentForwarding: {
         title: 'Agentni uzatish yoqilgan',
         textWildcard:
-          'Bu tegishli boʻlgan har bir server siz ulanganingizda kalitlaringiz bilan boshqa joylarga kira oladi. Uni faqat kerakli serverlar uchun yoqing.',
-        text: 'Bu server siz ulanganingizda kalitlaringiz bilan boshqa joylarga kira oladi. Faqat shu yerda kerak boʻlsa qoldiring.',
+          'Ulanganingizda bu serverlarning istalgani kalitlaringizdan foydalana oladi. Uni faqat kerakli joyda yoqing.',
+        text: 'Ulanganingizda bu server kalitlaringizdan foydalana oladi. Faqat kerak boʻlsa qoldiring.',
       },
       tooManyAgentKeys: {
         title: 'Juda koʻp kalit taklif qilinadi',
         text_one:
-          'ssh-agentda {{count}} ta kalit bor va ssh uni {{hosts}} da ularning sozlamalarida koʻrsatilgan kalitdan oldin sinab koʻrishi mumkin. Serverlar odatda 6 urinishdan keyin «Too many authentication failures» bilan toʻxtaydi. IdentitiesOnly yes bilan ssh faqat koʻrsatilgan kalitni taklif qiladi.',
+          'ssh-agentda {{count}} ta kalit bor, serverlar esa odatda 6 urinishdan keyin toʻxtaydi. Taʼsir qiladi: {{hosts}}.',
         text_other:
-          'ssh-agentda {{count}} ta kalit bor va ssh ularning hammasini {{hosts}} da ularning sozlamalarida koʻrsatilgan kalitdan oldin sinab koʻrishi mumkin. Serverlar odatda 6 urinishdan keyin «Too many authentication failures» bilan toʻxtaydi. IdentitiesOnly yes bilan ssh faqat koʻrsatilgan kalitni taklif qiladi.',
+          'ssh-agentda {{count}} ta kalit bor, serverlar esa odatda 6 urinishdan keyin toʻxtaydi. Taʼsir qiladi: {{hosts}}.',
         hostsMore_one: '{{list}} va yana {{count}} ta',
         hostsMore_other: '{{list}} va yana {{count}} ta',
       },
@@ -2908,22 +2895,20 @@ const uz = {
     meta_other: '{{count}} ta yozuv',
     loadFailed: 'Omborni ochib boʻlmadi',
     keysTooNew:
-      'Bu omborni SSH Key Manager’ning yangiroq versiyasi oʻzgartirgan. Uni ochish uchun ilovani yangilang.',
+      'Omborni ilovaning yangiroq versiyasi oʻzgartirgan. Ochish uchun ilovani yangilang.',
     unsavedKeyTitle: 'Yangi tiklash kaliti hali saqlanmagan',
     unsavedKeyText: 'Ombor siz uni saqlaganingizni tasdiqlashingizdan oldin qulflandi.',
     unsavedKeyCardText:
-      'Ombor siz uni saqlaganingizni tasdiqlashingizdan oldin qulflandi. Kalitni yana koʻrsating va saqlang: asosiy parolni unutsangiz, faqat u kirishni qaytaradi.',
+      'Uni koʻrsating va saqlang: asosiy parolni unutsangiz, faqat u kirishni qaytaradi.',
     unsavedKeyShow: 'Kalitni koʻrsatish',
     unsavedKeyLater: 'Keyinroq',
     createTitle: 'Parollarni kalitlaringiz yonida saqlang',
-    createText:
-      'Server parollari, kalit parol iboralari va sayt loginlari — bitta shifrlangan omborda.',
+    createText: 'Server parollari, kalit parol iboralari va sayt loginlari shifrlangan holda.',
     pointFile: 'Bu kompyuterdagi shifrlangan KeePass fayli.',
     pointLocal: 'Hech narsa tashqariga chiqmaydi. Akkaunt ham, bulut ham yoʻq.',
     pointKeepass: 'KeePassXC uni tiklash kaliti bilan ocha oladi.',
     masterPassword: 'Asosiy parol',
-    masterHint:
-      'Omborni ochish uchun uni kiritasiz. Bir-biriga bogʻliq boʻlmagan bir nechta soʻz ham kuchli, ham oson eslab qolinadi.',
+    masterHint: 'U omborni ochadi. Bir nechta tasodifiy soʻz ham kuchli, ham oson eslab qolinadi.',
     repeatMaster: 'Asosiy parolni takrorlang',
     match: 'Parollar mos keladi',
     mismatch: 'Parollar mos kelmaydi',
@@ -2936,22 +2921,19 @@ const uz = {
     strength3: 'Yaxshi',
     strength4: 'Kuchli',
     recoveryTitle: 'Tiklash kalitini saqlab qoʻying',
-    recoveryText:
-      'Uni chop eting yoki yozib oling va bu kompyuterdan alohida saqlang. KeePassXC ham ombor faylini shu kalit bilan ochadi.',
+    recoveryText: 'Uni chop eting yoki yozib oling va kompyuterdan alohida saqlang.',
     recoveryWarning:
-      'Asosiy parolni unutsangiz, omborga qaytishning yagona yoʻli shu kalit. Uni hech kim tiklab bera olmaydi.',
+      'Asosiy parolni unutsangiz, omborni faqat shu kalit ochadi. Uni hech kim tiklab bera olmaydi.',
     recoveryKey: 'Tiklash kaliti',
     copyKey: 'Nusxalash',
     keyCopied: 'Tiklash kaliti nusxalandi',
-    keyCopiedHint:
-      'Uni xavfsiz joyga qoʻying. U bufer tarixiga tushmaydi va {{seconds}} soniyadan keyin buferdan oʻchiriladi.',
+    keyCopiedHint: 'Uni xavfsiz joyga qoʻying. {{seconds}} soniyadan keyin buferdan oʻchiriladi.',
     savedIt: 'Tiklash kalitini saqlab qoʻydim',
     continue: 'Davom etish',
     lockedTitle: 'Ombor qulflangan',
     lockedText: 'Ochish uchun asosiy parolni kiriting.',
     unlockVaultTitle: 'Omborni ochish',
-    unlockNeedsRecovery:
-      'Bu kompyuterda ombor tiklash kaliti bilan ochiladi. Buni «Parollar» boʻlimida qiling.',
+    unlockNeedsRecovery: 'Omborni «Parollar» boʻlimida tiklash kaliti bilan oching.',
     unlock: 'Ochish',
     wrongMaster: 'Asosiy parol notoʻgʻri',
     // The vault's two files don't go together; next to the way in below.
@@ -2959,8 +2941,7 @@ const uz = {
       'Fayllar hali sinxronlanayotgan boʻlishi mumkin. Kuting yoki tiklash kalitini kiriting.',
     forgot: 'Unutdingizmi? Tiklash kalitidan foydalaning',
     recoverTitle: 'Tiklash kaliti bilan kirish',
-    recoverText:
-      'Ombor yaratilganda saqlab qoʻygan tiklash kalitini kiriting va yangi asosiy parol tanlang.',
+    recoverText: 'Saqlagan tiklash kalitini kiriting va yangi asosiy parol tanlang.',
     recoverKnownText: 'Yangi yoki eski kalitni kiriting. Asosiy parol oʻzgarmaydi.',
     recoveryPlaceholder: 'XXXX-XXXX-XXXX-…',
     newMaster: 'Yangi asosiy parol',
@@ -2970,7 +2951,7 @@ const uz = {
     backToUnlock: 'Asosiy parol bilan kirish',
     setupTitle: 'Asosiy parolni oʻrnating',
     setupText:
-      'Bu omborda hali bu kompyuter uchun asosiy parol yoʻq. Tiklash kalitini yoki shu KeePass faylining parolini kiriting, soʻng asosiy parol tanlang.',
+      'Tiklash kaliti yoki KeePass parolini kiriting va shu kompyuter uchun asosiy parol tanlang.',
     recoveryOrPassword: 'Tiklash kaliti yoki KeePass paroli',
     wrongRecoveryOrPassword: 'Bu omborni ochmaydi',
     searchLabel: 'Parollarni qidirish',
@@ -2984,7 +2965,7 @@ const uz = {
     unlockWithDevice: '{{method}} bilan ochish',
     orMaster: 'yoki asosiy parolni kiriting',
     deviceGone:
-      '{{method}} bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
+      '{{method}} endi bu omborni ochmaydi. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
     deviceUnavailable: '{{method}} hozir mavjud emas. Asosiy parolni kiriting.',
     deviceNotNow: '{{method}} hozir mavjud emas. Keyinroq urinib koʻring.',
     deviceFailed: '{{method}} bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
@@ -3003,7 +2984,7 @@ const uz = {
       hint: {
         systemPassword: 'Kompyuter parolini bilgan har kim bu yerda omborni ocha oladi.',
         fingerprint:
-          'Barmoq izi yoki kompyuter paroli. Parolni bilgan har kim bu yerda omborni ocha oladi.',
+          'Barmoq izi yoki kompyuter paroli. Parolni bilgan har kim omborni ham ocha oladi.',
       },
       enableText: 'Asosiy parolni kiriting, soʻng tizim oynasida bir marta tasdiqlang.',
       on: {
@@ -3016,19 +2997,18 @@ const uz = {
       },
       gone: {
         systemPassword:
-          'Tizim paroli bilan ochish bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
+          'Tizim paroli endi bu omborni ochmaydi. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
         fingerprint:
-          'Barmoq izi bilan ochish bu ombor uchun endi sozlanmagan. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
+          'Barmoq izi endi bu omborni ochmaydi. Asosiy parolni kiriting va uni Sozlamalarda qayta yoqing.',
       },
       unavailable: {
-        systemPassword: 'Tizim paroli bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
-        fingerprint: 'Barmoq izi bilan ochish hozir mavjud emas. Asosiy parolni kiriting.',
+        systemPassword: 'Tizim paroli hozir mavjud emas. Asosiy parolni kiriting.',
+        fingerprint: 'Barmoq izi hozir mavjud emas. Asosiy parolni kiriting.',
       },
       notNow: 'Tizim oynasi hozir mavjud emas. Keyinroq urinib koʻring.',
       failed: 'Tizim oynasi bu siz ekaningizni tasdiqlamadi. Qayta urinib koʻring.',
       blocked: {
-        needsPackage:
-          'AppImage’da mavjud emas. .deb yoki .rpm paketini oʻrnating — ombor va sozlamalar saqlanib qoladi.',
+        needsPackage: 'AppImage’da mavjud emas. .deb yoki .rpm oʻrnating, ombor saqlanib qoladi.',
         incomplete: 'Baʼzi fayllar yoʻq yoki buzilgan. .deb yoki .rpm paketini qayta oʻrnating.',
         needsPkexec: 'Buning uchun pkexec paketini oʻrnating (Fedorada — polkit).',
         needsKeyring:
@@ -3197,23 +3177,22 @@ const uz = {
     changeMasterButton: 'Oʻzgartirish…',
     changeMasterTitle: 'Asosiy parolni oʻzgartirish',
     changeMasterText:
-      'Tiklash kaliti oʻzgarmaydi. Ombor fayllarining eski nusxalari, masalan zaxira nusxalar yoki bulutdagi versiyalar, eski parol bilan ochilaveradi: agar u oshkor boʻlgan boʻlishi mumkin boʻlsa, yangi tiklash kalitini ham yarating.',
+      'Omborning eski nusxalarini eski parol ochaveradi. U oshkor boʻlgan boʻlishi mumkin boʻlsa, yangi tiklash kalitini ham yarating.',
     currentMaster: 'Joriy asosiy parol',
     masterChanged: 'Asosiy parol oʻzgartirildi',
     newRecoveryKey: 'Tiklash kaliti',
     newRecoveryButton: 'Yangisini yaratish…',
     newRecoveryTitle: 'Yangi tiklash kaliti',
     newRecoveryText:
-      'Joriy tiklash kaliti bu omborni va ilova saqlaydigan zaxira nusxalarni endi ochmaydi. Boshqa joylardagi nusxalar, masalan eksport, bulutdagi versiyalar yoki Time Machine, u bilan ochilaveradi. Davom etish uchun asosiy parolni kiriting.',
+      'Eski kalit ombor va ilova zaxira nusxalarini ochmay qoʻyadi. Eksport, bulutdagi versiyalar va Time Machine u bilan ochilaveradi.',
     newRecoveryDevice: 'Agar omborni {{method}} bilan ochsangiz, uni qayta yoqing.',
     newRecoveryOthers:
-      'Yangi kalitni boshqa qurilmalaringiz ham oladi. Birortasi yoʻqolgan boʻlsa, avval uni yoʻqolgan deb belgilang.',
+      'Yangi kalitni boshqa qurilmalaringiz ham oladi. Yoʻqolganini avval yoʻqolgan deb belgilang.',
     newRecoveryKeepOld:
-      'Boshqa qurilmalaringiz ularda asosiy parolni kiritganingizda unga oʻtadi. Ungacha eski kalitni ham saqlang.',
+      'Boshqa qurilmalaringizda asosiy parolni kiritmaguningizcha eski kalitni saqlang.',
     newRecoverySubmit: 'Kalit yaratish',
     newRecoveryDone: 'Tayyor',
-    newRecoveryBusy:
-      'Qurilmalaringizdan biri bilan sinxronlash yoki uni bekor qilish ketmoqda. U tugagach, qayta urinib koʻring.',
+    newRecoveryBusy: 'Qurilmangiz bilan sinxronlash ketmoqda. U tugagach, qayta urinib koʻring.',
     unlockForSecurity: 'Asosiy parol yoki tiklash kalitini oʻzgartirish uchun omborni oching.',
     openPasswords: 'Parollarni ochish',
     vaultFile: 'Ombor fayli',
@@ -3226,7 +3205,7 @@ const uz = {
     lockedChangedHint: 'U boshqa kompyuterda oʻzgartirildi. Davom etish uchun uni qayta oching.',
     conflictCopy: 'Sizning versiyangiz: {{path}}',
     keysConflict:
-      'Ombor kalitlari bir vaqtning oʻzida boshqa kompyuterda oʻzgartirildi. Bu yerda hech narsa oʻzgarmadi. Qayta urinib koʻring.',
+      'Ombor kalitlari hozirgina boshqa kompyuterda oʻzgartirildi, bu yerda hech narsa oʻzgarmadi. Qayta urinib koʻring.',
   },
   tools: {
     title: 'Vositalar',
@@ -4071,7 +4050,7 @@ const uz = {
       generic: 'Boshqa CSV',
     },
     conflict:
-      'Ombor bir vaqtda boshqa kompyuterda oʻzgartirildi, shuning uchun hech narsa saqlanmadi. Qaytadan urinib koʻring.',
+      'Ombor hozirgina boshqa kompyuterda oʻzgartirildi, hech narsa saqlanmadi. Qaytadan urinib koʻring.',
     import: {
       title: 'Parollarni import qilish',
       description: 'Loginlarni brauzer yoki boshqa parol menejeridan koʻchiring.',
@@ -4111,15 +4090,14 @@ const uz = {
           'LastPass’da Qoʻshimcha sozlamalar → Eksportni oching va asosiy parol bilan tasdiqlang.',
         otherExport: 'Parollaringizni boshqa ilovadan CSV fayl sifatida eksport qiling.',
         otherColumns:
-          'Birinchi qatorda ustun nomlari boʻladi. title, url, username, password, notes, totp, folder va boshqa koʻp tarqalgan nomlar taniladi.',
+          'Birinchi qatorda ustun nomlari boʻladi: title, url, username, password, notes, totp, folder.',
         chooseFile: 'Eksport qilingan faylni pastda tanlang. Odatda u Yuklanmalar jildida boʻladi.',
       },
       cleanupTitle: '{{name}} ularni endi taklif qilmasin',
-      cleanupText:
-        'Loginlarni shu yerda tekshirgach, ularni {{name}}’da oʻchiring. SSH Key Manager kengaytmasida brauzerning oʻz takliflarini ham oʻchirib qoʻyish mumkin.',
+      cleanupText: 'Loginlarni shu yerda tekshiring, keyin {{name}}’da oʻchiring.',
       plaintextTitle: 'Eksport fayllari shifrlanmagan',
       plaintext:
-        'CSV faylni ochgan har kim parollaringizni koʻra oladi. Ular omborga tushgach, faylni savatga tashlang.',
+        'CSV faylni ochgan har kim parollaringizni koʻradi. Importdan keyin uni savatga tashlang.',
       choose: 'CSV faylni tanlash…',
       chooseOther: 'Boshqa fayl tanlash',
       reading: 'Fayl oʻqilmoqda…',
@@ -4145,7 +4123,7 @@ const uz = {
       inVault: 'Omborda bor',
       passwordDiffers: 'Boshqa parol',
       passwordDiffersHint:
-        'Omborda bu kirish uchun boshqa parol saqlangan. Import uni almashtiradi, eskisi yozuv tarixida qoladi.',
+        'Omborda boshqa parol bor. Import uni almashtiradi, eskisi tarixda qoladi.',
       compare: 'Solishtirish',
       compareHide: 'Yashirish',
       compareFor: '{{title}} parollarini solishtirish',
@@ -4157,13 +4135,12 @@ const uz = {
       vaultNoDate: 'Sana nomaʼlum',
       showPasswords: 'Parollarni koʻrsatish',
       hidePasswords: 'Parollarni yashirish',
-      compareHint:
-        'Bu qator import qilinsa, fayldagi parol qoladi, ombordagi parol esa yozuv tarixida saqlanadi.',
+      compareHint: 'Import fayldagi parolni oladi, ombordagisi tarixda qoladi.',
       noPassword: 'Parolsiz',
       otp: '2FA',
       otpUnreadable: 'KeePassXC uchun 2FA',
       otpUnreadableHint:
-        'Ilova bu 2FA siridan kod yarata olmaydi. U parol kabi himoyalangan holda saqlanadi va KeePassXC uni koʻrsatadi.',
+        'Ilova bu 2FA siridan kod yarata olmaydi. U saqlanadi va KeePassXC uni koʻrsatadi.',
       folder: 'Papka: {{folder}}',
       submit_one: '{{count}} ta yozuvni import qilish',
       submit_other: '{{count}} ta yozuvni import qilish',
@@ -4176,19 +4153,18 @@ const uz = {
       updated_other: '{{count}} ta yozuv yangilandi',
       doneTitle: 'Eksport faylini oʻchiring',
       doneText:
-        '{{file}} da bu parollar hamon ochiq matnda turibdi. Faylni savatga tashlang, keyin savatni tozalang.',
+        '{{file}} da bu parollar ochiq matnda. Faylni savatga tashlang va savatni tozalang.',
       trash: 'Savatga tashlash',
       keep: 'Faylni qoldirish',
       trashed: '{{file}} savatga tashlandi',
       notExport: 'Bu fayl parollar eksportiga oʻxshamaydi: unda Password ustuni yoʻq.',
-      notText:
-        'Faylni oʻqib boʻlmadi. Uni UTF-8 kodlashdagi CSV sifatida saqlang va qaytadan urinib koʻring.',
+      notText: 'Faylni oʻqib boʻlmadi. Uni UTF-8 dagi CSV sifatida saqlang va qaytadan urining.',
       tooLarge: 'Fayl import qilish uchun juda katta.',
       changed: 'Fayl tanlanganidan keyin oʻzgardi. Uni qaytadan tanlang.',
       unlockFirst: 'Parollarni import qilish uchun omborni oching.',
       browser: {
         title: '{{name}}dan import',
-        lead: 'Saqlangan loginlar toʻgʻridan-toʻgʻri omborga tushadi. Eksport fayli yaratilmaydi.',
+        lead: 'Saqlangan loginlar eksport faylisiz toʻgʻri omborga tushadi.',
         profile: 'Profil',
         permissionTitle: {
           macos: 'macOS ruxsat soʻraydi',
@@ -4199,13 +4175,12 @@ const uz = {
         },
         permission: {
           macos:
-            'Parollarni oʻqish uchun ilovaga kalitlar toʻplamidagi {{name}} kaliti kerak. Mac parolingizni kiriting va «Ruxsat berish»ni bosing.',
+            'macOS {{name}} kalitiga ruxsat soʻraydi. Mac parolingizni kiriting va «Ruxsat berish»ni bosing.',
           linux:
-            'Ilova {{name}} kalitini kalitlar toʻplamidan (GNOME Keyring yoki KWallet) oladi. U qulflangan boʻlsa, uni ochish soʻraladi.',
+            'Kalitlar toʻplami (GNOME Keyring yoki KWallet) qulflangan boʻlsa, {{name}} kaliti uchun uni ochish soʻraladi.',
           windows:
-            'Ilova parollarni sizning nomingizdan oʻqiydi. {{name}} faqat oʻzi uchun himoyalaganlarini oʻqib boʻlmaydi — ular uchun CSV eksport taklif qilinadi.',
-          firefox:
-            'Agar shunday boʻlsa, u shu yerda soʻraladi. U parollarni oʻqish uchun bir marta ishlatiladi va saqlanmaydi.',
+            '{{name}} ayrim parollarni faqat oʻzi uchun himoyalagan boʻlishi mumkin. Ular uchun CSV eksport taklif qilinadi.',
+          firefox: 'Agar shunday boʻlsa, u bir marta soʻraladi va saqlanmaydi.',
           firefoxLocked:
             'Parollarni oʻqish uchun uni kiriting. U bir marta ishlatiladi va saqlanmaydi.',
         },
@@ -4213,22 +4188,21 @@ const uz = {
         primaryHint: '{{name}}da Sozlamalar → Maxfiylik va xavfsizlik boʻlimida oʻrnatilgan parol.',
         wrongPrimary: 'Bu asosiy parol emas. Qaytadan urinib koʻring.',
         denied:
-          'Ruxsat berilmadi, shuning uchun hech narsa oʻqilmadi. Qaytadan urinib, «Ruxsat berish»ni bosing yoki CSV fayldan foydalaning.',
+          'Ruxsat berilmadi. Qaytadan urinib, «Ruxsat berish»ni bosing yoki CSV fayldan foydalaning.',
         submit: '{{name}}dan import qilish',
         reading: '{{name}} oʻqilmoqda…',
         done: 'Tayyor',
         inBrowser: '{{name}}da',
         browserNoDate: '{{name}}da sana yoʻq',
-        compareHint:
-          'Bu login import qilinsa, {{name}}dagi parol qoladi. Ombordagi parol yozuv tarixida saqlanadi.',
+        compareHint: 'Import {{name}}dagi parolni oladi, ombordagisi tarixda qoladi.',
         useCsv: 'Oʻrniga CSV fayldan foydalanish',
         from: '{{name}} · {{profile}}',
         tableLabel: '{{profile}} profilidagi loginlar',
         nothing: 'Bu profilda saqlangan parollar yoʻq.',
         someAppBound_one:
-          '{{count}} ta parol oʻqilmadi: uni faqat {{name}} ochishi mumkin. Uni ham koʻchirish uchun {{name}}dan CSV fayl eksport qiling.',
+          '{{count}} ta parol oʻqilmadi: uni faqat {{name}} ochadi. {{name}}dan CSV fayl bilan koʻchiring.',
         someAppBound_other:
-          '{{count}} ta parol oʻqilmadi: ularni faqat {{name}} ochishi mumkin. Ularni ham koʻchirish uchun {{name}}dan CSV fayl eksport qiling.',
+          '{{count}} ta parol oʻqilmadi: uni faqat {{name}} ochadi. {{name}}dan CSV fayl bilan koʻchiring.',
         someUnreadable_one: '{{count}} ta parolni ochib boʻlmadi, u roʻyxatda yoʻq.',
         someUnreadable_other: '{{count}} ta parolni ochib boʻlmadi, ular roʻyxatda yoʻq.',
         fallbackTitle: {
@@ -4238,26 +4212,25 @@ const uz = {
         },
         fallback: {
           appBound:
-            'Windows’da {{name}} saqlangan parollarni faqat oʻzi oʻqiy oladigan qilib shifrlaydi. Ularni pastda koʻrsatilganidek CSV faylga eksport qiling.',
+            'Windows’da {{name}} parollarini faqat oʻzi oʻqiy oladi. Ularni pastdagidek CSV faylga eksport qiling.',
           keyUnavailable:
-            'Tizimda {{name}} parollarining kaliti yoʻq, shuning uchun ularni toʻgʻridan-toʻgʻri oʻqib boʻlmaydi. Ularni CSV faylga eksport qiling.',
+            'Tizimda {{name}} parollarining kaliti yoʻq. Ularni CSV faylga eksport qiling.',
           unsupported:
-            '{{name}} bu parollarni ilova hali oʻqiy olmaydigan tarzda saqlaydi. Ularni CSV faylga eksport qiling.',
+            'Ilova {{name}} parollarini hali oʻqiy olmaydi. Ularni CSV faylga eksport qiling.',
         },
       },
     },
     export: {
       title: 'Parollarni eksport qilish',
-      description: 'Ombor nusxasini zaxira sifatida yoki boshqa ilovaga koʻchirish uchun saqlang.',
+      description: 'Zaxira nusxa yoki boshqa ilova uchun fayl.',
       format: 'Format',
       kdbx: 'KeePass bazasi',
-      kdbxHint:
-        'Shifrlangan. KeePassXC va boshqa KeePass ilovalarida tiklash kalitingiz bilan ochiladi.',
+      kdbxHint: 'Shifrlangan. KeePass ilovalarida tiklash kaliti bilan ochiladi.',
       csv: 'CSV fayl',
       csvHint: 'Ochiq matn, boshqa parol menejeriga import qilish uchun.',
       csvWarningTitle: 'Bu fayl kimda boʻlsa, barcha parollarni koʻra oladi',
       csvWarning:
-        'CSV fayl shifrlanmagan. Uni sinxronlanadigan yoki umumiy papkaga saqlamang va boshqa joyga import qilgach oʻchirib tashlang.',
+        'Uni sinxronlanadigan yoki umumiy papkaga saqlamang va importdan keyin oʻchiring.',
       master: 'Asosiy parol',
       masterHint: 'Parollarni ochiq matnda eksport qilish uchun kerak.',
       wrongMaster: 'Asosiy parol notoʻgʻri.',
@@ -4270,10 +4243,9 @@ const uz = {
       exportedCsv_one: '{{count}} ta yozuv {{file}} ga eksport qilindi',
       exportedCsv_other: '{{count}} ta yozuv {{file}} ga eksport qilindi',
       exportedKdbx: 'Ombor {{file}} ga nusxalandi',
-      badTarget:
-        'Boshqa joy tanlang. Eksport omborning oʻzini almashtira olmaydi va uni SSH papkasiga saqlab boʻlmaydi.',
+      badTarget: 'Boshqa joy tanlang: omborning oʻzi ham, SSH papkasi ham emas.',
       privateDriveOnly:
-        'Bu diskda faylni faqat sizga ochiq qilib boʻlmaydi — fleshkalar, xotira kartalari va tarmoq disklarida koʻpincha shunday. Kompyuterning oʻz diskidagi papkani tanlang.',
+        'Bu diskda faylni boshqalar oʻqiy oladi. Kompyuterning oʻz diskidagi papkani tanlang.',
     },
     location: {
       title: 'Ombor fayli',
@@ -4283,33 +4255,32 @@ const uz = {
       move: 'Koʻchirish…',
       useFile: 'Boshqa ombor faylidan foydalanish…',
       backToDefault: 'Standart joyga qaytarish',
-      sync: 'Bir nechta kompyuter uchun: faylni Dropbox, iCloud Drive yoki OneDrive’ga koʻchiring va qolganlarida uni tanlang.',
+      sync: 'Bir nechta kompyuter uchun faylni Dropbox, iCloud Drive yoki OneDrive’ga koʻchiring.',
       syncMore:
-        'Ikki kompyuter uni bir vaqtda oʻzgartirsa, hech narsa yoʻqolmaydi: boshqa versiya zaxira nusxalar yonida saqlanadi.',
+        'Qolganlarida shu faylni tanlang. U bir vaqtda oʻzgartirilsa, boshqa versiya zaxira nusxalar yonida saqlanadi.',
       moveTitle: 'Ombor {{folder}} ga koʻchirilsinmi?',
       moveText: 'Ombor fayllarining ikkalasi shu papkaga koʻchadi.',
       moveConfirm: 'Koʻchirish',
       moved: 'Ombor {{folder}} ga koʻchirildi',
       useFileTitle: '{{file}} ga oʻtilsinmi?',
       useFileText:
-        'Joriy ombor yopiladi va joyida qoladi. Boshqasini oʻz paroli yoki tiklash kaliti bilan oching.',
+        'Joriy ombor joyida qoladi. Boshqasini oʻz paroli yoki tiklash kaliti bilan oching.',
       useFileConfirm: 'Oʻtish',
       switched: 'Hozir {{file}} ishlatilmoqda',
       switchBackTitle: 'Standart omborga qaytilsinmi?',
-      switchBackText:
-        'Uning oʻrniga ilova papkasidagi ombor ochiladi. {{file}} yopiladi va joyida qoladi.',
+      switchBackText: '{{file}} joyida qoladi.',
       switchBackConfirm: 'Qaytish',
       switchedBack: 'Hozir standart ombor ishlatilmoqda',
       moveBackTitle: 'Ombor ilova papkasiga qaytarilsinmi?',
       moveBackText:
-        'Ombor fayllarining ikkalasi {{folder}} dan ketadi. Ulardan u yerda foydalanadigan kompyuterlar oʻzgarishlaringizni koʻrmay qoladi.',
+        'Ombordan {{folder}} da foydalanadigan kompyuterlar oʻzgarishlaringizni koʻrmay qoladi.',
       moveBackConfirm: 'Koʻchirish',
       movedBack: 'Ombor ilova papkasiga qaytarildi',
       targetExists: 'Bu papkada shu nomli ombor fayli allaqachon bor. Boshqa papka tanlang.',
       alreadyThere: 'Ombor allaqachon shu papkada.',
       notKeepass: 'Bu KeePass bazasi (.kdbx) emas.',
       oldKeepass:
-        'KeePass 1 bazalari (.kdb) qoʻllab-quvvatlanmaydi. Faylni KeePassXC da ochib, .kdbx sifatida saqlang.',
+        'KeePass 1 fayllari (.kdb) qoʻllanmaydi. Uni KeePassXC da .kdbx sifatida saqlang.',
     },
     openExisting: {
       button: 'Mavjud omborni ochish…',

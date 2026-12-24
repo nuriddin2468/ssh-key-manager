@@ -195,7 +195,7 @@ describe('device unlock that fails', () => {
       expect(screen.queryByRole('button', { name: 'Unlock with Touch ID' })).toBeNull(),
     );
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Touch ID is no longer set up for this vault. Use the master password, then turn it on again in Settings.',
+      'Touch ID no longer opens this vault. Use the master password and turn it on again in Settings.',
     );
     await waitFor(() => expect(screen.getByLabelText('Master password')).toHaveFocus());
   });
@@ -221,7 +221,7 @@ describe('device unlock that fails', () => {
     await userEvent.click(button);
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Unlocking with the system password isn’t available right now. Use the master password.',
+        'The system password can’t be used right now. Use the master password.',
       ),
     );
 
@@ -234,7 +234,7 @@ describe('device unlock that fails', () => {
       expect(screen.queryByRole('button', { name: 'Unlock with system password' })).toBeNull(),
     );
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Unlocking with the system password is no longer set up for this vault.',
+      'The system password no longer opens this vault.',
     );
     await waitFor(() => expect(screen.getByLabelText('Master password')).toHaveFocus());
   });

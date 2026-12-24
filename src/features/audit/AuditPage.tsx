@@ -220,7 +220,7 @@ export function AuditPage() {
           key={item.ignoreId}
           severity={finding.severity}
           title={findingTitle(t, finding)}
-          text={findingText(t, finding)}
+          text={findingText(t, finding, i18n.language)}
           subject={findingSubject(finding, keysById, config.data?.view.hosts ?? [], (path) =>
             displayPath(path, environment.data?.paths.home),
           )}

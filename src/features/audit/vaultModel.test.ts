@@ -27,7 +27,7 @@ describe('vaultFindingText', () => {
     const reused = finding({ kind: { kind: 'reusedPassword', entryIds: ['e1', 'e2', 'e3'] } });
     expect(vaultFindingTitle(t, reused)).toBe('Reused password');
     expect(vaultFindingText(t, reused, titles, 'en')).toBe(
-      'Also used by Router admin and Old forum. If one place leaks it, the others are exposed too.',
+      'Also used by Router admin and Old forum. A leak in one place exposes them all.',
     );
   });
 

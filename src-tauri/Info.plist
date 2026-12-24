@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged by Tauri into the app's Info.plist. Since macOS 15 an app asks
-     before it uses the local network; Nearby needs it to find and pair
-     other computers running the app. -->
+     before it uses the local network; Nearby needs it to find, pair and
+     sync with other devices running the app. macOS keeps the answer under
+     the name in the app's signature, so the whole bundle is signed
+     (`signingIdentity` in tauri.conf.json, "-" for no certificate): with
+     only the linker's signature it is `sshkm_app`, not the app's
+     identifier, and macOS kept the app off the network without a word. -->
 <plist version="1.0">
 <dict>
   <key>NSLocalNetworkUsageDescription</key>
@@ -10,6 +14,8 @@
   <key>NSBonjourServices</key>
   <array>
     <string>_sshkm._tcp</string>
+    <string>_sshkm-own._tcp</string>
+    <string>_sshkm-chat._tcp</string>
   </array>
 </dict>
 </plist>

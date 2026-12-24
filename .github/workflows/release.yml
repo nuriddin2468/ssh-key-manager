@@ -31,7 +31,8 @@ name: Release
 # updater key). Limit the environment to `v*` tags:
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 #   APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
-# Without them the macOS build still succeeds, unsigned. Windows installers
+# Without them the macOS build still succeeds, signed without a certificate (`-`
+# in tauri.conf.json; APPLE_SIGNING_IDENTITY takes its place). Windows installers
 # aren't code-signed yet (README, "Code signing policy").
 #
 # The release notes come from changelog/releases.json, which
@@ -160,6 +161,19 @@ jobs:
           fi
           TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/throwaway.key" \
             pnpm tauri build ${TARGET:+--target "$TARGET"} --config src-tauri/tauri.release.conf.json
+      # macOS keeps the user's permissions under the name in the signature
+      # (src-tauri/Info.plist): the bundle in the update must be signed whole.
+      - name: Check the macOS app's signature
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          app=$(mktemp -d)
+          tar -xzf "target/${TARGET:+$TARGET/}release/bundle/macos/"*.app.tar.gz -C "$app"
+          codesign --verify --deep --strict "$app"/*.app
+          codesign -dv "$app"/*.app 2>&1 | tee /dev/stderr |
+            grep -x "Identifier=$(jq -r .identifier src-tauri/tauri.conf.json)"
       # The files to release, named as tauri-action named the release assets:
       # GitHub turns spaces into dots, and the macOS update bundle carries its
       # architecture. Only the kinds this system makes: whatever else is in

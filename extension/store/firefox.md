@@ -71,7 +71,7 @@ commit. `release.yml` makes the same two files for each release.
 | Support email        | An address you're happy to show publicly, or leave empty                                                              |
 | Support website      | `https://github.com/nuriddin2468/ssh-key-manager/issues`                                                              |
 | License              | **GNU Affero General Public License v3.0 only** (the project's `AGPL-3.0-only`)                                       |
-| Has a privacy policy | On, and paste [PRIVACY.md](../../PRIVACY.md) as it is                                                                 |
+| Has a privacy policy | On, with the short [Privacy policy](#privacy-policy) below                                                            |
 | Notes for reviewers  | [Notes for reviewers](#notes-for-reviewers)                                                                           |
 
 Then **Submit Version**.
@@ -96,6 +96,13 @@ On addons.mozilla.org, **Tools → Manage API Keys** gives a JWT issuer and secr
 them as `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` to the `extension-stores` environment
 (see [README.md](README.md#automatic-publishing)). From then on, each release uploads
 the new version with its source archive and sends it to review.
+
+The listing never changes by itself. Its edits are public at once, without a review, so
+paste texts about a new feature once the version that has it is approved:
+
+- descriptions: **Edit Product Page → Describe Add-on → Edit**, for each language;
+- the privacy policy: **Manage Authors & License**. It links to
+  [PRIVACY.md](../../PRIVACY.md) on `main`, so a release needs no change here.
 
 ## 6. After approval
 
@@ -142,8 +149,9 @@ The Hub takes these from the package's `_locales/<language>/messages.json`.
 
 ### Description
 
-The description takes some Markdown: lists, bold and links. Check the preview after
-saving.
+The description takes some Markdown: lists, bold and links. Copy only what is inside the
+block: with its ```` ```markdown ```` line, the store shows no description at all. Check the
+preview after saving.
 
 ```markdown
 SSH Key Manager fills your saved logins and 2FA codes into sign-in forms and offers to save new ones. Your logins stay in the password vault of the SSH Key Manager app, on your computer.
@@ -223,6 +231,19 @@ SSH Key Manager — программа с открытым исходным ко
 | 2-save.png    | Save a new login right after signing in         | Сохраните новый логин сразу после входа                   |
 | 3-connect.png | Connect the browser once, after checking a code | Подключите браузер один раз, сверив код                   |
 | 4-popup.png   | See whether autofill is ready                   | Проверьте, готово ли автозаполнение                       |
+
+### Privacy policy
+
+A short text with a link: Mozilla lets add-ons host their policy themselves, and its
+site refuses the full [PRIVACY.md](../../PRIVACY.md) (error 406).
+
+```text
+This policy covers the SSH Key Manager browser extension and the desktop app.
+
+In short: neither the app nor the extension sends your data to us or to anyone else. There are no accounts, no servers of ours, no analytics and no ads. The extension talks only to the app on your own computer. (The app's optional breach check sends 5 characters of each password's hash to Have I Been Pwned.)
+
+Full privacy policy: https://github.com/nuriddin2468/ssh-key-manager/blob/main/PRIVACY.md
+```
 
 ### Notes for reviewers
 

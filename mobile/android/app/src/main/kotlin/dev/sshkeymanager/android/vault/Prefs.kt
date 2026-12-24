@@ -21,7 +21,7 @@ interface LockSettings {
  * backed up): the lock setting, when the master password was last typed,
  * fingerprint unlock's slot with its key as Keystore wrapped it, which
  * nothing but Keystore after a fingerprint can unwrap, and the update
- * check's setting and last check, and whether automatic sync is on. Nothing
+ * check's settings and what it did last, and whether automatic sync is on. Nothing
  * here is a secret on its own.
  */
 class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceNames, UpdatePrefs, AutoSyncSetting {
@@ -110,10 +110,35 @@ class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceN
         get() = prefs.getString(UPDATE_LATER, null)
         set(value) = prefs.edit { if (value == null) remove(UPDATE_LATER) else putString(UPDATE_LATER, value) }
 
+    override var autoInstall: Boolean
+        get() = prefs.getBoolean(UPDATE_AUTO_INSTALL, false)
+        set(value) = prefs.edit { putBoolean(UPDATE_AUTO_INSTALL, value) }
+
+    override var autoInstallAnswered: Boolean
+        get() = prefs.getBoolean(UPDATE_AUTO_INSTALL_ANSWERED, false)
+        set(value) = prefs.edit { putBoolean(UPDATE_AUTO_INSTALL_ANSWERED, value) }
+
+    override var leftToUser: String?
+        get() = prefs.getString(UPDATE_LEFT, null)
+        set(value) = prefs.edit { if (value == null) remove(UPDATE_LEFT) else putString(UPDATE_LEFT, value) }
+
+    override var notifiedVersion: String?
+        get() = prefs.getString(UPDATE_NOTIFIED, null)
+        set(value) = prefs.edit { if (value == null) remove(UPDATE_NOTIFIED) else putString(UPDATE_NOTIFIED, value) }
+
+    override var updatedFrom: Long
+        get() = prefs.getLong(UPDATE_FROM, 0)
+        set(value) = prefs.edit(commit = true) { putLong(UPDATE_FROM, value) }
+
     private companion object {
         const val UPDATE_AUTO = "update_auto_check"
         const val UPDATE_LAST = "update_last_check"
         const val UPDATE_LATER = "update_later_version"
+        const val UPDATE_AUTO_INSTALL = "update_auto_install"
+        const val UPDATE_AUTO_INSTALL_ANSWERED = "update_auto_install_answered"
+        const val UPDATE_LEFT = "update_left_to_user"
+        const val UPDATE_NOTIFIED = "update_notified_version"
+        const val UPDATE_FROM = "update_from_version_code"
         const val LOCK_AFTER = "lock_after"
         const val PASSWORD_BOOT = "password_boot_count"
         const val PASSWORD_AT = "password_at"

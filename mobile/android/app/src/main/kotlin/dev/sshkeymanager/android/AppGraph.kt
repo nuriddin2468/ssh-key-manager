@@ -55,6 +55,8 @@ import dev.sshkeymanager.android.vault.VaultState
 import dev.sshkeymanager.android.update.AndroidUpdateSystem
 import dev.sshkeymanager.android.update.CoreManifestReader
 import dev.sshkeymanager.android.update.HttpUpdateNet
+import dev.sshkeymanager.android.update.SystemUpdateJobs
+import dev.sshkeymanager.android.update.SystemUpdateNotices
 import dev.sshkeymanager.android.update.UpdateSource
 import dev.sshkeymanager.android.update.Updater
 import dev.sshkeymanager.android.update.userAgent
@@ -256,7 +258,8 @@ class AppGraph(private val app: Application) {
     /**
      * The app's own update check: GitHub's latest release, or a debug
      * build's test server (DebugTools). The APK downloads into the cache,
-     * in a folder of its own that is deleted after.
+     * in a folder of its own that is deleted after. It never replaces the
+     * app by itself while the app is in use.
      */
     val updates =
         Updater(
@@ -266,6 +269,11 @@ class AppGraph(private val app: Application) {
             system = AndroidUpdateSystem(app),
             prefs = prefs,
             folder = File(app.cacheDir, "update"),
+            kept = File(app.noBackupFilesDir, "latest-android.json"),
+            jobs = SystemUpdateJobs(app),
+            notices = SystemUpdateNotices(app),
+            inUse = { onScreen() || session.vaultState.value is VaultState.Unlocked || terminals.live.value.isNotEmpty() },
+            onScreen = ::onScreen,
             language = { app.resources.configuration.locales[0].language },
             clock = System::currentTimeMillis,
             scope = scope,
@@ -294,6 +302,8 @@ class AppGraph(private val app: Application) {
                 null
             }
         }
+
+    private fun onScreen(): Boolean = (app as? SshkmApplication)?.onScreen == true
 
     /** How many times the phone has started: another number means it restarted. */
     private fun bootCount(): Int = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, -1)

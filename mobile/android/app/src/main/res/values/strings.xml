@@ -721,6 +721,8 @@
     <string name="settings_updates">Updates</string>
     <string name="settings_update_check">Check for updates</string>
     <string name="settings_update_check_body">Asks GitHub once a day. Nothing from your vault is sent.</string>
+    <string name="settings_update_auto">Update automatically</string>
+    <string name="settings_update_auto_body">Over Wi‑Fi, while you’re not using the app.</string>
     <string name="settings_update_check_now">Check now</string>
     <string name="update_idle">Not checked yet</string>
     <string name="update_checking">Checking for updates…</string>
@@ -732,7 +734,7 @@
     <string name="update_update">Update</string>
     <string name="update_downloading">Downloading version %1$s…</string>
     <string name="update_installing">Installing version %1$s…</string>
-    <string name="update_installing_body">Android asks you to confirm, then closes the app. If its question is gone, cancel and try again.</string>
+    <string name="update_installing_body">Android may ask you to confirm, then the app closes. If its question is gone, cancel and try again.</string>
     <string name="update_cancel">Cancel update</string>
     <string name="update_failed_check">Couldn’t check for updates</string>
     <string name="update_failed_download">Couldn’t download the update</string>
@@ -745,6 +747,8 @@
     <string name="update_refused_other">The file isn’t an update of this app. Nothing was installed.</string>
     <string name="update_permission_title">Let the app install its updates?</string>
     <string name="update_permission_body">Allow SSH Key Manager to install apps, then come back and tap Update again. Android asks once.</string>
+    <string name="update_permission_body_auto">Allow SSH Key Manager to install apps. Android asks once.</string>
+    <string name="update_permission_missing">Android doesn’t let the app install its updates yet.</string>
     <string name="update_permission_open">Open settings</string>
     <string name="update_sessions_title">Close open sessions?</string>
     <plurals name="update_sessions_body">
@@ -760,6 +764,11 @@
     <string name="update_kind_new">New</string>
     <string name="update_kind_improved">Improved</string>
     <string name="update_kind_fixed">Fixed</string>
+    <string name="update_auto_title">Update automatically?</string>
+    <string name="update_auto_body">New versions will install over Wi‑Fi while you’re not using the app.</string>
+    <string name="update_updated">Updated to version %1$s</string>
+    <string name="update_channel_description">When a new version is available</string>
+    <string name="update_notification_body">Tap to update.</string>
     <!-- Sync history (docs/sync-history.md) -->
     <string name="history_open">Sync history</string>
     <string name="history_title">Sync history</string>

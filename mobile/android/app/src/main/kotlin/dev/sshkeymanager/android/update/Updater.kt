@@ -4,13 +4,22 @@ import android.content.Intent
 import dev.sshkeymanager.android.core.AppUpdate
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the update check is. */
 sealed interface UpdateState {
@@ -56,6 +65,50 @@ interface UpdatePrefs {
 
     /** The version whose banner was put off with "Later". */
     var laterVersion: String?
+
+    /** Install new versions by itself (off unless turned on). */
+    var autoInstall: Boolean
+
+    /** The one offer to turn [autoInstall] on was answered. */
+    var autoInstallAnswered: Boolean
+
+    /** The version that didn't install by itself: the user is asked to update to it. */
+    var leftToUser: String?
+
+    /** The version a notification told of. */
+    var notifiedVersion: String?
+
+    /**
+     * The version code installed when an update was last handed to Android,
+     * 0 once its notes were shown. On disk before the setter returns:
+     * Android ends the process to replace the app.
+     */
+    var updatedFrom: Long
+}
+
+/** What the update screens show of the settings. */
+data class UpdateChoices(
+    val autoCheck: Boolean,
+    val autoInstall: Boolean,
+    /** Whether this Android lets an app update itself without a question (12 and newer). */
+    val canInstallItself: Boolean,
+    /** Whether the user let this app install apps. */
+    val canInstall: Boolean,
+    val autoInstallAnswered: Boolean,
+    val laterVersion: String?,
+    val leftToUser: String?,
+) {
+    /** On, and nothing in its way. */
+    val installsItself get() = autoCheck && autoInstall && canInstallItself && canInstall
+
+    /** Whether to offer updating automatically: once, where it can work. */
+    val offersAutoInstall get() = autoCheck && canInstallItself && !autoInstall && !autoInstallAnswered
+
+    /** Whether [update] installs by itself, without the user. */
+    fun installsItself(update: AppUpdate) = installsItself && leftToUser != update.version
+
+    /** Whether the banner offers [update]: not after "Later" on its version, nor when it installs by itself. */
+    fun bannerFor(update: AppUpdate) = laterVersion != update.version && !installsItself(update)
 }
 
 /** The core's reading of the manifest (crates/sshkm-mobile/src/update.rs). */
@@ -69,6 +122,9 @@ interface UpdateSystem {
 
     fun archive(file: File): ApkFacts?
 
+    /** Whether this Android lets an app update itself without a question (12 and newer). */
+    val canInstallItself: Boolean
+
     /** Whether the user let this app install apps ("Install unknown apps"). */
     fun canInstall(): Boolean
 
@@ -77,6 +133,25 @@ interface UpdateSystem {
 
     /** Gives up this app's install sessions that Android hasn't finished. */
     fun abandon()
+}
+
+/** The jobs Android starts the app for, also in the background and after a restart. */
+interface UpdateJobs {
+    /** Look for a new version now and then ([Updater.daily]), or no longer. */
+    fun daily(on: Boolean)
+
+    /** Install an APK of [size] bytes once the phone is on Wi-Fi ([Updater.installByItself]), if that isn't planned yet. */
+    fun install(size: Long)
+
+    fun cancelInstall()
+}
+
+/** The notification that a new version is there. */
+interface UpdateNotices {
+    /** Tells of [version]; `false` if the user doesn't let the app notify. */
+    fun available(version: String): Boolean
+
+    fun clear()
 }
 
 /** The network's half, replaceable in tests. */
@@ -89,12 +164,22 @@ interface UpdateNet {
 
 /**
  * The app's update check, as the desktop app's: at most once a day by itself
- * while it is on (Settings → Check for updates), or when asked. A newer
- * version shows a banner; updating downloads its APK into the app's private
- * cache, checks it ([refusal]) and hands it to Android, which asks the user
- * and installs it over the app, keeping its data. The file is deleted
- * whatever happens. Nothing secret is involved: the request to GitHub says
- * which version is the latest, as the desktop app's does.
+ * while it is on (Settings → Check for updates), also with the app closed, or
+ * when asked. A newer version shows a banner, and a notification if the app
+ * is closed; updating downloads its APK into the app's private cache, checks
+ * it ([refusal]) and hands it to Android, which installs it over the app,
+ * keeping its data, and may ask the user first. The file is deleted whatever
+ * happens. Nothing secret is involved: the request to GitHub says which
+ * version is the latest, as the desktop app's does.
+ *
+ * With "Update automatically" on, a new version installs by itself on Wi-Fi
+ * while the app isn't in use ([inUse]): installing ends the app, and with it
+ * open sessions and an unlocked vault. If Android wants the user for it, or
+ * it fails, that version is left to the user, as with the switch off.
+ *
+ * The manifest of the last check that worked is kept in [kept], so its
+ * offer outlives the process, and the notes can be shown once after the
+ * update.
  */
 class Updater(
     private val source: UpdateSource,
@@ -103,6 +188,12 @@ class Updater(
     private val system: UpdateSystem,
     private val prefs: UpdatePrefs,
     private val folder: File,
+    private val kept: File,
+    private val jobs: UpdateJobs,
+    private val notices: UpdateNotices,
+    /** On screen, the vault unlocked or a session open: no time to replace the app. */
+    private val inUse: () -> Boolean,
+    private val onScreen: () -> Boolean,
     private val language: () -> String,
     private val clock: () -> Long,
     private val scope: CoroutineScope,
@@ -111,47 +202,173 @@ class Updater(
     private val current = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = current.asStateFlow()
 
+    private val chosen = MutableStateFlow(read(canInstall = false))
+    val choices: StateFlow<UpdateChoices> = chosen.asStateFlow()
+
+    private val done = MutableStateFlow<AppUpdate?>(null)
+
+    /** The update that was installed, with its notes, until [dismissUpdated]. */
+    val updated: StateFlow<AppUpdate?> = done.asStateFlow()
+
+    /** Where Android's answer goes while an update installs by itself. */
+    private var quiet: CompletableDeferred<InstallStatus>? = null
+
     private val busy
         get() = current.value.let { it is UpdateState.Checking || it is UpdateState.Downloading || it is UpdateState.Installing }
 
-    var autoCheck: Boolean
-        get() = prefs.autoCheck
-        set(value) {
-            prefs.autoCheck = value
+    private fun read(canInstall: Boolean) =
+        UpdateChoices(
+            autoCheck = prefs.autoCheck,
+            autoInstall = prefs.autoInstall,
+            canInstallItself = system.canInstallItself,
+            canInstall = canInstall,
+            autoInstallAnswered = prefs.autoInstallAnswered,
+            laterVersion = prefs.laterVersion,
+            leftToUser = prefs.leftToUser,
+        )
+
+    private fun refresh() {
+        chosen.value = read(system.canInstall())
+    }
+
+    fun setAutoCheck(on: Boolean) {
+        prefs.autoCheck = on
+        refresh()
+        jobs.daily(on)
+        if (on) plan() else jobs.cancelInstall()
+    }
+
+    /** The switch, or the answer to its one offer. */
+    fun setAutoInstall(on: Boolean) {
+        prefs.autoInstall = on
+        prefs.autoInstallAnswered = true
+        // Turned on again: what was left to the user may try again too.
+        if (on) prefs.leftToUser = null
+        refresh()
+        if (on) plan() else jobs.cancelInstall()
+    }
+
+    /** What the last process knew: the version it offered, or the update that ended it. Once per process. */
+    private val restored =
+        scope.async(start = CoroutineStart.LAZY) {
+            val (last, installed) = withContext(io) { readKept() }
+            done.value = installed
+            if (current.value == UpdateState.Idle) current.value = last
         }
+
+    private fun readKept(): Pair<UpdateState, AppUpdate?> =
+        try {
+            val installed = system.installed().versionCode
+            val from = prefs.updatedFrom
+            // The update it was written down for didn't happen.
+            if (from >= installed) prefs.updatedFrom = 0
+            if (!kept.exists() || kept.length() > UpdateSource.MANIFEST_MAX_BYTES) return UpdateState.Idle to null
+            val manifest = kept.readBytes()
+            val offered = reader.read(manifest, source.apkPrefix, installed, language())
+            val done =
+                if (from in 1..<installed) {
+                    reader.read(manifest, source.apkPrefix, from, language())?.takeIf { it.versionCode.toLong() == installed }
+                } else {
+                    null
+                }
+            result(offered) to done
+        } catch (_: Exception) {
+            UpdateState.Idle to null
+        }
+
+    private fun result(update: AppUpdate?) = if (update == null) UpdateState.UpToDate else UpdateState.Available(update)
 
     /** The app came on screen: checks if it's on and the last check was a day ago or more. */
     fun onForeground() {
+        refresh()
+        scope.launch {
+            restored.await()
+            if (due() && !busy) runCheck()
+            plan()
+            withContext(io) {
+                notices.clear()
+                jobs.daily(prefs.autoCheck)
+            }
+        }
+    }
+
+    private fun due(): Boolean {
         val since = clock() - prefs.lastCheck
-        if (prefs.autoCheck && (since >= DAY_MILLIS || since < 0) && !busy) check()
+        return prefs.autoCheck && (since >= DAY_MILLIS || since < 0)
+    }
+
+    /**
+     * The job that looks for a new version while the app is closed. It comes
+     * more often than once a day, so that a check is never much later than
+     * one after the last.
+     */
+    fun daily(finished: () -> Unit): Job =
+        scope.launch {
+            refresh()
+            restored.await()
+            if (due() && !busy) runCheck()
+            plan()
+            (current.value as? UpdateState.Available)?.let { tell(it.update) }
+            finished()
+        }
+
+    /** An offered version that installs by itself: the job for it. */
+    private fun plan() {
+        val update = (current.value as? UpdateState.Available)?.update ?: return
+        if (chosen.value.installsItself(update)) jobs.install(update.apkSize.toLong())
+    }
+
+    /** A notification for [update], once, when the app is closed and the user is the one to update. */
+    private fun tell(update: AppUpdate) {
+        if (onScreen() || !chosen.value.bannerFor(update) || prefs.notifiedVersion == update.version) return
+        if (notices.available(update.version)) prefs.notifiedVersion = update.version
     }
 
     /** "Check now". */
     fun check() {
         if (busy) return
-        current.value = UpdateState.Checking
-        prefs.lastCheck = clock()
         scope.launch {
-            current.value =
-                try {
-                    val update =
-                        withContext(io) {
-                            reader.read(net.manifest(source), source.apkPrefix, system.installed().versionCode, language())
-                        }
-                    if (update == null) UpdateState.UpToDate else UpdateState.Available(update)
-                } catch (_: Exception) {
-                    UpdateState.Failed(null, Problem.CHECK)
-                }
+            runCheck()
+            plan()
         }
     }
 
-    /** Whether the banner shows for [update]: not after "Later" on its version. */
-    fun bannerFor(update: AppUpdate): Boolean = prefs.laterVersion != update.version
+    private suspend fun runCheck() {
+        val before = current.value as? UpdateState.Available
+        current.value = UpdateState.Checking
+        prefs.lastCheck = clock()
+        current.value =
+            try {
+                val update =
+                    withContext(io) {
+                        val manifest = net.manifest(source)
+                        reader.read(manifest, source.apkPrefix, system.installed().versionCode, language()).also { keep(manifest) }
+                    }
+                result(update)
+            } catch (_: Exception) {
+                // An offer from before still stands.
+                before ?: UpdateState.Failed(null, Problem.CHECK)
+            }
+    }
+
+    /** Best effort: without it what the check found is gone with the process, until the next check. */
+    private fun keep(manifest: ByteArray) {
+        runCatching {
+            val part = File(kept.path + ".part")
+            part.writeBytes(manifest)
+            if (!part.renameTo(kept)) part.delete()
+        }
+    }
 
     fun later(update: AppUpdate) {
         prefs.laterVersion = update.version
-        // Re-emits, so the banner goes.
-        current.value = UpdateState.Available(update)
+        refresh()
+    }
+
+    /** "Close" on what was updated: its notes aren't shown again. */
+    fun dismissUpdated() {
+        prefs.updatedFrom = 0
+        done.value = null
     }
 
     fun canInstall(): Boolean = system.canInstall()
@@ -160,20 +377,66 @@ class Updater(
     fun update(update: AppUpdate) {
         if (busy) return
         current.value = UpdateState.Downloading(update, 0f)
+        scope.launch { current.value = fetch(update) }
+    }
+
+    /**
+     * The job that installs the offered version by itself. [finished] says
+     * whether to try again later: the app is in use, or the download failed.
+     */
+    fun installByItself(finished: (again: Boolean) -> Unit): Job =
         scope.launch {
-            val file = File(folder, "ssh-key-manager-android-${update.version}.apk")
-            current.value =
-                try {
-                    withContext(io) { downloadAndCheck(update, file) }
-                } catch (_: Exception) {
-                    UpdateState.Failed(update, Problem.DOWNLOAD)
-                } finally {
-                    withContext(io) { folder.deleteRecursively() }
-                }
+            refresh()
+            restored.await()
+            val update = (current.value as? UpdateState.Available)?.update
+            finished(
+                when {
+                    busy -> true
+                    update == null || !chosen.value.installsItself(update) -> false
+                    inUse() -> true
+                    else -> !installQuietly(update)
+                },
+            )
+        }
+
+    /** `false` to try again later. Android ends the process when it installs. */
+    private suspend fun installQuietly(update: AppUpdate): Boolean {
+        val answer = CompletableDeferred<InstallStatus>()
+        quiet = answer
+        current.value = UpdateState.Downloading(update, 0f)
+        try {
+            val result = fetch(update) { !inUse() }
+            if (result is UpdateState.Available) return false
+            if (result is UpdateState.Failed && result.problem == Problem.DOWNLOAD) return false
+            if (result is UpdateState.Installing) {
+                current.value = result
+                if (withTimeoutOrNull(ANSWER_MILLIS) { answer.await() } == InstallStatus.Done) return true
+                // Android's question has nobody to answer it.
+                withContext(io) { runCatching { system.abandon() } }
+            }
+            prefs.leftToUser = update.version
+            refresh()
+            tell(update)
+            return true
+        } finally {
+            quiet = null
+            current.value = UpdateState.Available(update)
         }
     }
 
-    private fun downloadAndCheck(update: AppUpdate, file: File): UpdateState {
+    /** Downloads and checks [update]'s APK, and hands it to Android if [wanted] still. */
+    private suspend fun fetch(update: AppUpdate, wanted: () -> Boolean = { true }): UpdateState =
+        try {
+            withContext(io) { downloadAndCheck(update, File(folder, "ssh-key-manager-android-${update.version}.apk"), wanted) }
+        } catch (stopped: CancellationException) {
+            throw stopped
+        } catch (_: Exception) {
+            UpdateState.Failed(update, Problem.DOWNLOAD)
+        } finally {
+            withContext(NonCancellable + io) { folder.deleteRecursively() }
+        }
+
+    private suspend fun downloadAndCheck(update: AppUpdate, file: File, wanted: () -> Boolean): UpdateState {
         folder.deleteRecursively()
         if (!folder.mkdirs()) throw DownloadException("no cache folder")
         val sha256 =
@@ -184,7 +447,10 @@ class Updater(
         refusal(update, sha256, system.archive(file), system.installed())?.let { reason ->
             return UpdateState.Failed(update, Problem.REFUSED, reason)
         }
+        currentCoroutineContext().ensureActive()
+        if (!wanted()) return UpdateState.Available(update)
         return try {
+            prefs.updatedFrom = system.installed().versionCode
             // Android copies the file into its session before this returns.
             system.install(file, update)
             UpdateState.Installing(update)
@@ -195,6 +461,10 @@ class Updater(
 
     /** Android's answer about the session [Updater.update] handed it. */
     fun onInstallStatus(status: InstallStatus) {
+        quiet?.let {
+            it.complete(status)
+            return
+        }
         val update =
             when (val state = current.value) {
                 is UpdateState.Installing -> state.update
@@ -236,6 +506,9 @@ class Updater(
 
     companion object {
         const val DAY_MILLIS = 24L * 60 * 60 * 1000
+
+        /** How long Android may take to install, or to say it won't, before the update is left to the user. */
+        const val ANSWER_MILLIS = 2L * 60 * 1000
     }
 }
 

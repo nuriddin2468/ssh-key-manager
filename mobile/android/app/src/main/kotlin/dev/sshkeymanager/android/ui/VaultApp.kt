@@ -177,7 +177,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                         onServers = { navigator.push(Route.Servers) },
                         onEnvironments = { navigator.push(Route.Environments) },
                         onDevices = { navigator.push(Route.Devices) },
-                        banner = { UpdateBanner(updates) },
+                        banner = { offers -> UpdateBanner(updates, offers) },
                     )
                 is Route.Detail ->
                     DetailScreen(

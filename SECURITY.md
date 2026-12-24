@@ -663,9 +663,14 @@ SSH Key Manager handles private keys, so its design keeps the attack surface sma
       the app's private cache and is refused unless its size and SHA-256 are the ones
       listed, Android reads it as this app, its version is the one offered and newer than
       the installed one, and its only signer is the installed app's certificate, which the
-      file must name too. Only then is it handed to Android's installer, which asks the
-      user and itself refuses an APK signed by another key. The file is deleted whatever
-      happens. Debug builds can point the check at a test server; release builds can't,
+      file must name too. Only then is it handed to Android's installer, which itself
+      refuses an APK signed by another key. The file is deleted whatever happens.
+      From Android 12 on the installer may replace the app without a question: the user
+      tapped **Update**, or turned on **Update automatically** (off unless they do). The
+      permission for that (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`) covers only an app
+      updating itself. An automatic update goes through the same checks, and is never
+      handed over while the app is on screen, the vault is unlocked or an SSH session is
+      open. Debug builds can point the check at a test server; release builds can't,
       and CI checks that the code for it isn't in them.
   - CI checks the Rust dependencies with `cargo deny`: known advisories, crates from
     anywhere but crates.io, and licenses the app can't be shipped with (`deny.toml`).

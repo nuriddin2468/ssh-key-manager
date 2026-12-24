@@ -306,6 +306,9 @@ isn't signed (the APK is, and Android checks that); the app trusts nothing in it
 parses it within limits, the APK's address must be the release download of that version,
 and the APK must have the listed SHA-256 and be signed by the installed app's certificate
 before it goes to Android's installer (`mobile/android/README.md`, "The update check").
+Added after 0.14.0 (the user asked for it, 2026-12-24): the check also runs while the app
+is closed, and **Update automatically** (off unless turned on, offered once) installs new
+versions by itself on Android 12 and newer.
 On the desktop, "Add a phone" and "Get it from my phone" have **No app on the phone yet?**:
 a QR code of the latest release's page (a constant, never read from the network) and the
 release certificate's fingerprint, built in from `mobile/android/signing-certificate.txt`.

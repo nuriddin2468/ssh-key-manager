@@ -183,7 +183,12 @@ impl Env for Fake {
         let vault = guard
             .as_mut()
             .ok_or_else(|| AppError::new(ErrorCode::VaultLocked, "locked"))?;
+        let before = vault.snapshot();
         let result = work(vault)?;
+        if self.full.load(Ordering::SeqCst) {
+            vault.restore(before);
+            return Err(AppError::new(ErrorCode::Io, "no space left"));
+        }
         vault.save_without_backup(&self.backups)?;
         Ok(result)
     }
@@ -2061,15 +2066,45 @@ fn a_browser_whose_keys_were_copied_is_out_even_if_that_cannot_be_saved() {
     // The user hears it, and neither the browser nor the copy gets on.
     assert_eq!(lock(&env.copies).len(), 1);
     assert_eq!(
-        Extension::with_keys(copys_next).ask(&broker, &env, &json!("status")),
+        Extension::with_keys(copys_next.clone()).ask(&broker, &env, &json!("status")),
         error("unknownClient")
     );
-    // The next save writes it.
-    env.full.store(false, Ordering::SeqCst);
-    env.write(|_| Ok(())).unwrap();
+    // Nor once the vault, unlocked again, has the pairing back.
     let paths = lock(&env.vault).as_ref().unwrap().paths().clone();
-    let saved = Vault::unlock(&paths, &SecretString::from("master")).unwrap();
-    assert_eq!(saved.paired_browsers(), Vec::new());
+    let on_disk = || Vault::unlock(&paths, &SecretString::from("master")).unwrap();
+    for full in [true, false] {
+        *lock(&env.vault) = Some(on_disk());
+        assert_eq!(on_disk().paired_browsers().len(), 1);
+        env.full.store(full, Ordering::SeqCst);
+        assert_eq!(
+            Extension::with_keys(copys_next.clone()).ask(&broker, &env, &json!("status")),
+            error("unknownClient")
+        );
+    }
+    // That time it was saved. Pairing anew works.
+    assert_eq!(on_disk().paired_browsers(), Vec::new());
+    let mut again = Extension::new();
+    assert_eq!(again.pair(&broker, &env, true)["type"], "paired");
+    assert_eq!(
+        again.ask(&broker, &env, &json!("status")),
+        json!({ "vault": "unlocked" })
+    );
+}
+
+#[test]
+fn new_keys_work_although_their_first_use_cannot_be_saved() {
+    let (broker, env, extension) = paired();
+    let status = json!({ "vault": "unlocked" });
+    let next = extension.rekey(&broker, &env);
+    env.full.store(true, Ordering::SeqCst);
+    let ask = || Extension::with_keys(next.clone()).ask(&broker, &env, &json!("status"));
+    assert_eq!(ask(), status);
+    assert_eq!(ask(), status);
+    // Also once the vault is read from disk again.
+    let paths = lock(&env.vault).as_ref().unwrap().paths().clone();
+    let on_disk = Vault::unlock(&paths, &SecretString::from("master")).unwrap();
+    *lock(&env.vault) = Some(on_disk);
+    assert_eq!(ask(), status);
 }
 
 #[test]

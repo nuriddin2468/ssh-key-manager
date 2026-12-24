@@ -1025,7 +1025,7 @@ impl Vault {
             return Err(Error::Conflict(copy.display().to_string()));
         }
         let copy = match backup {
-            Backup::Rotating => fsutil::backup(&self.paths.database, backup_dir)?,
+            Backup::Rotating => fsutil::backup_changed(&self.paths.database, backup_dir)?,
             Backup::Auto => fsutil::auto_backup(&self.paths.database, backup_dir)?,
             Backup::None => None,
         };

@@ -109,6 +109,11 @@ impl Env for Harness {
         Ok(result)
     }
 
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
+        let mut guard = self.vault.lock().unwrap_or_else(PoisonError::into_inner);
+        work(guard.as_mut().ok_or_else(locked)?)
+    }
+
     fn outdated_extension(&self, browser: &str) {
         say(&json!({ "event": "outdated", "browser": browser }));
     }

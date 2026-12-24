@@ -532,6 +532,11 @@ impl Env for TauriEnv {
             .change_without_backup(&self.app, &state.backup_dir, work)
     }
 
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
+        let state = self.state()?;
+        state.vault.with_quietly(&self.app, work)
+    }
+
     fn ask(&self, request: Option<&PairingRequest>) {
         if request.is_some() {
             crate::tray::show_window(&self.app);

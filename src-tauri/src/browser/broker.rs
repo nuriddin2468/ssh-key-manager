@@ -180,6 +180,10 @@ pub trait Env {
         &self,
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T>;
+    /// Runs `work` on the unlocked vault without saving it: what it changes
+    /// holds until the vault locks, and goes out with the next save. For
+    /// what must hold although it couldn't be saved.
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T>;
     /// Shows the pairing dialog, or closes it with `None`.
     fn ask(&self, request: Option<&PairingRequest>);
     /// Tells the user that `browser`'s extension needs an update before it
@@ -229,6 +233,9 @@ impl<E: Env> Env for Arc<E> {
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T> {
         (**self).write_without_backup(work)
+    }
+    fn in_memory<T>(&self, work: impl FnOnce(&mut Vault) -> AppResult<T>) -> AppResult<T> {
+        (**self).in_memory(work)
     }
     fn ask(&self, request: Option<&PairingRequest>) {
         (**self).ask(request);
@@ -298,6 +305,10 @@ pub struct Broker {
     pairings: Mutex<Limiter>,
     /// When a browser's change to logins last backed the vault up.
     backed_up: Mutex<Option<Instant>>,
+    /// Browsers disconnected because their keys were copied, by client id,
+    /// where that couldn't be saved: refused should the vault's file bring
+    /// them back.
+    unsaved_revoked: Mutex<HashSet<String>>,
 }
 
 impl Default for Broker {
@@ -325,6 +336,7 @@ impl Broker {
             unlocks: Mutex::default(),
             pairings: Mutex::default(),
             backed_up: Mutex::default(),
+            unsaved_revoked: Mutex::default(),
         }
     }
 
@@ -548,6 +560,7 @@ impl Broker {
         };
         env.write(|vault| Ok(vault.add_browser(&browser, caller, &pairing.keys)?))
             .map_err(|e| reply_error(&e))?;
+        lock(&self.unsaved_revoked).remove(client_id);
         env.changed(Changed::Browsers);
         let info = serde_json::to_vec(&PairedInfo { paired: true }).unwrap_or_default();
         let (reply_nonce, sealed) = pairing
@@ -601,6 +614,11 @@ impl Broker {
             .read(false, |vault| Ok(vault.browser_keys(client_id)))
             .map_err(|e| reply_error(&e))?
             .ok_or(ReplyError::UnknownClient)?;
+        if lock(&self.unsaved_revoked).contains(client_id) {
+            // The vault was read from disk again since: once more.
+            self.disconnect(env, client_id);
+            return Err(ReplyError::UnknownClient);
+        }
         let (plain, used) = keys
             .open_request(client_id, &nonce, &sealed)
             .ok_or(ReplyError::Invalid)?;
@@ -624,10 +642,16 @@ impl Broker {
                 return Err(ReplyError::Revoked);
             }
             KeysUsed::Next => {
-                env.write_without_backup(|vault| {
-                    Ok(vault.promote_browser_keys(client_id, now_millis())?)
-                })
-                .map_err(|e| reply_error(&e))?;
+                let promote =
+                    |vault: &mut Vault| Ok(vault.promote_browser_keys(client_id, now_millis())?);
+                env.write_without_backup(promote)
+                    .or_else(|error| {
+                        // The file has these keys as the next ones, so they
+                        // are good whenever it is read again.
+                        log::warn!("browser: the keys in use were not saved: {error}");
+                        env.in_memory(promote)
+                    })
+                    .map_err(|e| reply_error(&e))?;
             }
             KeysUsed::Current => {}
         }
@@ -644,14 +668,31 @@ impl Broker {
             .read(false, |vault| Ok(vault.paired_browser(client_id)))
             .ok()
             .flatten();
-        match env.write(|vault| Ok(vault.remove_browser(client_id))) {
-            Ok(true) => env.changed(Changed::Browsers),
-            Ok(false) => {}
-            Err(error) => log::warn!("browser: cannot forget the pairing: {error}"),
-        }
+        self.disconnect(env, client_id);
         self.fills.forget(client_id);
         if let Some(browser) = browser {
             env.copied(&browser);
+        }
+    }
+
+    /// Forgets a pairing the user hears is gone: it is, here and now, also
+    /// if that can't be saved.
+    fn disconnect(&self, env: &impl Env, client_id: &str) {
+        let removed = match env.write(|vault| Ok(vault.remove_browser(client_id))) {
+            Ok(removed) => {
+                lock(&self.unsaved_revoked).remove(client_id);
+                Ok(removed)
+            }
+            Err(error) => {
+                log::warn!("browser: the end of the pairing was not saved: {error}");
+                lock(&self.unsaved_revoked).insert(client_id.to_owned());
+                env.in_memory(|vault| Ok(vault.remove_browser(client_id)))
+            }
+        };
+        match removed {
+            Ok(true) => env.changed(Changed::Browsers),
+            Ok(false) => {}
+            Err(error) => log::warn!("browser: cannot forget the pairing: {error}"),
         }
     }
 

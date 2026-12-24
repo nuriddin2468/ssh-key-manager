@@ -478,6 +478,28 @@ fn saves_keep_backups() {
 }
 
 #[test]
+fn a_save_that_fails_again_and_again_keeps_the_backups_before_it() {
+    let fx = Fixture::new();
+    let (mut vault, _) = Vault::create(&fx.paths, &s("master")).unwrap();
+    vault.save(&fx.backups()).unwrap();
+    vault.save(&fx.backups()).unwrap();
+    let copies = || fsutil::list_backups(&fx.backups(), "vault.kdbx");
+    let before = copies();
+    assert_eq!(before.len(), 2);
+    for _ in 0..3 {
+        FAIL_WRITE.set(Some(false));
+        assert!(vault.save(&fx.backups()).is_err());
+    }
+    // One of the file as it is, and those there were.
+    assert_eq!(copies().len(), 3);
+    assert!(copies().starts_with(&before));
+    vault.save(&fx.backups()).unwrap();
+    assert_eq!(copies().len(), 3);
+    vault.save(&fx.backups()).unwrap();
+    assert_eq!(copies().len(), 4);
+}
+
+#[test]
 fn changes_from_another_computer_are_picked_up() {
     let fx = Fixture::new();
     let (mut here, _) = Vault::create(&fx.paths, &s("master")).unwrap();

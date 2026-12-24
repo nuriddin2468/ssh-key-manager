@@ -769,7 +769,8 @@ impl VaultRuntime {
 
     /// Like [`Self::with`], then writes the vault. On a conflict the change
     /// is dropped in favour of the version on disk (a copy of it is kept next
-    /// to the backups, named in the error).
+    /// to the backups, named in the error). What can't be saved doesn't stay
+    /// in memory either: it would seem made, and go out with the next save.
     pub fn change<T>(
         &self,
         app: &AppHandle,
@@ -777,51 +778,6 @@ impl VaultRuntime {
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T> {
         self.change_then_save(app, work, |vault| vault.save(backup_dir))
-    }
-
-    /// Like [`Self::change`], but what can't be saved doesn't stay in memory
-    /// either: for a change that must not seem made when it isn't, such as
-    /// marking a device lost.
-    pub fn change_or_undo<T>(
-        &self,
-        app: &AppHandle,
-        backup_dir: &Path,
-        work: impl FnOnce(&mut Vault) -> AppResult<T>,
-    ) -> AppResult<T> {
-        self.change_or_undo_or(
-            work,
-            |vault| vault.save(backup_dir),
-            || {
-                let _ = app.emit(LOCKED_EVENT, LockReason::Changed);
-            },
-        )
-    }
-
-    /// [`Self::change_or_undo`], calling `on_changed` as
-    /// [`Self::access_then`] does.
-    fn change_or_undo_or<T>(
-        &self,
-        work: impl FnOnce(&mut Vault) -> AppResult<T>,
-        save: impl FnOnce(&mut Vault) -> sshkm_core::Result<()>,
-        on_changed: impl FnOnce(),
-    ) -> AppResult<T> {
-        let before = Cell::new(None);
-        self.change_then_save_or(
-            |vault| {
-                before.set(Some(vault.snapshot()));
-                work(vault)
-            },
-            |vault| {
-                let saved = save(vault);
-                if saved.is_err()
-                    && let Some(before) = before.take()
-                {
-                    vault.restore(before);
-                }
-                saved
-            },
-            on_changed,
-        )
     }
 
     /// Like [`Self::change`], without a backup of the previous file
@@ -848,7 +804,7 @@ impl VaultRuntime {
 
     /// [`Self::change_then_save`], calling `on_changed` as
     /// [`Self::access_then`] does.
-    fn change_then_save_or<T>(
+    pub(crate) fn change_then_save_or<T>(
         &self,
         work: impl FnOnce(&mut Vault) -> AppResult<T>,
         save: impl FnOnce(&mut Vault) -> sshkm_core::Result<()>,
@@ -868,6 +824,8 @@ impl VaultRuntime {
                     }
                 };
                 if let Err(error) = save(vault) {
+                    // Reloading does nothing where the file stayed as it was.
+                    vault.restore(before);
                     // Reload what is on disk, whatever happened to the write.
                     let _ = vault.refresh();
                     return Err(error.into());
@@ -888,7 +846,9 @@ impl VaultRuntime {
     /// tells [`Self::on_save`]'s): for keeping
     /// the managed `.env` files in step, which saves edits of files (the
     /// entry's history keeps what they replaced) and then writes files.
-    /// Counts as activity only when the user asked for it (`activity`).
+    /// What isn't saved, because `work` or the save failed, doesn't stay in
+    /// memory. Counts as activity only when the user asked for it
+    /// (`activity`).
     pub fn with_files<T>(
         &self,
         app: &AppHandle,
@@ -897,12 +857,30 @@ impl VaultRuntime {
         work: impl FnOnce(&mut Vault, &dyn Fn(&mut Vault) -> AppResult<()>) -> AppResult<T>,
     ) -> AppResult<T> {
         self.access(app, activity, |vault| {
+            self.files_then_save(vault, |vault| vault.save_without_backup(backup_dir), work)
+        })
+    }
+
+    /// [`Self::with_files`] on the unlocked `vault`, writing it with `write`.
+    fn files_then_save<T>(
+        &self,
+        vault: &mut Vault,
+        write: impl Fn(&mut Vault) -> sshkm_core::Result<()>,
+        work: impl FnOnce(&mut Vault, &dyn Fn(&mut Vault) -> AppResult<()>) -> AppResult<T>,
+    ) -> AppResult<T> {
+        // The vault as last saved; none once a failed save put it back.
+        let saved = Cell::new(Some(vault.snapshot()));
+        let result = {
             let save = |vault: &mut Vault| -> AppResult<()> {
-                if let Err(error) = vault.save_without_backup(backup_dir) {
+                if let Err(error) = write(vault) {
+                    if let Some(saved) = saved.take() {
+                        vault.restore(saved);
+                    }
                     // Reload what is on disk, whatever happened to the write.
                     let _ = vault.refresh();
                     return Err(error.into());
                 }
+                saved.set(Some(vault.snapshot()));
                 self.remember_projects(vault);
                 // An edit of a file taken into the vault is a change of the
                 // vault's, as any save is: the user's devices are due.
@@ -912,7 +890,13 @@ impl VaultRuntime {
                 Ok(())
             };
             work(vault, &save)
-        })
+        };
+        if result.is_err()
+            && let Some(saved) = saved.take()
+        {
+            vault.restore(saved);
+        }
+        result
     }
 
     /// Copies `text` so that clipboard history and cloud clipboards skip it,
@@ -1582,7 +1566,7 @@ mod tests {
     }
 
     #[test]
-    fn a_change_to_undo_unsaved_leaves_nothing_behind() {
+    fn a_change_that_cannot_be_saved_leaves_nothing_behind() {
         use sshkm_core::vault::projects::{ProjectColor, ProjectInput};
         let dir = tempfile::tempdir().unwrap();
         let rt = runtime(&dir.path().join("data"), &dir.path().join("vault.kdbx"));
@@ -1592,14 +1576,79 @@ mod tests {
             name: "Shop".into(),
             color: ProjectColor::Blue,
         };
+        let saves = Arc::new(AtomicU64::new(0));
+        let heard = Arc::clone(&saves);
+        rt.on_save(move || {
+            heard.fetch_add(1, Ordering::SeqCst);
+        });
+        let backups = dir.path().join("backups");
+        let projects = || run(&rt, false, |vault| Ok(vault.projects().len()));
         // The disk is full, say: the file stays as it was.
-        let failed = rt.change_or_undo_or(
-            |vault| Ok(vault.add_project(&input)?),
-            |_| Err(sshkm_core::Error::NotFound("space".into())),
+        let full = || Err(sshkm_core::Error::NotFound("space".into()));
+        let failed =
+            rt.change_then_save_or(|vault| Ok(vault.add_project(&input)?), |_| full(), || {});
+        assert!(failed.is_err());
+        assert_eq!(projects(), 0);
+        // Nor does an edit of a managed file, nor one whose round failed.
+        let failed = rt.access_then(
+            false,
+            |vault| {
+                rt.files_then_save(
+                    vault,
+                    |_| full(),
+                    |vault, save| {
+                        vault.add_project(&input)?;
+                        save(vault)
+                    },
+                )
+            },
             || {},
         );
         assert!(failed.is_err());
-        assert_eq!(run(&rt, false, |vault| Ok(vault.projects().len())), 0);
+        assert_eq!(projects(), 0);
+        let failed: AppResult<()> = rt.access_then(
+            false,
+            |vault| {
+                rt.files_then_save(
+                    vault,
+                    |vault| vault.save(&backups),
+                    |vault, _| {
+                        vault.add_project(&input)?;
+                        Err(AppError::new(ErrorCode::Io, "no such folder"))
+                    },
+                )
+            },
+            || {},
+        );
+        assert!(failed.is_err());
+        assert_eq!(projects(), 0);
+        assert_eq!(saves.load(Ordering::SeqCst), 0);
+        // The next save writes its own change only, also where the round
+        // fails after it.
+        let failed: AppResult<()> = rt.access_then(
+            false,
+            |vault| {
+                rt.files_then_save(
+                    vault,
+                    |vault| vault.save(&backups),
+                    |vault, save| {
+                        vault.add_project(&input)?;
+                        save(vault)?;
+                        vault.add_project(&ProjectInput {
+                            name: "Lab".into(),
+                            color: ProjectColor::Blue,
+                        })?;
+                        Err(AppError::new(ErrorCode::Io, "no such folder"))
+                    },
+                )
+            },
+            || {},
+        );
+        assert!(failed.is_err());
+        assert_eq!(projects(), 1);
+        assert_eq!(saves.load(Ordering::SeqCst), 1);
+        let reopened = Vault::unlock(&rt.paths(), &s("master")).unwrap();
+        assert_eq!(reopened.projects().len(), 1);
     }
 
     #[test]

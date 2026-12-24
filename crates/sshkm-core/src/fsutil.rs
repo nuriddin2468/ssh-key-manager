@@ -617,6 +617,22 @@ pub fn backup(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
     Ok(Some(dest))
 }
 
+/// [`backup`], unless the newest backup holds the same: then returns that
+/// one. A save that fails after its backup, and is tried again and again,
+/// would otherwise fill the rotation with copies of one file.
+pub fn backup_changed(path: &Path, backup_dir: &Path) -> Result<Option<PathBuf>> {
+    let newest = path
+        .file_name()
+        .and_then(|name| list_backups(backup_dir, &name.to_string_lossy()).pop());
+    if let Some(newest) = newest
+        && let (Ok(now), Ok(then)) = (fs::read(path), fs::read(&newest))
+        && now == then
+    {
+        return Ok(Some(newest));
+    }
+    backup(path, backup_dir)
+}
+
 /// Copies `path` into `backup_dir` as `<file name>.<UTC timestamp>.kept.bak`,
 /// a backup the rotation of [`backup`] never removes: taken before each
 /// sync that deletes what another device deleted, so that the file as it

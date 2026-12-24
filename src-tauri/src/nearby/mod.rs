@@ -107,6 +107,7 @@ use self::presence::{OwnFound, Presence};
 use crate::commands::Shared;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
+use crate::vault::VaultRuntime;
 
 /// Emitted with the [`NearbyStatus`] whenever it changes.
 pub const CHANGED_EVENT: &str = "nearby-changed";
@@ -649,9 +650,11 @@ impl Nearby {
         self.just_started_over.store(true, Ordering::SeqCst);
     }
 
-    /// Hands over the app, for events and the vault, and starts keeping
-    /// this computer announced to the user's devices. Called once at start.
-    pub fn attach(self: &Arc<Self>, app: AppHandle) {
+    /// Hands over the app, for events, and its vault, and starts keeping
+    /// this computer announced to the user's devices. Called once at start,
+    /// before the app manages its state: hence the vault.
+    pub fn attach(self: &Arc<Self>, app: AppHandle, vault: &VaultRuntime) {
+        self.hear_saves(vault);
         // The other device's copy of the vault goes when the vault locks,
         // as the vault itself does.
         let nearby = Arc::downgrade(self);
@@ -685,20 +688,23 @@ impl Nearby {
                 }
             });
         }
-        if let Some(state) = app.try_state::<Shared>() {
-            let nearby = Arc::downgrade(self);
-            state.vault.on_save(move || {
-                if let Some(nearby) = nearby.upgrade() {
-                    nearby.auto_changed();
-                    nearby.presence_due();
-                }
-            });
-        }
         let _ = self.app.set(app);
         Arc::clone(self).watch_presence();
         Arc::clone(self).watch_chats();
         Arc::clone(self).watch_auto();
         Arc::clone(self).watch_records();
+    }
+
+    /// From now on, what the user changes in `vault` makes their devices
+    /// due for a sync.
+    fn hear_saves(self: &Arc<Self>, vault: &VaultRuntime) {
+        let nearby = Arc::downgrade(self);
+        vault.on_save(move || {
+            if let Some(nearby) = nearby.upgrade() {
+                nearby.auto_changed();
+                nearby.presence_due();
+            }
+        });
     }
 
     /// Drops the other device's copy of the vault, if a sync holds one,

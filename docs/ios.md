@@ -1,0 +1,283 @@
+# iPhone app
+
+The iPhone becomes one of the user's own devices, as an Android phone is since 0.12.0
+([mobile.md](mobile.md)): it holds the vault, syncs with the user's computers over the
+local network, fills logins in other apps, opens SSH sessions with a key of its own, and
+gives the vault to a new computer. The core, the sync protocol and the rules of
+[phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
+about what iOS makes different, and the steps.
+
+Status: step 1 is built. The user's decisions below are **open**: what this page says about
+them is a proposal.
+
+What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
+the pages read. Where Apple says nothing, the text says so, and the step that needs it checks
+it on a real iPhone.
+
+## Decided
+
+Agreed with the user for the phone apps ([mobile.md](mobile.md#decisions)), and true here:
+
+- Native UI (SwiftUI) over the shared Rust core, through UniFFI's Swift bindings. No Kotlin
+  Multiplatform.
+- No server, no account, no Bluetooth: own devices sync over the local network.
+- The iPhone is a full own device: it edits entries and carries hosts and server keys.
+- It has its own SSH key in hardware. Private keys never sync.
+- SSH through `russh` (`crates/sshkm-ssh`); `ProxyCommand` and the like never run.
+- No third-party SDKs, no analytics. English, Russian and Uzbek, in short texts. Open source.
+
+## Open: the user's decisions
+
+| #   | Question                                                   | Proposal                                                                                                                                               | Why                                                                                                                                                                                                                                                         |
+| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | What the first version for people contains                 | Steps 1–5: vault, pairing and sync, autofill, environments and servers. The terminal, a new computer from the phone and lost devices follow in updates | Passwords that sync and fill in are what people open daily. The terminal is worth less on iOS, which stops it in the background                                                                                                                             |
+| 2   | Oldest iOS                                                 | 18                                                                                                                                                     | One-time codes in AutoFill need 18. It keeps the XS and XR, which iOS 26 dropped: about one iPhone in ten still ran [18.7 in November][statcounter]                                                                                                         |
+| 3   | How people get it                                          | TestFlight first (own devices, then a public link), the App Store once steps 1–5 are tried                                                             | [TestFlight][testflight] needs no review for up to 100 people of one's own team and one for a public link; a build lasts 90 days                                                                                                                            |
+| 4   | Bundle id                                                  | `dev.sshkeymanager.ios`                                                                                                                                | As on Android (`dev.sshkeymanager.android`). It can't change once registered                                                                                                                                                                                |
+| 5   | May the iPhone make a vault of its own, without a computer | Yes, from step 2                                                                                                                                       | The App Store wants an app that works without another one (4.2.3) and a way for the reviewer to try it (2.1) ([guidelines][guidelines]). The vault goes to a computer as in step 7; two vaults are still never merged. On Android the phone never makes one |
+| 6   | An exception for app stores in the licence                 | Yes, an additional permission under AGPL §7, before the first outside contribution                                                                     | The store's terms and the AGPL don't fit together cleanly ([licence](#licence))                                                                                                                                                                             |
+| 7   | France                                                     | Leave it out at first                                                                                                                                  | Standard encryption outside the system needs [a declaration][export] there, and nowhere else                                                                                                                                                                |
+| 8   | iPad                                                       | Later; until then it runs the iPhone app                                                                                                               | An iPad layout is a design of its own                                                                                                                                                                                                                       |
+
+Two smaller rules are built in step 1 and easy to turn round: keyboards of other apps are
+off in the whole app, and the vault stays out of iCloud and computer backups.
+
+## What each step becomes on iOS
+
+### The vault (Android's step C)
+
+**The same**: everything in `PhoneVault`: opening, wrong-password waits, entries, one-time
+codes, the generator, the recovery key, backups of the file.
+
+**Different**:
+
+- **Memory.** The master password's key takes 128 MiB (Argon2id). The app has room for it;
+  the AutoFill extension doesn't (below). Device unlock skips it: its slot holds a random
+  32-byte key.
+- **Face ID.** The slot's key is a Keychain item that Face ID or Touch ID releases:
+  `WhenPasscodeSetThisDeviceOnly` with `biometryCurrentSet` ([Keychain and Face
+  ID][keychain-faceid], [classes][keychain-classes]). It never leaves the iPhone, goes when the
+  passcode is removed, and stops working when a face or finger is enrolled, as on Android. The
+  Simulator hands such an item over without asking, so this needs a real iPhone.
+- **Files.** The app's folder has the ["complete" protection][file-protection]: its files
+  can be read only while the iPhone is unlocked. The app does nothing at other times.
+- **Backups.** The folder is [excluded][backup-key]. Apple calls that [guidance, not a
+  guarantee][backup]; what a backup would hold is still encrypted with the master password. A
+  new iPhone gets the vault from a computer.
+- **Locking.** iOS stops an app a few seconds after it leaves the screen, so a timer can't
+  lock the vault later. It locks as it goes to the background; Face ID brings it back.
+- **The screen.** iOS has no `FLAG_SECURE`: an app can't forbid a screenshot. The app covers
+  itself in the app switcher, and hides secrets while the screen is recorded or mirrored
+  ([`sceneCaptureState`][capture]).
+- **The clipboard.** iOS clears it by itself ([`expirationDate`][pasteboard]), and
+  `localOnly` keeps a password from the user's other Apple devices.
+
+### Pairing and sync (steps A and E, auto-sync)
+
+**The same**: the QR code and its strict parser, the Noise session, the conversation, the
+merge, the reviews and their rules, auto-sync only while the app is open and unlocked. The
+core takes found services from the app and gives it a port to announce, as it does on Android.
+
+**Different**:
+
+- **Discovery goes through Bonjour, not the core's mDNS.** Multicast sockets of one's own
+  need [an entitlement][multicast] that Apple grants on request, and Apple [points to
+  Bonjour][tn3179] instead. Bonjour needs only the service type in `NSBonjourServices`. The
+  desktop app's `mdns-sd` stays out of the iPhone build.
+  - Finding: `NWBrowser` for `_sshkm-own._tcp`, then `DNSServiceResolve` and
+    `DNSServiceGetAddrInfo` for the addresses the core wants.
+  - Announcing: `DNSServiceRegister` ([dnssd][dnssd]) with the port of the core's listener.
+    `NWListener` has a socket of its own, and [`NetService`][netservice] is deprecated.
+- **The local-network permission.** Connecting to a computer and every use of Bonjour need it,
+  from Rust's sockets too; accepting a connection [doesn't][tn3179]. iOS asks at the first try,
+  which may fail while the question is on screen, and gives an app no way to read the answer.
+  So the app tries again while the user answers, and says where the switch is when nothing is
+  found. The Simulator doesn't ask.
+- **The device key** is a Keychain item (`WhenUnlockedThisDeviceOnly`). Keychain items
+  outlive a deleted app in practice, though Apple doesn't document it: an app that starts
+  without its folder removes what an earlier install left.
+- **The camera**: iOS reads QR codes itself (AVFoundation), so no library.
+- **The iPhone's own hotspot**: Apple doesn't document whether Bonjour works between the iPhone
+  and a computer on it, and there is [a report][hotspot] that multicast doesn't. Pairing
+  doesn't need it (the code holds the address). Sync over a hotspot is tried on a real iPhone
+  in step 3; if Bonjour fails there, the app tries the computer's last address.
+
+### Autofill (step F)
+
+The most different step. Android's service is asked by an app and must work out who asks; on
+iOS the system does that, and shows the logins above the keyboard.
+
+- **An [AutoFill credential provider][autofill] extension**: a program of its own next to the
+  app. It fills passwords and, from iOS 18, one-time codes.
+- **iOS matches, the app lists.** The app gives iOS the list of logins: address, user name and
+  entry id, no password ([`ASCredentialIdentityStore`][identity-store]). Turning the extension
+  off clears it. When the user opens the full list, the extension gets [the domains asked
+  for][credential-list], as a hint that may be empty, and matches with the core's rules
+  (`sshkm_core::browser::Origin`). We found no way for it to learn which app asks, so Android's
+  allowlist of browsers, app certificates and "let this app have it?" have no counterpart.
+- **Memory.** Apple doesn't publish the extension's limit; other password managers measured
+  [about 120 MB][keepassium]. The master password's 128 MiB doesn't fit, and lowering it would
+  weaken the vault everywhere. So **the extension opens the vault with Face ID only** (32 MiB
+  for the file). Without Face ID it says to turn it on in the app.
+- **Sharing the vault**: an [app group][app-groups] for the files and a [Keychain
+  group][keychain-groups] for the slot's key. The vault's folder moves into the group in this
+  step. Both are registered in the user's Apple account, so they wait for the user's yes.
+- The extension only reads. It takes no lock on a file: iOS ends a program that holds one in
+  a shared folder while stopped ([`0xdead10cc`][sigkill]).
+- Saving a new login from another app needs [iOS 26.2][save-password], passkeys are not in the
+  vault: neither is in this step.
+
+### Environments and servers (step G)
+
+The same calls, read only. Only the screens are new.
+
+### The terminal (steps D and H)
+
+**The same**: `crates/sshkm-ssh`, server keys, saved passwords and codes, what is never run.
+
+**Different**:
+
+- **The background.** No [background mode][background-modes] fits a shell, and Apple refuses
+  one used for something else (2.5.4). iOS stops the app soon after it leaves the screen, and a
+  stopped app [loses its connections][tn2277]. Android's foreground service has no counterpart.
+  So: the app asks for [the time iOS gives][background-task] (Apple doesn't say how long;
+  Termius [measured][termius] 20–30 s), and on return opens the session again. Its hint names
+  `tmux`, which keeps the work on the server. Tricks other apps use (location in the
+  background) are out.
+- **The key** is a P-256 key in the [Secure Enclave][enclave], made there and used only after
+  Face ID or the passcode (`userPresence`), as on Android. Its signatures have the form the
+  core already takes from Keystore. In the Simulator only a key without that question works.
+- **The view**: [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT, maintained,
+  UIKit). Termux's is Android's, Blink's is GPL-3.0 only. It is a dependency, not an SDK that
+  talks to anyone; it is pinned to a version and read before it is taken.
+
+### A new computer from the phone (step I)
+
+The same (`PhoneDevice.give`): the computer shows a code, the iPhone scans it, Face ID or the
+master password confirms. If the iPhone may make its own vault, this is how a computer gets it.
+
+### The phone's key on servers, lost devices, starting over (step J)
+
+The same in the core: the key in the device record, "Device lost", questions about losses,
+"Start over". Different: starting over also deletes the Keychain items, the Secure Enclave
+key and the list given to AutoFill. Computers call it "phone" already.
+
+### Release (step K)
+
+- **No update check of our own**: TestFlight and the App Store update the app.
+- **Signing** needs the user's Apple account: app id, app group, a distribution certificate.
+  The first builds are archived and uploaded by the user from Xcode. A workflow comes later,
+  with an App Store Connect key in an environment of its own, as `android-signing` is.
+- **The team id** stays in `mobile/ios/Config/Local.xcconfig`, which git ignores.
+- **Encryption**: the app's own algorithms are standard ones. The US side is covered by the
+  source [being public][ear]; Apple asks for papers [only for France][export]. Without France,
+  `ITSAppUsesNonExemptEncryption` is `NO`.
+- **Privacy**: "Data Not Collected". A privacy manifest for the app and one for the extension,
+  with [the reasons][reasons] for the file dates, the uptime clock and the settings they use.
+  The store wants a privacy policy: [PRIVACY.md](../PRIVACY.md) gets an iPhone part.
+- **The licences** of everything in the app are shown on a screen of it, made from
+  `Cargo.lock` and the Swift packages.
+- **The SDK**: from April 2027 uploads [need Xcode 27][requirements].
+
+## Licence
+
+The app is AGPL-3.0-only. The FSF [holds][fsf] that the App Store's terms add restrictions the
+GPL forbids. Apple's [standard licence][eula] now lets open-source parts follow their own
+terms, which narrows the conflict but doesn't clearly end it.
+
+It binds people who distribute others' AGPL code. The holder of all of the copyright may
+offer the app under other terms as well, and the repository has one author so far.
+`CONTRIBUTING.md` already asks outside contributors for an agreement that names app stores.
+
+The proposal adds an additional permission (AGPL §7) that lets anyone distribute the app
+through an app store, so that a fork may too. [Gomuks][gomuks] (AGPL-3.0) and
+[Nextcloud][nextcloud] have such an exception. This is a reading of public texts, not a
+lawyer's advice.
+
+Dependencies: MIT, Apache-2.0, BSD and similar need their notices shown. MPL-2.0 needs a
+pointer to its source. No dependency of the iPhone build is GPL or LGPL; step 8 adds a check
+that keeps it so.
+
+## Steps
+
+Each is one pull request or a few. A step ticks itself here with its link.
+
+| Step                                                          | Needs                                     | Pull requests                                        |
+| ------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
+| 1. The core on iOS and the app's shell                        | —                                         | 1                                                    |
+| 2. The vault                                                  | 1, decision 5                             | 2–3: logins; Face ID and locking; a vault of its own |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                         | 3: pairing; sync and its reviews; auto-sync          |
+| 4. AutoFill                                                   | 2, an app group (the user's yes)          | 2: the extension; one-time codes and settings        |
+| 5. Environments and servers                                   | 3                                         | 1                                                    |
+| 6. The terminal                                               | 3                                         | 2: the Secure Enclave key; sessions                  |
+| 7. A new computer from the phone, lost devices, starting over | 3                                         | 2                                                    |
+| 8. Release                                                    | those of decision 1, decisions 3, 4, 6, 7 | 2: licences, privacy and signing; the store          |
+
+### 1. The core on iOS and the app's shell
+
+Built in this step (`mobile/ios`, see [its README](../mobile/ios/README.md)):
+
+- `sshkm-mobile` for `aarch64-apple-ios` and `aarch64-apple-ios-sim`, as an XCFramework with
+  Swift bindings, from one script. The core needed one change: the memory key derivation may
+  take at once is a phone's on iOS too. Its tests pass on iOS's own system library.
+- A SwiftUI app that gets a made-up vault (debug builds only), sets the master password,
+  lists the logins, locks, and opens again.
+- The rules every later screen stands on: the private folder, the cover, locking in the
+  background, no keyboards of other apps, the design tokens, three languages.
+- A workflow of its own (`ci-ios.yml`); `ci.yml` doesn't wait for a Mac.
+
+### What later steps must keep in mind
+
+- Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
+  the user answers. So that question comes with sync, in step 3, not with step 7. An iPhone
+  itself can be marked lost on a computer from the first version on.
+- The cover lies over the app's own screens. A sheet or an alert is above them: the step that
+  brings the first one moves the cover to a window of its own.
+- The vault in the app group (step 4) keeps the protection class and the exclusion from
+  backups.
+- A real iPhone is needed for Face ID, file protection, the local-network permission, the
+  hotspot, the extension's memory and the Secure Enclave. The first such build needs the
+  user's yes and their signing team.
+
+## How each step is built
+
+As [mobile.md](mobile.md#how-each-step-is-built) says, the design skills included. The checks
+for iOS are in [mobile/ios/README.md](../mobile/ios/README.md#checks). No changelog note until
+people can get the app.
+
+[tn3179]: https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
+[multicast]: https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.multicast
+[dnssd]: https://developer.apple.com/documentation/dnssd
+[netservice]: https://developer.apple.com/documentation/foundation/netservice
+[hotspot]: https://developer.apple.com/forums/thread/773086
+[keychain-faceid]: https://developer.apple.com/documentation/localauthentication/accessing-keychain-items-with-face-id-or-touch-id
+[keychain-classes]: https://support.apple.com/guide/security/keychain-data-protection-secb0694df1a/web
+[keychain-groups]: https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps
+[file-protection]: https://developer.apple.com/documentation/uikit/encrypting-your-app-s-files
+[backup]: https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup
+[backup-key]: https://developer.apple.com/documentation/foundation/urlresourcevalues/isexcludedfrombackup
+[capture]: https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate
+[pasteboard]: https://developer.apple.com/documentation/uikit/uipasteboard/optionskey
+[autofill]: https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.authentication-services.autofill-credential-provider
+[identity-store]: https://developer.apple.com/documentation/authenticationservices/ascredentialidentitystore
+[credential-list]: https://developer.apple.com/documentation/authenticationservices/ascredentialproviderviewcontroller/preparecredentiallist(for:)
+[save-password]: https://developer.apple.com/documentation/authenticationservices/assavepasswordrequest
+[keepassium]: https://support.keepassium.com/kb/autofill-memory/
+[app-groups]: https://developer.apple.com/documentation/xcode/configuring-app-groups
+[sigkill]: https://developer.apple.com/documentation/xcode/sigkill
+[background-modes]: https://developer.apple.com/documentation/xcode/configuring-background-execution-modes
+[background-task]: https://developer.apple.com/documentation/uikit/uiapplication/beginbackgroundtask(expirationhandler:)
+[tn2277]: https://developer.apple.com/library/archive/technotes/tn2277/_index.html
+[termius]: https://docs.termius.com/help-center/faq/how-can-i-keep-termius-sessions-alive-in-the-background-on-ios-ipados
+[enclave]: https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave
+[testflight]: https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview
+[guidelines]: https://developer.apple.com/app-store/review/guidelines/
+[export]: https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption
+[ear]: https://www.ecfr.gov/current/title-15/section-742.15
+[reasons]: https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api
+[requirements]: https://developer.apple.com/news/upcoming-requirements/
+[statcounter]: https://gs.statcounter.com/ios-version-market-share/all/
+[fsf]: https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement
+[eula]: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+[gomuks]: https://github.com/gomuks/gomuks/blob/main/LICENSE.iOS
+[nextcloud]: https://github.com/nextcloud/ios/blob/master/COPYING.iOS

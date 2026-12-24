@@ -3,7 +3,7 @@
 The phone becomes one of the user's own devices: it holds the vault, syncs with the user's
 computers over the local network, carries the vault (and hosts) to a new computer, fills
 logins in other apps, and opens SSH sessions to the user's servers with a key of its own.
-Android comes first; iPhone may follow on the same core.
+Android comes first. The iPhone follows on the same core: its plan is in [ios.md](ios.md).
 
 Each step lands as its own pull request (or a few). A pull request that finishes a step
 ticks it here, with its link.

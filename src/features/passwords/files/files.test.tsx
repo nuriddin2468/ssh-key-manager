@@ -256,7 +256,7 @@ describe('ImportDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Import 2 entries' }));
     expect(api.vaultImport).toHaveBeenCalledWith([0, 3], null);
     expect(await screen.findByText('2 entries imported')).toBeInTheDocument();
-    expect(screen.getByText(/bitwarden_export\.csv still holds these passwords/)).toBeVisible();
+    expect(screen.getByText(/bitwarden_export\.csv still has these passwords/)).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: 'Move to Trash' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -550,7 +550,7 @@ describe('ImportDialog', () => {
     expect(await screen.findByText('Chrome keeps these passwords to itself')).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Export from Chrome' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose CSV file…' })).toHaveAccessibleDescription(
-      /only it can read them/,
+      /only Chrome can read its passwords/,
     );
   });
 
@@ -726,7 +726,7 @@ describe('VaultLocationSection', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Use another vault file…' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Switch to Passwords.kdbx?' });
-    expect(dialog).toHaveTextContent('The current vault locks and stays where it is.');
+    expect(dialog).toHaveTextContent('The current vault stays where it is.');
     await user.click(within(dialog).getByRole('button', { name: 'Switch vault' }));
     await waitFor(() => expect(api.vaultUseFile).toHaveBeenCalledWith(other));
   });
@@ -741,7 +741,9 @@ describe('VaultLocationSection', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Move the vault back to the app’s folder?',
     });
-    expect(dialog).toHaveTextContent('Both vault files leave ~/Dropbox.');
+    expect(dialog).toHaveTextContent(
+      'Computers that use the vault in ~/Dropbox will stop seeing your changes.',
+    );
     await user.click(within(dialog).getByRole('button', { name: 'Move vault' }));
     await waitFor(() => expect(api.vaultUseDefault).toHaveBeenCalledWith(true));
   });

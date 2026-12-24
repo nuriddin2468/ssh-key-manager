@@ -44,7 +44,7 @@ export function findingTitle(t: TFunction, finding: Finding): string {
   return t(`audit.kinds.${finding.kind.kind}.title`);
 }
 
-export function findingText(t: TFunction, finding: Finding): string {
+export function findingText(t: TFunction, finding: Finding, language?: string): string {
   const kind = finding.kind;
   switch (kind.kind) {
     case 'rsaTooShort':
@@ -70,7 +70,7 @@ export function findingText(t: TFunction, finding: Finding): string {
       return t('audit.kinds.hostsFileExpired.text', {
         names: kind.names.join(' '),
         address: kind.address,
-        time: new Intl.DateTimeFormat(undefined, {
+        time: new Intl.DateTimeFormat(language, {
           dateStyle: 'medium',
           timeStyle: 'short',
         }).format(new Date(kind.expires)),

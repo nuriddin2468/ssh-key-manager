@@ -210,7 +210,7 @@ describe('a new recovery key', () => {
       /Your other devices get the new key too\. If one is lost, mark it lost first\./,
     );
     await userEvent.type(master(), 'master{Enter}');
-    expect(await screen.findByText(/Keep the old key until then/)).toBeInTheDocument();
+    expect(await screen.findByText(/Keep the old key until you’ve entered/)).toBeInTheDocument();
   });
 
   it('made in Settings replaces one not yet saved, and is confirmed with Done', async () => {

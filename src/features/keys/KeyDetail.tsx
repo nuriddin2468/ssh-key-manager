@@ -64,7 +64,7 @@ const SEVERITY_STYLE = {
 } as const;
 
 export function KeyDetail({ keyView: key, findings }: { keyView: KeyView; findings: Finding[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const projectMember: ProjectMember | null = key.fingerprint
     ? { type: 'key', fingerprint: key.fingerprint }
     : null;
@@ -375,7 +375,9 @@ export function KeyDetail({ keyView: key, findings }: { keyView: KeyView; findin
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-medium">{findingTitle(t, finding)}</span>
-                    <span className="text-[12.5px] text-muted">{findingText(t, finding)}</span>
+                    <span className="text-[12.5px] text-muted">
+                      {findingText(t, finding, i18n.language)}
+                    </span>
                     {finding.fix || (rotates(finding) && rotatable) ? (
                       <Button size="sm" className="mt-1.5 self-start" onClick={() => fix(finding)}>
                         {rotation && rotates(finding)

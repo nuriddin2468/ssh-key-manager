@@ -145,20 +145,22 @@ describe('config settings', () => {
   });
 
   it('say what the setting does', () => {
-    expect(findingText(t, strict(false))).toMatch(/^StrictHostKeyChecking no makes ssh trust/);
+    expect(findingText(t, strict(false))).toMatch(
+      /^With StrictHostKeyChecking no, a first connection/,
+    );
     expect(findingText(t, strict(true))).toContain('UserKnownHostsFile /dev/null');
     const many = { ...tooMany.kind, hosts: ['a', 'b', 'c', 'd', 'e'] };
-    expect(findingText(t, { ...tooMany, kind: many })).toContain('on a, b, c and 2 more before');
+    expect(findingText(t, { ...tooMany, kind: many })).toContain('Affected: a, b, c and 2 more.');
     expect(findingText(t, tooMany)).toContain(
-      'holds 8 keys, and ssh may try them all on gh github.com, build',
+      'holds 8 keys, and servers usually stop after 6 tries. Affected: gh github.com, build',
     );
     const forwarding = (wildcard: boolean) =>
       findingText(
         t,
         ssh('fwd', { kind: 'agentForwarding', value: 'yes', patterns: ['*'], wildcard }, 'info'),
       );
-    expect(forwarding(true)).toMatch(/^Every server/);
-    expect(forwarding(false)).toMatch(/^This server/);
+    expect(forwarding(true)).toMatch(/any of these servers can use your keys/);
+    expect(forwarding(false)).toMatch(/this server can use your keys/);
   });
 
   it('name their block, or the file before the first one', () => {

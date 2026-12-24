@@ -399,7 +399,6 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
           onCheckedChange={(on) => auto.mutate(on)}
         />
       </div>
-      <p className="text-[12.5px] leading-[18px] text-subtle">{t('nearby.devices.what')}</p>
 
       <AddPhoneDialog open={addingPhone} onClose={() => setAddingPhone(false)} />
       <StartOverDialog open={startingOver} onClose={stayHere} />

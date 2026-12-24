@@ -16,3 +16,14 @@ Russian and Uzbek. Do it with the `design` plugin's skills:
 
 Done when the pull request says which of these skills ran and what changed because of
 them.
+
+### Text
+
+Short, in every language:
+
+- A hint is one short sentence, about 80 characters.
+- Leave out what the title, the status or the button beside it already says.
+- How it works inside goes under "More" (`src/components/ui/More.tsx`), or nowhere.
+- Always say what can lose data or access, and what can't be undone, but briefly. Never
+  put it under "More".
+- An error says what happened and what to do.

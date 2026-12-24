@@ -69,9 +69,7 @@ describe('Composer', () => {
     expect(screen.getByRole('textbox')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Send something else' })).toBeDisabled();
     expect(
-      screen.getByText(
-        'ThinkPad Bob is offline. Messages go only while Nearby is open on both computers.',
-      ),
+      screen.getByText('ThinkPad Bob is offline. Nearby has to be open on both computers.'),
     ).toBeInTheDocument();
   });
 });

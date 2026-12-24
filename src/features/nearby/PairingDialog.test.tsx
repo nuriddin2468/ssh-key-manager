@@ -170,7 +170,7 @@ describe('PairingDialog', () => {
       within(dialog).getByText('admin · for prod · deploy@10.0.4.12:2222 · via bastion'),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/used only for a server here with the same server key/),
+      within(dialog).getByText(/only for a server with the same server key/),
     ).toBeInTheDocument();
   });
 
@@ -196,7 +196,7 @@ describe('PairingDialog', () => {
     const dialog = await screen.findByRole('dialog', { name: 'From iMac' });
     expect(
       within(dialog).getByText(
-        'Left out, as they make programs run code: NODE_OPTIONS, BASH_ENV. Add them to the environment yourself if you trust them.',
+        'Left out because they can run code: NODE_OPTIONS, BASH_ENV. Add them yourself if you trust them.',
       ),
     ).toBeInTheDocument();
   });

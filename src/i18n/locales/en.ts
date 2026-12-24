@@ -13,6 +13,8 @@ const en = {
     none: 'None',
     dash: '—',
     and: '{{a}} and {{b}}',
+    more: 'More',
+    moreAbout: 'More: {{about}}',
   },
   app: {
     name: 'SSH Key Manager',
@@ -382,7 +384,7 @@ const en = {
       removedSection: 'Removed computers',
       removedState: 'Removed',
       removedNote:
-        '{{name}} is no longer a paired computer. Its chat is kept here to read until you delete it; secrets still go at their term.',
+        '{{name}} is no longer paired. You can only read this chat; secrets still go at their term.',
       online: 'Online',
       offline: 'Offline',
       onlineHint: 'Online: Nearby is open on that computer now.',
@@ -396,13 +398,12 @@ const en = {
       lastLine: 'Paused',
       unread_one: '{{count}} unread',
       unread_other: '{{count}} unread',
-      noOne: 'No one to chat with yet. Pair with a computer on the Computers tab, then chat here.',
+      noOne: 'No one to chat with yet. Pair with a computer on the Computers tab.',
       noneOpen: 'Pick a computer to chat with.',
-      empty:
-        'No messages yet. They’re encrypted and go straight to {{name}} while you’re both online.',
+      empty: 'No messages yet. They’re encrypted and go through while you’re both online.',
       composer: 'Message {{name}}',
       composerHint: 'Enter sends, Shift+Enter starts a new line.',
-      offlineHint: '{{name}} is offline. Messages go only while Nearby is open on both computers.',
+      offlineHint: '{{name}} is offline. Nearby has to be open on both computers.',
       send: 'Send',
       more: 'Send something else',
       groupHidden: 'Hidden, expires',
@@ -423,7 +424,7 @@ const en = {
       message: 'Message',
       messageTo: 'Message {{name}}',
       removeChat: 'Also delete the chat',
-      vaultLocked: 'Chats are protected by the vault. Unlock it to read and send messages.',
+      vaultLocked: 'Unlock the vault to read and send messages.',
       delivery: {
         sending: 'Sending…',
         delivered: 'Delivered',
@@ -484,8 +485,7 @@ const en = {
         unsupported: '{{name}} can’t take this yet: its SSH Key Manager needs updating.',
         ended: 'The offer ended before {{name}} answered.',
         notConfirmed: 'Sent. {{name}} didn’t confirm it was saved.',
-        keysDiffer:
-          'The server key they sent differs from the one this computer has. Yours is kept.',
+        keysDiffer: 'Their server key isn’t the one you have. Yours is kept.',
       },
       line: {
         paused: '{{name}} sent too much at once. The chat is paused for a minute.',
@@ -499,7 +499,7 @@ const en = {
         hour: '1 hour',
         day: '1 day',
         week: '7 days',
-        note: 'Hidden on both computers and wiped from both chats when it expires. Until then, whoever uses {{name}} can copy it.',
+        note: 'It’s wiped from both chats when it expires. Until then it can be copied on {{name}}.',
         send: 'Send secret',
       },
       variablesDialog: {
@@ -507,7 +507,7 @@ const en = {
         environment: 'Environment',
         pick: 'Variables to send',
         none: 'This environment has no variables.',
-        note: 'Values stay hidden and are wiped from both chats when they expire. {{name}} can add them to an environment before then.',
+        note: 'They’re wiped from both chats when they expire. Until then {{name}} can add them to an environment.',
         send_one: 'Send {{count}} variable',
         send_other: 'Send {{count}} variables',
       },
@@ -533,20 +533,17 @@ const en = {
       },
     },
     title: 'Nearby',
-    meta: 'Computers on this network',
-    vaultLocked:
-      'Paired computers are kept in the password vault. Unlock it to pair with another computer.',
-    vaultMissing:
-      'Paired computers are kept in the password vault. Create one to pair with another computer.',
+    vaultLocked: 'Unlock the vault to pair with another computer.',
+    vaultMissing: 'Create a password vault to pair with another computer.',
     openPasswords: 'Open Passwords',
     getVault: 'Get it from my other computer',
     thisDevice: 'This computer',
     rename: 'Rename',
     nameLabel: 'Name others see',
     visibleFor: 'Visible to others for {{time}}',
-    hidden: 'Hidden. Others on this network can’t see it.',
+    hidden: 'Hidden from others on this network.',
     hiddenAfterAttempts:
-      'Hidden: pairing was broken off three times before a code showed. Show it again when you’re ready to pair.',
+      'Hidden: pairing was broken off three times. Show it again when you’re ready.',
     show: 'Show for 10 minutes',
     hide: 'Hide',
     found: 'On this network',
@@ -556,10 +553,9 @@ const en = {
     looking: 'Looking for computers on this network…',
     lookingHint: 'Ask your colleague to open Nearby and click “Show for 10 minutes”.',
     byAddress: 'Pair by address…',
-    note: 'Computers talk to each other directly on this network, and everything is encrypted. There is no server in between.',
+    note: 'Computers connect directly. Everything is encrypted.',
     contacts: {
       title: 'Paired computers',
-      hint: 'Kept in the vault',
       paired: 'Paired {{date}}',
       empty: 'None yet. Pair with a computer to share with it.',
       remove: 'Remove {{name}}',
@@ -575,7 +571,7 @@ const en = {
       hint: 'The other computer shows it next to its name while it’s shown.',
       invalid: 'Enter an address and a port, like 192.168.1.24:48213.',
       notLocal:
-        'Nearby connects only to computers on this network. Check the address the other computer shows.',
+        'That’s not a computer on this network. Check the address the other computer shows.',
     },
     item: {
       password: 'Password',
@@ -594,16 +590,14 @@ const en = {
     },
     send: {
       title: 'Send “{{name}}”',
-      passwordText:
-        'The password goes straight to the other computer, encrypted, once they accept it.',
+      passwordText: 'The password goes straight to the other computer, encrypted.',
       hostText:
         'The address, user, port and the server’s key go to the other computer. Your sign-in key stays here.',
-      groupText:
-        'The group’s entries go to the other computer. Their hosts file changes only after they review the change and save it with their administrator password.',
+      groupText: 'Their hosts file changes only once they review and save it.',
       keyText: 'Only the public half goes. The private key stays on this computer.',
       otp: 'Send the 2FA secret too',
       otpHint: 'They’ll get codes for this account as well.',
-      vaultLocked: 'Unlock the vault to send: paired computers are kept there.',
+      vaultLocked: 'Unlock the vault to send.',
       to: 'Send to',
       sendTo: 'Send to {{name}}',
       send: 'Send',
@@ -614,23 +608,20 @@ const en = {
       description: 'Nothing secret goes over until the other side accepts.',
       offering: 'Waiting for {{peer}} to accept…',
       offered: '{{peer}} wants to send you this.',
-      offeredHost:
-        'It goes into ~/.ssh/config, and the server’s key into known_hosts. You choose the sign-in key.',
+      offeredHost: 'It goes into ~/.ssh/config and known_hosts. You choose the sign-in key.',
       offeredPassword: 'It’s saved in Passwords.',
-      offeredServerPassword:
-        'It’s saved in Passwords, and used only for a server here with the same server key.',
-      offeredGroup:
-        'Nothing is written to your hosts file yet: you’ll see the change first and save it with your administrator password.',
-      offeredKey: 'It’s saved in Keys as a public key only: the private key stays with its owner.',
+      offeredServerPassword: 'It’s saved in Passwords, only for a server with the same server key.',
+      offeredGroup: 'Your hosts file doesn’t change yet: you review and save it first.',
+      offeredKey: 'It’s saved in Keys as a public key. The private key stays with its owner.',
       sent: 'Saved on {{peer}}.',
       sentGroup: 'The group is on {{peer}}. Their hosts file changes once they save it.',
       receivedHost: 'Added the server {{name}} to ~/.ssh/config.',
       receivedPassword: 'Saved in Passwords as “{{name}}”.',
       receivedKey: 'Saved in Keys as “{{name}}”.',
       keysDiffer:
-        'The server key they sent differs from the one this computer has. Yours is kept; compare them with “Check a server’s key” before you connect.',
+        'Their server key isn’t the one you have, so yours is kept. Compare them with “Check a server’s key” before you connect.',
       leftOut:
-        'Left out, as they make programs run code: {{names}}. Add them to the environment yourself if you trust them.',
+        'Left out because they can run code: {{names}}. Add them yourself if you trust them.',
       decline: 'Decline',
       accept: 'Accept',
       openHosts: 'Open Servers',
@@ -638,24 +629,23 @@ const en = {
       openKeys: 'Open Keys',
       anotherComputer: 'another computer',
       mismatchTitle: 'Is this who you meant?',
-      mismatch:
-        'The computer that answered is {{peer}}, which you paired with before, but it now calls itself “{{announced}}”.',
+      mismatch: 'This is {{peer}}, already paired, but it now calls itself “{{announced}}”.',
       mismatchHint:
-        'Send only if it’s the one you meant: any computer on this network can call itself anything. Nothing has gone to it yet.',
+        'Send only if it’s the one you meant: a computer can call itself anything. Nothing has been sent yet.',
       dontSend: 'Don’t send',
       sendAnyway: 'Send anyway',
     },
     join: {
       waiting: 'Waiting for your other computer · {{time}} left',
       steps:
-        'On your other computer, open Nearby, find “{{name}}” under “On this network” and click “Add as my device”. Then check that both screens show the same code.',
+        'On the other computer: Nearby → “{{name}}” → “Add as my device”. Then check that both screens show the same code.',
       stop: 'Stop waiting',
       start: 'Get the vault from my other computer',
-      hint: 'Already use SSH Key Manager on another computer? Bring its vault here over the local network.',
+      hint: 'Already use SSH Key Manager on another computer? Bring its vault here.',
     },
     devices: {
       title: 'My devices',
-      hint: 'One vault, kept in sync',
+      hint: 'One vault, separate sign-in keys',
       phone: 'Phone',
       this: 'This computer',
       synced: 'Synced {{time}}',
@@ -667,8 +657,7 @@ const en = {
       syncWith: 'Sync with {{name}}',
       syncAll: 'Sync now',
       auto: 'Sync automatically',
-      autoHint:
-        'While the vault is unlocked, with your devices on this network that have it on too. Anything that needs your choice waits for you.',
+      autoHint: 'On this network, when it’s on for both devices and the vault is unlocked.',
       waits_one: '{{count}} change waits for you',
       waits_other: '{{count}} changes wait for you',
       review: 'Review',
@@ -692,24 +681,21 @@ const en = {
       keyOld: 'Update the app on it so it can get the new sync key.',
       keyRecovery: 'On the old recovery key: sync, then enter the master password there.',
       unreachable:
-        'None of your devices is on this network right now. Open SSH Key Manager on one and unlock its vault.',
+        'None of your devices is on this network. Open the app on one and unlock its vault.',
       remove: 'Remove {{name}} from my devices',
       removeTitle: 'Remove {{name}} from your devices?',
-      removeText:
-        'It stops syncing with your other computers. Its copy of the vault, and its keys on servers, stay as they are.',
+      removeText: 'It stops syncing. Its copy of the vault and its keys on servers stay.',
       removeConfirm: 'Remove',
       keyChanged: 'Its key changed',
       removeItem: 'Remove from my devices',
       removed: 'Removed {{name}} from your devices.',
       empty:
-        'Only this computer so far. To add another, open SSH Key Manager there and choose “Get the vault from my other computer”.',
+        'Only this computer so far. On another one, open the app and choose “Get the vault from my other computer”.',
       reachable: 'Let my devices find this computer',
-      reachableHint:
-        'While the vault is unlocked. Others on the network see only a name that keeps changing.',
+      reachableHint: 'While the vault is unlocked. Others see only a changing name.',
       add: 'Add as my device',
       addWith: 'Add {{name}} as my device',
       more: 'More for {{name}}',
-      what: 'The vault, servers, server keys and this list sync between your devices. Each computer keeps its own sign-in keys.',
     },
     computerKeys: {
       title: 'SSH keys',
@@ -725,34 +711,28 @@ const en = {
     phoneKey: {
       menu: 'Put its key on servers…',
       key: '{{type}} key',
-      compare:
-        'The phone shows the same fingerprint under “This phone’s key”. Check that they match.',
+      compare: 'It has to match the one under “This phone’s key” on the phone.',
       phoneCannot: 'The phone can’t connect: {{directive}}',
       running: 'Signing in…',
-      changed:
-        'This isn’t the key this computer saw for {{name}} before. Check it on the phone first.',
+      changed: '{{name}}’s key isn’t the one seen before. Check it on the phone first.',
       compared: '{{name}} shows this fingerprint under “This phone’s key”',
       outcome: {
         added: 'Key added',
         present: 'The key was already there',
         removed: 'Removed',
         absent: 'Its keys weren’t there',
-        notOwnKey:
-          'Not changed: this computer has no key of its own there. Try from another of your computers.',
+        notOwnKey: 'Not changed: this computer has no key of its own there. Try from another one.',
         lostKey:
           'Not changed: this computer signs in to {{host}} with {{key}} itself. Replace it there first.',
         unknownKey: 'Not changed: it isn’t clear which key let this computer in to {{host}}.',
         shared: 'Not changed: another of your devices may need this key.',
         left: 'One of the keys is still in authorized_keys: remove it there by hand.',
-        keyChanged:
-          'Not changed: the phone’s key changed while this was open. Close and look again.',
+        keyChanged: 'Not changed: the phone’s key changed meanwhile. Close and look again.',
         server: 'Signed in, but authorized_keys didn’t change: {{output}}',
       },
       addTitle: 'Put {{name}}’s key on your servers',
-      addText:
-        'Then {{name}} signs in to them with its own key. Nothing changes on a server until you add it.',
-      addHosts:
-        'Servers in this computer’s ~/.ssh/config. The ones the phone can connect to are ticked.',
+      addText: '{{name}} will sign in to them with its own key.',
+      addHosts: 'The ones the phone can connect to are ticked.',
       noHosts: 'This computer has no servers in ~/.ssh/config.',
       add_one: 'Add to {{count}} server',
       add_other: 'Add to {{count}} servers',
@@ -807,7 +787,7 @@ const en = {
       menuPhone: 'Phone lost…',
       menuComputer: 'Computer lost…',
       title: 'Mark {{name}} as lost?',
-      text: 'It stops syncing at once; this can’t be undone. Each of your other devices asks you about it once.',
+      text: 'It stops syncing at once. This can’t be undone.',
       doneTitle: '{{name}} is marked lost',
       keys: 'Keys to take off servers',
       agentKey: 'Another computer may have it too.',
@@ -827,7 +807,7 @@ const en = {
       find: 'Find a key…',
       untold: 'Do these computers use other keys?',
       untoldHint:
-        'They haven’t said which they have. One that signs in with a key above would be locked out.',
+        'It’s not known which they have. One that signs in with a key above would be locked out.',
       untoldOther: '{{name}} uses other keys',
       hosts: 'A server changes only if this computer signs in to it with another key.',
       brought: 'Are these devices yours?',
@@ -838,8 +818,7 @@ const en = {
       confirmKeys_one: 'Mark as lost and remove its keys from {{count}} server',
       confirmKeys_other: 'Mark as lost and remove its keys from {{count}} servers',
       others: 'Now sync with your other devices: {{names}}.',
-      leaveCloud:
-        'Sign {{name}} out of {{service}}: the vault is in its folder, so every change still reaches it.',
+      leaveCloud: 'Sign {{name}} out of {{service}}: every change to the vault still goes there.',
       leaveFolder: 'Stop sharing the vault’s folder with {{name}}: every change still reaches it.',
       git: 'Remove its keys on these sites too',
       gitOpen: 'Open the keys page',
@@ -851,8 +830,7 @@ const en = {
       showPasswords: 'Show them',
       accounts: 'Sign it out of your accounts too: it had browser sessions, tokens and .env files.',
       recovery: 'Then create a new recovery key: the old one still opens the vault.',
-      people:
-        'People you shared with still trust it: ask them to remove it from their paired computers.',
+      people: 'People you shared with still trust it: ask them to remove it.',
       noticeText: 'See what’s left to do: its keys on servers, your passwords.',
       continue: 'Continue…',
       skip: 'Skip',
@@ -899,8 +877,7 @@ const en = {
       inVault: '{{kind}} · added to the vault on {{date}}',
       cameFrom: '{{kind}} · added through {{from}} on {{date}}',
       firstName: '{{origin}} as “{{name}}”',
-      effect:
-        '{{name}} stops syncing with your devices; this can’t be undone. Its copy of the vault stays on it.',
+      effect: '{{name}} stops syncing; this can’t be undone. Its copy of the vault stays on it.',
       mark: 'Mark {{name}} as lost',
       send: 'Answer',
       keep: 'Keep both',
@@ -910,41 +887,39 @@ const en = {
     },
     keyNotice: {
       title: '{{name}} has its own SSH key',
-      text: 'Put it on the servers this computer reaches, and the phone signs in to them with it.',
+      text: 'Add it to your servers, and the phone can sign in to them.',
       changedTitle: '{{name}}’s key changed',
       changedText:
-        'It isn’t the key this computer saw before. Compare its fingerprint with the one on the phone before it goes on any server.',
+        'It isn’t the key seen before. Compare its fingerprint with the one on the phone before adding it to a server.',
       compare: 'Compare…',
     },
     phone: {
       add: 'Add a phone',
       title: 'Add a phone',
-      description: 'Your phone gets the vault and syncs with your computers over Wi‑Fi.',
+      description: 'Your phone gets the vault and syncs over Wi‑Fi.',
       qr: 'QR code for your phone',
       step1: 'On your phone, open SSH Key Manager and tap “Scan the code”.',
-      step2: 'Point the camera at this code. Both screens then show the same six digits.',
+      step2: 'Point the camera at this code, then compare the six digits on both screens.',
       left: 'Works once. {{time}} left.',
       expired: 'This code has expired. Show a new one to try again.',
       newCode: 'Show a new code',
       wifi: 'Your phone needs to be on the same Wi‑Fi as this computer.',
       share:
-        'Keep this code out of screen shares and recordings: anyone on this network who sees it can try to connect.',
+        'Don’t show this code to others: anyone on this network who sees it can try to connect.',
       app: {
         link: 'No app on the phone yet?',
         title: 'Get the app on your phone',
-        description:
-          'SSH Key Manager for Android is free and needs no account. It runs on Android 10 or later, on a 64-bit phone.',
+        description: 'Free, no account. Needs a 64-bit phone with Android 10 or later.',
         qr: 'QR code of the download page',
         failed: 'Couldn’t show the code. Close this and try again.',
         copyLink: 'Copy link',
         linkCopied: 'Link copied',
         step1: 'On your phone, scan this code with the camera and open the page.',
         step2:
-          'Download the APK file and open it. The first time, Android asks to allow installs from your browser: allow it, then tap Install.',
+          'Download the APK file and open it. If Android asks, allow installs from your browser.',
         step3: 'Open the app, then come back to the code here.',
         fingerprint: 'Signing certificate (SHA-256)',
-        fingerprintHint:
-          'To check the APK before you install it, compare its signing certificate with this one.',
+        fingerprintHint: 'To check the APK, compare its signing certificate with this one.',
         copyFingerprint: 'Copy fingerprint',
         fingerprintCopied: 'Fingerprint copied',
         back: 'Back to the code',
@@ -952,9 +927,8 @@ const en = {
       join: {
         button: 'Get it from my phone',
         title: 'Get your vault from your phone',
-        description: 'Your phone gives this computer the vault, then your servers and their keys.',
-        step1:
-          'On your phone, open SSH Key Manager, go to My devices and tap “Set up a new computer”.',
+        description: 'Your phone gives this computer the vault and your servers.',
+        step1: 'In the app on your phone: My devices → “Set up a new computer”.',
       },
     },
     own: {
@@ -970,15 +944,14 @@ const en = {
       confirm: 'Add',
       wrongMaster: 'That’s not the master password.',
       location:
-        'Your vault is in {{path}}. If that folder already syncs to {{peer}} (Dropbox, iCloud Drive, OneDrive), open the vault from it there instead.',
+        'Your vault is in {{path}}. If {{peer}} has that folder too, open the vault from it there instead.',
       approving: 'Waiting for {{peer}} to confirm…',
       transfer: 'Moving the vault… {{percent}}%',
-      setMaster:
-        'The vault is here. Set a master password for this computer; it can differ from the one on {{peer}}.',
+      setMaster: 'Set a master password for this computer. It can differ from the one on {{peer}}.',
       finish: 'Finish',
       added: '{{peer}} is one of your devices now.',
       addedVault: '{{peer}} has your vault now and sets its own master password.',
-      joined: 'The vault is on this computer and unlocked. Sync to bring your servers here.',
+      joined: 'The vault is here and unlocked. Sync to bring your servers.',
       syncNow: 'Sync now',
       descriptionFromPhone:
         'Take a vault only from your own phone, and only if both screens show the same code.',
@@ -989,8 +962,7 @@ const en = {
       servers_other: '{{count}} servers',
       notMine: 'This isn’t my vault',
       notMineTitle: 'Delete the vault that came?',
-      notMineBody:
-        'It was only in memory: nothing of it stays on this computer. Then get your own vault from your own device.',
+      notMineBody: 'Nothing of it stays on this computer. Get your own vault from your own device.',
       notMineConfirm: 'Delete it',
       joinedPhone: 'The vault is on this computer and unlocked.',
       firstSync: 'Bringing your servers and their keys from {{peer}}…',
@@ -1001,8 +973,7 @@ const en = {
       description:
         'Servers, server keys and the vault go both ways. Sign-in keys stay where they are.',
       syncing: 'Syncing…',
-      decide:
-        'Some changes need you before the sync goes on. Whatever you leave unchosen waits for the next sync.',
+      decide: 'Some changes need your choice. Whatever you leave waits for the next sync.',
       conflicts: 'Changed on both computers',
       conflictsHint: 'Choose the version both keep.',
       keepMine: 'Keep this computer’s',
@@ -1033,17 +1004,15 @@ const en = {
       thereUnknown: '{{peer}} didn’t say what it changed.',
       deferred_one: '{{count}} change waits for your choice at the next sync.',
       deferred_other: '{{count}} changes wait for your choice at the next sync.',
-      deferredThere_one:
-        '{{count}} change waits for confirmation on {{peer}}. Sync from there to review it.',
-      deferredThere_other:
-        '{{count}} changes wait for confirmation on {{peer}}. Sync from there to review them.',
+      deferredThere_one: '{{count}} change waits on {{peer}}. Sync from there to review it.',
+      deferredThere_other: '{{count}} changes wait on {{peer}}. Sync from there to review them.',
       conflictsLeft_one: '{{count}} item changed on both computers waits for your choice.',
       conflictsLeft_other: '{{count}} items changed on both computers wait for your choice.',
       failed_one: '{{count}} change couldn’t be written to ~/.ssh/config.',
       failed_other: '{{count}} changes couldn’t be written to ~/.ssh/config.',
       keysDiffer: 'Different server keys',
       keysDifferText:
-        'This computer and {{peer}} trust different keys for these servers. Each keeps its own; check them with “Check a server’s key” before you connect.',
+        'This computer and {{peer}} have different keys for these servers. Compare them with “Check a server’s key” before you connect.',
       openHosts: 'Open Servers',
       notice: 'Synced with {{peer}}',
       undoToast: 'Undo…',
@@ -1099,19 +1068,17 @@ const en = {
           name: 'Name',
         },
         offCloudHere:
-          'The vault wasn’t synced: on this computer it’s in {{service}}, which keeps it in step. Open the same file on {{peer}}.',
+          'The vault wasn’t synced: here it’s in {{service}}. Open the same file on {{peer}}.',
         offCloudThere:
-          'The vault wasn’t synced: on {{peer}} it’s in {{service}}, which keeps it in step. Open the same file on this computer.',
+          'The vault wasn’t synced: on {{peer}} it’s in {{service}}. Open the same file here.',
         offVersion: 'The vault wasn’t synced: {{peer}} needs the new version of the app.',
-        cloud:
-          'Your vault is in {{service}}, so it syncs through it. Here, only servers and server keys sync.',
+        cloud: 'The vault syncs through {{service}}. Only servers and server keys sync here.',
       },
     },
     history: {
       open: 'Sync history',
       title: 'Sync history',
-      description:
-        'Syncs with your devices in the last 30 days. Open one to see what it changed here, or to undo it.',
+      description: 'The last 30 days. Open a sync to see what it changed here, or to undo it.',
       empty: 'No syncs yet',
       emptyText: 'Each sync with one of your devices stays here for 30 days.',
       startedHere: 'Started here',
@@ -1123,10 +1090,10 @@ const en = {
       undoneAlready: 'This sync was undone already, so there’s nothing left to undo.',
       unreadable: 'Can’t be read',
       unreadableText:
-        'Changed outside the app, or made with a device key this computer no longer has. It can’t be opened or undone.',
+        'It was changed outside the app, or its key is gone from this computer. It can’t be opened or undone.',
       nothingHere: 'Nothing changed here',
       allSyncs: 'All syncs',
-      busy: 'Something else is under way: a sync with your device, another Undo or a new recovery key. Try again when it ends.',
+      busy: 'Another sync, Undo or recovery key change is under way. Try again when it ends.',
       opening: 'Looking at what Undo would do…',
       back: 'Back',
       when: '{{date}} · {{who}}',
@@ -1155,7 +1122,7 @@ const en = {
       preview: {
         title: 'Undo the sync with {{peer}}',
         intro:
-          'Undo puts things here back as they were before this sync. Your other devices get the change with their next sync.',
+          'Puts things here back as they were before this sync. Your other devices follow at their next sync.',
         goesBack: 'Goes back',
         since: 'Changed since the sync',
         sinceHint: 'Choose for each. What you don’t choose stays as it is now.',
@@ -1168,9 +1135,8 @@ const en = {
         off: {
           undone: 'This sync’s passwords, environments and folders were put back already.',
           otherVault:
-            'This sync was of another vault, so its passwords, environments and folders stay as they are.',
-          noCopy:
-            'The earlier versions of the vault’s items weren’t kept, so only what the sync added goes. The rest stays as it is.',
+            'This sync was of another vault: its passwords, environments and folders stay.',
+          noCopy: 'Earlier versions weren’t kept: only what the sync added goes, the rest stays.',
         },
         does: {
           add: 'Put back',
@@ -1187,19 +1153,17 @@ const en = {
         confirm: 'Undo sync',
       },
       done: {
-        text: 'Undone. Your other devices get this with their next sync.',
-        partly: 'Partly undone. Your other devices get this with their next sync.',
-        skipped:
-          'Changed while you looked, so left as it is: {{names}}. Undo this sync once more to choose.',
-        failed: 'Couldn’t be put back: {{names}}. Undo this sync once more to try again.',
+        text: 'Undone. Your other devices follow at their next sync.',
+        partly: 'Partly undone. Your other devices follow at their next sync.',
+        skipped: 'Changed meanwhile and left as is: {{names}}. Undo again to choose.',
+        failed: 'Couldn’t be put back: {{names}}. Undo again to retry.',
         kept: 'Some folders and shared values stayed because something still uses them.',
         notBack: '{{item}} is back in Personal: {{project}} was deleted.',
         hostsLeft:
-          '~/.ssh/config changed while you looked, or couldn’t be written, so its servers stayed as they are. Undo this sync once more to put them back.',
+          '~/.ssh/config changed or couldn’t be written, so its servers stayed. Undo again to put them back.',
         keysLeft:
-          'known_hosts changed while you looked, or couldn’t be written, so its server keys stayed. Undo this sync once more to remove them.',
-        vaultLeft:
-          'The vault couldn’t be saved, so its passwords, environments and folders stayed as they are. To try again, undo this sync once more.',
+          'known_hosts changed or couldn’t be written, so its server keys stayed. Undo again to remove them.',
+        vaultLeft: 'The vault couldn’t be saved, so nothing in it changed. Undo again to retry.',
         nothing: 'Nothing was changed: everything had changed since the sync.',
         keysRemoved_one: '{{count}} server key removed',
         keysRemoved_other: '{{count}} server keys removed',
@@ -1223,13 +1187,11 @@ const en = {
       declined: 'You said the codes differ, so nothing was saved.',
       peerDeclined: 'The other computer said the codes differ, or turned the pairing down.',
       cancelled: 'You cancelled.',
-      peerLeft:
-        'The other computer ended the connection. It may be pairing with someone else; try again in a moment.',
+      peerLeft: 'The other computer ended the connection. It may be busy; try again in a moment.',
       timedOut: 'Nobody answered in time.',
       vaultLocked: 'The vault is locked. Unlock it and try again.',
       version: 'The app on the other computer pairs differently. Update both.',
-      unsupported:
-        'The other computer sent something this version can’t open. Update SSH Key Manager to see it.',
+      unsupported: 'This version can’t open what they sent. Update SSH Key Manager.',
       peerUnsupported:
         'The other computer can’t take this yet: its SSH Key Manager needs updating.',
       broken: 'The connection broke. Try again.',
@@ -1237,10 +1199,9 @@ const en = {
       turned: 'You declined it, so nothing was saved.',
       notSaved: 'The receiving computer couldn’t save it.',
       otherVault:
-        'That computer has a vault of its own, and two vaults are never merged. Use the same vault on both, or add a computer that has none yet.',
+        'That computer has its own vault, and two can’t be merged. Use one on both, or add a computer without a vault.',
       notOwn: 'That computer isn’t one of your devices, or has another vault.',
-      autoOff:
-        'The other device doesn’t sync automatically, so nothing changed. Sync by hand, or turn on “Sync automatically” there. An older app needs updating first.',
+      autoOff: 'Automatic sync is off there, or its app is too old. Sync by hand.',
       lossAsked: 'Answer about the lost device in My devices, then sync again.',
       peerLossAsked: 'It asks about a lost device. Answer there, then sync again.',
       oldRecoveryKey: 'The other device is still on the old recovery key. Update the app there.',
@@ -1317,9 +1278,9 @@ const en = {
     settings: {
       title: 'Quick search',
       enable: 'Open quick search from any app',
-      hint: 'Connect to a server or copy a password, user name or 2FA code without switching to the app’s window.',
+      hint: 'Connect to servers, copy passwords and 2FA codes.',
       wayland:
-        'On Wayland, the shortcut may work only while an X11 app is in front. Your desktop’s own shortcut can run the app with --quick-search instead.',
+        'On Wayland, this may work only over X11 apps. Instead, you can set a desktop shortcut that runs the app with --quick-search.',
       shortcut: 'Shortcut',
       change: 'Change',
       recording: 'Press the new shortcut',
@@ -2280,8 +2241,7 @@ const en = {
     addDescription: 'Found in your shell history. Check the details, then add it to ~/.ssh/config.',
     settingsTitle: 'Shell history',
     enable: 'Suggest servers from shell history',
-    enableHint:
-      'Reads your zsh, bash, fish and PowerShell history on this computer when you open Servers. Only the servers are taken from it.',
+    enableHint: 'Reads the shell history on this computer and takes only servers from it.',
     dismissedTitle: 'Dismissed servers',
     dismissedCount_one: '{{count}} server isn’t suggested',
     dismissedCount_other: '{{count}} servers aren’t suggested',
@@ -2626,7 +2586,8 @@ const en = {
     },
     breaches: {
       label: 'Check for breached passwords',
-      hint: "Sends the first 5 characters of each password's SHA-1 hash to Have I Been Pwned (api.pwnedpasswords.com) and compares the rest on this computer. Your passwords never leave it.",
+      hint: 'Sends Have I Been Pwned 5 characters of each password’s hash, never the password.',
+      more: 'The first 5 characters of the SHA-1 hash go to api.pwnedpasswords.com. The rest is compared on this computer.',
       turnOn: 'Turn on',
       turnOnLabel: 'Turn on the breach check',
       off: 'Off',
@@ -2970,8 +2931,7 @@ const en = {
     deviceUnavailable: '{{method}} isn’t available right now. Use the master password.',
     deviceNotNow: '{{method}} isn’t available right now. Try again later.',
     deviceFailed: '{{method}} didn’t confirm it’s you. Try again.',
-    deviceHint:
-      'Keeps out someone at your computer, but guards less than the master password against malware running as you.',
+    deviceHint: 'Guards less than the master password against malware.',
     deviceEnableTitle: 'Turn on {{method}}',
     deviceEnableText: 'Enter your master password, then confirm once with {{method}}.',
     deviceEnableButton: 'Turn on',
@@ -2984,10 +2944,9 @@ const en = {
         fingerprint: 'Unlock with fingerprint',
       },
       hint: {
-        systemPassword:
-          'Asks for the password you sign in to this computer with. Anyone who knows it can open the vault here.',
+        systemPassword: 'Anyone who knows this computer’s password can open the vault here.',
         fingerprint:
-          'Asks for your fingerprint or the password you sign in to this computer with. Anyone who knows that password can open the vault here.',
+          'Your fingerprint or this computer’s password. Anyone who knows the password can open the vault here.',
       },
       enableText: 'Enter your master password, then confirm once in the system dialog.',
       on: {
@@ -3014,10 +2973,9 @@ const en = {
       failed: 'The system dialog didn’t confirm it’s you. Try again.',
       blocked: {
         needsPackage:
-          'The AppImage can’t add the system dialog. Install the .deb or .rpm package instead; your vault and settings stay as they are.',
-        incomplete: 'Some of its files are missing or damaged. Reinstall the .deb or .rpm package.',
-        needsPkexec:
-          'Needs pkexec to show the system dialog. Install the pkexec package (on Fedora, polkit).',
+          'Not available in the AppImage. Install the .deb or .rpm package; your vault and settings stay.',
+        incomplete: 'Some files are missing or damaged. Reinstall the .deb or .rpm package.',
+        needsPkexec: 'Install the pkexec package (on Fedora, polkit) to use this.',
         needsKeyring: 'Turn on your desktop’s keyring (GNOME Keyring or KWallet) to use this.',
         passwordlessRule:
           'A system rule lets this run without a password, so it can’t protect the vault.',
@@ -3177,7 +3135,7 @@ const en = {
     lockOnScreenLock: 'Lock when the screen locks',
     lockOnMinimize: 'Lock when the window is minimized or closed',
     unlockKeys: 'Unlock saved SSH keys when the vault opens',
-    unlockKeysHint: 'Keys whose passphrases are in the vault are added to ssh-agent.',
+    unlockKeysHint: 'Adds keys whose passphrases are in the vault to ssh-agent.',
     changeMaster: 'Master password',
     changeMasterButton: 'Change…',
     changeMasterTitle: 'Change master password',
@@ -3792,14 +3750,13 @@ const en = {
     securityTitle: 'This update fixes security problems',
     securityHint: 'Install it soon, even if nothing else here matters to you.',
     beforeYouUpdate: 'Before you update',
-    backupHint:
-      'Before installing, the app saves a copy of your vault, ~/.ssh/config and known_hosts with its other backups.',
+    backupHint: 'Your vault, ~/.ssh/config and known_hosts are backed up first.',
     noNotes: 'This version came without release notes.',
     allVersions: 'All versions',
     updated: 'Updated to {{version}}',
     updatedHint: 'Here’s what changed.',
     history: 'What changed in each version',
-    historyHint: 'Newest first. The app shows newer versions’ notes before it updates.',
+    historyHint: 'Newest first.',
     kind: {
       notice: 'Important',
       security: 'Security',
@@ -4252,15 +4209,16 @@ const en = {
       move: 'Move…',
       useFile: 'Use another vault file…',
       backToDefault: 'Back to default',
-      sync: 'To use the vault on several computers, move it into a Dropbox, iCloud Drive or OneDrive folder, then choose the same file on the others. If two computers change it at once, nothing is lost: the other version is kept as a copy next to the backups.',
+      sync: 'For several computers: move the file to Dropbox, iCloud Drive or OneDrive and choose it on the others.',
+      syncMore:
+        'If two computers change it at once, nothing is lost: the other version is kept next to the backups.',
       moveTitle: 'Move the vault to {{folder}}?',
-      moveText:
-        'Both vault files move to this folder. If the vault is unlocked, it stays unlocked.',
+      moveText: 'Both vault files move to this folder.',
       moveConfirm: 'Move vault',
       moved: 'Vault moved to {{folder}}',
       useFileTitle: 'Switch to {{file}}?',
       useFileText:
-        'The current vault locks and stays where it is. Unlock the other one with its master password, or with its recovery key or KeePass password.',
+        'The current vault locks and stays where it is. Unlock the other one with its password or recovery key.',
       useFileConfirm: 'Switch vault',
       switched: 'Now using {{file}}',
       switchBackTitle: 'Switch back to the default vault?',
@@ -4270,7 +4228,7 @@ const en = {
       switchedBack: 'Now using the default vault',
       moveBackTitle: 'Move the vault back to the app’s folder?',
       moveBackText:
-        'Both vault files leave {{folder}}. Other computers that use the vault there will stop seeing your changes.',
+        'Both vault files leave {{folder}}. Computers that use them there will stop seeing your changes.',
       moveBackConfirm: 'Move vault',
       movedBack: 'Vault moved back to the app’s folder',
       targetExists: 'That folder already has a vault file with this name. Choose another folder.',
@@ -4911,44 +4869,39 @@ const en = {
   background: {
     title: 'Background',
     enable: 'Keep running when the window is closed',
-    hintMac:
-      'Browser autofill, your devices and terminal sessions keep working. Open or quit the app from its icon in the menu bar.',
-    hintWindows:
-      'Browser autofill, your devices and terminal sessions keep working. Open or quit the app from its icon in the notification area.',
+    hintMac: 'Autofill, sync and terminals keep working. The icon is in the menu bar.',
+    hintWindows: 'Autofill, sync and terminals keep working. The icon is in the notification area.',
     hintLinux:
-      'Browser autofill, your devices and terminal sessions keep working. Open or quit the app from its icon in the tray. If your desktop shows no tray icons, open the app again from the app menu to bring the window back.',
+      'Autofill, sync and terminals keep working. The icon is in the tray; if you don’t see it, open the app again from the app menu.',
     unavailable:
-      'Your desktop has no tray for the app’s icon. Install the libayatana-appindicator3-1 package, then restart the app.',
+      'Your desktop has no tray. Install the libayatana-appindicator3-1 package, then restart the app.',
     virtualFiles_one:
-      'Serves {{count}} virtual .env file. If you turn this off, closing the window quits the app and the file goes.',
+      'If you turn this off, {{count}} virtual .env file goes when the window closes.',
     virtualFiles_other:
-      'Serves {{count}} virtual .env files. If you turn this off, closing the window quits the app and the files go.',
+      'If you turn this off, {{count}} virtual .env files go when the window closes.',
     login: 'Open at login',
-    loginHintMac:
-      'Starts in the menu bar without a window, so browser autofill and your devices work as soon as you log in.',
-    loginHintWindows:
-      'Starts in the notification area without a window, so browser autofill and your devices work as soon as you log in.',
-    loginHintLinux:
-      'Starts in the tray without a window, so browser autofill and your devices work as soon as you log in.',
+    loginHintMac: 'Starts in the menu bar, without a window.',
+    loginHintWindows: 'Starts in the notification area, without a window.',
+    loginHintLinux: 'Starts in the tray, without a window.',
     loginHintWindow:
-      'Opens the window when you log in. To start in the background instead, turn on “Keep running when the window is closed”.',
-    loginHintNoTray: 'Opens the window when you log in.',
+      'Opens the window. To start in the background, turn on “Keep running when the window is closed”.',
+    loginHintNoTray: 'Opens the window.',
     loginTurnedOff:
-      'Turned off in System Settings. Turn this switch on, then allow SSH Key Manager in Login Items.',
+      'Turned off in System Settings. Turn it on here, then allow SSH Key Manager in Login Items.',
     loginMounted:
-      'The app is running from its disk image, another drive or where it was downloaded. To open it at login, move it to the Applications folder and open it from there.',
+      'To open at login, the app has to be in the Applications folder. Move it there and open it.',
     loginTemporary:
-      'The app is running from a temporary folder. To open it at login, move it (for an AppImage, the .AppImage file) to a permanent folder and open it from there.',
+      'The app is running from a temporary folder. Move it (or its .AppImage file) to a permanent one and open it there.',
   },
   browser: {
     title: 'Browser autofill',
     unlockFor: 'For autofill in your browser.',
-    unlockInApp: 'This vault opens only with its recovery key. Open SSH Key Manager to unlock it.',
+    unlockInApp: 'This vault opens only with its recovery key. Unlock it in SSH Key Manager.',
     enable: 'Fill passwords in your browser',
     enableHint:
-      'The SSH Key Manager extension for Chrome, Edge and Firefox fills logins from the vault and offers to save new ones.',
+      'The SSH Key Manager extension fills logins from the vault and offers to save new ones.',
     extension: 'Extension',
-    extensionHint: 'For Chrome, Edge, Brave and other Chromium browsers, and for Firefox.',
+    extensionHint: 'Chrome, Edge, Brave, other Chromium browsers and Firefox.',
     browsers: 'Browsers',
     notSetUp: '{{name}} · not set up',
     noBrowsers: 'No supported browser found',
@@ -4957,29 +4910,25 @@ const en = {
     askEachLogin: 'Each new login and site',
     askOnceAfterUnlock: 'Once after each unlock',
     askNever: 'Never',
-    askEachLoginHint:
-      'Asks once per login and site, for the password and 2FA code together, and again after you lock the vault or the screen.',
+    askEachLoginHint: 'Once per login and site, and again after you lock the vault or the screen.',
     askOnceAfterUnlockHint:
-      'Asks once for each browser after you unlock the vault. That browser then fills any login and 2FA code until the vault or the screen locks.',
+      'Once per browser after you unlock the vault. It then fills any login and 2FA code until the vault or the screen locks.',
     askNeverHint:
-      'Connected browsers fill logins without asking while the vault is unlocked. A program that copies a browser’s keys could get your passwords and 2FA codes.',
+      'Never, while the vault is unlocked. A program that copies a browser’s keys could get your passwords and 2FA codes.',
     connected: 'Connected browsers',
-    connectedNone:
-      'No browser is connected yet. Install the extension, open it and choose Connect.',
+    connectedNone: 'None yet. Install the extension, open it and choose Connect.',
     connectedOn: '{{browser}} on {{computer}}',
     connectedSince: 'Connected {{date}}',
     disconnect: 'Disconnect',
     disconnectTitle: 'Disconnect {{browser}}?',
-    disconnectText:
-      'It will stop filling passwords from this vault. You can connect it again from the extension.',
+    disconnectText: 'It stops filling passwords. You can connect it again from the extension.',
     disconnected: '{{browser}} disconnected',
-    locked:
-      'Unlock the vault to see connected browsers and choose how often to ask before filling.',
+    locked: 'Unlock the vault to see connected browsers.',
     problem: 'Browsers can’t reach the app: {{error}}',
     temporary:
-      'Browsers aren’t set up: SSH Key Manager is running from a temporary folder ({{path}}), which goes away when the app quits. Move the app (for an AppImage, the .AppImage file) to a permanent folder and open it from there.',
+      'Browsers aren’t set up: the app is running from a temporary folder ({{path}}). Move it (or its .AppImage file) to a permanent one and open it there.',
     mounted:
-      'Browsers aren’t set up: SSH Key Manager is running from its disk image, another drive or where it was downloaded ({{path}}), not from Applications. Move the app to the Applications folder and open it from there.',
+      'Browsers aren’t set up: the app is running from {{path}}. Move it to the Applications folder and open it there.',
     pairTitle: 'Connect {{browser}}?',
     pairText: 'The SSH Key Manager extension wants to fill and save passwords from your vault.',
     pairCode: 'Code in the browser',
@@ -4988,7 +4937,7 @@ const en = {
     pairConnect: 'Connect',
     pairExpired: 'The connection request timed out',
     extensionOutdated:
-      'The SSH Key Manager extension in {{browser}} is out of date. Update it, then connect again. If the browser’s extension store doesn’t offer the update yet, try again in a few days.',
+      'The extension in {{browser}} is out of date. Update it, then connect again. If the store has no update yet, try in a few days.',
     paired: '{{browser}} connected',
     unlockRequest: 'Unlock the vault to fill passwords in your browser',
   },

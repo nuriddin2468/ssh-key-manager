@@ -6,6 +6,7 @@ import { queryClient, useVaultStatus } from '@/api/queries';
 import { useAppMutation } from '@/api/useAppMutation';
 import type { BreachStatus } from '@/bindings/BreachStatus';
 import { Button } from '@/components/ui/Button';
+import { More } from '@/components/ui/More';
 import { Spinner } from '@/components/ui/Spinner';
 import { Switch } from '@/components/ui/Switch';
 import { cn } from '@/lib/cn';
@@ -67,8 +68,9 @@ export function BreachSwitch({ layout }: { layout: 'card' | 'settings' }) {
         >
           {t('audit.breaches.label')}
         </span>
-        <span id={`${id}-hint`} className="text-[12px] text-subtle">
-          {t('audit.breaches.hint')}
+        <span className="text-[12px] text-subtle">
+          <span id={`${id}-hint`}>{t('audit.breaches.hint')}</span>{' '}
+          <More about={t('audit.breaches.label')}>{t('audit.breaches.more')}</More>
         </span>
         {status.enabled ? <BreachProgress status={status} /> : null}
       </span>

@@ -252,11 +252,11 @@ describe('SyncHistoryDialog', () => {
     const status = await screen.findByRole('status');
     // known_hosts was left for a later Undo, as the list's badge will say.
     expect(status).toHaveTextContent(
-      'Partly undone. Your other devices get this with their next sync.',
+      'Partly undone. Your other devices follow at their next sync.',
     );
     expect(status).toHaveTextContent('Couldn’t be put back: Stripe key');
-    expect(status).toHaveTextContent('Changed while you looked, so left as it is: Mail');
-    expect(status).toHaveTextContent('known_hosts changed while you looked');
+    expect(status).toHaveTextContent('Changed meanwhile and left as is: Mail');
+    expect(status).toHaveTextContent('known_hosts changed or couldn’t be written');
   });
 
   it('says a sync or another Undo is under way', async () => {
@@ -266,7 +266,9 @@ describe('SyncHistoryDialog', () => {
     });
     show();
     act(() => openSyncHistory({ record: kept.id, undo: true }));
-    expect(await screen.findByText(/Something else is under way/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Another sync, Undo or recovery key change is under way/),
+    ).toBeInTheDocument();
   });
 
   it('forgets the previewed Undo when going back, by button or Escape, or closing', async () => {
@@ -342,7 +344,7 @@ describe('SyncHistoryDialog', () => {
     act(() => openSyncHistory({ record: kept.id, undo: true }));
     await user.click(await screen.findByRole('button', { name: 'Undo sync' }));
     const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent('known_hosts changed while you looked');
+    expect(status).toHaveTextContent('known_hosts changed or couldn’t be written');
     expect(status).not.toHaveTextContent('Nothing was changed');
   });
 
@@ -359,7 +361,7 @@ describe('SyncHistoryDialog', () => {
     act(() => openSyncHistory({ record: kept.id, undo: true }));
     await user.click(await screen.findByRole('button', { name: 'Undo sync' }));
     const status = await screen.findByRole('status');
-    expect(status).toHaveTextContent('Undone. Your other devices get this with their next sync.');
+    expect(status).toHaveTextContent('Undone. Your other devices follow at their next sync.');
     expect(status).not.toHaveTextContent('Partly');
   });
 

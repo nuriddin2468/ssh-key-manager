@@ -264,9 +264,7 @@ describe('SyncDialog', () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByText('iMac: 1 server changed')).toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        '3 changes wait for confirmation on iMac. Sync from there to review them.',
-      ),
+      within(dialog).getByText('3 changes wait on iMac. Sync from there to review them.'),
     ).toBeInTheDocument();
     expect(within(dialog).getByText('Different server keys')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
@@ -316,7 +314,7 @@ describe('SyncDialog', () => {
     expect(within(dialog).queryByText('iMac: nothing to change')).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        'The vault wasn’t synced: on iMac it’s in Dropbox, which keeps it in step. Open the same file on this computer.',
+        'The vault wasn’t synced: on iMac it’s in Dropbox. Open the same file here.',
       ),
     ).toBeInTheDocument();
   });

@@ -95,6 +95,8 @@ xcodebuild -create-xcframework "${libraries[@]}" \
 # All in place at once, the flavor last: an interrupted run leaves none.
 rm -rf "$core/flavor.txt" "$core/SshkmCoreFFI.xcframework"
 mv "$work/SshkmCoreFFI.xcframework" "$core/"
+# Nothing in this folder is in git, so a fresh checkout doesn't have it.
+mkdir -p "$core/Sources/SshkmCore"
 mv "$work/swift/SshkmCore.swift" "$core/Sources/SshkmCore/"
 printf '// Written by scripts/build-core.sh.\nMARKETING_VERSION = %s\n' "$version" >"$core/Core.xcconfig"
 echo "$flavor" >"$core/flavor.txt"

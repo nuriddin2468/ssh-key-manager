@@ -463,7 +463,7 @@ limits are shortened or left out, so no release can stop older phones from updat
 github.com; redirects may go to `*.githubusercontent.com`, where GitHub serves release
 files. A newer version shows a banner on the
 logins list, and one notification if the app is closed and may notify; the app doesn't ask
-for that permission for it. The manifest that offered it is kept in
+for that permission for it. The manifest of the last check that worked is kept in
 `noBackupFilesDir/latest-android.json`, so the offer is still there after Android ends the
 process, and the notes can be shown once after the update. **Update** asks first if SSH sessions are open, then, the first time, sends
 the user to "Install unknown apps" for this app (`REQUEST_INSTALL_PACKAGES`). The APK is

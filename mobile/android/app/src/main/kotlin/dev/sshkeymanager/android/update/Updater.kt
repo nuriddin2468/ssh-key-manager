@@ -177,7 +177,7 @@ interface UpdateNet {
  * open sessions and an unlocked vault. If Android wants the user for it, or
  * it fails, that version is left to the user, as with the switch off.
  *
- * The manifest that offered the newest version is kept in [kept], so the
+ * The manifest of the last check that worked is kept in [kept], so its
  * offer outlives the process, and the notes can be shown once after the
  * update.
  */
@@ -251,18 +251,18 @@ class Updater(
     /** What the last process knew: the version it offered, or the update that ended it. Once per process. */
     private val restored =
         scope.async(start = CoroutineStart.LAZY) {
-            val (offered, installed) = withContext(io) { readKept() }
+            val (last, installed) = withContext(io) { readKept() }
             done.value = installed
-            if (offered != null && current.value == UpdateState.Idle) current.value = UpdateState.Available(offered)
+            if (current.value == UpdateState.Idle) current.value = last
         }
 
-    private fun readKept(): Pair<AppUpdate?, AppUpdate?> =
+    private fun readKept(): Pair<UpdateState, AppUpdate?> =
         try {
             val installed = system.installed().versionCode
             val from = prefs.updatedFrom
             // The update it was written down for didn't happen.
             if (from >= installed) prefs.updatedFrom = 0
-            if (!kept.exists() || kept.length() > UpdateSource.MANIFEST_MAX_BYTES) return null to null
+            if (!kept.exists() || kept.length() > UpdateSource.MANIFEST_MAX_BYTES) return UpdateState.Idle to null
             val manifest = kept.readBytes()
             val offered = reader.read(manifest, source.apkPrefix, installed, language())
             val done =
@@ -271,10 +271,12 @@ class Updater(
                 } else {
                     null
                 }
-            offered to done
+            result(offered) to done
         } catch (_: Exception) {
-            null to null
+            UpdateState.Idle to null
         }
+
+    private fun result(update: AppUpdate?) = if (update == null) UpdateState.UpToDate else UpdateState.Available(update)
 
     /** The app came on screen: checks if it's on and the last check was a day ago or more. */
     fun onForeground() {
@@ -340,18 +342,16 @@ class Updater(
                 val update =
                     withContext(io) {
                         val manifest = net.manifest(source)
-                        reader.read(manifest, source.apkPrefix, system.installed().versionCode, language()).also {
-                            if (it != null) keep(manifest)
-                        }
+                        reader.read(manifest, source.apkPrefix, system.installed().versionCode, language()).also { keep(manifest) }
                     }
-                if (update == null) UpdateState.UpToDate else UpdateState.Available(update)
+                result(update)
             } catch (_: Exception) {
                 // An offer from before still stands.
                 before ?: UpdateState.Failed(null, Problem.CHECK)
             }
     }
 
-    /** Best effort: without it the offer is gone with the process, until the next check. */
+    /** Best effort: without it what the check found is gone with the process, until the next check. */
     private fun keep(manifest: ByteArray) {
         runCatching {
             val part = File(kept.path + ".part")

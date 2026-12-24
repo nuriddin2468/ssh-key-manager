@@ -345,7 +345,7 @@ class UpdaterTest {
         system.installedApp = ApkFacts(PACKAGE, 12_000, listOf(CERT))
         val updated = newProcess()
         updated.onForeground()
-        assertEquals(UpdateState.Idle, updated.state.value)
+        assertEquals(UpdateState.UpToDate, updated.state.value)
     }
 
     @Test

@@ -20,6 +20,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::own_devices::time;
 use super::projects::KEEP_REMOVED_MS;
+use super::sync::{RecordTimes, millis};
 use super::{Vault, check_field, rfc3339};
 use crate::p2p::PeerKey;
 use crate::p2p::protocol::clean_name;
@@ -40,6 +41,13 @@ const MAX_AHEAD: Duration = Duration::minutes(5);
 pub struct ContactRecord {
     pub key: String,
     pub record: String,
+}
+
+impl ContactRecord {
+    /// When the contact last changed, in milliseconds since 1970.
+    pub(super) fn changed(&self) -> Option<i64> {
+        parse(&self.key, &self.record)?.changed().map(millis)
+    }
 }
 
 /// A paired device.
@@ -105,17 +113,26 @@ impl Vault {
         contacts
     }
 
-    /// The names of the contacts paired or changed after `since` (all without
-    /// one): [`Self::only_here`]'s.
-    pub(super) fn contacts_since(&self, since: Option<OffsetDateTime>) -> Vec<String> {
+    /// The contacts, and when each was paired and last changed:
+    /// [`Self::only_here`]'s.
+    pub(super) fn contact_times(&self) -> Vec<RecordTimes> {
         self.db
             .meta
             .custom_data
             .iter()
-            .filter_map(|(key, item)| stored(key.strip_prefix(CONTACT_PREFIX)?, item))
-            .filter(|stored| stored.removed.is_none())
-            .filter(|stored| since.is_none_or(|since| stored.changed().is_none_or(|at| at > since)))
-            .map(|stored| stored.name)
+            .filter_map(|(key, item)| {
+                let key = key.strip_prefix(CONTACT_PREFIX)?;
+                Some((key, stored(key, item)?))
+            })
+            .filter(|(_, stored)| stored.removed.is_none())
+            .map(|(key, stored)| RecordTimes {
+                id: key.to_owned(),
+                // One without a time that can be read is never taken for one
+                // that another device has.
+                made: time(&stored.paired).map_or(i64::MAX, millis),
+                changed: stored.changed().map_or(i64::MAX, millis),
+                title: stored.name,
+            })
             .collect()
     }
 

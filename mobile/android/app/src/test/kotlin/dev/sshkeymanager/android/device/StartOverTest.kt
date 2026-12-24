@@ -16,6 +16,7 @@ class StartOverTest {
     private val hosts = File(root, "hosts")
 
     private var keysForgotten = 0
+    private var sshKeyForgotten = 0
     private var settingsForgotten = 0
 
     /** Keystore, which may fail. */
@@ -30,6 +31,10 @@ class StartOverTest {
             forgetKeys = {
                 keystore()
                 keysForgotten++
+            },
+            forgetSshKey = {
+                keystore()
+                sshKeyForgotten++
             },
             forgetSettings = { settingsForgotten++ },
         )
@@ -62,7 +67,7 @@ class StartOverTest {
         val before = files()
         startOver.finish()
         assertEquals(before, files())
-        assertEquals(0, keysForgotten + settingsForgotten)
+        assertEquals(0, keysForgotten + sshKeyForgotten + settingsForgotten)
     }
 
     @Test
@@ -83,16 +88,38 @@ class StartOverTest {
     }
 
     @Test
-    fun `one that Keystore cut short goes on at the next start`() {
+    fun `without Keystore the rest goes, and the old SSH key is known until it does`() {
         phone()
         begin()
         keystore = { error("busy") }
         startOver.finish()
-        assertTrue(startOver.aside.exists())
-        assertFalse(File(device, "key").exists())
-        assertEquals(0 to 0, keysForgotten to settingsForgotten)
+        assertEquals(listOf("device/retire", "other/kept", "ssh-key.old"), files())
+        assertEquals(listOf("before", "current"), DeviceIdentity(device).retiring())
+        assertEquals(1, settingsForgotten)
 
+        // The phone was added again meanwhile: only that key goes, as the
+        // others may be the new vault's.
+        listOf("vault/vault.kdbx", "device/key", "hosts/1/config").forEach { put(it, "new") }
+        startOver.finish()
+        assertTrue(startOver.oldSshKey.exists())
         keystore = {}
+        startOver.finish()
+        assertEquals(listOf("device/key", "device/retire", "hosts/1/config", "other/kept", "vault/vault.kdbx"), files())
+        assertEquals(0 to 1, keysForgotten to sshKeyForgotten)
+        // A new one since is left alone.
+        startOver.finish()
+        assertEquals(1, sshKeyForgotten)
+    }
+
+    @Test
+    fun `one cut short goes on at the next start`() {
+        phone()
+        begin()
+        // Whatever had gone by then: the note of the SSH key, the device key.
+        put("ssh-key.old", "")
+        put("vault.deleting/ssh-key.noted", "")
+        put("vault.deleting/retire", "before\ncurrent")
+        device.deleteRecursively()
         startOver.finish()
         assertEquals(listOf("device/retire", "other/kept"), files())
         assertEquals(listOf("before", "current"), DeviceIdentity(device).retiring())
@@ -103,13 +130,12 @@ class StartOverTest {
     fun `a vault made since stays, with its device key and servers`() {
         phone()
         begin()
-        keystore = { error("busy") }
-        startOver.finish()
-        keystore = {}
         listOf("vault/vault.kdbx", "device/key", "hosts/1/config").forEach { put(it, "new") }
+        val before = files().filterNot { it.startsWith("vault.deleting") }
         startOver.finish()
-        assertEquals(listOf("device/key", "hosts/1/config", "other/kept", "vault/vault.kdbx"), files())
-        assertEquals(0 to 0, keysForgotten to settingsForgotten)
+        assertEquals(before, files())
+        // The SSH key is the one it had: nothing deleted it yet.
+        assertEquals(listOf(0, 1, 0), listOf(keysForgotten, sshKeyForgotten, settingsForgotten))
     }
 
     @Test

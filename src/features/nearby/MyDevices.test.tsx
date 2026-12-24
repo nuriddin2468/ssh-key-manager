@@ -152,7 +152,7 @@ describe('MyDevices', () => {
   it('can start over with no other devices too', async () => {
     const user = userEvent.setup();
     api.nearbyDevices.mockResolvedValue([device('dGhpcw==', 'macbook', { this: true })]);
-    api.nearbyStartOverPreview.mockResolvedValue({ onlyHere: [], kept: null });
+    api.nearbyStartOverPreview.mockResolvedValue({ onlyHere: [], elsewhere: [], kept: null });
     show(status(false));
     await user.click(await screen.findByRole('button', { name: 'Start over on this computer…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Start over on this computer?' });

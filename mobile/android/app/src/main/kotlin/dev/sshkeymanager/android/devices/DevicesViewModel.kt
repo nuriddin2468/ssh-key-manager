@@ -18,12 +18,12 @@ import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.MyDevice
-import dev.sshkeymanager.android.core.OnlyHere
 import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.Retirement
 import dev.sshkeymanager.android.core.RiskyEnvironment
 import dev.sshkeymanager.android.core.RiskyHost
+import dev.sshkeymanager.android.core.StartOverAhead
 import dev.sshkeymanager.android.core.SyncChoices
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncReport
@@ -138,8 +138,8 @@ interface SyncBridge {
     /** The git services the user has, by the servers on this phone. */
     fun gitSites(): List<GitSite>
 
-    /** What of the vault only this phone has. Throws [CoreException]. */
-    fun onlyHere(): List<OnlyHere>
+    /** What starting over would take away. Throws [CoreException]. */
+    fun startOverAhead(): StartOverAhead
 
     /**
      * Takes this phone's vault away for good, with the user's `yes`, and
@@ -232,7 +232,7 @@ class RustSync(
 
     override fun gitSites() = sites()
 
-    override fun onlyHere() = device().onlyHere()
+    override fun startOverAhead() = device().startOverAhead()
 
     override fun startOver(yes: Authorization) {
         device().startOver(aside.path, yes)
@@ -301,8 +301,8 @@ data class LostState(val device: LostDevice, val gitSites: List<GitSite>)
 
 /** The user is about to start over on this phone. */
 data class StartOverState(
-    /** What goes for good with the vault. */
-    val onlyHere: List<OnlyHere>,
+    /** What goes for good with the vault, and who has the rest. */
+    val ahead: StartOverAhead,
     /** The core checks the user's yes; once it went through, the app starts again. */
     val sending: Boolean = false,
     /** Why the last one didn't count. */
@@ -807,8 +807,8 @@ class DevicesViewModel(
     /** Shows what starting over on this phone takes away. */
     fun openStartOver() {
         viewModelScope.launch {
-            withContext(io) { runCatching { bridge.onlyHere() } }
-                .onSuccess { only -> state.update { if (it.startOver == null) it.copy(startOver = StartOverState(only)) else it } }
+            withContext(io) { runCatching { bridge.startOverAhead() } }
+                .onSuccess { ahead -> state.update { if (it.startOver == null) it.copy(startOver = StartOverState(ahead)) else it } }
                 .onFailure { notices.send(Notice.Text(messageFor(it))) }
         }
     }

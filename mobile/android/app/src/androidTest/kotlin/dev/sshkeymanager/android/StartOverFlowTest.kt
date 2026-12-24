@@ -61,7 +61,7 @@ class StartOverFlowTest {
         settings.edit().putString("device_name", "Pixel").putBoolean("device_offer", true).commit()
         before.userNames.set("web", "deploy")
         // Never synced: all of it is only here.
-        assertTrue(before.device.onlyHere().any { it.title == "GitHub" })
+        assertTrue(before.device.startOverAhead().onlyHere.any { it.title == "GitHub" })
 
         // Not without the right yes.
         try {

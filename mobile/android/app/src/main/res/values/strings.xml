@@ -187,14 +187,14 @@
     <string name="start_over_goes_text">The vault, its backups, the sync history and this phone’s SSH key.</string>
     <string name="start_over_key">The phone makes a new key: put it on your servers again.</string>
     <string name="start_over_only">Only on this phone: %1$d</string>
-    <string name="start_over_only_hint">Not synced from here to your other devices yet.</string>
-    <string name="start_over_elsewhere">At the last sync your other devices had everything in the vault.</string>
+    <string name="start_over_last_sync">Last synced with: %1$s.</string>
+    <string name="start_over_elsewhere">Your other devices had everything in the vault.</string>
     <string name="start_over_logins">Passwords · %1$d</string>
     <string name="start_over_environments">Environments · %1$d</string>
     <string name="start_over_shared">Shared values · %1$d</string>
     <string name="start_over_projects">Projects · %1$d</string>
     <string name="start_over_contacts">Paired computers · %1$d</string>
-    <string name="start_over_changed">%1$s · changed here</string>
+    <string name="start_over_differs">%1$s · differs elsewhere</string>
     <string name="start_over_untitled">Untitled</string>
     <string name="start_over_all">Show all %1$d</string>
     <string name="start_over_confirm">Delete the vault and start over</string>

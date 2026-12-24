@@ -1,9 +1,11 @@
-import { Database, FileDown, FileSpreadsheet, Lock, ShieldAlert } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Database, Eye, FileDown, FileSpreadsheet, Lock, ShieldAlert } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
 import { useAppMutation } from '@/api/useAppMutation';
+import { useRouter } from '@/app/router';
 import type { Exported } from '@/bindings/Exported';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
@@ -11,12 +13,19 @@ import { ChoiceCards } from '@/components/ui/ChoiceCards';
 import { DialogBody, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/Dialog';
 import { TextField } from '@/components/ui/TextField';
 import { Tile, type Tone } from '@/components/ui/Tile';
+import { showUnsavedRecoveryKey, toastVaultError } from '../vault';
 import { showFileError } from './errors';
 import { baseName } from './pickers';
 
 export interface ExportDialogProps {
   /** Closes the dialog. Render it inside `<Dialog>`, like the app's other dialogs. */
   onDone: () => void;
+  /**
+   * Only the encrypted copy, for a vault about to be deleted: a CSV file has
+   * the passwords alone. A recovery key that isn't saved yet comes first, as
+   * nothing else opens the copy.
+   */
+  copyOnly?: boolean;
 }
 
 type Format = 'kdbx' | 'csv';
@@ -32,8 +41,9 @@ const FORMATS: { id: Format; tone: Tone; Icon: typeof Database }[] = [
  * password; the backend then asks where to save in a system dialog, so the
  * page never names the file that is written.
  */
-export function ExportDialog({ onDone }: ExportDialogProps) {
+export function ExportDialog({ onDone, copyOnly = false }: ExportDialogProps) {
   const { t } = useTranslation();
+  const { navigate } = useRouter();
   const unlocked = useVaultStatus().data?.state === 'unlocked';
   const [format, setFormat] = useState<Format>('kdbx');
   const [master, setMaster] = useState('');
@@ -72,10 +82,24 @@ export function ExportDialog({ onDone }: ExportDialogProps) {
       },
     },
   );
-  const ready = unlocked && master !== '';
+  const unsavedKey = useQuery({
+    queryKey: ['vault', 'recoveryKeyPending'],
+    queryFn: api.vaultRecoveryKeyPending,
+    enabled: copyOnly && unlocked,
+    gcTime: 0,
+  });
+  const keyFirst = copyOnly && unsavedKey.data === true;
+  const ready = unlocked && master !== '' && !(copyOnly && unsavedKey.isPending);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (keyFirst) {
+      // The Passwords page shows it, until the user has saved it.
+      onDone();
+      navigate({ page: 'passwords' });
+      showUnsavedRecoveryKey().catch((error) => toastVaultError(t, error));
+      return;
+    }
     if (exportVault.isPending || !ready) return;
     exportVault.mutate({ format, master });
   };
@@ -89,34 +113,36 @@ export function ExportDialog({ onDone }: ExportDialogProps) {
               <FileDown className="size-[22px]" strokeWidth={2} />
             </Tile>
           }
-          title={t('vaultFiles.export.title')}
-          description={t('vaultFiles.export.description')}
+          title={t(copyOnly ? 'vaultFiles.export.copyTitle' : 'vaultFiles.export.title')}
+          description={t(copyOnly ? 'vaultFiles.export.kdbxHint' : 'vaultFiles.export.description')}
         />
         <DialogBody>
-          <ChoiceCards
-            legend={t('vaultFiles.export.format')}
-            value={format}
-            onValueChange={(value) => {
-              setFormat(value);
-              setMasterError(undefined);
-            }}
-            layout="stack"
-            options={FORMATS.map((option) => ({
-              value: option.id,
-              tone: option.tone,
-              icon: option.Icon,
-              disabled: !unlocked,
-              title: (
-                <>
-                  {t(`vaultFiles.export.${option.id}`)}
-                  <span className="ml-1.5 font-mono text-[11.5px] font-normal text-subtle">
-                    .{option.id}
-                  </span>
-                </>
-              ),
-              hint: t(`vaultFiles.export.${option.id}Hint`),
-            }))}
-          />
+          {copyOnly ? null : (
+            <ChoiceCards
+              legend={t('vaultFiles.export.format')}
+              value={format}
+              onValueChange={(value) => {
+                setFormat(value);
+                setMasterError(undefined);
+              }}
+              layout="stack"
+              options={FORMATS.map((option) => ({
+                value: option.id,
+                tone: option.tone,
+                icon: option.Icon,
+                disabled: !unlocked,
+                title: (
+                  <>
+                    {t(`vaultFiles.export.${option.id}`)}
+                    <span className="ml-1.5 font-mono text-[11.5px] font-normal text-subtle">
+                      .{option.id}
+                    </span>
+                  </>
+                ),
+                hint: t(`vaultFiles.export.${option.id}Hint`),
+              }))}
+            />
+          )}
 
           {unlocked ? null : (
             <Callout tone="info" icon={Lock}>
@@ -132,20 +158,30 @@ export function ExportDialog({ onDone }: ExportDialogProps) {
               {t('vaultFiles.export.csvWarning')}
             </Callout>
           ) : null}
-          <TextField
-            ref={masterField}
-            label={t('vaultFiles.export.master')}
-            type="password"
-            autoComplete="current-password"
-            value={master}
-            disabled={!unlocked}
-            onChange={(event) => {
-              setMaster(event.target.value);
-              setMasterError(undefined);
-            }}
-            hint={csv ? t('vaultFiles.export.masterHint') : t('vaultFiles.export.masterHintKdbx')}
-            error={masterError}
-          />
+          {keyFirst ? (
+            <Callout tone="warning" title={t('passwords.unsavedKeyTitle')}>
+              {t('vaultFiles.export.copyKeyFirst')}
+            </Callout>
+          ) : (
+            <TextField
+              ref={masterField}
+              label={t('vaultFiles.export.master')}
+              type="password"
+              autoComplete="current-password"
+              value={master}
+              disabled={!unlocked}
+              onChange={(event) => {
+                setMaster(event.target.value);
+                setMasterError(undefined);
+              }}
+              hint={
+                copyOnly
+                  ? undefined
+                  : t(csv ? 'vaultFiles.export.masterHint' : 'vaultFiles.export.masterHintKdbx')
+              }
+              error={masterError}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button size="lg" onClick={onDone}>
@@ -156,10 +192,22 @@ export function ExportDialog({ onDone }: ExportDialogProps) {
             variant="primary"
             size="lg"
             loading={exportVault.isPending}
-            disabled={!ready}
-            icon={<FileDown className="size-4" strokeWidth={2} />}
+            disabled={!ready && !keyFirst}
+            icon={
+              keyFirst ? (
+                <Eye className="size-4" strokeWidth={2} />
+              ) : (
+                <FileDown className="size-4" strokeWidth={2} />
+              )
+            }
           >
-            {t('vaultFiles.export.submit')}
+            {t(
+              keyFirst
+                ? 'passwords.unsavedKeyShow'
+                : copyOnly
+                  ? 'vaultFiles.export.copySubmit'
+                  : 'vaultFiles.export.submit',
+            )}
           </Button>
         </DialogFooter>
       </form>

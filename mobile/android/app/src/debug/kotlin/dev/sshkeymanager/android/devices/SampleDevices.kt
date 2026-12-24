@@ -5,6 +5,7 @@ import dev.sshkeymanager.android.core.AutoNote
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.DeviceKnown
 import dev.sshkeymanager.android.core.DeviceWaits
+import dev.sshkeymanager.android.core.Elsewhere
 import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
@@ -21,6 +22,7 @@ import dev.sshkeymanager.android.core.MyDevice
 import dev.sshkeymanager.android.core.OnlyHere
 import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.core.RemovedDevice
+import dev.sshkeymanager.android.core.StartOverAhead
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncUi
 
@@ -178,12 +180,16 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
 
     override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"), GitSite("git.example.com", null))
 
-    override fun onlyHere() =
-        listOf(OnlyHere(OnlyHereKind.LOGIN, "GitHub", true), OnlyHere(OnlyHereKind.LOGIN, "", false)) +
-            (1..12).map { OnlyHere(OnlyHereKind.LOGIN, "Login $it", false) } +
-            OnlyHere(OnlyHereKind.ENVIRONMENT, "Shop · backend · prod", true) +
-            OnlyHere(OnlyHereKind.PROJECT, "Shop", false) +
-            OnlyHere(OnlyHereKind.CONTACT, "MacBook Aziza", false)
+    override fun startOverAhead() =
+        StartOverAhead(
+            onlyHere =
+                listOf(OnlyHere(OnlyHereKind.LOGIN, "GitHub", true), OnlyHere(OnlyHereKind.LOGIN, "", false)) +
+                    (1..12).map { OnlyHere(OnlyHereKind.LOGIN, "Login $it", false) } +
+                    OnlyHere(OnlyHereKind.ENVIRONMENT, "Shop · backend · prod", true) +
+                    OnlyHere(OnlyHereKind.PROJECT, "Shop", false) +
+                    OnlyHere(OnlyHereKind.CONTACT, "MacBook Aziza", false),
+            elsewhere = listOf(Elsewhere("iMac", "2026-12-20T18:04:00Z"), Elsewhere("ThinkPad", "2026-12-03T09:12:00Z")),
+        )
 
     /** Deletes nothing: says only that a yes was wrong. */
     override fun startOver(yes: Authorization) {

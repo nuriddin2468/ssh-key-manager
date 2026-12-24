@@ -52,6 +52,7 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
 use super::envs;
+use super::sync::RecordTimes;
 use super::{Vault, in_group};
 use crate::{Error, Result, fsutil};
 
@@ -272,6 +273,13 @@ pub fn hosts_file_name(name: &str) -> Option<String> {
 pub struct ProjectRecord {
     pub id: String,
     pub record: String,
+}
+
+impl ProjectRecord {
+    /// When the project last changed, in milliseconds since 1970.
+    pub(super) fn changed(&self) -> Option<i64> {
+        parse(&self.id, &self.record).map(|stored| stored.latest())
+    }
 }
 
 /// A value and when it was set, in milliseconds since 1970: of two, the one
@@ -700,18 +708,17 @@ impl Vault {
         projects
     }
 
-    /// The names of the projects changed after `since` (all without one), and
-    /// whether each was also made after it: [`Self::only_here`]'s.
-    pub(super) fn projects_since(&self, since: Option<OffsetDateTime>) -> Vec<(String, bool)> {
-        let since = since.map_or(i64::MIN, |at| {
-            i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
-        });
+    /// The projects, and when each was made and last changed:
+    /// [`Self::only_here`]'s.
+    pub(super) fn project_times(&self) -> Vec<RecordTimes> {
         self.stored_projects()
             .into_iter()
-            .filter(|(_, stored)| stored.is_live() && stored.latest() > since)
-            .map(|(_, stored)| {
-                let new = stored.times().all(|t| t > since);
-                (stored.name.v, new)
+            .filter(|(_, stored)| stored.is_live())
+            .map(|(id, stored)| RecordTimes {
+                id,
+                made: stored.times().min().unwrap_or(i64::MAX),
+                changed: stored.latest(),
+                title: stored.name.v,
             })
             .collect()
     }

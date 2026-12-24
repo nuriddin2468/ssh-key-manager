@@ -3,10 +3,12 @@
 //!
 //! Entries are compared with the snapshots of the last syncs
 //! ([`VaultBase`]): one that some device had alike then is there still, or
-//! its user changed or deleted it there since. Projects and contacts have no
-//! snapshot, so they go by when they last changed.
+//! its user changed or deleted it there since, which nobody here can know.
+//! What a sync showed to be otherwise there ([`LastSync::apart`]) isn't
+//! taken for alike. Projects and contacts have no snapshot, so they go by
+//! when they last changed.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -15,7 +17,8 @@ use super::VaultBase;
 use super::model::{Item, Side, kind_of};
 use super::plan::{ItemKind, Labels};
 use crate::sync::{Hasher, Hashes};
-use crate::vault::Vault;
+use crate::vault::projects::ProjectRecord;
+use crate::vault::{ContactRecord, Vault};
 
 /// What an [`OnlyHere`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -40,7 +43,7 @@ pub struct OnlyHere {
     pub kind: OnlyHereKind,
     /// Its title, an environment as `Shop · backend · prod`.
     pub title: String,
-    /// Another device has it as it was before a change made here.
+    /// Another device has it, but not as it is here.
     pub changed: bool,
 }
 
@@ -48,7 +51,63 @@ pub struct OnlyHere {
 #[derive(Debug, Clone, Copy)]
 pub struct LastSync<'a> {
     pub vault: &'a VaultBase,
+    /// Items of `vault` that weren't alike when the sync ended: whether that
+    /// device had another version (`true`) or none.
+    pub apart: &'a BTreeMap<String, bool>,
+    /// The projects and contacts both had then ([`record_times`]).
+    pub records: Option<&'a BTreeMap<String, i64>>,
+    /// When it was, for projects and contacts where `records` isn't known.
     pub at: Option<OffsetDateTime>,
+}
+
+impl LastSync<'_> {
+    /// Whether that device had the record `id` as it is here, and whether it
+    /// had it at all.
+    fn has(&self, id: &str, times: &RecordTimes) -> (bool, bool) {
+        if let Some(records) = self.records {
+            let had = records.get(id);
+            (had.is_some_and(|at| *at >= times.changed), had.is_some())
+        } else {
+            let at = self.at.map_or(i64::MIN, millis);
+            (at >= times.changed, at >= times.made)
+        }
+    }
+}
+
+/// A project or a contact by its times, in milliseconds since 1970.
+#[derive(Debug)]
+pub(in crate::vault) struct RecordTimes {
+    pub id: String,
+    pub title: String,
+    pub made: i64,
+    pub changed: i64,
+}
+
+pub(in crate::vault) fn millis(at: OffsetDateTime) -> i64 {
+    i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
+}
+
+fn project_id(id: &str) -> String {
+    format!("project:{id}")
+}
+
+fn contact_id(key: &str) -> String {
+    format!("contact:{key}")
+}
+
+/// When each of a device's projects and contacts last changed, for
+/// [`LastSync::records`].
+pub fn record_times(
+    projects: &[ProjectRecord],
+    contacts: &[ContactRecord],
+) -> BTreeMap<String, i64> {
+    let projects = projects
+        .iter()
+        .filter_map(|record| Some((project_id(&record.id), record.changed()?)));
+    let contacts = contacts
+        .iter()
+        .filter_map(|record| Some((contact_id(&record.key), record.changed()?)));
+    projects.chain(contacts).collect()
 }
 
 impl Vault {
@@ -61,7 +120,7 @@ impl Vault {
             .iter()
             .map(|other| {
                 let side = Side::new(&self.db, &other.vault.pairs, true, &HashSet::new());
-                (side.items(hasher), &other.vault.base)
+                (side.items(hasher), &other.vault.base, other.apart)
             })
             .collect();
         let nothing = VaultBase::default();
@@ -72,14 +131,17 @@ impl Vault {
             .filter(|(_, item)| !item.in_bin && item.kind != ItemKind::Folder)
             .filter_map(|(id, item)| {
                 let mut changed = false;
-                for (items, base) in &sides {
+                for (items, base, apart) in &sides {
                     let Some(there) = base.items.get(&id) else {
                         continue;
                     };
-                    if items.get(&id).is_some_and(|here| here.hashes == *there) {
-                        return None;
+                    match apart.get(&id) {
+                        Some(other_version) => changed |= *other_version,
+                        None if items.get(&id).is_some_and(|here| here.hashes == *there) => {
+                            return None;
+                        }
+                        None => changed = true,
                     }
-                    changed = true;
                 }
                 Some(OnlyHere {
                     kind: item.kind.into(),
@@ -109,21 +171,22 @@ impl Vault {
                     }
                 }),
         );
-        let last = others.iter().filter_map(|other| other.at).max();
-        only.extend(
-            self.projects_since(last)
-                .into_iter()
-                .map(|(title, new)| OnlyHere {
-                    kind: OnlyHereKind::Project,
-                    title,
-                    changed: !new,
-                }),
-        );
-        only.extend(self.contacts_since(last).into_iter().map(|title| OnlyHere {
-            kind: OnlyHereKind::Contact,
-            title,
-            changed: false,
-        }));
+        let mut records = |kind, id: String, times: RecordTimes| {
+            let there: Vec<_> = others.iter().map(|other| other.has(&id, &times)).collect();
+            if !there.iter().any(|(alike, _)| *alike) {
+                only.push(OnlyHere {
+                    kind,
+                    title: times.title,
+                    changed: there.iter().any(|(_, had)| *had),
+                });
+            }
+        };
+        for project in self.project_times() {
+            records(OnlyHereKind::Project, project_id(&project.id), project);
+        }
+        for contact in self.contact_times() {
+            records(OnlyHereKind::Contact, contact_id(&contact.id), contact);
+        }
         only.sort_by_cached_key(|item| (item.kind, item.title.to_lowercase(), item.changed));
         only
     }

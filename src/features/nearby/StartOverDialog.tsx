@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
 import { errorMessage, useAppMutation } from '@/api/useAppMutation';
+import type { Elsewhere } from '@/bindings/Elsewhere';
 import type { OnlyHere } from '@/bindings/OnlyHere';
 import { Button } from '@/components/ui/Button';
 import { Callout } from '@/components/ui/Callout';
@@ -23,6 +24,7 @@ import {
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { ExportDialog } from '@/features/passwords/files';
+import { formatDate } from '@/lib/format';
 import { useStartOverPreview } from './queries';
 
 interface StartOverDialogProps {
@@ -97,11 +99,17 @@ function Content({ onClose }: { onClose: () => void }) {
                     : t('nearby.startOver.staysText')}
                 </dd>
               </dl>
-              {kept ? null : preview.data.onlyHere.length ? (
-                <OnlyHereList items={preview.data.onlyHere} onSave={() => setSaving(true)} />
-              ) : (
-                <Callout tone="ok">{t('nearby.startOver.allElsewhere')}</Callout>
-              )}
+              {preview.data.onlyHere.length ? (
+                <OnlyHereList
+                  items={preview.data.onlyHere}
+                  elsewhere={preview.data.elsewhere}
+                  onSave={() => setSaving(true)}
+                />
+              ) : preview.data.elsewhere.length ? (
+                <Callout tone="ok" title={t('nearby.startOver.allElsewhere')}>
+                  <LastSync devices={preview.data.elsewhere} />
+                </Callout>
+              ) : null}
             </>
           )}
         </DialogBody>
@@ -119,7 +127,7 @@ function Content({ onClose }: { onClose: () => void }) {
         </DialogFooter>
       </DialogContent>
       <Dialog open={saving} onOpenChange={setSaving}>
-        {saving ? <ExportDialog onDone={() => setSaving(false)} /> : null}
+        {saving ? <ExportDialog copyOnly onDone={() => setSaving(false)} /> : null}
       </Dialog>
     </>
   );
@@ -127,8 +135,23 @@ function Content({ onClose }: { onClose: () => void }) {
 
 const KINDS = ['login', 'environment', 'shared', 'project', 'contact'] as const;
 
+/** Which devices have the rest, and since when: only the user knows whether they still do. */
+function LastSync({ devices }: { devices: readonly Elsewhere[] }) {
+  const { t, i18n } = useTranslation();
+  const names = devices.map(
+    (device) => `${device.name} (${formatDate(device.synced, i18n.language)})`,
+  );
+  return t('nearby.startOver.lastSync', { devices: names.join(', ') });
+}
+
+interface OnlyHereListProps {
+  items: readonly OnlyHere[];
+  elsewhere: readonly Elsewhere[];
+  onSave: () => void;
+}
+
 /** What of the vault only this computer has: it goes for good without a copy. */
-function OnlyHereList({ items, onSave }: { items: readonly OnlyHere[]; onSave: () => void }) {
+function OnlyHereList({ items, elsewhere, onSave }: OnlyHereListProps) {
   const { t } = useTranslation();
   const id = useId();
   return (
@@ -139,7 +162,7 @@ function OnlyHereList({ items, onSave }: { items: readonly OnlyHere[]; onSave: (
           <span id={`${id}-title`}>{t('nearby.startOver.onlyHere', { count: items.length })}</span>
         }
       >
-        {t('nearby.startOver.onlyHereText')}
+        {elsewhere.length ? <LastSync devices={elsewhere} /> : null}
       </Callout>
       <section
         aria-labelledby={`${id}-title`}
@@ -164,7 +187,7 @@ function OnlyHereList({ items, onSave }: { items: readonly OnlyHere[]; onSave: (
                     </span>
                     {item.changed ? (
                       <span className="shrink-0 text-subtle">
-                        · {t('nearby.startOver.changedHere')}
+                        · {t('nearby.startOver.differs')}
                       </span>
                     ) : null}
                   </li>

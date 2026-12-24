@@ -1112,8 +1112,17 @@ pub fn move_dir(from: &Path, to: &Path) -> Result<()> {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(Error::io(e, to)),
         _ => {}
     }
-    fs::rename(from, to).map_err(|e| Error::io(e, from))?;
+    rename(from, to).map_err(|e| Error::io(e, from))
+}
+
+/// Renames `from` to `to` on the same drive, and flushes that: what is
+/// deleted next doesn't go before it, whatever cuts the power.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
     sync_parent(to);
+    if from.parent() != to.parent() {
+        sync_parent(from);
+    }
     Ok(())
 }
 

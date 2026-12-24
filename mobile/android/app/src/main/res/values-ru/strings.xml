@@ -191,14 +191,14 @@
     <string name="start_over_goes_text">Хранилище, его резервные копии, история синхронизаций и SSH-ключ этого телефона.</string>
     <string name="start_over_key">Телефон создаст новый ключ: добавьте его на серверы заново.</string>
     <string name="start_over_only">Есть только на этом телефоне: %1$d</string>
-    <string name="start_over_only_hint">На другие ваши устройства это отсюда ещё не передано.</string>
-    <string name="start_over_elsewhere">При последней синхронизации всё из хранилища было и на других ваших устройствах.</string>
+    <string name="start_over_last_sync">Последняя синхронизация: %1$s.</string>
+    <string name="start_over_elsewhere">Всё из хранилища было и на других ваших устройствах.</string>
     <string name="start_over_logins">Пароли · %1$d</string>
     <string name="start_over_environments">Окружения · %1$d</string>
     <string name="start_over_shared">Общие значения · %1$d</string>
     <string name="start_over_projects">Проекты · %1$d</string>
     <string name="start_over_contacts">Подключённые компьютеры · %1$d</string>
-    <string name="start_over_changed">%1$s · изменено здесь</string>
+    <string name="start_over_differs">%1$s · на других устройствах иначе</string>
     <string name="start_over_untitled">Без названия</string>
     <string name="start_over_all">Показать все: %1$d</string>
     <string name="start_over_confirm">Удалить хранилище и начать заново</string>

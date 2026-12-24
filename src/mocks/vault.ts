@@ -77,8 +77,8 @@ export function takeRecoveryKey(): void {
   deviceEnabled = false;
 }
 
-/** A recovery key made and not yet confirmed as saved. */
-let recoveryKeyUnsaved = false;
+/** A recovery key made and not yet confirmed as saved (`?recoveryKey=unsaved`). */
+let recoveryKeyUnsaved = PARAMS.get('recoveryKey') === 'unsaved';
 let lastActivity = Date.now();
 let deviceEnabled = PARAMS.has('deviceOn');
 let settings: VaultSettings = {

@@ -183,14 +183,14 @@
     <string name="start_over_goes_text">Ombor, uning zaxira nusxalari, sinxronlash tarixi va shu telefonning SSH kaliti.</string>
     <string name="start_over_key">Telefon yangi kalit yaratadi: uni serverlarga qaytadan qoʻshing.</string>
     <string name="start_over_only">Faqat shu telefonda bor: %1$d</string>
-    <string name="start_over_only_hint">Boshqa qurilmalaringizga bu yerdan hali oʻtmagan.</string>
-    <string name="start_over_elsewhere">Oxirgi sinxronlashda ombordagi hamma narsa boshqa qurilmalaringizda ham bor edi.</string>
+    <string name="start_over_last_sync">Oxirgi sinxronlash: %1$s.</string>
+    <string name="start_over_elsewhere">Ombordagi hamma narsa boshqa qurilmalaringizda ham bor edi.</string>
     <string name="start_over_logins">Parollar · %1$d</string>
     <string name="start_over_environments">Muhitlar · %1$d</string>
     <string name="start_over_shared">Umumiy qiymatlar · %1$d</string>
     <string name="start_over_projects">Loyihalar · %1$d</string>
     <string name="start_over_contacts">Ulangan kompyuterlar · %1$d</string>
-    <string name="start_over_changed">%1$s · shu yerda oʻzgargan</string>
+    <string name="start_over_differs">%1$s · boshqa qurilmalarda boshqacha</string>
     <string name="start_over_untitled">Nomsiz</string>
     <string name="start_over_all">Hammasini koʻrsatish: %1$d</string>
     <string name="start_over_confirm">Omborni oʻchirish va qaytadan boshlash</string>

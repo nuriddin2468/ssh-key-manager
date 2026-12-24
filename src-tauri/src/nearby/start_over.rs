@@ -15,8 +15,10 @@
 //!    settings stop naming the one in the user's folder. Before that step
 //!    nothing is lost. After it the app restarts.
 //! 2. As the app starts, before anything reads those files ([`finish`]): the
-//!    rest is deleted. What can't be is tried again at every start, until this
-//!    computer has a vault again: from then on nothing here touches a file.
+//!    rest moves to [`GOING_FOLDER`], and that is deleted. What can't be is
+//!    tried again at every start. Once this computer has a vault again, only
+//!    that folder and the old vault's backups are: every other name may be
+//!    the new vault's.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,7 +28,7 @@ use std::sync::atomic::Ordering;
 use serde::{Deserialize, Serialize};
 use sshkm_core::config::SshConfig;
 use sshkm_core::fsutil;
-use sshkm_core::p2p::conversation::start_over;
+use sshkm_core::p2p::conversation::start_over::{self, Elsewhere};
 use sshkm_core::vault::sync::{OnlyHere, OnlyHereKind};
 use sshkm_core::vault::{self, VaultPaths};
 use tauri::Emitter;
@@ -35,7 +37,7 @@ use time::OffsetDateTime;
 use super::chat::prompt::Prompt;
 use super::{Busy, KEY_ACCOUNT, KEY_SERVICE, Nearby, SETTINGS_FILE, Settings, store_error};
 use crate::confirm::{self, Localized};
-use crate::device_unlock;
+use crate::device_unlock::{self, DeviceLink};
 use crate::error::{AppError, AppResult};
 use crate::vault::{LOCKED_EVENT, LockReason, VaultRuntime};
 
@@ -44,6 +46,9 @@ const NOTE_FILE: &str = "start-over.json";
 /// The vault's file once it is to go. Nothing else has this name, so a vault
 /// made since is never taken for the old one.
 const GOING_FILE: &str = "vault.kdbx.deleting";
+/// What is to go, out of the way of a vault this computer may get next.
+/// Deleted at every start, whatever else is there.
+const GOING_FOLDER: &str = "start-over.deleting";
 /// The app's own files that say something of the vault that goes. The copy of
 /// the projects, whose recovery key isn't saved yet, and what the `.env`
 /// files held when they last agreed with it.
@@ -61,6 +66,8 @@ pub struct StartOverPreview {
     /// What of the vault none of the user's other devices has as it is here.
     /// Empty for a vault that stays.
     pub only_here: Vec<OnlyHere>,
+    /// The devices that have the rest, by the last syncs with them.
+    pub elsewhere: Vec<Elsewhere>,
     /// The vault's file, when it is in a folder the user chose: it stays.
     pub kept: Option<PathBuf>,
 }
@@ -92,6 +99,9 @@ pub struct StartedOver {
 #[serde(rename_all = "camelCase", default)]
 #[allow(clippy::struct_excessive_bools, reason = "independent facts")]
 struct Note {
+    /// The vault went, and [`finish`] has begun with the rest: a vault in the
+    /// app's folder is another one since.
+    begun: bool,
     /// Everything that was to go is gone.
     done: bool,
     /// The user has read what it did.
@@ -108,6 +118,8 @@ struct Note {
     changed_hosts: Vec<String>,
     other_devices: bool,
     left: Vec<PathBuf>,
+    /// Device unlock's links whose key is still in the credential store.
+    unlock: Vec<DeviceLink>,
 }
 
 impl Note {
@@ -123,6 +135,21 @@ impl Note {
             .map_err(|error| AppError::new(sshkm_core::ErrorCode::Io, error.to_string()))?;
         fsutil::atomic_write(&data_dir.join(NOTE_FILE), &json, 0o600)?;
         Ok(())
+    }
+
+    fn save_or_warn(&self, data_dir: &Path) {
+        if let Err(error) = self.save(data_dir) {
+            log::warn!("start over: its note isn't written: {error}");
+        }
+    }
+
+    /// Whether it was cut short before the vault went: the one the app has is
+    /// the one it had, `used` being what its settings name now.
+    fn never_went(&self, used: Option<&Path>, data_dir: &Path) -> bool {
+        !self.begun
+            && self.used.as_deref() == used
+            && !is_there(&data_dir.join(GOING_FILE))
+            && (used.is_some() || self.renamed.as_deref().is_none_or(|aside| !is_there(aside)))
     }
 
     fn remove(data_dir: &Path) {
@@ -172,9 +199,9 @@ fn aside_in(folder: &Path, today: time::Date) -> VaultPaths {
 /// ([`put_back`]).
 fn set_aside(from: &VaultPaths, to: &VaultPaths) -> std::io::Result<()> {
     if is_there(&from.keys) {
-        std::fs::rename(&from.keys, &to.keys)?;
+        fsutil::rename(&from.keys, &to.keys)?;
     }
-    std::fs::rename(&from.database, &to.database)
+    fsutil::rename(&from.database, &to.database)
 }
 
 /// Undoes [`set_aside`], as far as it came: never over another file.
@@ -182,16 +209,37 @@ fn put_back(from: &VaultPaths, to: &VaultPaths) {
     for (was, is) in [(&from.keys, &to.keys), (&from.database, &to.database)] {
         if is_there(is)
             && !is_there(was)
-            && let Err(error) = std::fs::rename(is, was)
+            && let Err(error) = fsutil::rename(is, was)
         {
             log::warn!("start over: {} stays: {error}", is.display());
         }
     }
 }
 
+/// Whether `database` is the app's own file `default` under another name:
+/// other letters' case, a drive's or folder's second name. Not through a link
+/// to the file itself, which is the user's.
+fn is_own(database: &Path, default: &Path) -> bool {
+    database == default
+        || (!database.is_symlink()
+            && !default.is_symlink()
+            && real_path(database) == real_path(default))
+}
+
+/// Where the vault at `database` is, when that is the user's choice and it
+/// stays: in a folder of theirs, or one the app's folder only links to.
+fn stays_at(database: &Path, default: &Path) -> Option<PathBuf> {
+    if is_own(database, default) {
+        default.is_symlink().then(|| real_path(default))
+    } else {
+        Some(database.to_path_buf())
+    }
+}
+
 /// Takes the vault away from the app in one step, with `note` written
-/// before: after an error the vault is as it was, and no note is left. The
-/// app then starts without a vault, and [`finish`] does the rest.
+/// before: after an error the vault is as it was, and so is the note of an
+/// earlier start over. The app then starts without a vault, and [`finish`]
+/// does the rest.
 ///
 /// - A vault in the app's folder gets a name nothing else uses.
 /// - One the settings name stays where it is; they stop naming it. Another in
@@ -201,16 +249,31 @@ fn put_back(from: &VaultPaths, to: &VaultPaths) {
 ///   user's choice too: the link and the key slots by it get such a name.
 fn take_vault(runtime: &VaultRuntime, data_dir: &Path, note: &mut Note) -> AppResult<()> {
     let default = runtime.default_paths();
+    if let Some(used) = runtime.settings().database
+        && is_own(&used, &default.database)
+    {
+        runtime.set_database(&default.database)?;
+    }
     note.used = runtime.settings().database;
     let linked = note.used.is_none() && default.database.is_symlink();
     let aside = ((note.used.is_some() || linked) && is_there(&default.database))
         .then(|| aside_in(data_dir, OffsetDateTime::now_utc().date()));
     note.renamed = aside.as_ref().map(|paths| paths.database.clone());
-    note.kept = if linked {
+    // The settings may name a link to the file in the app's folder, too: then
+    // the vault is where that file goes.
+    let moves = note.used.as_ref().is_none_or(|used| {
+        !default.database.is_symlink() && real_path(used) == real_path(&default.database)
+    });
+    note.kept = if moves && aside.is_some() {
         note.renamed.clone()
     } else {
         note.used.clone()
     };
+    let earlier = Note::load(data_dir);
+    if let Some(earlier) = &earlier {
+        note.left.clone_from(&earlier.left);
+        note.unlock.clone_from(&earlier.unlock);
+    }
     let taken = note.save(data_dir).and_then(|()| {
         if let Some(aside) = &aside {
             set_aside(&default, aside)?;
@@ -218,7 +281,7 @@ fn take_vault(runtime: &VaultRuntime, data_dir: &Path, note: &mut Note) -> AppRe
         if note.used.is_some() {
             runtime.set_database(&default.database)?;
         } else if !linked {
-            std::fs::rename(&default.database, data_dir.join(GOING_FILE))?;
+            fsutil::rename(&default.database, &data_dir.join(GOING_FILE))?;
         }
         Ok(())
     });
@@ -226,7 +289,10 @@ fn take_vault(runtime: &VaultRuntime, data_dir: &Path, note: &mut Note) -> AppRe
         if let Some(aside) = &aside {
             put_back(&default, aside);
         }
-        Note::remove(data_dir);
+        match earlier {
+            Some(earlier) => earlier.save_or_warn(data_dir),
+            None => Note::remove(data_dir),
+        }
     }
     taken
 }
@@ -234,70 +300,158 @@ fn take_vault(runtime: &VaultRuntime, data_dir: &Path, note: &mut Note) -> AppRe
 /// What starting over has left to do here, as the app starts: before
 /// anything reads the files it deletes. Returns whether it ended now.
 ///
-/// It deletes only while this computer has no vault: with one, either the
-/// vault never went, and is left as it is, or the user has got another.
+/// With a vault here, either the old one never went, and everything is left
+/// as it is, or the user has got another: then only what can't be that one's
+/// goes.
 pub fn finish(data_dir: &Path, backup_dir: &Path) -> bool {
+    finish_with(data_dir, backup_dir, &|link| {
+        device_unlock::delete_old_key(data_dir, link)
+    })
+}
+
+/// [`finish`], with what deletes a device unlock's key.
+fn finish_with(data_dir: &Path, backup_dir: &Path, delete_key: &DeleteKey<'_>) -> bool {
     let default = VaultPaths::new(data_dir.join(crate::vault::DATABASE_FILE));
     let going = data_dir.join(GOING_FILE);
-    let Some(mut note) = Note::load(data_dir) else {
+    let folder = data_dir.join(GOING_FOLDER);
+    let emptied = remove_folder(&folder)
+        .inspect_err(|error| log::warn!("start over: {} stays: {error}", folder.display()))
+        .is_ok();
+    let note = Note::load(data_dir);
+    let used = match crate::vault::database_in_settings(data_dir) {
+        Ok(used) => used,
+        Err(error) => {
+            // They may name a vault the user has got since.
+            log::warn!("start over: the vault's settings can't be read: {error}");
+            if let Some(mut note) = note.filter(|note| !note.done) {
+                note.left = vec![data_dir.join(crate::vault::SETTINGS_FILE)];
+                note.save_or_warn(data_dir);
+            }
+            return false;
+        }
+    };
+    let Some(mut note) = note else {
         // Never without a note, unless that was lost: the vault is as good as
         // it was.
-        if is_there(&going) && !is_there(&default.database) {
-            let _ = std::fs::rename(&going, &default.database);
+        if used.is_none() && is_there(&going) && !is_there(&default.database) {
+            let _ = fsutil::rename(&going, &default.database);
         }
         return false;
     };
-    let used = crate::vault::database_in_settings(data_dir);
     if used.is_some() || is_there(&default.database) {
-        if !note.done
-            && used == note.used
-            && let Some(aside) = &note.renamed
-        {
-            put_back(&default, &VaultPaths::new(aside));
+        if note.never_went(used.as_deref(), data_dir) {
+            if let Some(aside) = &note.renamed {
+                put_back(&default, &VaultPaths::new(aside));
+            }
+            // What an earlier one left is still to go.
+            note = Note {
+                read: true,
+                left: note.left,
+                unlock: note.unlock,
+                ..Note::default()
+            };
         }
-        if let Err(error) = remove_file(&going) {
-            log::warn!("start over: the old vault's file stays: {error}");
+        // Backups have names of their own, dated: the ones noted are the old
+        // vault's.
+        if !note.left.contains(&going) {
+            note.left.push(going.clone());
         }
-        Note::remove(data_dir);
+        note.left.retain(|path| {
+            (*path == going || path.parent() == Some(backup_dir)) && remove_file(path).is_err()
+        });
+        note.unlock.retain(|link| delete_key(link).is_err());
+        note.done = note.left.is_empty() && note.unlock.is_empty();
+        if note.done && emptied && !note.old_key {
+            Note::remove(data_dir);
+        } else {
+            note.begun = true;
+            note.save_or_warn(data_dir);
+        }
         return false;
     }
     if note.done {
         return false;
     }
+    note.begun = true;
+    if let Some(link) = device_unlock::load_link(data_dir)
+        && !note.unlock.contains(&link)
+    {
+        note.unlock.push(link);
+    }
+    note.save_or_warn(data_dir);
     note.left = clean(data_dir, backup_dir, note.kept.as_deref());
+    note.unlock.retain(|link| {
+        delete_key(link)
+            .inspect_err(|error| log::warn!("start over: device unlock's key stays: {error}"))
+            .is_err()
+    });
     for path in &note.left {
         log::warn!("start over: {} can't be deleted", path.display());
     }
-    note.done = note.left.is_empty();
-    if let Err(error) = note.save(data_dir) {
-        log::warn!("start over: its note isn't written: {error}");
-    }
+    note.done = note.left.is_empty() && note.unlock.is_empty();
+    note.save_or_warn(data_dir);
     log::info!("start over: done, {} files left", note.left.len());
     true
 }
 
+/// Deletes the key of a device unlock that is no more.
+type DeleteKey<'a> = dyn Fn(&DeviceLink) -> AppResult<()> + 'a;
+
+/// Deletes a folder with what is in it; one that isn't there is fine.
+fn remove_folder(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Moves `path` into `folder`, under a name not taken there yet.
+fn move_into(folder: &Path, path: &Path) -> std::io::Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    std::fs::create_dir_all(folder)?;
+    let to = (0..u32::MAX)
+        .map(|n| folder.join(format!("{n}-{name}")))
+        .find(|to| !is_there(to))
+        .unwrap_or_else(|| folder.join(&*name));
+    fsutil::rename(path, &to)
+}
+
 /// Deletes what is the vault's in the app's folder; returns what couldn't be.
 /// `kept`, the vault that stays, is never among it, wherever it is.
+///
+/// First all of it moves to [`GOING_FOLDER`], the vault's file before the
+/// rest: however long the deleting takes, and whenever it is cut short, no
+/// name a new vault would use is still taken.
 fn clean(data_dir: &Path, backup_dir: &Path, kept: Option<&Path>) -> Vec<PathBuf> {
     let default = VaultPaths::new(data_dir.join(crate::vault::DATABASE_FILE));
+    let folder = data_dir.join(GOING_FOLDER);
     let kept = kept.map(VaultPaths::new);
-    let mut left = Vec::new();
-    if let Some(link) = device_unlock::load_link(data_dir)
-        && device_unlock::disable(data_dir, &link).is_err()
-    {
-        left.push(data_dir.join(device_unlock::LINK_FILE));
-    }
-    let files = [data_dir.join(GOING_FILE), default.keys.clone()]
+    let holds_kept = |path: &Path| {
+        kept.as_ref()
+            .is_some_and(|kept| real_path(&kept.database).starts_with(real_path(path)))
+    };
+    let files = [GOING_FILE]
         .into_iter()
-        .chain(VAULTS_FILES.map(|name| data_dir.join(name)));
-    left.extend(files.filter(|path| remove_file(path).is_err()));
-    for folder in VAULTS_FOLDERS.map(|name| data_dir.join(name)) {
-        let holds_kept = kept
-            .as_ref()
-            .is_some_and(|kept| real_path(&kept.database).starts_with(real_path(&folder)));
-        if is_there(&folder) && (holds_kept || std::fs::remove_dir_all(&folder).is_err()) {
-            left.push(folder);
-        }
+        .map(|name| data_dir.join(name))
+        .chain([default.keys.clone()])
+        .chain(
+            VAULTS_FILES
+                .into_iter()
+                .chain([device_unlock::LINK_FILE])
+                .chain(VAULTS_FOLDERS)
+                .map(|name| data_dir.join(name)),
+        );
+    let mut left: Vec<PathBuf> = files
+        .filter(|path| is_there(path))
+        .filter(|path| {
+            holds_kept(path)
+                || (move_into(&folder, path).is_err()
+                    && remove_file(path).is_err()
+                    && remove_folder(path).is_err())
+        })
+        .collect();
+    if remove_folder(&folder).is_err() {
+        left.push(folder);
     }
     left.extend(vault::remove_backups(
         std::slice::from_ref(&default),
@@ -359,19 +513,14 @@ impl Nearby {
         let me = self.identity()?;
         let default = state.vault.default_paths();
         state.vault.with_quietly(self.app()?, |vault| {
-            let paths = vault.paths();
-            let kept = if paths.database == default.database {
-                let linked = default.database.is_symlink();
-                linked.then(|| real_path(&default.database))
-            } else {
-                Some(paths.database.clone())
+            let kept = stays_at(&vault.paths().database, &default.database);
+            let ahead = match kept {
+                Some(_) => start_over::Ahead::default(),
+                None => start_over::ahead(&self.data_dir, vault, &me),
             };
             Ok(StartOverPreview {
-                only_here: if kept.is_some() {
-                    Vec::new()
-                } else {
-                    start_over::only_here(&self.data_dir, vault, &me)
-                },
+                only_here: ahead.only_here,
+                elsewhere: ahead.elsewhere,
                 kept,
             })
         })
@@ -384,6 +533,9 @@ impl Nearby {
         let state = self.state()?;
         let app = self.app()?;
         let preview = self.start_over_preview()?;
+        // Read before the user is asked: once they say yes, nothing they
+        // could mend stands in the way.
+        let config = SshConfig::load(&state.paths.config)?;
         let prompt = start_over_prompt(&preview);
         confirm::require(app, &prompt.title, &prompt.body, &prompt.approve)?;
 
@@ -393,7 +545,6 @@ impl Nearby {
         let mine = me.public().to_string();
         let other_devices = devices.iter().any(|device| device.key != mine);
         let changed_hosts = if other_devices {
-            let config = SshConfig::load(&state.paths.config)?;
             start_over::changed_hosts(&self.data_dir, &devices, &me, &config)
         } else {
             Vec::new()
@@ -454,7 +605,9 @@ impl Nearby {
         Some(StartedOver {
             just_now: self.just_started_over.swap(false, Ordering::SeqCst),
             changed_hosts: note.changed_hosts,
-            set_aside: note.renamed.filter(|_| note.used.is_some()),
+            set_aside: note
+                .renamed
+                .filter(|renamed| Some(renamed) != note.kept.as_ref()),
             kept: note.kept,
             other_devices: note.other_devices,
             left: note.left,
@@ -994,12 +1147,18 @@ mod tests {
         }
     }
 
+    /// The device key has its new one, as once the app needed it.
+    fn new_key(computer: &Computer) {
+        key_is_new(&computer.data());
+    }
+
     #[test]
     fn a_vault_made_since_is_never_touched() {
         let computer = Computer::new();
         computer.vault_at(&computer.default());
         computer.app_files();
         computer.take().unwrap();
+        new_key(&computer);
         // The rest never went, and the user has a vault again.
         std::fs::remove_file(computer.default().keys).unwrap();
         computer.vault_at(&computer.default());
@@ -1020,6 +1179,7 @@ mod tests {
         computer.vault_at(&computer.default());
         computer.take().unwrap();
         computer.finish();
+        new_key(&computer);
         let chosen = VaultPaths::new(computer.dir.path().join("Dropbox/work.kdbx"));
         computer.vault_at(&chosen);
         computer.runtime().set_database(&chosen.database).unwrap();
@@ -1037,6 +1197,160 @@ mod tests {
         computer.take().unwrap();
         std::fs::remove_file(computer.at(NOTE_FILE)).unwrap();
         assert!(!computer.finish());
+        Computer::opens(&computer.default());
+
+        // Not while the settings name another, nor when they can't be read.
+        computer.take().unwrap();
+        std::fs::remove_file(computer.at(NOTE_FILE)).unwrap();
+        for settings in ["{\"database\":\"/Dropbox/work.kdbx\"}", "{ cut sho"] {
+            write(&computer.at(crate::vault::SETTINGS_FILE), settings);
+            assert!(!computer.finish());
+            assert!(is_there(&computer.at(GOING_FILE)));
+            assert!(!is_there(&computer.default().database));
+        }
+    }
+
+    #[test]
+    fn settings_that_cannot_be_read_stop_it_until_they_can() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        computer.take().unwrap();
+        // They may name a vault the user has got since.
+        let settings = computer.at(crate::vault::SETTINGS_FILE);
+        write(&settings, "{ cut sho");
+        let before = tree(&computer.data());
+        assert!(!computer.finish());
+        let mut after = tree(&computer.data());
+        let note = computer.note().unwrap();
+        assert_eq!(note.left, std::slice::from_ref(&settings));
+        after.insert(
+            computer.at(NOTE_FILE),
+            before[&computer.at(NOTE_FILE)].clone(),
+        );
+        assert_eq!(after, before);
+        std::fs::remove_file(settings).unwrap();
+        assert!(computer.finish());
+        computer.assert_started_over();
+    }
+
+    #[test]
+    fn the_apps_own_vault_under_another_name_goes() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        // The same folder by a longer way.
+        let other = computer.at("backups/../vault.kdbx");
+        assert_eq!(stays_at(&other, &computer.default().database), None);
+        computer.runtime().set_database(&other).unwrap();
+        computer.app_files();
+        let note = computer.take().unwrap();
+        assert_eq!((note.kept, note.renamed), (None, None));
+        assert!(computer.finish());
+        std::fs::remove_file(computer.at(crate::vault::SETTINGS_FILE)).unwrap();
+        computer.assert_started_over();
+        assert_eq!(computer.vault_backups(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_vault_the_settings_and_the_apps_folder_both_lead_to_stays() {
+        let computer = Computer::new();
+        let real = VaultPaths::new(computer.dir.path().join("Dropbox/work.kdbx"));
+        computer.vault_at(&real);
+        std::os::unix::fs::symlink(&real.database, computer.default().database).unwrap();
+        computer.runtime().set_database(&real.database).unwrap();
+        computer.app_files();
+        let before = tree(real.database.parent().unwrap());
+        let kept = computer.take().unwrap().kept;
+        assert_eq!(kept.as_ref(), Some(&real.database));
+        assert!(computer.finish());
+        assert!(!is_there(&computer.default().database));
+        assert_eq!(tree(real.database.parent().unwrap()), before);
+        Computer::opens(&real);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_vault_the_users_folder_links_to_stays() {
+        let computer = Computer::new();
+        let default = computer.default();
+        computer.vault_at(&default);
+        let link = computer.dir.path().join("mine/work.kdbx");
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&default.database, &link).unwrap();
+        assert_eq!(stays_at(&link, &default.database), Some(link.clone()));
+        computer.runtime().set_database(&link).unwrap();
+        computer.app_files();
+        // The user is told where the file itself is, not the link to it.
+        let kept = computer.take().unwrap().kept.unwrap();
+        assert!(computer.finish());
+        assert!(!is_there(&default.database));
+        Computer::opens(&VaultPaths::new(kept));
+    }
+
+    #[test]
+    fn a_device_unlock_key_that_stays_is_tried_again() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        let link: DeviceLink =
+            serde_json::from_value(serde_json::json!({ "vaultId": "v", "slotId": "s" })).unwrap();
+        device_unlock::save_link(&computer.data(), Some(&link)).unwrap();
+        computer.take().unwrap();
+        new_key(&computer);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let finish = |goes: bool| {
+            finish_with(&computer.data(), &computer.backups(), &|link| {
+                asked.borrow_mut().push(link.clone());
+                goes.then_some(())
+                    .ok_or_else(|| AppError::not_found("no credential store"))
+            })
+        };
+        assert!(finish(false));
+        // The link is gone all the same, and nothing is there for the user
+        // to delete.
+        assert_eq!(device_unlock::load_link(&computer.data()), None);
+        let note = computer.note().unwrap();
+        assert_eq!((note.done, note.left.len()), (false, 0));
+        assert_eq!(note.unlock, std::slice::from_ref(&link));
+        // Also once there is a vault again.
+        computer.vault_at(&computer.default());
+        assert!(!finish(false));
+        assert_eq!(computer.note().unwrap().unlock, std::slice::from_ref(&link));
+        assert!(!finish(true));
+        assert_eq!(computer.note(), None);
+        assert_eq!(*asked.borrow(), [link.clone(), link.clone(), link.clone()]);
+
+        // Another start over that never came to take the vault doesn't
+        // forget it.
+        Note {
+            old_key: true,
+            unlock: vec![link.clone()],
+            ..Note::default()
+        }
+        .save(&computer.data())
+        .unwrap();
+        assert!(!finish(false));
+        assert!(!has_old_key(&computer.data()));
+        assert_eq!(computer.note().unwrap().unlock, [link]);
+        assert!(!finish(true));
+        assert_eq!(computer.note(), None);
+        Computer::opens(&computer.default());
+    }
+
+    #[test]
+    fn the_old_device_key_is_known_for_one_with_a_vault_since() {
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.take().unwrap();
+        assert!(computer.finish());
+        // The credential store refused: the note says so until it doesn't.
+        computer.vault_at(&computer.default());
+        assert!(!computer.finish());
+        assert!(has_old_key(&computer.data()));
+        new_key(&computer);
+        assert!(!computer.finish());
+        assert_eq!(computer.note(), None);
         Computer::opens(&computer.default());
     }
 
@@ -1058,6 +1372,71 @@ mod tests {
         mode(0o700);
         assert_eq!(note.left, [computer.at("chats")]);
         assert!(!note.done);
+        assert!(computer.finish());
+        computer.assert_started_over();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_was_left_goes_though_there_is_a_vault_again() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        // A folder that can't be emptied, and backups that can't go.
+        write(&computer.at("sync/history/1.kdbx"), "old");
+        mode(&computer.at("sync/history"), 0o500);
+        computer.take().unwrap();
+        new_key(&computer);
+        mode(&computer.backups(), 0o500);
+        assert!(computer.finish());
+        mode(&computer.backups(), 0o700);
+        let folder = computer.at(GOING_FOLDER);
+        let left = computer.note().unwrap().left;
+        assert_eq!(left[0], folder);
+        assert_eq!(left.len(), 1 + computer.vault_backups());
+        assert!(!computer.at("sync").exists());
+
+        // The user gets a vault, which makes files under the same names.
+        computer.vault_at(&computer.default());
+        write(&computer.at("sync/ab.json"), "new");
+        let new_backups = tree(&computer.backups()).len() - left.len() + 1;
+        assert!(!computer.finish());
+        // What can go goes, and the rest is remembered.
+        assert_eq!(tree(&computer.backups()).len(), new_backups);
+        assert!(folder.exists() && computer.note().is_some());
+        let held = std::fs::read_dir(&folder).unwrap().next().unwrap();
+        mode(&held.unwrap().path().join("history"), 0o700);
+        assert!(!computer.finish());
+        assert!(!folder.exists());
+        assert_eq!(computer.note(), None);
+        assert_eq!(
+            std::fs::read_to_string(computer.at("sync/ab.json")).unwrap(),
+            "new"
+        );
+        computer.assert_rest_stays();
+        Computer::opens(&computer.default());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_backups_folder_that_cannot_be_read_is_told() {
+        use std::os::unix::fs::PermissionsExt;
+        let computer = Computer::new();
+        computer.vault_at(&computer.default());
+        computer.app_files();
+        computer.take().unwrap();
+        let mode = |mode| {
+            let mode = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(computer.backups(), mode).unwrap();
+        };
+        mode(0o000);
+        assert!(computer.finish());
+        mode(0o700);
+        assert_eq!(computer.note().unwrap().left, [computer.backups()]);
         assert!(computer.finish());
         computer.assert_started_over();
     }
@@ -1101,6 +1480,7 @@ mod tests {
                 only(OnlyHereKind::Login, "Bank"),
                 only(OnlyHereKind::Environment, "prod"),
             ],
+            elsewhere: Vec::new(),
             kept: None,
         });
         assert!(
@@ -1123,11 +1503,13 @@ mod tests {
 
         let nothing = start_over_prompt(&StartOverPreview {
             only_here: Vec::new(),
+            elsewhere: Vec::new(),
             kept: None,
         });
         assert!(!nothing.body.en.contains("Only on"));
         let kept = start_over_prompt(&StartOverPreview {
             only_here: Vec::new(),
+            elsewhere: Vec::new(),
             kept: Some("/Dropbox/\u{202e}work.kdbx".into()),
         });
         assert!(kept.body.en.contains("/Dropbox/<U+202E>work.kdbx"));

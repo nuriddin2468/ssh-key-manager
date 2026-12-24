@@ -10,6 +10,6 @@ export type OnlyHere = { kind: OnlyHereKind,
  */
 title: string, 
 /**
- * Another device has it as it was before a change made here.
+ * Another device has it, but not as it is here.
  */
 changed: boolean, };

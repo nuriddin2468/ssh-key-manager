@@ -87,6 +87,7 @@ class AppGraph(private val app: Application) {
             device = deviceFolder(app),
             hosts = hostsFolder(app),
             forgetKeys = StartOver::forgetKeystore,
+            forgetSshKey = StartOver::forgetSshKey,
             forgetSettings = {
                 prefs.forgetVault()
                 typedUsers.forgetAll()
@@ -138,7 +139,7 @@ class AppGraph(private val app: Application) {
         )
 
     /** The phone's own SSH key, in Keystore. */
-    val phoneKeys: PhoneKeys = KeystorePhoneKeys(app)
+    val phoneKeys: PhoneKeys = KeystorePhoneKeys(app, startOver.oldSshKey)
 
     /**
      * The open terminal sessions: they outlive screens and the vault's lock,

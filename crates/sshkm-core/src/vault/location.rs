@@ -95,7 +95,8 @@ pub fn remove_files(paths: &VaultPaths) -> Result<()> {
 /// and the backups named as `vaults`' files whatever is in them. Every other
 /// backup stays: those of `~/.ssh/config`, `known_hosts` and the system hosts
 /// file above all, and `kept`, a vault the user has there and that isn't to
-/// go. Returns the ones that couldn't be deleted.
+/// go. Returns the ones that couldn't be deleted; the folder itself, if what
+/// is in it can't be told.
 pub fn remove_backups(
     vaults: &[VaultPaths],
     kept: Option<&VaultPaths>,
@@ -123,8 +124,10 @@ pub fn remove_backups(
                 }))
         })
         .collect();
-    let Ok(entries) = fs::read_dir(backup_dir) else {
-        return Vec::new();
+    let entries = match fs::read_dir(backup_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
+        Err(_) => return vec![backup_dir.to_path_buf()],
     };
     entries
         .filter_map(io::Result::ok)

@@ -14,8 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.sshkeymanager.android.R
-import dev.sshkeymanager.android.core.OnlyHere
+import dev.sshkeymanager.android.core.Elsewhere
 import dev.sshkeymanager.android.core.OnlyHereKind
+import dev.sshkeymanager.android.core.StartOverAhead
 import dev.sshkeymanager.android.ui.components.ConfirmFields
 import dev.sshkeymanager.android.ui.components.Heading
 import dev.sshkeymanager.android.ui.components.ListSubheading
@@ -41,10 +42,11 @@ internal fun StartOverScreen(start: StartOverState, confirm: UserConfirm, answer
             Line(stringResource(R.string.start_over_goes_text))
             Line(stringResource(R.string.start_over_key))
         }
-        if (start.onlyHere.isEmpty()) {
-            Line(stringResource(R.string.start_over_elsewhere))
-        } else {
-            OnlyHereList(start.onlyHere)
+        val ahead = start.ahead
+        when {
+            ahead.onlyHere.isNotEmpty() -> OnlyHereList(ahead)
+            ahead.elsewhere.isNotEmpty() ->
+                Section(stringResource(R.string.start_over_elsewhere)) { LastSync(ahead.elsewhere) }
         }
         val confirmed = stringResource(R.string.start_over_confirm)
         Section(confirmed) {
@@ -60,19 +62,25 @@ internal fun StartOverScreen(start: StartOverState, confirm: UserConfirm, answer
     }
 }
 
+/** Which devices have the rest, and since when: only the user knows whether they still do. */
+@Composable
+private fun LastSync(devices: List<Elsewhere>) =
+    Muted(stringResource(R.string.start_over_last_sync, devices.map { "${it.name} (${dayOf(it.synced)})" }.joinToString()))
+
 /** What goes for good, by kind; the first of a long list until the user asks for the rest. */
 @Composable
-private fun OnlyHereList(items: List<OnlyHere>) {
+private fun OnlyHereList(ahead: StartOverAhead) {
+    val items = ahead.onlyHere
     var all by rememberSaveable { mutableStateOf(items.size <= FIRST) }
     Section(stringResource(R.string.start_over_only, items.size)) {
-        Muted(stringResource(R.string.start_over_only_hint))
+        if (ahead.elsewhere.isNotEmpty()) LastSync(ahead.elsewhere)
         val shown = if (all) items else items.take(FIRST)
         shown.groupBy { it.kind }.forEach { (kind, ofKind) ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ListSubheading(stringResource(kind.label, items.count { it.kind == kind }))
                 ofKind.forEach { item ->
                     val title = item.title.ifEmpty { stringResource(R.string.start_over_untitled) }
-                    Line(if (item.changed) stringResource(R.string.start_over_changed, title) else title)
+                    Line(if (item.changed) stringResource(R.string.start_over_differs, title) else title)
                 }
             }
         }

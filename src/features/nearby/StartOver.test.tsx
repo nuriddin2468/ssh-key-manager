@@ -18,7 +18,9 @@ const api = vi.hoisted(() => ({
   nearbyStartedOverRead: vi.fn(),
 }));
 vi.mock('@/api/commands', () => ({ api }));
-vi.mock('@/features/passwords/files', () => ({ ExportDialog: () => <p>The export</p> }));
+vi.mock('@/features/passwords/files', () => ({
+  ExportDialog: ({ copyOnly }: { copyOnly?: boolean }) => <p>The {copyOnly ? 'copy' : 'export'}</p>,
+}));
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('sonner', async (original) => ({ ...(await original<object>()), toast }));
 
@@ -27,6 +29,10 @@ const PREVIEW: StartOverPreview = {
     { kind: 'login', title: 'Bank', changed: false },
     { kind: 'login', title: 'Mail', changed: true },
     { kind: 'environment', title: 'Shop · prod', changed: false },
+  ],
+  elsewhere: [
+    { name: 'Phone', synced: '2026-12-20T12:00:00Z' },
+    { name: 'Desk', synced: '2026-12-03T12:00:00Z' },
   ],
   kept: null,
 };
@@ -81,17 +87,40 @@ describe('starting over', () => {
     expect(list.getByRole('heading', { name: 'Environments · 1' })).toBeInTheDocument();
     expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Bank',
-      'Mail· changed here',
+      'Mail· differs elsewhere',
       'Shop · prod',
     ]);
+    // What that rests on, the last sync first.
+    expect(
+      screen.getByText('Last synced with: Phone (Dec 20, 2026), Desk (Dec 3, 2026).'),
+    ).toBeInTheDocument();
     // A copy first: nothing is deleted by it.
     await user.click(screen.getByRole('button', { name: 'Save a copy…' }));
-    expect(await screen.findByText('The export')).toBeInTheDocument();
+    expect(await screen.findByText('The copy')).toBeInTheDocument();
     expect(api.nearbyStartOver).not.toHaveBeenCalled();
   });
 
+  it('names the devices that had everything', async () => {
+    api.nearbyStartOverPreview.mockResolvedValue({ ...PREVIEW, onlyHere: [] });
+    open();
+    expect(await screen.findByText(/other devices had everything/)).toBeInTheDocument();
+    expect(screen.getByText(/Phone \(Dec 20, 2026\), Desk/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save a copy…' })).not.toBeInTheDocument();
+  });
+
+  it('claims nothing of other devices when none synced', async () => {
+    api.nearbyStartOverPreview.mockResolvedValue({ ...PREVIEW, elsewhere: [] });
+    open();
+    expect(await screen.findByText('Only on this computer: 3')).toBeInTheDocument();
+    expect(screen.queryByText(/Last synced/)).not.toBeInTheDocument();
+  });
+
   it('says where a vault stays, and counts nothing then', async () => {
-    api.nearbyStartOverPreview.mockResolvedValue({ onlyHere: [], kept: '/Dropbox/work.kdbx' });
+    api.nearbyStartOverPreview.mockResolvedValue({
+      onlyHere: [],
+      elsewhere: [],
+      kept: '/Dropbox/work.kdbx',
+    });
     open();
     expect(await screen.findByText(/\/Dropbox\/work\.kdbx/)).toBeInTheDocument();
     expect(screen.getByText(/app’s backups of the vault/)).toBeInTheDocument();

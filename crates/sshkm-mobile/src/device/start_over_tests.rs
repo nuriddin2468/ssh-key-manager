@@ -43,8 +43,10 @@ fn names(folder: &Path) -> Vec<String> {
 fn what_no_other_device_has_is_listed() {
     let pair = paired();
     let only = || -> Vec<(OnlyHereKind, String, bool)> {
-        let only = pair.phone.only_here().unwrap();
-        only.into_iter()
+        let ahead = pair.phone.start_over_ahead().unwrap();
+        ahead
+            .only_here
+            .into_iter()
             .map(|item| (item.kind, item.title, item.changed))
             .collect()
     };
@@ -53,10 +55,14 @@ fn what_no_other_device_has_is_listed() {
     assert!(only().contains(&(OnlyHereKind::Login, "Bank".into(), false)));
     report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
     assert_eq!(only(), []);
+    // The computer is what that rests on.
+    let elsewhere = pair.phone.start_over_ahead().unwrap().elsewhere;
+    assert_eq!(elsewhere.len(), 1);
+    assert!(!elsewhere[0].name.is_empty() && !elsewhere[0].synced.is_empty());
     add_login(&pair.phone, "Mail", "two");
     assert_eq!(only(), [(OnlyHereKind::Login, "Mail".into(), false)]);
     pair.phone.vault.lock();
-    assert_eq!(code(pair.phone.only_here()), ErrorCode::VaultLocked);
+    assert_eq!(code(pair.phone.start_over_ahead()), ErrorCode::VaultLocked);
 }
 
 #[test]

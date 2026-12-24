@@ -14,6 +14,7 @@ import dev.sshkeymanager.android.biometric.KeyGoneException
 import dev.sshkeymanager.android.biometric.KeyInvalidatedException
 import dev.sshkeymanager.android.core.sshKeyFingerprint
 import dev.sshkeymanager.android.core.sshPublicKeyFromSpki
+import java.io.File
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -63,11 +64,16 @@ interface PhoneKeys {
  * fingerprint on Android 10 (whose prompt can't take the screen lock with a
  * key). A new fingerprint doesn't invalidate it, as it is on servers
  * already; removing the screen lock does (Keystore's rule).
+ *
+ * While [old] is there, the key is from before the user started over on this
+ * phone and Keystore couldn't delete it: it counts as gone, and a new one
+ * takes its place.
  */
-class KeystorePhoneKeys(private val context: Context) : PhoneKeys {
+class KeystorePhoneKeys(private val context: Context, private val old: File) : PhoneKeys {
     private val keyStore: KeyStore by lazy { KeyStore.getInstance(KEYSTORE).apply { load(null) } }
 
     override fun state(): PhoneKeyState {
+        if (old.exists()) return unavailable() ?: PhoneKeyState.NotMade
         val certificate = keyStore.getCertificate(ALIAS) ?: return unavailable() ?: PhoneKeyState.NotMade
         return try {
             // Keystore tells an invalidated key only when an operation
@@ -83,7 +89,7 @@ class KeystorePhoneKeys(private val context: Context) : PhoneKeys {
     }
 
     override fun create(): PhoneKeyState {
-        if (keyStore.containsAlias(ALIAS)) return state()
+        if (!old.exists() && keyStore.containsAlias(ALIAS)) return state()
         unavailable()?.let { return it }
         try {
             generate(strongBox = context.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE))
@@ -91,10 +97,13 @@ class KeystorePhoneKeys(private val context: Context) : PhoneKeys {
             // The feature is there but this key doesn't fit it.
             generate(strongBox = false)
         }
+        // The new key took the old one's name.
+        old.delete()
         return state()
     }
 
     override fun signature(): Signature {
+        if (old.exists()) throw KeyGoneException(ALIAS)
         val key = keyStore.getKey(ALIAS, null) as? PrivateKey ?: throw KeyGoneException(ALIAS)
         return try {
             Signature.getInstance(SIGNATURE).apply { initSign(key) }
@@ -105,6 +114,7 @@ class KeystorePhoneKeys(private val context: Context) : PhoneKeys {
 
     override fun delete() {
         if (keyStore.containsAlias(ALIAS)) keyStore.deleteEntry(ALIAS)
+        old.delete()
     }
 
     /** Why no key can be made now, if so. */

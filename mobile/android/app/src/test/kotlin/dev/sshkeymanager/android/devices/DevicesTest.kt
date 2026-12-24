@@ -6,6 +6,7 @@ import dev.sshkeymanager.android.core.Authorization
 import dev.sshkeymanager.android.core.CoreException
 import dev.sshkeymanager.android.core.Counts
 import dev.sshkeymanager.android.core.DeviceKnown
+import dev.sshkeymanager.android.core.Elsewhere
 import dev.sshkeymanager.android.core.ErrorCode
 import dev.sshkeymanager.android.core.Failure
 import dev.sshkeymanager.android.core.FoundDevice
@@ -21,15 +22,16 @@ import dev.sshkeymanager.android.core.OnlyHere
 import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.RiskyHost
+import dev.sshkeymanager.android.core.StartOverAhead
 import dev.sshkeymanager.android.core.SyncChoices
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncReport
 import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.core.ThereReport
-import dev.sshkeymanager.android.ui.toCount
 import dev.sshkeymanager.android.device.Networks
 import dev.sshkeymanager.android.ui.Notice
+import dev.sshkeymanager.android.ui.toCount
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -38,11 +40,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -230,12 +232,13 @@ class DevicesTest {
         override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"))
 
         /** What only the phone has; null when it can't be told. */
-        @Volatile var only: List<OnlyHere>? = listOf(OnlyHere(OnlyHereKind.LOGIN, "Bank", false))
+        @Volatile var ahead: StartOverAhead? =
+            StartOverAhead(listOf(OnlyHere(OnlyHereKind.LOGIN, "Bank", false)), listOf(Elsewhere("mac", "2026-12-20T18:04:00Z")))
 
         /** The yeses the user started over with. */
         val startedOver = CopyOnWriteArrayList<Authorization>()
 
-        override fun onlyHere() = only ?: throw CoreException.Failed(ErrorCode.VAULT_LOCKED, "no")
+        override fun startOverAhead() = ahead ?: throw CoreException.Failed(ErrorCode.VAULT_LOCKED, "no")
 
         override fun startOver(yes: Authorization) {
             handed = (yes as? Authorization.DeviceKey)?.key
@@ -832,7 +835,7 @@ class DevicesTest {
             assertEquals(0, bridge.startedOver.size)
             model.openStartOver()
             val start = model.reaches { it.startOver != null }.startOver!!
-            assertEquals(StartOverState(bridge.only!!), start)
+            assertEquals(StartOverState(bridge.ahead!!), start)
             model.closeStartOver()
             assertEquals(null, model.uiState.value.startOver)
 
@@ -860,7 +863,7 @@ class DevicesTest {
     fun `starting over isn't offered blind`() =
         runTest(main.dispatcher) {
             val bridge = FakeSync { error("not reached") }
-            bridge.only = null
+            bridge.ahead = null
             val model = model(bridge, FakeDiscovery())
             model.showAndSettle()
             model.openStartOver()

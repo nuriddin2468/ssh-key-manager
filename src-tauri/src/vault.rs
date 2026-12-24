@@ -38,7 +38,7 @@ pub const LOCKED_EVENT: &str = "vault-locked";
 /// Emitted whenever the vault is unlocked, by any window or prompt.
 pub const UNLOCKED_EVENT: &str = "vault-unlocked";
 
-const SETTINGS_FILE: &str = "vault.json";
+pub const SETTINGS_FILE: &str = "vault.json";
 /// The projects without secrets, shown while the vault is locked.
 const PROJECTS_COPY: &str = "projects.json";
 /// The id of a vault whose recovery key was made here and not yet confirmed
@@ -1088,9 +1088,14 @@ fn clipboard_error(error: &arboard::Error) -> AppError {
 }
 
 /// The database the settings name, before the app reads them; `None` for the
-/// one in the app's data folder.
-pub fn database_in_settings(data_dir: &Path) -> Option<PathBuf> {
-    load_settings(&data_dir.join(SETTINGS_FILE)).database
+/// one in the app's data folder. An error when there are settings that can't
+/// be read: they may name one.
+pub fn database_in_settings(data_dir: &Path) -> std::io::Result<Option<PathBuf>> {
+    match std::fs::read(data_dir.join(SETTINGS_FILE)) {
+        Ok(bytes) => Ok(serde_json::from_slice::<VaultSettings>(&bytes)?.database),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn load_settings(path: &Path) -> VaultSettings {

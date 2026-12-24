@@ -3,6 +3,7 @@
 // is; `kept`: the vault is in a cloud folder; `many`: a long list; `left`:
 // some files stay. With `&vault=missing` it is over already.
 
+import type { Elsewhere } from '@/bindings/Elsewhere';
 import type { OnlyHere } from '@/bindings/OnlyHere';
 import type { StartedOver } from '@/bindings/StartedOver';
 import type { StartOverPreview } from '@/bindings/StartOverPreview';
@@ -33,6 +34,14 @@ function onlyHere(): OnlyHere[] {
   return [...Array.from({ length: 40 }, (_, n) => item('login', `Login ${n + 1}`)), ...few];
 }
 
+const elsewhere = (): Elsewhere[] =>
+  SWITCH === 'kept'
+    ? []
+    : [
+        { name: 'Pixel 9', synced: '2026-12-20T18:04:00Z' },
+        { name: 'iMac Studio', synced: '2026-12-03T09:12:00Z' },
+      ];
+
 const after = (justNow: boolean): StartedOver => ({
   justNow,
   changedHosts: SWITCH === 'none' ? [] : ['web-prod', 'db-replica.internal'],
@@ -50,7 +59,7 @@ const fail = (code: string, message: string) => Promise.reject({ code, message }
 export const startOverHandlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   nearby_start_over_preview: (): StartOverPreview | Promise<never> => {
     if (!isMockVaultUnlocked()) return fail('vault_locked', 'the vault is locked');
-    return { onlyHere: onlyHere(), kept: SWITCH === 'kept' ? KEPT : null };
+    return { onlyHere: onlyHere(), elsewhere: elsewhere(), kept: SWITCH === 'kept' ? KEPT : null };
   },
   // The app would ask in a system dialog and restart.
   nearby_start_over: () => {

@@ -1520,12 +1520,20 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
     stops using it and says where it is. If another vault is in the app's own folder then,
     it gets a name with the date, and its backups there go.
   - The app first lists what none of the user's other devices had as it is here at the last
-    syncs: everything, on a device that never synced. Server keys aren't in the list, nor what
-    another device deleted since.
+    syncs: everything, on a device that never synced. A deletion or a change from another
+    device that was put off or turned down here counts as not there. It names the devices that
+    list rests on and when they last synced: whether they still have the vault, only the user
+    knows. Not in the list: the recycle bin, server keys, and what another device changed or
+    deleted since that sync.
+  - "Save a copy…" by the list on a computer makes the encrypted KeePass file, with all of the
+    vault. It opens with the vault's recovery key, so one made here and not saved yet is shown
+    first.
   - The vault goes in one step (its file or folder gets another name, or the settings stop
     naming it), and the rest as the app starts again, before anything reads it. Cut short
     before that step, the vault is as it was; after it, the next start finishes. A vault the
-    device has got since is never deleted.
+    device has got since is never deleted. What can't be deleted is tried again at every
+    start, then too. The old device key and the phone's old SSH key are never used again,
+    also while the credential store or Keystore refuses to delete them.
   - The files are deleted, not overwritten, and the system's own backups (Time Machine) are
     out of the app's reach. Whoever had the device may have a copy of the vault too: against
     that, only marking the device lost, new passwords and a new recovery key help.

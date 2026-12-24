@@ -43,26 +43,54 @@ impl From<core::OnlyHereKind> for OnlyHereKind {
 pub struct OnlyHere {
     pub kind: OnlyHereKind,
     pub title: String,
-    /// Another device has it as it was before a change made here.
+    /// Another device has it, but not as it is here.
     pub changed: bool,
+}
+
+/// One of the user's other devices that the phone's vault synced with.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Elsewhere {
+    pub name: String,
+    /// When the vaults last synced: RFC 3339, UTC.
+    pub synced: String,
+}
+
+/// What starting over takes away, as far as the phone knows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StartOverAhead {
+    /// What goes for good, by kind and title: all of the vault on a phone
+    /// that never synced.
+    pub only_here: Vec<OnlyHere>,
+    /// The devices that have the rest, the one synced with last first.
+    pub elsewhere: Vec<Elsewhere>,
 }
 
 #[uniffi::export]
 impl PhoneDevice {
-    /// What starting over would take away for good, by kind and title: all
-    /// of the vault on a phone that never synced.
-    pub fn only_here(&self) -> Result<Vec<OnlyHere>, CoreError> {
-        let only = self
+    /// What starting over would take away. Needs the vault unlocked.
+    pub fn start_over_ahead(&self) -> Result<StartOverAhead, CoreError> {
+        let ahead = self
             .vault
-            .read(|vault| Ok(start_over::only_here(&self.folder, vault, &self.identity)))?;
-        Ok(only
-            .into_iter()
-            .map(|item| OnlyHere {
-                kind: item.kind.into(),
-                title: item.title,
-                changed: item.changed,
-            })
-            .collect())
+            .read(|vault| Ok(start_over::ahead(&self.folder, vault, &self.identity)))?;
+        Ok(StartOverAhead {
+            only_here: ahead
+                .only_here
+                .into_iter()
+                .map(|item| OnlyHere {
+                    kind: item.kind.into(),
+                    title: item.title,
+                    changed: item.changed,
+                })
+                .collect(),
+            elsewhere: ahead
+                .elsewhere
+                .into_iter()
+                .map(|device| Elsewhere {
+                    name: device.name,
+                    synced: device.synced,
+                })
+                .collect(),
+        })
     }
 
     /// Starts over, with the user's `yes`: moves the open vault's folder to

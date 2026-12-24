@@ -1,5 +1,6 @@
 package dev.sshkeymanager.android.device
 
+import dev.sshkeymanager.android.terminal.KeystorePhoneKeys
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -18,6 +19,10 @@ import java.security.KeyStore
  * retire ([DeviceIdentity.retiring]): once a computer added the phone again,
  * its old record goes.
  *
+ * Keystore may fail for a moment. The rest goes all the same, and the phone's
+ * SSH key is known for the old one ([oldSshKey]) until it is deleted: nothing
+ * signs with it, whatever vault the phone has by then.
+ *
  * A vault made since is never touched: what a failure left is then deleted
  * without the rest.
  */
@@ -29,6 +34,8 @@ class StartOver(
     private val hosts: File,
     /** Deletes every key the app has in Keystore; throws when it can't. */
     private val forgetKeys: () -> Unit,
+    /** Deletes the phone's SSH key alone; throws when it can't. */
+    private val forgetSshKey: () -> Unit,
     /** Forgets what the settings say of the vault. */
     private val forgetSettings: () -> Unit,
 ) {
@@ -38,41 +45,68 @@ class StartOver(
     /** [aside], once the rest is deleted. */
     private val done = File(root, "vault.deleted")
 
+    /** While it is there, the phone's SSH key in Keystore is from before the start over. */
+    val oldSshKey = File(root, "ssh-key.old")
+
     /** Finishes a start over, if one was begun. What can't be deleted now is tried again at the next start. */
     fun finish() {
-        if (aside.exists()) {
-            if (!File(vault, "vault.kdbx").exists() && runCatching(::forget).isFailure) return
-            done.deleteRecursively()
-            aside.renameTo(done)
-        }
+        if (aside.exists() && runCatching(::end).isFailure) return
         if (done.exists()) done.deleteRecursively()
+        if (oldSshKey.exists() && runCatching(forgetSshKey).isSuccess) oldSshKey.delete()
+    }
+
+    private fun end() {
+        // Once: by the next start the phone may have a new one.
+        val noted = File(aside, "ssh-key.noted")
+        if (!noted.exists()) {
+            write(oldSshKey, "")
+            write(noted, "")
+        }
+        if (!File(vault, "vault.kdbx").exists()) forget()
+        done.deleteRecursively()
+        if (!aside.renameTo(done)) throw IOException("could not move ${aside.name}")
     }
 
     private fun forget() {
         val former = File(aside, "retire")
         if (!former.exists()) {
-            val keys = DeviceIdentity(device).former()
-            val tmp = File(aside, "retire.tmp")
-            FileOutputStream(tmp).use { out ->
-                out.write(keys.joinToString("\n").toByteArray())
-                out.fd.sync()
-            }
-            if (!tmp.renameTo(former)) throw IOException("could not keep the old device key's name")
+            write(former, DeviceIdentity(device).former().joinToString("\n"))
         }
         // The store moves one it can't read next to it.
         listOf(device, hosts, File(root, "${hosts.name}.damaged")).forEach { folder ->
             if (!folder.deleteRecursively()) throw IOException("could not delete ${folder.name}")
         }
-        forgetKeys()
+        // What stays in Keystore wrapped only what is deleted; the SSH key
+        // has its own note.
+        runCatching(forgetKeys)
         forgetSettings()
         DeviceIdentity(device).retire(former.readLines().filter(String::isNotEmpty))
+    }
+
+    /** Writes `text` in full, on disk, before `file` has its name. */
+    private fun write(file: File, text: String) {
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(text.toByteArray())
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(file)) throw IOException("could not write ${file.name}")
     }
 
     companion object {
         /** Every key the app has in Keystore: the phone's SSH key, fingerprint unlock's and the device key's wrapping keys. */
         fun forgetKeystore() {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            store.aliases().toList().forEach(store::deleteEntry)
+            // One that can't be deleted doesn't keep the others.
+            val failed = store.aliases().toList().mapNotNull { runCatching { store.deleteEntry(it) }.exceptionOrNull() }
+            failed.firstOrNull()?.let { throw it }
+        }
+
+        /** The phone's SSH key alone: the others may be a new vault's by now. */
+        fun forgetSshKey() {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            store.deleteEntry(KeystorePhoneKeys.ALIAS)
+            check(store.getCertificate(KeystorePhoneKeys.ALIAS) == null) { "the old SSH key stays" }
         }
     }
 }

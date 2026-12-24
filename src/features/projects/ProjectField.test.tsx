@@ -166,7 +166,7 @@ describe('Add server', () => {
     expect(await field()).toHaveTextContent('Shop');
     expect(
       await screen.findByText(
-        'Key id_shop and jump server bastion are added to Shop too: this server needs them to connect.',
+        'Shop also gets Key id_shop and jump server bastion: this server needs them to connect.',
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add server' }));

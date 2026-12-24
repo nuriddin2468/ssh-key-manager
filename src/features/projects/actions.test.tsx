@@ -365,9 +365,7 @@ describe('a join that fails', () => {
     );
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalled());
     const [, options] = vi.mocked(toast.error).mock.calls[0] ?? [];
-    expect(options?.description).toBe(
-      'One of these projects is full: a project holds up to 1,000 of each kind.',
-    );
+    expect(options?.description).toBe('One of the projects is full: up to 1,000 of each kind.');
     expect(options?.action).toBeUndefined();
   });
 

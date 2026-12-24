@@ -12,7 +12,7 @@ import type { FileProblem } from '@/bindings/FileProblem';
 import { conflictCopyPath } from '@/features/passwords/model';
 import { handleVaultError } from '@/features/passwords/vault';
 import { AppError } from '@/lib/ipc';
-import { fileName, isTemplateName, stateDetail, stateText } from './model';
+import { fileName, isTemplateName, stateDetail, stateLabel, stateText } from './model';
 
 /**
  * A conflict over the vault's own files (another computer saved it, its
@@ -89,14 +89,18 @@ export function ignoreFailed(t: TFunction, error: unknown, file: EnvFile): boole
 export function toastFileProblem(t: TFunction, file: EnvFile, env: string, problem: FileProblem) {
   let reason: string[];
   if (problem.type === 'state') {
-    reason = [stateText(t, problem.state), stateDetail(problem.state) ?? ''];
+    reason = [
+      `${stateLabel(t, problem.state)}.`,
+      stateText(t, problem.state) ?? '',
+      stateDetail(problem.state) ?? '',
+    ];
   } else {
     handleVaultError(t, problem.error);
     const { text, detail } = failureOf(t, problem.error);
     reason = [text, detail ?? ''];
   }
   toast.warning(t('envs.adopt.fileProblem', { file: fileName(file), env }), {
-    description: [...reason, t('envs.adopt.fileProblemNext')].filter(Boolean).join(' '),
+    description: reason.filter(Boolean).join(' '),
     duration: 12_000,
   });
 }

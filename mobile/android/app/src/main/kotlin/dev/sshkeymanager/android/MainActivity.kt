@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The update check, at most once a day while it is on (update/Updater.kt). */
+    /** The update check, at most once a day while it is on, and its jobs (update/Updater.kt). */
     override fun onStart() {
         super.onStart()
         graph.updates.onForeground()

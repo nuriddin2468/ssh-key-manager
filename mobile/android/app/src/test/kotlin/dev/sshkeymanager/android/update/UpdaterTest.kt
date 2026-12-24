@@ -4,6 +4,7 @@ import dev.sshkeymanager.android.core.AppUpdate
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
@@ -40,11 +41,51 @@ class FakePrefs : UpdatePrefs {
     override var autoCheck = true
     override var lastCheck = 0L
     override var laterVersion: String? = null
+    override var autoInstall = false
+    override var autoInstallAnswered = false
+    override var leftToUser: String? = null
+    override var notifiedVersion: String? = null
+    override var updatedFrom = 0L
+}
+
+/** The jobs planned now. */
+class FakeJobs : UpdateJobs {
+    var daily = false
+    var install: Long? = null
+
+    override fun daily(on: Boolean) {
+        daily = on
+    }
+
+    override fun install(size: Long) {
+        install = size
+    }
+
+    override fun cancelInstall() {
+        install = null
+    }
+}
+
+class FakeNotices : UpdateNotices {
+    var allowed = true
+    val told = mutableListOf<String>()
+    var cleared = 0
+
+    override fun available(version: String): Boolean {
+        if (allowed) told += version
+        return allowed
+    }
+
+    override fun clear() {
+        cleared++
+    }
 }
 
 /** Serves [apk] for every APK and [manifest] (or its failure) for the manifest. */
 class FakeNet(var apk: ByteArray = APK) : UpdateNet {
     var manifestFails = false
+    var apkFails = false
+    var onApk: () -> Unit = {}
     var manifests = 0
     var downloaded: File? = null
 
@@ -55,6 +96,8 @@ class FakeNet(var apk: ByteArray = APK) : UpdateNet {
     }
 
     override fun apk(url: String, source: UpdateSource, size: Long, file: File, progress: (Float) -> Unit): String {
+        if (apkFails) throw IOException("offline")
+        onApk()
         file.writeBytes(apk)
         downloaded = file
         progress(1f)
@@ -70,6 +113,10 @@ class FakeSystem(
     val installs = mutableListOf<File>()
     var existedWhenInstalled = false
 
+    /** Android's answer, given at once. */
+    var answer: (() -> Unit)? = null
+    override var canInstallItself = true
+
     override fun installed() = installedApp
 
     override fun archive(file: File) = archived
@@ -79,6 +126,7 @@ class FakeSystem(
     override fun install(file: File, update: AppUpdate) {
         existedWhenInstalled = file.exists()
         installs += file
+        answer?.invoke()
     }
 
     var abandoned = 0
@@ -99,8 +147,17 @@ class UpdaterTest {
     private var now = 10 * Updater.DAY_MILLIS
     private var answer: AppUpdate? = offered()
     private val folder by lazy { File(temp.root, "update") }
+    private val kept by lazy { File(temp.root, "latest-android.json") }
+    private val jobs = FakeJobs()
+    private val notices = FakeNotices()
+    private var inUse = false
+    private var onScreen = false
+    private val scope = TestScope(dispatcher)
 
-    private val updater by lazy {
+    private val updater by lazy { newProcess() }
+
+    /** The app started again: what is on disk stays. */
+    private fun newProcess() =
         Updater(
             source = UpdateSource.RELEASE,
             reader = { _, _, installed, _ -> answer?.takeIf { it.versionCode.toLong() > installed } },
@@ -108,12 +165,16 @@ class UpdaterTest {
             system = system,
             prefs = prefs,
             folder = folder,
+            kept = kept,
+            jobs = jobs,
+            notices = notices,
+            inUse = { inUse },
+            onScreen = { onScreen },
             language = { "en" },
             clock = { now },
-            scope = TestScope(dispatcher),
+            scope = scope,
             io = dispatcher,
         )
-    }
 
     @Test
     fun checksOnceADayWhileOn() {
@@ -149,7 +210,7 @@ class UpdaterTest {
     fun offersANewerVersion() {
         updater.check()
         assertEquals(UpdateState.Available(offered()), updater.state.value)
-        assertTrue(updater.bannerFor(offered()))
+        assertTrue(updater.choices.value.bannerFor(offered()))
     }
 
     @Test
@@ -170,8 +231,8 @@ class UpdaterTest {
     fun laterHidesTheBannerForThatVersionOnly() {
         updater.check()
         updater.later(offered())
-        assertFalse(updater.bannerFor(offered()))
-        assertTrue(updater.bannerFor(offered(version = "0.12.1", code = 12_001u)))
+        assertFalse(updater.choices.value.bannerFor(offered()))
+        assertTrue(updater.choices.value.bannerFor(offered(version = "0.12.1", code = 12_001u)))
     }
 
     @Test
@@ -270,6 +331,291 @@ class UpdaterTest {
         updater.check()
         updater.onInstallStatus(InstallStatus.Failed)
         assertEquals(UpdateState.Available(offered()), updater.state.value)
+    }
+
+    @Test
+    fun anOfferOutlivesTheProcess() {
+        updater.check()
+        val next = newProcess()
+        now += 1
+        next.onForeground()
+        assertEquals(UpdateState.Available(offered()), next.state.value)
+        assertEquals(1, net.manifests)
+        // Once it's installed, it isn't offered again.
+        system.installedApp = ApkFacts(PACKAGE, 12_000, listOf(CERT))
+        val updated = newProcess()
+        updated.onForeground()
+        assertEquals(UpdateState.Idle, updated.state.value)
+    }
+
+    @Test
+    fun anOfferStaysWhenALaterCheckFails() {
+        updater.check()
+        net.manifestFails = true
+        now += Updater.DAY_MILLIS
+        updater.onForeground()
+        assertEquals(2, net.manifests)
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+    }
+
+    @Test
+    fun theDailyJobIsPlannedWhileChecksAreOn() {
+        updater.onForeground()
+        assertTrue(jobs.daily)
+        updater.setAutoCheck(false)
+        assertFalse(jobs.daily)
+        assertEquals(1, net.manifests)
+        now += Updater.DAY_MILLIS
+        daily()
+        assertEquals(1, net.manifests)
+        updater.setAutoCheck(true)
+        assertTrue(jobs.daily)
+    }
+
+    @Test
+    fun theDailyJobChecksAtMostOnceADayAndTellsOfAVersionOnce() {
+        daily()
+        now += Updater.DAY_MILLIS / 2
+        daily()
+        assertEquals(1, net.manifests)
+        now += Updater.DAY_MILLIS / 2
+        daily()
+        assertEquals(2, net.manifests)
+        assertEquals(listOf("0.12.0"), notices.told)
+        answer = offered(version = "0.12.1", code = 12_001u)
+        now += Updater.DAY_MILLIS
+        daily()
+        assertEquals(listOf("0.12.0", "0.12.1"), notices.told)
+    }
+
+    @Test
+    fun noNotificationOnScreenOrAfterLater() {
+        onScreen = true
+        daily()
+        assertTrue(notices.told.isEmpty())
+        onScreen = false
+        updater.later(offered())
+        daily()
+        assertTrue(notices.told.isEmpty())
+    }
+
+    @Test
+    fun aNotificationTheUserDoesNotAllowIsTriedAgain() {
+        notices.allowed = false
+        daily()
+        notices.allowed = true
+        daily()
+        assertEquals(listOf("0.12.0"), notices.told)
+    }
+
+    @Test
+    fun updatingAutomaticallyIsOffAndOfferedOnce() {
+        updater.onForeground()
+        assertTrue(updater.choices.value.offersAutoInstall)
+        assertNull(jobs.install)
+        updater.setAutoInstall(false)
+        assertFalse(updater.choices.value.offersAutoInstall)
+        assertFalse(newProcess().choices.value.offersAutoInstall)
+        assertNull(jobs.install)
+    }
+
+    @Test
+    fun beforeAndroid12NothingInstallsItself() {
+        system.canInstallItself = false
+        prefs.autoInstall = true
+        updater.onForeground()
+        assertFalse(updater.choices.value.offersAutoInstall)
+        assertNull(jobs.install)
+        assertTrue(updater.choices.value.bannerFor(offered()))
+    }
+
+    @Test
+    fun turnedOnItPlansTheInstallAndTheBannerGoes() {
+        updater.onForeground()
+        updater.setAutoInstall(true)
+        assertEquals(APK.size.toLong(), jobs.install)
+        assertFalse(updater.choices.value.bannerFor(offered()))
+        updater.setAutoInstall(false)
+        assertNull(jobs.install)
+        assertTrue(updater.choices.value.bannerFor(offered()))
+    }
+
+    @Test
+    fun withoutThePermissionTheUserIsStillAsked() {
+        system.allowed = false
+        prefs.autoInstall = true
+        daily()
+        assertNull(jobs.install)
+        assertEquals(listOf("0.12.0"), notices.told)
+        assertEquals(false, byItself())
+        assertTrue(system.installs.isEmpty())
+        // Allowed in Android's settings meanwhile.
+        system.allowed = true
+        updater.onForeground()
+        assertEquals(APK.size.toLong(), jobs.install)
+    }
+
+    @Test
+    fun installsByItself() {
+        prefs.autoInstall = true
+        daily()
+        assertTrue(notices.told.isEmpty())
+        system.answer = { updater.onInstallStatus(InstallStatus.Done) }
+        assertEquals(false, byItself())
+        assertEquals(1, system.installs.size)
+        assertFalse(folder.exists())
+        assertEquals(11_000L, prefs.updatedFrom)
+        assertNull(prefs.leftToUser)
+    }
+
+    @Test
+    fun aNewProcessInstallsWhatTheLastOneFound() {
+        prefs.autoInstall = true
+        daily()
+        val next = newProcess()
+        system.answer = { next.onInstallStatus(InstallStatus.Done) }
+        assertEquals(false, byItself(next))
+        assertEquals(1, net.manifests)
+        assertEquals(1, system.installs.size)
+    }
+
+    @Test
+    fun waitsWhileTheAppIsInUse() {
+        prefs.autoInstall = true
+        daily()
+        inUse = true
+        assertEquals(true, byItself())
+        assertNull(net.downloaded)
+        // Opened during the download: nothing is handed to Android.
+        inUse = false
+        net.onApk = { inUse = true }
+        assertEquals(true, byItself())
+        assertTrue(system.installs.isEmpty())
+        assertFalse(folder.exists())
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertNull(prefs.leftToUser)
+    }
+
+    @Test
+    fun aFailedDownloadIsTriedAgainWithoutAMessage() {
+        prefs.autoInstall = true
+        daily()
+        net.apkFails = true
+        assertEquals(true, byItself())
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertNull(prefs.leftToUser)
+    }
+
+    @Test
+    fun whatAndroidAsksAboutIsLeftToTheUser() {
+        prefs.autoInstall = true
+        daily()
+        system.answer = { updater.onInstallStatus(InstallStatus.Failed) }
+        assertEquals(false, byItself())
+        assertLeftToUser()
+        // Not tried by itself again, until the switch is turned on anew.
+        assertEquals(false, byItself())
+        assertEquals(1, system.installs.size)
+        updater.setAutoInstall(true)
+        assertEquals(APK.size.toLong(), jobs.install)
+    }
+
+    @Test
+    fun noAnswerFromAndroidLeavesItToTheUser() {
+        prefs.autoInstall = true
+        daily()
+        var again: Boolean? = null
+        updater.installByItself { again = it }
+        assertNull(again)
+        assertEquals(UpdateState.Installing(offered()), updater.state.value)
+        scope.testScheduler.advanceTimeBy(Updater.ANSWER_MILLIS + 1)
+        assertEquals(false, again)
+        assertEquals(1, system.abandoned)
+        assertLeftToUser()
+    }
+
+    @Test
+    fun aRefusedApkIsLeftToTheUserAndNotInstalled() {
+        prefs.autoInstall = true
+        daily()
+        system.archived = ApkFacts(PACKAGE, 12_000, listOf(OTHER_CERT))
+        assertEquals(false, byItself())
+        assertTrue(system.installs.isEmpty())
+        assertLeftToUser()
+        updater.update(offered())
+        assertRefused(Refusal.CERTIFICATE)
+    }
+
+    @Test
+    fun aStoppedJobInstallsNothing() {
+        prefs.autoInstall = true
+        daily()
+        var again: Boolean? = null
+        // The Wi-Fi goes during the download.
+        net.onApk = { scope.coroutineContext.cancelChildren() }
+        updater.installByItself { again = it }
+        assertNull(again)
+        assertTrue(system.installs.isEmpty())
+        assertFalse(folder.exists())
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        // While Android has the APK: the app stays usable.
+        net.onApk = {}
+        val job = updater.installByItself { again = it }
+        assertEquals(1, system.installs.size)
+        job.cancel()
+        assertNull(again)
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        updater.update(offered())
+        updater.onInstallStatus(InstallStatus.Cancelled)
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+    }
+
+    @Test
+    fun theNotesShowOnceAfterAnUpdate() {
+        updater.check()
+        updater.update(offered())
+        assertEquals(11_000L, prefs.updatedFrom)
+        system.installedApp = ApkFacts(PACKAGE, 12_000, listOf(CERT))
+        val next = newProcess()
+        next.onForeground()
+        assertEquals(offered(), next.updated.value)
+        next.dismissUpdated()
+        assertNull(next.updated.value)
+        val later = newProcess()
+        later.onForeground()
+        assertNull(later.updated.value)
+    }
+
+    @Test
+    fun anUpdateThatDidNotHappenShowsNoNotes() {
+        updater.check()
+        updater.update(offered())
+        updater.onInstallStatus(InstallStatus.Cancelled)
+        val next = newProcess()
+        next.onForeground()
+        assertNull(next.updated.value)
+        assertEquals(0L, prefs.updatedFrom)
+        assertEquals(UpdateState.Available(offered()), next.state.value)
+    }
+
+    private fun daily() {
+        var finished = false
+        updater.daily { finished = true }
+        assertTrue(finished)
+    }
+
+    /** What the job said: whether to try again. */
+    private fun byItself(updater: Updater = this.updater): Boolean? {
+        var again: Boolean? = null
+        updater.installByItself { again = it }
+        return again
+    }
+
+    private fun assertLeftToUser() {
+        assertEquals("0.12.0", prefs.leftToUser)
+        assertEquals(UpdateState.Available(offered()), updater.state.value)
+        assertTrue(updater.choices.value.bannerFor(offered()))
+        assertEquals(listOf("0.12.0"), notices.told)
     }
 
     private fun assertRefused(refusal: Refusal) {

@@ -743,6 +743,8 @@
     <string name="settings_updates">Обновления</string>
     <string name="settings_update_check">Проверять обновления</string>
     <string name="settings_update_check_body">Раз в день спрашивает у GitHub. Из хранилища ничего не отправляется.</string>
+    <string name="settings_update_auto">Обновлять автоматически</string>
+    <string name="settings_update_auto_body">По Wi‑Fi, когда вы не пользуетесь приложением.</string>
     <string name="settings_update_check_now">Проверить</string>
     <string name="update_idle">Ещё не проверялось</string>
     <string name="update_checking">Проверяем обновления…</string>
@@ -754,7 +756,7 @@
     <string name="update_update">Обновить</string>
     <string name="update_downloading">Загружаем версию %1$s…</string>
     <string name="update_installing">Устанавливаем версию %1$s…</string>
-    <string name="update_installing_body">Android попросит подтвердить и закроет приложение. Если вопроса не видно, отмените и попробуйте снова.</string>
+    <string name="update_installing_body">Android может попросить подтверждение, затем приложение закроется. Если вопроса не видно, отмените и попробуйте снова.</string>
     <string name="update_cancel">Отменить обновление</string>
     <string name="update_failed_check">Не удалось проверить обновления</string>
     <string name="update_failed_download">Не удалось загрузить обновление</string>
@@ -767,6 +769,8 @@
     <string name="update_refused_other">Этот файл не обновление этого приложения. Ничего не установлено.</string>
     <string name="update_permission_title">Разрешить приложению устанавливать обновления?</string>
     <string name="update_permission_body">Разрешите SSH Key Manager устанавливать приложения, вернитесь и снова нажмите «Обновить». Android спросит один раз.</string>
+    <string name="update_permission_body_auto">Разрешите SSH Key Manager устанавливать приложения. Android спросит один раз.</string>
+    <string name="update_permission_missing">Android пока не разрешает приложению устанавливать обновления.</string>
     <string name="update_permission_open">Открыть настройки</string>
     <string name="update_sessions_title">Закрыть открытые сеансы?</string>
     <plurals name="update_sessions_body">
@@ -784,6 +788,11 @@
     <string name="update_kind_new">Новое</string>
     <string name="update_kind_improved">Улучшено</string>
     <string name="update_kind_fixed">Исправлено</string>
+    <string name="update_auto_title">Обновлять автоматически?</string>
+    <string name="update_auto_body">Новые версии будут устанавливаться по Wi‑Fi, когда вы не пользуетесь приложением.</string>
+    <string name="update_updated">Приложение обновлено до версии %1$s</string>
+    <string name="update_channel_description">Когда выходит новая версия</string>
+    <string name="update_notification_body">Нажмите, чтобы обновить.</string>
     <!-- Sync history (docs/sync-history.md) -->
     <string name="history_open">История синхронизаций</string>
     <string name="history_title">История синхронизаций</string>

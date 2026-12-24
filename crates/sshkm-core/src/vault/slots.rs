@@ -211,6 +211,13 @@ pub(crate) fn same(one: &SecretString, other: &SecretString) -> bool {
     one.expose_secret() == other.expose_secret()
 }
 
+/// Whether `path` holds a vault's key slots, of any version.
+pub(super) fn is_slots(path: &Path) -> bool {
+    read_file(path).ok().flatten().is_some_and(|bytes| {
+        serde_json::from_slice::<FileHeader>(&bytes).is_ok_and(|header| header.format == FORMAT)
+    })
+}
+
 impl KeySlots {
     pub(crate) fn new() -> Self {
         Self {

@@ -105,6 +105,20 @@ impl Vault {
         contacts
     }
 
+    /// The names of the contacts paired or changed after `since` (all without
+    /// one): [`Self::only_here`]'s.
+    pub(super) fn contacts_since(&self, since: Option<OffsetDateTime>) -> Vec<String> {
+        self.db
+            .meta
+            .custom_data
+            .iter()
+            .filter_map(|(key, item)| stored(key.strip_prefix(CONTACT_PREFIX)?, item))
+            .filter(|stored| stored.removed.is_none())
+            .filter(|stored| since.is_none_or(|since| stored.changed().is_none_or(|at| at > since)))
+            .map(|stored| stored.name)
+            .collect()
+    }
+
     /// The contact with this device key, if it is one.
     pub fn contact(&self, key: &PeerKey) -> Option<Contact> {
         let item = self

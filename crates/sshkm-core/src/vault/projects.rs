@@ -700,6 +700,22 @@ impl Vault {
         projects
     }
 
+    /// The names of the projects changed after `since` (all without one), and
+    /// whether each was also made after it: [`Self::only_here`]'s.
+    pub(super) fn projects_since(&self, since: Option<OffsetDateTime>) -> Vec<(String, bool)> {
+        let since = since.map_or(i64::MIN, |at| {
+            i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
+        });
+        self.stored_projects()
+            .into_iter()
+            .filter(|(_, stored)| stored.is_live() && stored.latest() > since)
+            .map(|(_, stored)| {
+                let new = stored.times().all(|t| t > since);
+                (stored.name.v, new)
+            })
+            .collect()
+    }
+
     pub fn project(&self, id: &str) -> Result<Project> {
         let stored = self.live_project(id)?;
         Ok(project_view(id.to_owned(), &stored, &self.held()))

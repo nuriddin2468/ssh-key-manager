@@ -29,6 +29,7 @@ pub mod recovery;
 #[cfg(test)]
 mod script;
 pub mod side;
+pub mod start_over;
 pub mod store;
 pub mod sync;
 pub mod transfer;

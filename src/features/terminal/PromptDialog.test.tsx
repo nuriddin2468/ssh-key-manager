@@ -47,7 +47,7 @@ describe('the host key dialog', () => {
   it('names the host the key is for, not the tab', () => {
     show(hostKey);
     expect(screen.getByRole('heading', { name: 'Trust bastion.example.net?' })).toBeVisible();
-    expect(screen.getByText(/connecting for the first time/)).toBeVisible();
+    expect(screen.getByText(/It’s your first connection/)).toBeVisible();
   });
 
   it('shows what ssh says besides the plain question as a warning', async () => {
@@ -58,8 +58,8 @@ describe('the host key dialog', () => {
         '    ~/.ssh/known_hosts:3: db.example',
       ],
     });
-    expect(screen.queryByText(/first time/)).toBeNull();
-    expect(screen.getByText('ssh has more to say about this key. Read it before you trust it.'));
+    expect(screen.queryByText(/first connection/)).toBeNull();
+    expect(screen.getByText('ssh has more to say about this key. Read it first.'));
     expect(screen.getByText(/known by the following other names/)).toHaveTextContent(
       '~/.ssh/known_hosts:3: db.example',
     );
@@ -84,7 +84,7 @@ describe('the host key dialog', () => {
     expect(screen.getByText('bank.example (203.0.113.9)')).toBeVisible();
     expect(screen.getByText('What else the question says')).toBeVisible();
     expect(screen.queryByText(/^Trusting adds the key/)).toBeNull();
-    expect(screen.getByText(/If a server did, it only gets the answer/)).toBeVisible();
+    expect(screen.getByText(/If a server did, it only gets “yes”/)).toBeVisible();
     // "Trust" still answers ssh's question, if it was ssh's.
     await userEvent.click(screen.getByRole('button', { name: 'Trust and connect' }));
     expect(onAnswer).toHaveBeenCalledWith({ type: 'trust', trust: true });
@@ -101,7 +101,7 @@ describe('questions from ssh or a server', () => {
       unverified: false,
     });
     expect(screen.getByRole('heading', { name: 'ubuntu@prod asks for input' })).toBeVisible();
-    expect(screen.getByText(/not from SSH Key Manager/)).toBeVisible();
+    expect(screen.getByText(/not SSH Key Manager/)).toBeVisible();
     const quote = screen.getByText('Enter your SSH Key Manager master password:');
     expect(quote.tagName).toBe('BLOCKQUOTE');
     await userEvent.type(screen.getByLabelText('Answer'), '42');
@@ -120,7 +120,7 @@ describe('questions from ssh or a server', () => {
     expect(
       screen.getByRole('heading', { name: 'bob@bastion.example.net asks for input' }),
     ).toBeVisible();
-    expect(screen.getByText(/a server on the way to prod/)).toBeVisible();
+    expect(screen.getByText(/A server on the way to prod/)).toBeVisible();
   });
 
   it('warns when ssh can’t tell who sent it', () => {
@@ -132,7 +132,7 @@ describe('questions from ssh or a server', () => {
       unverified: true,
     });
     expect(screen.getByRole('heading', { name: 'ssh or a server asks for input' })).toBeVisible();
-    expect(screen.getByText(/older than 8\.5/)).toHaveTextContent('It may not be prod');
+    expect(screen.getByText(/older than 8\.5/)).toHaveTextContent('may not come from prod');
     // Not the app's own passphrase dialog.
     expect(screen.queryByText(/Passphrase for/)).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();

@@ -1312,16 +1312,15 @@ const uz = {
       enable: 'Tezkor qidiruvni istalgan ilovadan ochish',
       hint: 'Serverlarga ulaning, parol va 2FA kodlarini nusxalang.',
       wayland:
-        'Wayland’da faqat X11 ilovalari ustida ishlashi mumkin. Oʻrniga ish stoli sozlamalarida ilovani --quick-search bilan ishga tushiradigan birikma qoʻying.',
+        'Wayland’da faqat X11 ilovalari ustida ishlashi mumkin. Yoki tizimda ilovani --quick-search bilan ochadigan birikma qoʻying.',
       shortcut: 'Tugmalar birikmasi',
       change: 'Oʻzgartirish',
       recording: 'Yangi birikmani bosing',
       cancelRecording: 'Bekor qilish uchun Esc tugmasini bosing.',
       reset: 'Standartga qaytarish',
-      taken: '{{shortcut}} boshqa ilova yoki tizim tomonidan band. Boshqa birikmani tanlang.',
+      taken: '{{shortcut}} band. Boshqa birikmani tanlang.',
       needsModifierMac: 'Matn yozishga xalaqit bermasligi uchun ⌘, ⌃ yoki ⌥ qoʻshing.',
-      needsModifierWindows:
-        'Matn yozishga xalaqit bermasligi uchun Ctrl, Alt yoki Windows tugmasini qoʻshing.',
+      needsModifierWindows: 'Ctrl, Alt yoki Windows tugmasini qoʻshing.',
       needsModifierLinux: 'Matn yozishga xalaqit bermasligi uchun Ctrl, Alt yoki Super qoʻshing.',
       palette: 'Ilova oynasida {{shortcut}} buyruqlar panelini ochadi.',
     },
@@ -1340,7 +1339,7 @@ const uz = {
     io: 'Faylni oʻqish yoki yozish imkoni boʻlmadi.',
     permission_denied: 'Ruxsat yoʻq.',
     conflict:
-      'Ombor bir vaqtning oʻzida boshqa kompyuterda oʻzgartirildi. Oʻsha versiya saqlab qolindi, sizning oʻzgarishingiz esa alohida nusxaga yozildi.',
+      'Ombor hozirgina boshqa kompyuterda oʻzgartirildi. Oʻsha versiya qoldi, sizning oʻzgarishingiz alohida nusxada.',
     vault_locked: 'Ombor qulflangan. Uni oching va qayta urinib koʻring.',
     cancelled: 'Bekor qilindi.',
     too_many_attempts:
@@ -1630,8 +1629,7 @@ const uz = {
     via: '{{jump}} orqali',
     noMatches: 'Hech narsa topilmadi.',
     emptyTitle: 'Hali serverlar yoʻq',
-    emptyText:
-      'Serverni bir marta saqlang, keyin uning toʻliq manzili, foydalanuvchisi, porti va kaliti oʻrniga ssh prod deb yozing.',
+    emptyText: 'Serverni bir marta saqlang, keyin toʻliq manzil oʻrniga ssh prod deb yozing.',
     addTitle: 'Yangi server',
     addDescription: '~/.ssh/config ga saqlanadi, uning nomi ssh, git va IDE da darhol ishlaydi.',
     added: '{{name}} qoʻshildi',
@@ -1666,14 +1664,13 @@ const uz = {
     addOption: 'Parametr qoʻshish',
     removeOption: 'Parametrni oʻchirish',
     preview: 'Oldindan koʻrish',
-    backupNote:
-      'Izohlar va formatlash saqlanib qoladi. Har bir yozishdan oldin zaxira nusxa olinadi.',
+    backupNote: 'Izohlar saqlanib qoladi. Har bir yozishdan oldin zaxira nusxa olinadi.',
     unsaved: 'Saqlanmagan oʻzgarishlar bor',
     saved: '{{name}} saqlandi',
     deleteHost: 'Serverni oʻchirish',
     deleteTitle: '{{name}} oʻchirilsinmi?',
     deleteText:
-      'Blok va uning tepasidagi izohlar ~/.ssh/config dan olib tashlanadi. Zaxira nusxa saqlanadi.',
+      '~/.ssh/config dan uning bloki va tepasidagi izohlar olib tashlanadi. Zaxira nusxa saqlanadi.',
     deleted: '{{name}} oʻchirildi',
     matchReadOnly: 'Match bloklarini faqat koʻrish mumkin. Ularni faylning oʻzida tahrirlang.',
     includes: 'Shuningdek oʻqiladi: {{files}}',
@@ -1681,7 +1678,7 @@ const uz = {
     rawDescription: 'Faylni bevosita tahrirlash. Avval zaxira nusxa saqlanadi.',
     rawSaved: '~/.ssh/config saqlandi',
     changedOnDisk:
-      '~/.ssh/config oʻqilgandan keyin oʻzgardi, shuning uchun hech narsa saqlanmadi. Fayl qayta oʻqildi: tekshirib, yana urinib koʻring.',
+      '~/.ssh/config ilovadan tashqarida oʻzgardi, hech narsa saqlanmadi. Tekshirib, yana urinib koʻring.',
     issues_one: '{{count}} ta qatorni tushunib boʻlmadi, u oʻzgarishsiz qoldirildi.',
     issues_other: '{{count}} ta qatorni tushunib boʻlmadi, ular oʻzgarishsiz qoldirildi.',
     status: {
@@ -1723,8 +1720,7 @@ const uz = {
       cleared: 'Ulanishlar tarixi tozalandi',
       showAll: 'Hammasini koʻrsatish ({{count}})',
       showFewer: 'Yigʻish',
-      privacy:
-        'Faqat shu kompyuterda saqlanadi: qachon va qanday natija bilan, server chiqargan matnsiz.',
+      privacy: 'Faqat shu kompyuterda, server chiqargan matnsiz saqlanadi.',
       outcome: {
         signedIn: 'Kirildi',
         passwordRejected: 'Parol qabul qilinmadi',
@@ -1788,8 +1784,7 @@ const uz = {
     },
     serverKeys: {
       title: '{{alias}} dagi kirish kalitlari',
-      description:
-        '{{account}} sifatida kira oladigan kalitlar: serverdagi ~/.ssh/authorized_keys faylidan.',
+      description: '{{account}} sifatida kiradigan kalitlar, ~/.ssh/authorized_keys dan.',
       loading: '{{alias}} ga ulanilmoqda…',
       listLabel: '{{alias}} dagi kirish kalitlari',
       noComment: 'Izohsiz',
@@ -1802,7 +1797,7 @@ const uz = {
       invalid_other: '{{count}} ta qator kalit emas. Server ularni eʼtiborsiz qoldiradi.',
       emptyTitle: 'Hali kalit yoʻq',
       emptyText:
-        '{{account}} sifatida hali kalit bilan kirib boʻlmaydi. Parolsiz kirish uchun kalitingizni qoʻshing.',
+        '{{account}} sifatida kiradigan kalit yoʻq. Parolsiz kirish uchun oʻzingiznikini qoʻshing.',
       add: 'Kalit qoʻshish',
       newKey: 'Yangi kalit yaratish…',
       added: '{{key}} kaliti {{alias}} ga qoʻshildi.',
@@ -1810,13 +1805,11 @@ const uz = {
       addFailed: 'Kirildi, lekin {{key}} kalitini qoʻshib boʻlmadi. Server javobi quyida.',
       remove: '{{key}} ni oʻchirish',
       removeTitle: '{{key}} kaliti {{alias}} dan oʻchirilsinmi?',
-      removeText:
-        'Bu kalit egasi endi {{account}} sifatida kira olmaydi. Boshqa kalitlar ishlashda davom etadi.',
+      removeText: 'Egasi u bilan endi {{account}} sifatida kira olmaydi.',
       removeOwnText:
-        'Bu sizning {{key}} kalitingiz. Shu kompyuter {{account}} sifatida boshqa kalit yoki saqlangan parol bilan kiradi.',
+        'Bu sizning {{key}} kalitingiz. {{account}} sifatida boshqa kalit yoki saqlangan parol bilan kirasiz.',
       removeConfirm: 'Kalitni oʻchirish',
-      removeBlocked:
-        'Bu shu kompyuterning {{alias}} ga kirishdagi yagona yoʻli. Avval boshqa kalit qoʻshing.',
+      removeBlocked: 'Bu kompyuter {{alias}} ga faqat u bilan kiradi. Avval boshqa kalit qoʻshing.',
       removed: '{{key}} kaliti {{alias}} dan oʻchirildi.',
       gone: '{{key}} kaliti {{alias}} da allaqachon yoʻq.',
       removeFailed: 'Kirildi, lekin {{key}} kalitini oʻchirib boʻlmadi. Server javobi quyida.',
@@ -1835,16 +1828,14 @@ const uz = {
       labelBoth: 'kalit va parol',
       noteKey: 'ssh faqat kalit bilan kiradi. Saqlangan parol ishlatilmaydi.',
       notePassword:
-        'Xost blokiga PubkeyAuthentication no qoʻshiladi, shuning uchun ssh kalitlarni sinamaydi. Parol va 2FA kodi ombordan olinadi.',
-      noteBoth:
-        'ssh avval kalitni, keyin parolni sinaydi. Ikkalasini ham talab qiladigan serverlarga mos.',
-      trashNote:
-        'Saqlaganingizda {{alias}} uchun saqlangan parol ombor savatiga koʻchadi. Uni «Parollar» boʻlimida qaytarish mumkin.',
+        'Konfiguratsiyaga PubkeyAuthentication no qoʻshiladi. Parol va 2FA kodi ombordan olinadi.',
+      noteBoth: 'ssh avval kalitni, keyin parolni sinaydi.',
+      trashNote: '{{alias}} paroli savatga koʻchadi. Uni «Parollar» boʻlimida qaytarish mumkin.',
       keyTitle: 'Kalit',
       keyLabel: 'Kirish uchun kalit',
       anyKey: 'Agent va ~/.ssh dagi istalgan kalit',
       anyKeyStatus:
-        'ssh kalitlarni birma-bir sinaydi. Kalitlar koʻp boʻlsa, server ulanishni muddatidan oldin uzishi mumkin.',
+        'ssh kalitlarni birma-bir sinaydi. Koʻp boʻlsa, server muddatidan oldin toʻxtatishi mumkin.',
       newKey: 'Yangi kalit yaratish…',
       inAgent: 'agentda faol',
       passphraseSaved: 'parol iborasi omborda saqlangan',
@@ -1861,8 +1852,7 @@ const uz = {
       addOtp: '2FA qoʻshish',
       notSaved: '{{user}} uchun parol saqlanmagan.',
       notSavedNoUser: 'Parol saqlanmagan.',
-      notSavedHint:
-        'Uni hozir saqlang yoki ulanishda kiriting: ilova uni eslab qolishni taklif qiladi.',
+      notSavedHint: 'Hozir saqlang yoki ilova buni ulanishda taklif qiladi.',
       savePassword: 'Parolni saqlash…',
       locked: 'Ombor qulflangan.',
       lockedHint: 'Saqlangan parolni koʻrish va kiritish uchun uni oching.',
@@ -1871,12 +1861,10 @@ const uz = {
       missingHint: 'Uni bir marta yarating, shunda ilova parollarni oʻzi kiritadi.',
       createVault: 'Ombor yaratish',
       calloutTitle: 'Kalit hali serverda yoʻq',
-      calloutText:
-        'Saqlangan parol bilan kiramiz va {{key}} ni authorized_keys ga qoʻshamiz. Keyin faqat kalit bilan kirishni tekshiramiz.',
-      calloutTextAnyKey:
-        'Saqlangan parol bilan kiramiz va kalitni authorized_keys ga qoʻshamiz. Keyin faqat kalit bilan kirishni tekshiramiz.',
+      calloutText: 'Ilova saqlangan parol bilan {{key}} ni qoʻshadi va kirishni tekshiradi.',
+      calloutTextAnyKey: 'Ilova saqlangan parol bilan kalit qoʻshadi va kirishni tekshiradi.',
       calloutNoPassword:
-        'Saqlashdan oldin ochiq kalitni serverdagi ~/.ssh/authorized_keys ga qoʻshing. Yoki parolni saqlang, shunda ilova kalitni oʻzi qoʻshadi.',
+        'Saqlashdan oldin uni serverdagi ~/.ssh/authorized_keys ga qoʻshing. Yoki parolni saqlang, ilova oʻzi qoʻshadi.',
       installKeyShort: 'Kalitni qoʻshish…',
       keyThere: 'Kalit allaqachon bor',
       otherDirty: 'Avval boshqa oʻzgarishlarni saqlang yoki bekor qiling.',
@@ -1902,7 +1890,7 @@ const uz = {
       switchAction: 'Kalitga oʻtish…',
       lockedError: 'Ombor qulflandi. Uni «Parollar» boʻlimida oching va qayta urinib koʻring.',
       conflictError:
-        'Ombor bir vaqtning oʻzida boshqa joyda oʻzgartirildi, shuning uchun hech narsa saqlanmadi. Qayta urinib koʻring.',
+        'Ombor hozirgina boshqa joyda oʻzgartirildi, hech narsa saqlanmadi. Qayta urinib koʻring.',
       dialog: {
         addTitle: '{{alias}} uchun parolni saqlash',
         editTitle: '{{alias}} parolini tahrirlash',
@@ -1913,8 +1901,7 @@ const uz = {
         hide: 'Parolni yashirish',
         generate: 'Parol yaratish',
         generated: 'Parol yaratildi va kiritildi',
-        generatedNote:
-          'Bu yerda saqlash serverdagi parolni oʻzgartirmaydi. Uni serverda ham oʻrnating, masalan passwd buyrugʻi bilan.',
+        generatedNote: 'Uni serverda ham oʻrnating, masalan passwd bilan.',
         strength: 'Mustahkamlik: {{level}}',
         strength0: 'Juda zaif',
         strength1: 'Zaif',
@@ -1924,8 +1911,7 @@ const uz = {
         passwordRequired: 'Parolni kiriting yoki yarating.',
         otp: '2FA siri (ixtiyoriy)',
         otpNew: 'Yangi 2FA siri',
-        otpHint:
-          '2FA yoqilganda koʻrsatilgan otpauth:// havola yoki sozlash kaliti. Kodlarni ilova oʻzi kiritadi.',
+        otpHint: '2FA yoqilganda koʻrsatilgan otpauth:// havola yoki kalit.',
         otpInvalid: 'Bu 2FA siri emas. otpauth:// havolani yoki sozlash kalitini qoʻying.',
         otpSaved: '2FA siri saqlangan',
         otpSavedHint: 'Server soʻraganda kodni ilova oʻzi kiritadi.',
@@ -1946,44 +1932,39 @@ const uz = {
         keyAdded: 'Kalit serverdagi ~/.ssh/authorized_keys ga qoʻshildi.',
         keyPresent: 'Bu kalit serverda allaqachon bor edi.',
         passwordRejected: 'Server saqlangan parolni qabul qilmadi.',
-        passwordRejectedHint:
-          'Ehtimol, u serverda oʻzgartirilgan. Ombordagi parolni yangilang va qayta urinib koʻring.',
+        passwordRejectedHint: 'Ehtimol, u serverda oʻzgartirilgan. Uni omborda yangilang.',
         passwordOrCodeRejected: 'Server saqlangan parolni yoki 2FA kodini qabul qilmadi.',
-        passwordOrCodeRejectedHint:
-          'Ikkalasini omborda tekshiring, bu kompyuter soati toʻgʻriligiga ishonch hosil qiling va qayta urinib koʻring.',
+        passwordOrCodeRejectedHint: 'Ikkalasini omborda va bu kompyuter soatini tekshiring.',
         passwordMissing: 'Server parol soʻradi, lekin yozuvda parol yoʻq.',
         passwordMissingHint: 'Yozuvga parolni qoʻshing va qayta urinib koʻring.',
         otpMissing: 'Server 2FA kodini soʻradi, lekin 2FA siri saqlanmagan.',
-        otpMissingHint: 'Bu server yozuviga 2FA sirini qoʻshing, shunda kodni ilova oʻzi kiritadi.',
+        otpMissingHint: '2FA sirini qoʻshing, shunda kodni ilova oʻzi kiritadi.',
         otpRejected: 'Server 2FA kodini qabul qilmadi.',
-        otpRejectedHint:
-          'Saqlangan 2FA siri shu serverniki ekanini va bu kompyuter soati toʻgʻriligini tekshiring.',
+        otpRejectedHint: '2FA siri shu serverniki ekanini va bu kompyuter soatini tekshiring.',
         hostKeyUnknown: 'Bu server kaliti hali ishonchli deb belgilanmagan.',
         hostKeyUnknownHint:
-          'Ilova hech qachon siz uchun serverga ishonmaydi. Uning kalitini tekshiring, soʻng terminalda bir marta ssh\u00A0{{alias}} bilan ulaning va yes deb javob bering.',
+          'Kalitini tekshiring, soʻng terminalda bir marta ssh {{alias}} bilan ulaning va yes deb javob bering.',
         hostKeyChanged: 'Oxirgi ulanishdan beri bu server kaliti oʻzgargan.',
         hostKeyChangedHint:
-          'Bu server qayta oʻrnatilganda boʻladi, lekin ulanish tutib olinayotganini ham bildirishi mumkin. Davom etishdan oldin kalitni tekshiring.',
+          'Server qayta oʻrnatilgan yoki kimdir ulanishni tutib olmoqda. Kalitni solishtiring.',
         passphraseMissing: 'ssh {{key}} kalitidan foydalana olmadi: unda parol iborasi bor.',
         passphraseMissingHint:
-          'Kalitni ssh-agentda faollashtiring yoki parol iborasini omborga saqlang, soʻng qayta urinib koʻring.',
+          'Kalitni faollashtiring yoki parol iborasini omborga saqlang va qayta urinib koʻring.',
         notFilled: 'Siz «Kiritmaslik»ni tanladingiz, shuning uchun hech narsa yuborilmadi.',
         notFilledHint:
-          'Bu serverga boshqa ssh ni ishga tushirishi mumkin boʻlgan dastur orqali ulaniladi, shuning uchun ilova har bir saqlangan parol, 2FA kodi yoki parol iborasidan oldin soʻraydi. Qayta urinib koʻring va shu serverga kirayotgan boʻlsangiz, «Kiritish»ni tanlang.',
-        fillLimited:
-          'Hech narsa kiritilmadi: ilova bu server haqida soʻnggi bir daqiqada 3 marta soʻragan edi.',
+          'Serverga yoʻl boshqa ssh ni ishga tushirishi mumkin, shuning uchun ilova soʻraydi. Shu yerga kirayotgan boʻlsangiz, qayta urinib, «Kiritish»ni tanlang.',
+        fillLimited: 'Hech narsa kiritilmadi: ilova soʻnggi bir daqiqada 3 marta soʻragan.',
         fillLimitedHint: 'Bir daqiqa kutib, qayta urinib koʻring.',
         otherAccount: '{{account}} oʻz parolini soʻradi.',
-        otherAccountHint:
-          'Saqlangan parollar faqat shu serverga beriladi, oraliq serverga hech qachon. Oraliq serverga kalit bilan kiring.',
+        otherAccountHint: 'Oraliq serverga saqlangan parollar berilmaydi. Unga kalit bilan kiring.',
         keysRejected: 'Server kalitlaringizdan hech birini qabul qilmadi.',
         keysRejectedHint:
           'Agar u parol bilan ishlasa, parolni omborga saqlang va qayta tekshiring.',
         keysRejectedLockedHint:
-          'Agar u parol bilan ishlasa, saqlangan parol bilan tekshirish uchun omborni oching.',
+          'Parol bilan kiritsa, saqlangani bilan tekshirish uchun omborni oching.',
         keyRejected: 'Server kalitni qabul qilmadi.',
         keyRejectedHint:
-          'Kalit serverga qoʻshilganini va server kalit bilan kirishga ruxsat berishini tekshiring.',
+          'U serverda borligini va kalit bilan kirishga ruxsat borligini tekshiring.',
         installFailed: 'Kirildi, lekin kalitni qoʻshib boʻlmadi.',
         installFailedHint: 'Server javobi quyida.',
         commandFailed: 'Kirildi, lekin keyin ulanish uzildi.',
@@ -2010,22 +1991,19 @@ const uz = {
         noKeys: 'Sizda hali kirish mumkin boʻlgan kalit yoʻq.',
         installTitle: 'Kalitni serverga qoʻshing',
         installText:
-          'Ilova {{alias}} ga saqlangan parol bilan kiradi va {{key}}.pub ni ~/.ssh/authorized_keys ga qoʻshadi. Serverda boshqa hech narsa oʻzgarmaydi.',
+          '{{alias}} ga saqlangan parol bilan kirib, {{key}}.pub ni ~/.ssh/authorized_keys ga qoʻshadi.',
         install: 'Kalitni serverga qoʻshish',
         configTitle: 'Serverni kalitga bogʻlang',
         configText:
-          '~/.ssh/config dagi {{alias}} bloki {{key}} kalitini koʻrsatadigan boʻladi. Boshqa parametrlaringiz oʻzgarishsiz qoladi.',
-        identitiesOnlyHint:
-          'ssh faqat shu kalitni taklif qiladi, shuning uchun server juda koʻp urinishdan keyin uzib qoʻymaydi.',
+          '~/.ssh/config dagi {{alias}} {{key}} dan foydalanadi. Boshqa parametrlar qoladi.',
+        identitiesOnlyHint: 'ssh faqat shu kalitni taklif qiladi, server kirishni uzmaydi.',
         configUnchanged: '{{alias}} allaqachon shu kalitdan foydalanadi.',
         saveConfig: '~/.ssh/config ga saqlash',
         configSaved: '~/.ssh/config yangilandi. Avval zaxira nusxa saqlandi.',
         verifyTitle: 'Kalitni tekshiring',
-        verifyText:
-          '{{alias}} ga faqat kalit bilan kiradi. Bu tekshiruv uchun parollar va 2FA kodlari oʻchirilgan.',
+        verifyText: '{{alias}} ga parol va 2FA kodisiz, faqat kalit bilan kiradi.',
         verify: 'Kalit bilan kirishni tekshirish',
-        needsUnlock:
-          '{{key}} ning parol iborasi omborda saqlanmagan. ssh undan foydalana olishi uchun avval uni ssh-agentda faollashtiring.',
+        needsUnlock: '{{key}} parol iborasi omborda yoʻq. Avval kalitni faollashtiring.',
         unlockKey: 'Kalitni faollashtirish…',
         touchKey: 'Xavfsizlik kaliti miltillaganda unga teging.',
         finishTitle: 'Saqlangan parol qolsinmi?',
@@ -2055,107 +2033,96 @@ const uz = {
     savedKey: 'Saqlangan kalit: {{knownHosts}}',
     permissionsFixed: 'Ruxsatlar tuzatildi. Qayta tekshiring.',
     permissionsNotOffered: 'Audit bu fayl uchun tuzatish taklif qilmaydi.',
-    identitiesOnlySet: 'Faqat shu server kaliti taklif qilinadi. Qoʻllash uchun serverni saqlang.',
+    identitiesOnlySet: 'Faqat shu server kaliti taklif qilinadi. Serverni saqlang.',
     legacyAdded: '{{option}} shu serverga qoʻshildi. Qoʻllash uchun uni saqlang.',
-    publicKeyCopied:
-      'Ochiq kalit nusxalandi. Server administratoridan uni ~/.ssh/authorized_keys ga qoʻshishni soʻrang.',
+    publicKeyCopied: 'Ochiq kalit nusxalandi. Server administratoridan uni qoʻshishni soʻrang.',
     cause: {
       keysRejected: 'Server kalitlaringizni qabul qilmadi',
       keysRejectedDetail:
-        'ssh taklif qilgan kalitlarning hech biri serverdagi authorized_keys faylida yoʻq. Kalitingizni serverga oʻrnating yoki unda bor kalitni tanlang.',
+        'Ular serverdagi authorized_keys da yoʻq. Kalitingizni oʻrnating yoki u yerda borini tanlang.',
       keysRejectedPasswordToo: 'Server kalitlaringizni qabul qilmadi',
       keysRejectedPasswordTooDetail:
-        'Server parolni ham qabul qiladi, lekin bu tekshiruv uni sinamadi. Kalitni saqlangan parol bilan oʻrnating yoki avval parolni saqlang.',
+        'U parol bilan ham kiritadi. Kalitni saqlangan parol bilan oʻrnating yoki avval parolni saqlang.',
       keysRejectedNoKey: 'Server ssh sinagan hech bir kalitni qabul qilmadi',
       keysRejectedNoKeyDetail:
-        'Bu server uchun kalit tanlanmagan, shuning uchun ssh barcha kalitlaringizni sinab koʻrdi. Server biladigan kalitni tanlang.',
+        'U uchun kalit tanlanmagan, ssh hammasini sinadi. Keraklisini tanlang.',
       keyLocked: 'Server {{key}} kalitini qabul qiladi, lekin u qulflangan',
-      keyLockedDetail:
-        'Kalitda parol iborasi bor va u ssh-agentda yoʻq. Uni agentga qoʻshing va qayta tekshiring.',
+      keyLockedDetail: 'Kalitni ssh-agentda faollashtiring va qayta tekshiring.',
       identityFileMissing: 'Kalit fayli yoʻq',
       identityFileMissingDetail:
-        'Serverning IdentityFile qatori {{path}} faylini koʻrsatadi, lekin bunday fayl yoʻq. Boshqa kalitni tanlang.',
+        'IdentityFile {{path}} ni koʻrsatadi, bunday fayl esa yoʻq. Boshqa kalitni tanlang.',
       passwordRejected: 'Server parolni qabul qilmadi',
       passwordRejectedDetail:
         'Saqlangan parol eskirgan boʻlishi mumkin. Uni yangilang va qayta tekshiring.',
       passwordRequired: 'Server parol soʻrayapti',
-      passwordRequiredDetail:
-        'Bu server faqat parol bilan kiritadi, uning uchun esa parol saqlanmagan. Parolni saqlang va qayta tekshiring.',
+      passwordRequiredDetail: 'U saqlanmagan. Parolni saqlang va qayta tekshiring.',
       tooManyAuthFailures: 'Juda koʻp kalit sinab koʻrildi',
       tooManyAuthFailuresDetail:
-        'ssh server ruxsat berganidan koʻproq kalit taklif qildi va keraklisiga yetib bormadi. Faqat shu server kalitini taklif qiling.',
+        'ssh kerakli kalitgacha server chegarasiga yetdi. Faqat shu server kalitini taklif qiling.',
       tooManyAuthFailuresNoKey: 'Juda koʻp kalit sinab koʻrildi',
       tooManyAuthFailuresNoKeyDetail:
-        'ssh server ruxsat berganidan koʻproq kalit taklif qildi. Bu server uchun kalit tanlang, shunda ssh faqat uni taklif qiladi.',
+        'Bu server uchun kalit tanlang, shunda ssh faqat uni taklif qiladi.',
       hostKeyUnknown: 'Bu server kalitiga hali ishonilmagan',
-      hostKeyUnknownDetail:
-        'ssh notanish serverga ulanmaydi. Qoʻshishdan oldin uning kalitini oʻzingiz ishonadigan kalit bilan solishtiring.',
+      hostKeyUnknownDetail: 'Uni ishonchli nusxa bilan solishtirib, qoʻshing.',
       hostKeyChanged: 'Server kaliti oʻzgargan',
       hostKeyChangedDetail:
-        'Bu server qayta oʻrnatilganda boʻladi, lekin ulanish tutib olinayotganini ham bildirishi mumkin. Saqlanganini almashtirishdan oldin yangi kalitni solishtiring. Ilova uni hech qachon siz uchun almashtirmaydi.',
+        'Server qayta oʻrnatilgan yoki kimdir ulanishni tutib olmoqda. Kalitni solishtiring.',
       timedOut: 'Server javob bermadi',
       timedOutDetail:
-        '{{host}} {{port}}-portda oʻz vaqtida javob bermadi. Manzil va portni, VPN kerakligini va xavfsizlik devori toʻsmayotganini tekshiring.',
+        '{{host}} {{port}}-portda javob bermadi. Manzil, port, VPN va xavfsizlik devorini tekshiring.',
       refused: '{{port}}-port yopiq',
-      refusedDetail:
-        '{{host}} javob berdi, lekin ulanishni rad etdi. Portni va SSH server ishlayotganini tekshiring.',
+      refusedDetail: '{{host}} ulanishni rad etdi. Portni va SSH server ishlayotganini tekshiring.',
       noRoute: 'Serverga yoʻl yoʻq',
-      noRouteDetail:
-        'Bu kompyuter {{host}} ga yoʻl topa olmayapti. Manzilni tekshiring va u joylashgan VPN yoki tarmoqqa ulaning.',
+      noRouteDetail: '{{host}} manzilini tekshiring va uning VPN yoki tarmogʻiga ulaning.',
       networkUnreachable: 'Kerakli tarmoqqa ulanmagansiz',
       networkUnreachableDetail:
-        'Bu kompyuterda {{host}} ga olib boradigan tarmoq yoʻq. Ulanishni yoki VPN ni tekshiring.',
+        'Bu yerdan {{host}} ga yoʻl yoʻq. Ulanishni yoki VPN ni tekshiring.',
       reset: 'Ulanish uzildi',
       resetDetail:
-        '{{host}} kirishdan oldin ulanishni uzdi. Buni xavfsizlik devori yoki muvaffaqiyatsiz kirishlardan keyingi bloklash (fail2ban) qiladi. Biroz kuting va qayta urinib koʻring.',
+        '{{host}} da xavfsizlik devori yoki muvaffaqiyatsiz kirishlardan keyingi bloklash (fail2ban) boʻlishi mumkin. Kutib, qayta urining.',
       closed: 'Server ulanishni yopdi',
       closedDetail:
-        '{{host}} kirishdan oldin aloqani uzdi. Uning SSH serveri band boʻlishi, kim ulanishini cheklashi yoki boshqa portda ishlashi mumkin.',
+        '{{host}} band boʻlishi, hammani kiritmasligi yoki boshqa portda ishlashi mumkin.',
       notSsh: 'Bu SSH server emas',
-      notSshDetail:
-        '{{host}} ning {{port}}-portida nimadir javob beradi, lekin SSH protokolida emas. Portni tekshiring.',
+      notSshDetail: '{{host}} ning {{port}}-portida boshqa narsa javob beradi. Portni tekshiring.',
       networkOther: 'Serverga ulanib boʻlmadi',
       networkOtherDetail:
         'ssh {{host}} bilan ulanish ocha olmadi. Batafsil maʼlumot quyidagi chiqishda.',
       nameNotResolved: '{{host}} topilmadi',
       nameNotResolvedDetail:
-        'Bu nom uchun na DNS, na hosts fayli manzil bilmaydi. Yozilishini va u faqat VPN yoki mahalliy tarmoqda ishlamasligini tekshiring.',
+        'Yozilishini va nom faqat VPN yoki mahalliy tarmoqda ishlamasligini tekshiring.',
       configPermissions: 'ssh config faylingizni oʻqimayapti',
       configPermissionsDetail:
-        '{{path}} faylini boshqa foydalanuvchilar oʻzgartira oladi, shuning uchun ssh uni rad etadi. Ruxsatlarni tuzating.',
+        '{{path}} faylini boshqa foydalanuvchilar oʻzgartira oladi. Ruxsatlarni tuzating.',
       keyPermissions: 'ssh boshqalar oʻqiy oladigan kalitni oʻtkazib yubordi',
-      keyPermissionsDetail:
-        '{{path}} faylini boshqa foydalanuvchilar oʻqiy oladi, shuning uchun ssh undan foydalanmaydi. Ruxsatlarni tuzating.',
+      keyPermissionsDetail: 'Bu {{path}}. Ruxsatlarni tuzating.',
       legacyHostKey: 'Server kaliti eski turda',
       legacyHostKeyDetail:
-        'U faqat {{offer}} taklif qiladi, bu ssh esa ularni zaif deb oʻchirgan. Faqat shu server uchun yoqish mumkin: {{option}}.',
+        'U faqat {{offer}} taklif qiladi, bu ssh esa uni zaif deb oʻchirgan. Faqat shu server uchun yoqing: {{option}}.',
       legacyKeyExchange: 'Server eski kalit almashinuvidan foydalanadi',
       legacyKeyExchangeDetail:
-        'U faqat {{offer}} taklif qiladi, bu ssh esa ularni zaif deb oʻchirgan. Faqat shu server uchun yoqish mumkin: {{option}}.',
+        'U faqat {{offer}} taklif qiladi, bu ssh esa uni zaif deb oʻchirgan. Faqat shu server uchun yoqing: {{option}}.',
       legacyCipher: 'Server eski shifrlardan foydalanadi',
       legacyCipherDetail:
-        'U faqat {{offer}} taklif qiladi, bu ssh esa ularni zaif deb oʻchirgan. Faqat shu server uchun yoqish mumkin: {{option}}.',
+        'U faqat {{offer}} taklif qiladi, bu ssh esa uni zaif deb oʻchirgan. Faqat shu server uchun yoqing: {{option}}.',
       legacyMac: 'Server eski tekshiruv kodlaridan (MAC) foydalanadi',
       legacyMacDetail:
-        'U faqat {{offer}} taklif qiladi, bu ssh esa ularni zaif deb oʻchirgan. Faqat shu server uchun yoqish mumkin: {{option}}.',
+        'U faqat {{offer}} taklif qiladi, bu ssh esa uni zaif deb oʻchirgan. Faqat shu server uchun yoqing: {{option}}.',
       legacySignature: 'Server faqat eski RSA imzolarini tekshiradi',
       legacySignatureDetail:
-        'U RSA kalitingizni faqat SHA-1 bilan tekshira oladi, bu ssh esa uni oʻchirgan. Faqat shu server uchun yoqish mumkin: {{option}}.',
+        'U RSA kalitlarni faqat SHA-1 bilan tekshiradi, bu ssh esa uni oʻchirgan. Faqat shu server uchun yoqing: {{option}}.',
       legacyWarning: 'Eski algoritmlar zaifroq. Imkon boʻlganda serverni yangilang.',
       nextHopUnreachable: 'Oraliq server kerakli serverga yetib bora olmadi',
       nextHopUnreachableDetail:
-        'Oraliq server sizni kiritdi, lekin keyingisiga ulana olmadi ({{detail}}). Bu server manzili va portini oraliq server koʻrganidek tekshiring.',
+        'U javob berdi: {{detail}}. Bu server manzili va portini oraliq server tomonidan tekshiring.',
       forwardingProhibited: 'Oraliq server yoʻnaltirishga ruxsat bermaydi',
-      forwardingProhibitedDetail:
-        'Uning SSH serverida yoʻnaltirish oʻchirilgan (AllowTcpForwarding), shuning uchun u ulanishni oʻtkaza olmaydi. Administratoridan ruxsat berishni soʻrang.',
+      forwardingProhibitedDetail: 'Administratoridan AllowTcpForwarding ni yoqishni soʻrang.',
       proxyCommandFailed: 'Proksi buyrugʻi ishlamadi',
-      proxyCommandFailedDetail:
-        'Uning ProxyCommand buyrugʻi server javob berishidan oldin toʻxtadi, masalan, dastur oʻrnatilmagani uchun. Uning xabari quyida.',
+      proxyCommandFailedDetail: 'Dastur oʻrnatilmagan boʻlishi mumkin. Uning xabari quyida.',
       proxyClosed: 'Oraliq server orqali ulanish yopildi',
-      proxyClosedDetail:
-        'Oraliq server asosiy server javob berishidan oldin ulanishni uzdi. Batafsil maʼlumot quyidagi ssh chiqishida.',
+      proxyClosedDetail: 'Batafsil maʼlumot quyidagi ssh chiqishida.',
       unknown: 'Nomaʼlum xato',
-      unknownDetail: 'ssh ilova tanimaydigan sabab bilan toʻxtadi. U nima deganini quyida koʻring.',
+      unknownDetail: 'Batafsil maʼlumot quyidagi ssh chiqishida.',
     },
     fix: {
       installKey: 'Kalitni oʻrnatish',
@@ -2179,12 +2146,11 @@ const uz = {
       open: '{{host}} dagi {{port}}-port javob beradi: server bu yerdan ochiq.',
       refused: '{{host}} dagi {{port}}-port yopiq: u yerda hech narsa tinglamayapti.',
       timedOut:
-        '{{host}} dagi {{port}}-port javob bermadi. Xavfsizlik devori ulanishni tashlab yuborishi yoki xost faqat VPN orqali ochiq boʻlishi mumkin.',
+        '{{host}} dagi {{port}}-port javob bermadi. Xavfsizlik devorini va VPN kerakligini tekshiring.',
       unreachable: 'Bu kompyuterdan {{host}} ga yoʻl yoʻq.',
       notResolved: '{{host}} ning bu kompyuterda manzili yoʻq.',
       failed: '{{host}} dagi {{port}}-portni tekshirib boʻlmadi.',
-      proxyCommand:
-        'Bu serverga ProxyCommand orqali ulaniladi, shuning uchun uning portini bu yerdan tekshirib boʻlmaydi.',
+      proxyCommand: 'Portni bu yerdan tekshirib boʻlmaydi: serverga ProxyCommand orqali ulaniladi.',
     },
   },
   agent: {
@@ -2293,7 +2259,7 @@ const uz = {
     searchPlaceholder: 'Server nomi yoki IP, xeshlanganlari ham',
     bannerTitle: '“REMOTE HOST IDENTIFICATION HAS CHANGED” xabarini koʻryapsizmi?',
     bannerText:
-      'Eski kalitni faqat server qayta oʻrnatilgani yoki kalitlari almashtirilganini aniq bilsangiz oʻchiring. Aks holda kimdir ulanishni tutib olayotgan boʻlishi mumkin.',
+      'Eski kalitni faqat serverda yangisi borligini aniq bilsangiz oʻchiring. Aks holda ulanish tutib olinayotgan boʻlishi mumkin.',
     checkHostKey: 'Server kalitini tekshirish',
     filterAll: 'Hammasi',
     filterNamed: 'Nomli',
@@ -2310,19 +2276,18 @@ const uz = {
     remove: '{{line}}-qatorni oʻchirish',
     removed: '{{line}}-qator oʻchirildi',
     changedOnDisk:
-      'known_hosts oʻqilgandan keyin oʻzgardi, shuning uchun hech narsa oʻchirilmadi. Fayl qayta oʻqildi: tekshirib, yana urinib koʻring.',
+      'known_hosts ilovadan tashqarida oʻzgardi, hech narsa oʻchirilmadi. Tekshirib, yana urinib koʻring.',
     removeTitle: 'Server kaliti oʻchirilsinmi?',
-    removeText:
-      'Keyingi ulanishda ssh server kalitini qayta tasdiqlashni soʻraydi. Zaxira nusxa saqlanadi.',
+    removeText: 'ssh server kalitini yana tasdiqlashni soʻraydi. Zaxira nusxa saqlanadi.',
     footer:
-      '{{total}} tadan {{shown}} tasi koʻrsatilmoqda. Qatorlar oʻchirilishidan oldin zaxira nusxa olinadi.',
+      '{{total}} tadan {{shown}} tasi koʻrsatilmoqda. Oʻchirilgan qatorlar zaxira nusxada qoladi.',
     noMatches: 'Hech narsa topilmadi.',
     emptyTitle: 'Hali server kalitlari yoʻq',
     emptyText: 'ssh serverga birinchi marta ulanganingizda uni shu yerga qoʻshadi.',
     invalid_one: '{{count}} ta qatorni oʻqib boʻlmadi, u oʻzgarishsiz qoldirildi.',
     invalid_other: '{{count}} ta qatorni oʻqib boʻlmadi, ular oʻzgarishsiz qoldirildi.',
     checkTitle: 'Server kalitini tekshirish',
-    checkDescription: 'Server hozir taklif qilayotgan kalitni olib, saqlangani bilan solishtiradi.',
+    checkDescription: 'Server hozir taklif qilayotgan kalitni saqlangani bilan solishtiradi.',
     checkHost: 'Server',
     checkPort: 'Port',
     check: 'Tekshirish',
@@ -2340,7 +2305,7 @@ const uz = {
     searchPlaceholder: 'Nom, manzil yoki izoh',
     bannerTitle: 'Nomlar DNS dan oldin shu yerda tekshiriladi',
     bannerText:
-      'ssh, git va brauzer DNS ga murojaat qilishdan oldin shu fayldagi qatordan foydalanadi. Nom aslida qayerga olib borishini bilish uchun uni tekshiring.',
+      'ssh, git va brauzer bu qatorlardan DNS dan oldin foydalanadi. Nom qayerga olib borishini tekshiring.',
     lookUp: 'Nomni tekshirish',
     lookUpShort: 'Tekshirish',
     filterAll: 'Hammasi',
@@ -2359,17 +2324,16 @@ const uz = {
     shadowed: '{{names}} uchun yuqoridagi yozuv ishlaydi',
     noMatches: 'Hech narsa topilmadi.',
     emptyTitle: 'Hosts fayli boʻsh',
-    emptyText:
-      'Hech bir nom qayta belgilanmagan, shuning uchun barcha nomlar DNS orqali qidiriladi.',
+    emptyText: 'Barcha nomlar DNS orqali qidiriladi.',
     errorTitle: 'Hosts faylini oʻqib boʻlmadi',
     footer: '{{total}} tadan {{shown}} tasi koʻrsatilmoqda.',
     footerLimited:
-      '{{total}} ta moslikdan birinchi {{shown}} tasi koʻrsatilmoqda. Qidiruvni aniqlashtiring.',
+      '{{total}} tadan birinchi {{shown}} tasi koʻrsatilmoqda. Qidiruvni aniqlashtiring.',
     invalid_one: 'Tushunib boʻlmagan qatorlar: {{lines}}.',
     invalid_other: 'Tushunib boʻlmagan qatorlar: {{lines}}.',
     lookupTitle: 'Nomni tekshirish',
     lookupDescription:
-      'Nom uchun hosts faylidagi qatorlarni va tizim qaytaradigan manzillarni ssh koʻrganidek koʻrsatadi.',
+      'Nomning hosts faylidagi qatorlarini va ssh oladigan manzillarni koʻrsatadi.',
     lookupName: 'Nom',
     lookupInvalid: 'Harflar, raqamlar, nuqta va chiziqchadan foydalaning.',
     lookupFromFile: 'Hosts fayli',
@@ -2378,8 +2342,7 @@ const uz = {
     lookupIgnored: 'Hisobga olinmaydi',
     lookupFromSystem: 'Tizim javobi',
     lookingUp: 'Tekshirilmoqda…',
-    lookupNothing:
-      'Manzil topilmadi. Bunday nom mavjud boʻlmasligi yoki DNS ishlamayotgan boʻlishi mumkin.',
+    lookupNothing: 'Manzil topilmadi. Bunday nom yoʻq yoki DNS ishlamayapti.',
     pinned: 'Hosts fayli {{name}} ni {{address}} ga yoʻnaltiradi.',
     viaDns: '{{name}} manzili DNS orqali qidiriladi.',
     resolvesTo: '{{name}} manzili: {{addresses}}.',
@@ -2388,14 +2351,12 @@ const uz = {
     addEntry: 'Yozuv qoʻshish',
     backups: 'Zaxira nusxalar',
     colActions: 'Amallar',
-    editNote:
-      'Oʻzgarishlar administrator paroli bilan birga saqlanadi. Avval zaxira nusxa olinadi.',
-    readOnlyNotUtf8:
-      'Fayl UTF-8 da emas, shuning uchun ilova uni koʻrsatadi, lekin oʻzgartirmaydi. Uni matn muharririda tahrirlang.',
+    editNote: 'Saqlash uchun administrator paroli kerak. Avval zaxira nusxa olinadi.',
+    readOnlyNotUtf8: 'Fayl UTF-8 da emas, ilova uni oʻzgartirmaydi. Uni matn muharririda oching.',
     readOnlyLink:
-      'Hosts fayli boshqa dastur boshqaradigan faylga havola, shuning uchun ilova uni oʻzgartirmaydi.',
+      'Hosts fayli boshqa dastur fayliga havola, shuning uchun ilova uni oʻzgartirmaydi.',
     readOnlyNoElevation:
-      'pkexec oʻrnatilmagan, shuning uchun ilova bu faylni oʻzgartirish uchun administrator huquqlarini soʻray olmaydi.',
+      'Ilova administrator huquqini soʻrab, faylni oʻzgartirishi uchun pkexec ni oʻrnating.',
     toggle: '{{name}} dan foydalanish',
     more: '{{name}} uchun boshqa amallar',
     edit: 'Tahrirlash…',
@@ -2416,8 +2377,7 @@ const uz = {
     newGroup: 'Yangi guruh',
     groupEmpty: 'Yozuvlarni shu yerga sudrang. Guruh unda yozuv paydo boʻlganda saqlanadi.',
     groupCreateTitle: 'Yangi guruh',
-    groupCreateDescription:
-      'Unga yozuvlarni sudrang yoki yozuv qoʻshayotganda uni tanlang. Boʻsh guruh saqlanmaydi.',
+    groupCreateDescription: 'Unga yozuvlarni sudrang yoki qoʻshayotganda tanlang.',
     groupCreateSubmit: 'Guruh yaratish',
     groupDeleted: 'Oʻchiriladi',
     entriesOff: 'oʻchiq: {{count}}',
@@ -2439,11 +2399,11 @@ const uz = {
     pending_one: '{{count}} ta saqlanmagan oʻzgarish',
     pending_other: '{{count}} ta saqlanmagan oʻzgarish',
     pendingStale:
-      'Hosts fayli ilovadan tashqarida oʻzgardi, bu oʻzgarishlar endi unga mos kelmaydi. Ularni bekor qilib, qaytadan boshlang.',
+      'Hosts fayli ilovadan tashqarida oʻzgardi. Bu oʻzgarishlarni bekor qilib, qaytadan boshlang.',
     review: 'Koʻrib chiqish va saqlash',
     reviewTitle: 'Oʻzgarishlarni koʻrib chiqish',
     reviewDescription:
-      'Qizil qatorlar oʻchiriladi, yashillari qoʻshiladi. Saqlash uchun administrator paroli kerak.',
+      'Qizil qatorlar oʻchadi, yashillari qoʻshiladi. Saqlash uchun administrator paroli kerak.',
     skippedLines_one: '{{count}} ta oʻzgarmagan qator',
     skippedLines_other: '{{count}} ta oʻzgarmagan qator',
     diffAdded: 'Qoʻshildi',
@@ -2454,21 +2414,20 @@ const uz = {
     previewFailed: 'Oʻzgarishni koʻrsatib boʻlmadi: {{error}}',
     nothingToChange: 'Oʻzgartiradigan narsa yoʻq: faylda allaqachon shunday.',
     previewStale:
-      'Siz ishlayotganingizda hosts fayli oʻzgardi. Oʻzgarishlaringizni bekor qilib, qaytadan kiriting.',
+      'Hosts fayli bu orada oʻzgardi. Oʻzgarishlaringizni bekor qilib, qaytadan kiriting.',
     applied: 'Hosts fayli saqlandi',
     cancelled: 'Hech narsa saqlanmadi: parol oynasi yopildi.',
     stale:
-      'Boshqa dastur hosts faylini oʻzgartirdi, shuning uchun hech narsa saqlanmadi. Oʻzgarishlaringiz bekor qilindi.',
+      'Hosts faylini boshqa dastur oʻzgartirdi. Hech narsa saqlanmadi, oʻzgarishlaringiz bekor qilindi.',
     reviewConflict:
-      'Parol oynasi ochiq turganda boshqa dastur hosts faylini oʻzgartirdi, shuning uchun hech narsa saqlanmadi. Oʻzgarishlaringiz faylning hozirgi holatiga nisbatan koʻrsatilgan. Ularni tekshirib, qaytadan saqlang.',
+      'Hosts faylini hozirgina boshqa dastur oʻzgartirdi, hech narsa saqlanmadi. Oʻzgarishlaringizni yangi fayl bilan solishtirib, qayta saqlang.',
     received_one:
-      '{{from}} dan {{count}} ta yozuv «{{name}}» guruhida. Saqlashdan oldin u qayerga olib borishini tekshiring.',
+      '{{from}} dan {{count}} ta yozuv «{{name}}»da. Saqlashdan oldin qayerga olib borishini tekshiring.',
     received_other:
-      '{{from}} dan {{count}} ta yozuv «{{name}}» guruhida. Saqlashdan oldin ular qayerga olib borishini tekshiring.',
+      '{{from}} dan {{count}} ta yozuv «{{name}}»da. Saqlashdan oldin qayerga olib borishini tekshiring.',
     entryAddTitle: 'Yangi yozuv',
     entryEditTitle: 'Yozuvni tahrirlash',
-    entryDescription:
-      'Bu nomlarni shu kompyuterda shu manzilga yoʻnaltiradi. Oʻzgarishlarni koʻrib chiqmaguningizcha hech narsa saqlanmaydi.',
+    entryDescription: 'Bu nomlarni shu kompyuterda shu manzilga yoʻnaltiradi.',
     address: 'Manzil',
     addressHint: 'IPv4 yoki IPv6',
     addressInvalid: 'IPv4 yoki IPv6 manzilini kiriting.',
@@ -2497,22 +2456,20 @@ const uz = {
     renameTitle: 'Guruh nomini oʻzgartirish',
     backupsTitle: 'Hosts faylining zaxira nusxalari',
     backupsDescription:
-      'Ilova har bir oʻzgarishdan oldin nusxa saqlaydi. Tiklash uchun administrator paroli kerak.',
+      'Har bir oʻzgarishdan oldin saqlanadi. Tiklash uchun administrator paroli kerak.',
     backupsEmpty: 'Hozircha nusxalar yoʻq. Birinchi oʻzgarishni saqlaganingizda paydo boʻladi.',
     restore: 'Tiklash',
     restored: 'Nusxa tiklandi',
     undoStale:
-      'Hosts fayli shundan beri oʻzgardi, shuning uchun oʻzgarish bekor qilinmadi. Oldingi nusxa «Zaxira nusxalar»da.',
+      'Hosts fayli shundan beri oʻzgardi, bekor qilinmadi. Oldingi nusxa «Zaxira nusxalar»da.',
     restoreStale:
-      'Parol oynasi ochiq turganda boshqa dastur hosts faylini oʻzgartirdi, shuning uchun hech narsa tiklanmadi. Uning oʻzgarishlarini ham almashtirish uchun yana tiklang.',
+      'Hosts faylini hozirgina boshqa dastur oʻzgartirdi, hech narsa tiklanmadi. Yana tiklasangiz, uning oʻzgarishlari ham almashadi.',
     turnedOff: '{{name}} oʻchirildi',
     colExpires: 'Oʻchadi',
     showInList: 'Koʻrsatish',
     leaveTitle: 'Saqlanmagan oʻzgarishlar bekor qilinsinmi?',
-    leaveText_one:
-      'Hosts faylidagi {{count}} ta oʻzgarish saqlanmagan. Sahifadan chiqsangiz, u yoʻqoladi.',
-    leaveText_other:
-      'Hosts faylidagi {{count}} ta oʻzgarish saqlanmagan. Sahifadan chiqsangiz, ular yoʻqoladi.',
+    leaveText_one: '{{count}} ta oʻzgarish saqlanmagan. Chiqsangiz, yoʻqoladi.',
+    leaveText_other: '{{count}} ta oʻzgarish saqlanmagan. Chiqsangiz, yoʻqoladi.',
     leaveConfirm: 'Oʻzgarishlarni bekor qilish',
     leaveCancel: 'Tahrirlashni davom ettirish',
   },
@@ -3264,11 +3221,9 @@ const uz = {
       shell: 'Shell',
       starting: '{{alias}} ishga tushmoqda…',
       openFailed: 'Shellni ishga tushirib boʻlmadi',
-      shellMissing:
-        'Bu shell endi kompyuterda yoʻq. Sozlamalar → Terminal boʻlimida boshqasini tanlang.',
+      shellMissing: 'Bu shell endi yoʻq. Sozlamalar → Terminal boʻlimida boshqasini tanlang.',
       folderMissing: 'Bu papka yoki uning loyihasi endi bu kompyuterda yoʻq.',
-      secretsDeclined:
-        'Ishga tushirilmadi: siz unga muhitning maxfiy qiymatlarini bermaslikni tanladingiz.',
+      secretsDeclined: 'Ishga tushirilmadi: unga muhitning maxfiy qiymatlari berilmadi.',
       keyChanged: '{{host}} kaliti oʻzgargan, shuning uchun ssh ulanmadi.',
       status: {
         connecting: 'ishga tushmoqda…',
@@ -3341,26 +3296,22 @@ const uz = {
     failed: {
       openFailed: 'ssh ni ishga tushirib boʻlmadi',
       aliasRefused:
-        'ssh faqat harflar, raqamlar va . _ - @ : [ ] dan iborat server nomlari bilan ishga tushiriladi, shunda hech bir nom buyruq sifatida bajarilmaydi. Ulanish uchun «{{alias}}» nomini Serverlar boʻlimida oʻzgartiring.',
+        'Xavfsizlik uchun server nomida faqat harf, raqam va . _ - @ : [ ] boʻladi. «{{alias}}» nomini Serverlar boʻlimida oʻzgartiring.',
       passwordRejected: 'Server parolni qabul qilmadi',
       passwordRejectedDetail: '{{user}} parolini tekshiring va qayta urinib koʻring.',
-      passwordRejectedSavedDetail:
-        '{{user}} uchun saqlangan parol mos kelmadi. Ehtimol, u serverda oʻzgartirilgan.',
+      passwordRejectedSavedDetail: 'Ehtimol, {{user}} paroli serverda oʻzgartirilgan.',
       oneTimeCodeRejected: 'Server 2FA kodini qabul qilmadi',
       oneTimeCodeRejectedDetail:
-        'Bu kompyuter soati toʻgʻriligini va saqlangan 2FA siri shu serverniki ekanini tekshiring.',
+        'Bu kompyuter soatini va 2FA siri shu serverniki ekanini tekshiring.',
       oneTimeCodeMissing: '2FA kodi kiritilmadi',
-      oneTimeCodeMissingDetail:
-        'Server tasdiqlash kodini soʻradi. Server yozuviga 2FA sirini saqlang, shunda kod oʻzi kiritiladi.',
+      oneTimeCodeMissingDetail: 'Server yozuviga 2FA sirini saqlang, shunda kod oʻzi kiritiladi.',
       notAccepted: 'Server kalitingizni qabul qilmadi',
-      notAcceptedDetail:
-        'Kalit serverga qoʻshilganini tekshiring yoki server parolini omborga saqlang.',
+      notAcceptedDetail: 'U serverda borligini tekshiring yoki server parolini saqlang.',
       hostKeyNotTrusted: 'Server kalitiga ishonilmadi',
-      hostKeyNotTrustedDetail:
-        'ssh siz ishonmagan kalitli serverga ulanmaydi. Qayta urinib koʻring va barmoq izini solishtiring.',
+      hostKeyNotTrustedDetail: 'Qayta urinib koʻring va barmoq izini solishtiring.',
       hostKeyChanged: '{{alias}} kaliti oʻzgargan',
       hostKeyChangedDetail:
-        'Bu server qayta oʻrnatilganda boʻladi, lekin ulanish tutib olinayotganini ham bildirishi mumkin. Ulanish toʻxtatildi.',
+        'Server qayta oʻrnatilgan yoki kimdir ulanishni tutib olmoqda. Ulanish toʻxtatildi, kalitni solishtiring.',
       unreachable: 'Serverga ulanib boʻlmayapti',
       unreachableDetail: 'Manzilni va tarmoq ulanishini tekshiring, soʻng qayta urinib koʻring.',
       cancelled: 'Kirish bekor qilindi',
@@ -3374,7 +3325,7 @@ const uz = {
     },
     empty: {
       title: 'Seansni boshlang',
-      text: 'Shu kompyuterdagi shell yoki ssh seansi — har biri oʻz varagʻida. Parollar va kodlar ombordan olinadi.',
+      text: 'Shu kompyuterdagi shell yoki ssh seansi, har biri oʻz varagʻida.',
       recent: 'Soʻnggi serverlar',
       connect: 'Ulanish',
       connectTo: '{{alias}} ga ulanish',
@@ -3390,7 +3341,7 @@ const uz = {
       hosts: 'Serverlar',
       default: 'standart',
       noMatches: '«{{query}}» boʻyicha hech narsa topilmadi.',
-      noHosts: 'Hali server yoʻq. ssh orqali ulanish uchun «Serverlar» boʻlimida server qoʻshing.',
+      noHosts: 'Hali server yoʻq. «Serverlar» boʻlimida qoʻshing.',
       hint: 'Enter — ochish.',
       open: 'Ochish',
       connect: 'Ulanish',
@@ -3429,34 +3380,31 @@ const uz = {
       codeHint: 'Server yozuviga 2FA sirini saqlang, shunda kod oʻzi kiritiladi.',
       send: 'Yuborish',
       hostKeyTitle: '{{host}} ga ishonilsinmi?',
-      hostKeyText:
-        'Unga birinchi marta ulanmoqdasiz. Barmoq izini administrator bergani bilan solishtiring.',
-      hostKeyExtra:
-        'ssh bu kalit haqida qoʻshimcha maʼlumot bermoqda. Ishonishdan oldin uni oʻqing.',
+      hostKeyText: 'Bu birinchi ulanish. Barmoq izini administrator bergani bilan solishtiring.',
+      hostKeyExtra: 'ssh bu kalit haqida yana maʼlumot bermoqda. Avval oʻqing.',
       hostKeyExtraLabel: 'ssh nima deyapti',
-      hostKeyNote:
-        'Kalit ~/.ssh/known_hosts ga qoʻshiladi, xuddi ssh da «yes» deb javob bergandek.',
+      hostKeyNote: 'Kalit ~/.ssh/known_hosts ga qoʻshiladi.',
       hostKeyUnverifiedTitle: 'ssh yoki server uning kalitiga ishonishni soʻramoqda',
       hostKeyUnverified:
-        'OpenSSH versiyangiz 8.5 dan eski, shuning uchun xuddi shu savolni server ham yuborishi mumkin. ssh uni faqat serverga birinchi marta ulanganda beradi: faqat shuni kutayotgan boʻlsangiz, kalitga ishoning va barmoq izini administrator bergani bilan solishtiring.',
+        'OpenSSH versiyangiz 8.5 dan eski, bu savolni server ham yuborgan boʻlishi mumkin. Birinchi marta ulanayotgan va barmoq izi administrator berganiga mos boʻlsagina kalitga ishoning.',
       hostKeyUnverifiedExtraLabel: 'Savolda yana nima deyilgan',
       hostKeyUnverifiedNote:
-        'Agar ssh soʻragan boʻlsa, kalit ~/.ssh/known_hosts ga qoʻshiladi. Agar server soʻragan boʻlsa, u faqat «yes» javobini oladi.',
+        'ssh soʻragan boʻlsa, kalit ~/.ssh/known_hosts ga qoʻshiladi. Server soʻragan boʻlsa, faqat «yes» ni oladi.',
       dontConnect: 'Ulanmaslik',
       trust: 'Ishonish va ulanish',
       otherTitle: '{{account}} javob soʻramoqda',
       otherUnverifiedTitle: 'ssh yoki server javob soʻramoqda',
       otherFromServer:
-        'Bu savolni SSH Key Manager emas, ssh yoki server bermoqda. Bu yerga hech qachon asosiy parolni kiritmang.',
+        'Buni SSH Key Manager emas, ssh yoki server soʻramoqda. Bu yerga hech qachon asosiy parolni kiritmang.',
       otherFromForeign:
-        'Bu savolni SSH Key Manager emas, {{alias}} ga boradigan yoʻldagi server bermoqda. Bu yerga hech qachon asosiy parolni kiritmang.',
+        'Buni SSH Key Manager emas, {{alias}} ga yoʻldagi server soʻramoqda. Bu yerga hech qachon asosiy parolni kiritmang.',
       otherUnverified:
-        'OpenSSH versiyangiz 8.5 dan eski, shuning uchun savolni qaysi server yuborganini koʻrsata olmaydi. Bu {{alias}} boʻlmasligi mumkin: faqat shu savolni kutayotgan boʻlsangiz, javob bering.',
+        'OpenSSH versiyangiz 8.5 dan eski, savol {{alias}} dan boʻlmasligi mumkin. Faqat uni kutayotgan boʻlsangiz, javob bering.',
       otherQuote: 'Savolning oʻzi',
       otherAnswer: 'Javob',
       changedTitle: '{{alias}} kaliti oʻzgargan',
       changedText:
-        'Bu server qayta oʻrnatilganda boʻladi, lekin ulanish tutib olinayotganini ham bildirishi mumkin. Ulanish toʻxtatildi.',
+        'Server qayta oʻrnatilgan yoki kimdir ulanishni tutib olmoqda. Ulanish toʻxtatildi, kalitni solishtiring.',
     },
     toast: {
       passwordSaved: '{{alias}} paroli omborga saqlandi',
@@ -3473,8 +3421,7 @@ const uz = {
   },
   toolGenerator: {
     title: 'Maxfiy qiymatlar generatori',
-    description:
-      'Qoʻyiladigan joyiga mos parollar, tokenlar va ilova kalitlari: maʼlumotlar bazasi URL manzili, terminal, .env fayli.',
+    description: 'Oʻz joyiga tayyor parollar, tokenlar va ilova kalitlari.',
     presetsLabel: 'Nima yaratish',
     groups: {
       passwords: 'Parollar',
@@ -3486,73 +3433,69 @@ const uz = {
         title: 'Maʼlumotlar bazasi paroli',
         hint: 'Ulanish URL manziliga mos',
         about:
-          'Faqat harflar, raqamlar, «-» va «_», shuning uchun uni postgres:// yoki mysql:// manziliga ekranlashsiz qoʻyish mumkin. Hech qachon chiziqcha bilan boshlanmaydi.',
+          'Harflar, raqamlar, «-» va «_». postgres:// yoki mysql:// manziliga shundayligicha qoʻyiladi.',
       },
       shellPassword: {
         title: 'Terminal uchun parol',
         hint: 'Buyruqda qoʻshtirnoq kerak emas',
         about:
-          'Harflar, raqamlar va «- _ . + :» — bash, zsh, fish, PowerShell yoki cmd alohida tushunadigan hech narsa yoʻq. Buyruqqa shundayligicha qoʻying.',
+          'Harflar, raqamlar va «- _ . + :». Istalgan shell buyrugʻiga shundayligicha qoʻyiladi.',
       },
       envPassword: {
         title: '.env uchun parol',
         hint: '$, # va qoʻshtirnoqsiz',
         about:
-          '.env fayli kengaytiradigan yoki kesib tashlaydigan belgilar yoʻq: $, #, qoʻshtirnoq, teskari chiziq va boʻsh joy. Docker Compose, Laravel, Node va Python bilan qoʻshtirnoqsiz ishlaydi.',
+          '$, #, qoʻshtirnoq, teskari chiziq va boʻsh joysiz: .env faylida qoʻshtirnoqsiz ishlaydi.',
       },
       wifiPassword: {
         title: 'Wi-Fi paroli',
         hint: 'Oson oʻqiladi va kiritiladi',
         about:
-          'Toʻrttadan kichik harf va raqamdan iborat guruhlar, l, 1, o va 0 kabi oʻxshash belgilarsiz. Kartochkadan oson oʻqiladi, telefon yoki televizorda oson kiritiladi.',
+          'l, 1, o va 0 kabi oʻxshash belgilarsiz toʻrttadan guruh. Telefon yoki televizorda oson kiritiladi.',
       },
       passphrase: {
         title: 'Parol iborasi',
         hint: 'Eslab qolsa boʻladigan soʻzlar',
         about:
-          'EFF roʻyxatidan tasodifiy soʻzlar, har biri taxminan 13 bit. Asosiy parol va xotiradan kiritiladigan hamma narsa uchun.',
+          'Tasodifiy soʻzlar, har biri taxminan 13 bit. Xotiradan kiritiladigan narsalar uchun.',
       },
       pin: {
         title: 'PIN-kod',
         hint: 'Faqat raqamlar',
-        about:
-          'Tasodifiy raqamlar — hammasi bir xil yoki 1234 kabi ketma-ket emas. Telefon, SIM-karta yoki eshik kodi uchun.',
+        about: 'Bir xil yoki 1234 kabi ketma-ket emas. Telefon, SIM-karta yoki eshik uchun.',
       },
       apiToken: {
         title: 'API token',
         hint: '32 ta tasodifiy bayt',
-        about:
-          'Hex yoki base64url koʻrinishida 256 tasodifiy bit. API kaliti, webhook siri yoki seans tokeni uchun.',
+        about: '256 tasodifiy bit. API kaliti, webhook siri yoki seans tokeni uchun.',
       },
       jwtSecret: {
         title: 'JWT siri',
         hint: 'HS256 uchun 64 bayt',
-        about:
-          'HS256 tokenlari uchun imzo kaliti: 64 ta tasodifiy bayt, HMAC-SHA-256 blok oʻlchami. Uni faqat serverda saqlang.',
+        about: 'HS256 tokenlarini imzolash uchun 64 tasodifiy bayt. Faqat serverda saqlang.',
       },
       uuid: {
         title: 'UUID',
         hint: 'Tasodifiy yoki vaqt boʻyicha',
         about:
-          'Bu maxfiy qiymat emas, identifikator. 4-versiya tasodifiy. 7-versiya vaqtdan boshlanadi, shuning uchun yangi ID oxirida saralanadi va maʼlumotlar bazasi indekslari tez qoladi.',
+          'Maxfiy qiymat emas, identifikator. 4-versiya tasodifiy, 7-versiya vaqt boʻyicha saralanadi.',
       },
       laravelAppKey: {
         title: 'Laravel APP_KEY',
         hint: 'base64: va 32 bayt',
         about:
-          '«php artisan key:generate» yozadigan kalit: «base64:» va 32 ta tasodifiy bayt. Laravel cookie va seanslarni u bilan shifrlaydi.',
+          '«php artisan key:generate» niki kabi. Laravel cookie va seanslarni u bilan shifrlaydi.',
       },
       djangoSecretKey: {
         title: 'Django SECRET_KEY',
         hint: '50 ta belgi',
         about:
-          'Django startproject ishlatadigan alifbodan 50 ta belgi. Django seanslar, cookie va parolni tiklash havolalarini u bilan imzolaydi.',
+          'startproject niki kabi. Django seans, cookie va parolni tiklash havolalarini u bilan imzolaydi.',
       },
       railsSecretKeyBase: {
         title: 'Rails secret_key_base',
         hint: '128 ta hex belgi',
-        about:
-          '«rails secret» chiqaradigan qiymat: hex koʻrinishida 64 ta tasodifiy bayt. Rails shifrlash va imzo kalitlarini undan oladi.',
+        about: '«rails secret» niki kabi. Rails shifrlash va imzo kalitlarini undan oladi.',
       },
     },
     output: 'Yaratilgan qiymat',
@@ -3601,8 +3544,7 @@ const uz = {
     },
     connection: {
       title: 'Ulanish satri',
-      description:
-        'Ilova sozlamalari uchun shu parol bilan URL. Foydalanuvchi, parol va baza nomi kerak boʻlsa foiz-kodlanadi.',
+      description: 'Ilova sozlamalari uchun shu parolli URL.',
       database: 'Maʼlumotlar bazasi',
       user: 'Foydalanuvchi',
       host: 'Xost',
@@ -3624,7 +3566,7 @@ const uz = {
     fromConfig: '~/.ssh/config dan',
     noConfigHosts: '~/.ssh/config da server yoʻq',
     viaJump:
-      '{{alias}} {{jump}} orqali ulanadi. Bu tekshiruv {{host}} ga shu kompyuterdan toʻgʻridan-toʻgʻri ulanadi.',
+      '{{alias}} {{jump}} orqali ulanadi, bu tekshiruv esa {{host}} ga toʻgʻridan-toʻgʻri boradi.',
     ms: '{{value}} ms',
     seconds: '{{value}} s',
     copiedValue: 'Nusxalandi',
@@ -3641,8 +3583,7 @@ const uz = {
     },
     explain: {
       closed: 'Xost javob berdi, lekin {{port}}-portni hech kim tinglamayapti.',
-      noAnswer:
-        '{{seconds}} s ichida hech narsa kelmadi. Ulanishni fayrvol tashlab yuborayotgan boʻlishi yoki xost oʻchiq boʻlishi mumkin.',
+      noAnswer: '{{seconds}} s ichida javob kelmadi. Fayrvol toʻsyapti yoki xost oʻchiq.',
       unreachable: 'Bu kompyuterdan {{host}} ga yetib boʻlmaydi: {{message}}',
       noAddress: '{{host}} ning manzili yoʻq. Yozilishini yoki VPN kerakligini tekshiring.',
     },
@@ -3663,11 +3604,11 @@ const uz = {
       software: 'Dastur',
       versionLine: 'Versiya satri',
       outdated:
-        'OpenSSH {{version}} 2019-yilgi 8.0 versiyadan eski. Tizim yetkazib beruvchisi unga tuzatishlar chiqarmasa, unda koʻp yillik xavfsizlik yangilanishlari yoʻq.',
-      protocol1: 'Bu server faqat buzilgan SSH 1 protokolini qoʻllaydi. Unga kirmang.',
+        'OpenSSH {{version}} 2019-yildan oldin chiqqan. Xavfsizlik yangilanishlari yetishmasligi mumkin.',
+      protocol1: 'U faqat buzilgan SSH 1 protokolini qoʻllaydi. Unga kirmang.',
       notSsh: '{{port}}-port ochiq, lekin bu SSH emas. Javobi: {{line}}',
       silent: '{{port}}-port ochiq, lekin SSH versiya satri 5 s ichida kelmadi.',
-      note: 'Har bir urinish TCP ulanishni ochadi va kirishdan oldin yopadi. Serverga hech narsa yuborilmaydi.',
+      note: 'Har bir urinish ulanishni ochadi va kirishdan oldin yopadi.',
     },
     portCheck: {
       title: 'Portni tekshirish',
@@ -3684,14 +3625,13 @@ const uz = {
     },
     dns: {
       title: 'DNS soʻrovi',
-      description:
-        'Nomning A, AAAA, CNAME, MX va TXT yozuvlari va hosts fayli nimani oʻzgartirishi.',
+      description: 'Nomning DNS yozuvlari va hosts fayli nimani oʻzgartirishi.',
       name: 'Nomi',
       namePlaceholder: 'example.com',
       nameInvalid: 'Manzil emas, example.com kabi nom kiriting.',
       run: 'Qidirish',
       pinned:
-        'Hosts fayli {{name}} ni {{address}} ga yoʻnaltiradi ({{line}}-satr). Bu yerda ssh, brauzerlar va boshqa dasturlar DNS emas, shu manzildan foydalanadi.',
+        'Hosts fayli {{name}} ni {{address}} ga yoʻnaltiradi ({{line}}-satr). Dasturlar DNS emas, shundan foydalanadi.',
       openHostsFile: 'Hosts faylini ochish',
       system: 'Bu kompyuter ulanadigan manzil',
       systemNone: 'Bu kompyuter {{name}} uchun manzil topmadi.',
@@ -3712,7 +3652,7 @@ const uz = {
     },
     tls: {
       title: 'TLS sertifikati',
-      description: 'Server sertifikati: kim bergan, qaysi nomlarni qamrab oladi va qachon tugaydi.',
+      description: 'Sertifikatni kim bergan, qaysi nomlarga va qachon tugaydi.',
       run: 'Sertifikatni tekshirish',
       badges: {
         trusted: 'Ishonchli',
@@ -3737,11 +3677,10 @@ const uz = {
         other: 'Bu kompyuter sertifikatga ishonmaydi',
       },
       hints: {
-        unknownIssuer:
-          'Server oraliq sertifikatni yubormayotgan yoki xususiy sertifikat markazidan foydalanayotgan boʻlishi mumkin.',
+        unknownIssuer: 'Server oraliq sertifikatni yubormayapti yoki sertifikat markazi xususiy.',
         selfSigned:
-          'Barmoq izini bilsangiz, oʻz qurilmangizda bu normal; ochiq saytda esa nimadir notoʻgʻri.',
-        nameMismatch: 'Manzilni yoki server bu nom uchun toʻgʻri sertifikat berishini tekshiring.',
+          'Oʻz qurilmangizda barmoq izi toʻgʻri boʻlsa, bu normal. Ochiq saytda esa nimadir notoʻgʻri.',
+        nameMismatch: 'Manzilni va server unga qaysi sertifikatni berishini tekshiring.',
         notYetValid: 'Bu kompyuter soatini tekshiring.',
       },
       notTls: '{{port}}-port javob berdi, lekin TLS orqali emas.',
@@ -3761,7 +3700,7 @@ const uz = {
       moreNames: 'va yana {{count}} ta',
       fingerprint: 'SHA-256',
       copyFingerprint: 'Barmoq izini nusxalash',
-      note: 'Bu kompyuterning sertifikatlar ombori bilan tekshiriladi; u sertifikat bekor qilinganmi deb uni bergan markazdan soʻrashi mumkin.',
+      note: 'Tizim sertifikat bekor qilinmaganini uni bergan markazdan soʻrashi mumkin.',
     },
   },
   updates: {
@@ -3804,11 +3743,10 @@ const uz = {
   },
   tunnels: {
     title: 'Tunnellar',
-    description:
-      'SSH orqali port uzatishlar, ularni bir tugma bilan yoqasiz: mahalliy, masofaviy va SOCKS.',
+    description: 'SSH orqali port uzatishlar: mahalliy, masofaviy va SOCKS.',
     empty: {
       title: 'Hozircha tunnel yoʻq',
-      body: 'Tunnel SSH orqali server portini shu yerda yoki sizning portingizni serverda ochib beradi.',
+      body: 'Tunnel server portini shu yerda yoki sizning portingizni serverda ochadi.',
     },
     add: 'Tunnel qoʻshish',
     stopAll: 'Hammasini toʻxtatish',
@@ -3843,18 +3781,16 @@ const uz = {
     },
     reason: {
       portUnavailable:
-        '{{port}}-port band yoki bu yerda ochib boʻlmaydi. Boshqa port tanlang yoki uni band qilgan dasturni yoping.',
+        '{{port}}-port band yoki ochilmaydi. Boshqasini tanlang yoki uni band qilgan dasturni yoping.',
       forwardRefused: 'Server {{port}}-portni ochmadi: u yerda band yoki port uzatish oʻchirilgan.',
       connectionLost: 'Ulanish uzildi: tarmoq yoki server yoʻqoldi.',
       passwordRejected: 'Server parolni rad etdi.',
       oneTimeCodeRejected: 'Server 2FA kodini rad etdi.',
       oneTimeCodeMissing: 'Server 2FA kodini soʻradi.',
-      notAccepted:
-        'Server birorta kalitni qabul qilmadi. Bu server qaysi kalitdan foydalanishini tekshiring.',
+      notAccepted: 'Server birorta kalitni qabul qilmadi. Unga qaysi biri kerakligini tekshiring.',
       hostKeyNotTrusted:
         'Server kalitiga hali ishonilmagan. Uni tekshirish uchun tunnelni qayta yoqing.',
-      hostKeyChanged:
-        'Server kaliti oʻzgargan. Ulanishdan oldin uni «Server kalitlari» boʻlimida solishtiring.',
+      hostKeyChanged: 'Server kaliti oʻzgargan. Avval uni «Server kalitlari»da solishtiring.',
       unreachable: 'Serverga ulanib boʻlmadi.',
       cancelled: 'Parol yoki parol iborasi kiritilmadi.',
       other: 'ssh toʻxtadi. U chiqargan matnni koʻring.',
@@ -3869,8 +3805,7 @@ const uz = {
     export: '~/.ssh/config ga qoʻshish',
     copied: 'Nusxalandi: {{line}}',
     exported: '~/.ssh/config ga qoʻshildi: {{line}}',
-    noBlock:
-      '~/.ssh/config da {{alias}} uchun Host bloki yoʻq. Avval serverni «Serverlar» boʻlimida qoʻshing.',
+    noBlock: '{{alias}} ~/.ssh/config da yoʻq. Avval uni «Serverlar»da qoʻshing.',
     stoppedAll: 'Barcha tunnellar toʻxtatildi',
     delete: {
       title: '{{name}} tunnelini oʻchirasizmi?',
@@ -3909,20 +3844,17 @@ const uz = {
   toolSsh: {
     jump: {
       title: 'Oraliq server',
-      description:
-        'Serverlarga bastion orqali ulanish: ularning bloklariga ProxyJump yozadi va tekshiradi.',
+      description: 'Bastion orqali ulanish: ProxyJump ni sozlaydi va tekshiradi.',
       bastion: 'Oraliq server',
       bastionHint: 'Toʻgʻridan-toʻgʻri ulanish mumkin boʻlgan server.',
       bastionPlaceholder: 'Oraliq serverni tanlang',
       targets: 'U orqali ulanadigan serverlar',
       targetsHint: 'Ularning ~/.ssh/config dagi bloklariga ProxyJump qatori qoʻshiladi.',
       via: '{{jump}} orqali',
-      noHosts:
-        '~/.ssh/config da hozircha server yoʻq. Avval ularni «Serverlar» boʻlimida qoʻshing.',
+      noHosts: 'Hozircha server yoʻq. Avval ularni «Serverlar»da qoʻshing.',
       noTargets: 'U orqali ulanadigan boshqa server yoʻq.',
       preview: '~/.ssh/config dagi oʻzgarishlar',
-      proxyCommand:
-        '{{alias}} da ProxyCommand bor: u oldin keladi, ssh ProxyJump ni eʼtiborsiz qoldiradi.',
+      proxyCommand: '{{alias}} da ProxyCommand bor, shuning uchun ProxyJump ishlamaydi.',
       save_one: '{{count}} ta serverni saqlash va tekshirish',
       save_other: '{{count}} ta serverni saqlash va tekshirish',
       saveEmpty: 'Saqlash va tekshirish',
@@ -3945,8 +3877,7 @@ const uz = {
       fromSsh: 'Yoki ~/.ssh dagi kalit',
       fromSshPlaceholder: 'Kalitni tanlang',
       emptyTitle: 'Kalit faylini tanlang',
-      emptyBody:
-        'OpenSSH, PuTTY (.ppk v2 va v3), PEM va PKCS#8 kalitlari, shifrlanganlari ham ochiladi.',
+      emptyBody: 'OpenSSH, PuTTY (.ppk), PEM va PKCS#8, shifrlanganlari ham.',
       format: {
         openssh: 'OpenSSH',
         ppk3: 'PuTTY .ppk v3',
@@ -3990,8 +3921,7 @@ const uz = {
     },
     line: {
       title: 'authorized_keys qatori',
-      description:
-        'Kalit serverda nima qila olishini cheklang: qayerdan, qaysi buyruq, qachongacha.',
+      description: 'Kalitni cheklang: qayerdan, qaysi buyruq, qachongacha.',
       key: 'Ochiq kalit',
       fromSsh: '~/.ssh dagi kalit',
       fromSshPlaceholder: 'Kalitni tanlang',
@@ -4028,14 +3958,13 @@ const uz = {
       copy: 'Qatorni nusxalash',
       copied: 'Qator nusxalandi',
       install: 'Serverga oʻrnatish',
-      installHint:
-        'ssh foydalana oladigan kalitlar bilan, ombor ochiq boʻlsa, serverning saqlangan paroli bilan ham kiradi.',
+      installHint: 'Kalitlaringiz bilan yoki ombor ochiq boʻlsa, saqlangan parol bilan kiradi.',
       host: 'Server',
       hostPlaceholder: 'Serverni tanlang',
       installAction: 'Oʻrnatish',
       added: '{{alias}} ga qoʻshildi',
       present:
-        '{{alias}} da bu kalit allaqachon bor. Cheklovlarni oʻzgartirish uchun avval uni «Serverlar → {{alias}} dagi kirish kalitlari» da oʻchiring.',
+        '{{alias}} da bu kalit allaqachon bor. Cheklovlarni oʻzgartirish uchun uni «Serverlar → {{alias}} dagi kirish kalitlari»da oʻchiring.',
       installFailed: '{{alias}} ga oʻrnatib boʻlmadi',
     },
   },

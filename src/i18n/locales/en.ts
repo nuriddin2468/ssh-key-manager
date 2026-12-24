@@ -1270,16 +1270,15 @@ const en = {
       enable: 'Open quick search from any app',
       hint: 'Connect to servers, copy passwords and 2FA codes.',
       wayland:
-        'On Wayland, this may work only over X11 apps. Instead, you can set a desktop shortcut that runs the app with --quick-search.',
+        'On Wayland this may work only over X11 apps. Or set a desktop shortcut that runs the app with --quick-search.',
       shortcut: 'Shortcut',
       change: 'Change',
       recording: 'Press the new shortcut',
       cancelRecording: 'Press Esc to cancel.',
       reset: 'Restore default',
-      taken: '{{shortcut}} is in use by another app or the system. Choose another shortcut.',
+      taken: '{{shortcut}} is in use elsewhere. Choose another shortcut.',
       needsModifierMac: 'Include ⌘, ⌃ or ⌥, so the shortcut doesn’t get in the way of typing.',
-      needsModifierWindows:
-        'Include Ctrl, Alt or the Windows key, so the shortcut doesn’t get in the way of typing.',
+      needsModifierWindows: 'Include Ctrl, Alt or the Windows key.',
       needsModifierLinux:
         'Include Ctrl, Alt or Super, so the shortcut doesn’t get in the way of typing.',
       palette: 'In the app’s window, {{shortcut}} opens the command palette.',
@@ -1299,7 +1298,7 @@ const en = {
     io: 'The file could not be read or written.',
     permission_denied: 'Permission denied.',
     conflict:
-      'The vault was changed on another computer at the same time. Its version is kept, and your change was saved as a separate copy.',
+      'The vault was just changed on another computer. That version stays, and your change is in a separate copy.',
     vault_locked: 'The vault is locked. Unlock it and try again.',
     cancelled: 'Cancelled.',
     too_many_attempts: 'Too many failed attempts. Wait a moment and try again.',
@@ -1586,8 +1585,7 @@ const en = {
     via: 'via {{jump}}',
     noMatches: 'No servers match.',
     emptyTitle: 'No servers yet',
-    emptyText:
-      'Save a server once, then type ssh prod instead of its full address, user, port and key.',
+    emptyText: 'Save a server once, then type ssh prod instead of its full address.',
     addTitle: 'Add a server',
     addDescription: 'Saved to ~/.ssh/config, so ssh, git and your IDE know it by its name.',
     added: '{{name}} added',
@@ -1622,13 +1620,12 @@ const en = {
     addOption: 'Add option',
     removeOption: 'Remove option',
     preview: 'Preview',
-    backupNote: 'Comments and formatting stay as they are. A backup is saved before every write.',
+    backupNote: 'Comments stay as they are. A backup is saved before every write.',
     unsaved: 'Unsaved changes',
     saved: '{{name}} saved',
     deleteHost: 'Delete server',
     deleteTitle: 'Delete {{name}}?',
-    deleteText:
-      'The block and the comments right above it are removed from ~/.ssh/config. A backup is kept.',
+    deleteText: 'Its block and the comments above it go from ~/.ssh/config. A backup is kept.',
     deleted: '{{name}} deleted',
     matchReadOnly: 'Match blocks are shown read-only. Edit them in the raw file.',
     includes: 'Also reads {{files}}',
@@ -1636,7 +1633,7 @@ const en = {
     rawDescription: 'Edit the file directly. A backup is saved first.',
     rawSaved: '~/.ssh/config saved',
     changedOnDisk:
-      '~/.ssh/config changed after it was read, so nothing was saved. It’s been read again: check and try again.',
+      '~/.ssh/config was changed outside the app, so nothing was saved. Check it and try again.',
     issues_one: '{{count}} line could not be understood and is kept as is.',
     issues_other: '{{count}} lines could not be understood and are kept as is.',
     status: {
@@ -1678,8 +1675,7 @@ const en = {
       cleared: 'Connection history cleared',
       showAll: 'Show all {{count}}',
       showFewer: 'Show fewer',
-      privacy:
-        'Kept on this computer only: when and with what result, never what the server printed.',
+      privacy: 'Kept only on this computer, without what the server printed.',
       outcome: {
         signedIn: 'Signed in',
         passwordRejected: 'Password not accepted',
@@ -1743,8 +1739,7 @@ const en = {
     },
     serverKeys: {
       title: 'Sign-in keys on {{alias}}',
-      description:
-        'Keys that can sign in as {{account}}, from ~/.ssh/authorized_keys on the server.',
+      description: 'Keys that sign in as {{account}}, from ~/.ssh/authorized_keys.',
       loading: 'Signing in to {{alias}}…',
       listLabel: 'Sign-in keys on {{alias}}',
       noComment: 'No comment',
@@ -1756,8 +1751,7 @@ const en = {
       invalid_one: '{{count}} line isn’t a key. The server ignores it.',
       invalid_other: '{{count}} lines aren’t keys. The server ignores them.',
       emptyTitle: 'No keys yet',
-      emptyText:
-        'Nobody can sign in as {{account}} with a key yet. Add yours to sign in without a password.',
+      emptyText: 'No key signs in as {{account}} yet. Add yours to skip the password.',
       add: 'Add key',
       newKey: 'Create a new key…',
       added: 'Added {{key}} to {{alias}}.',
@@ -1765,12 +1759,11 @@ const en = {
       addFailed: 'Signed in, but {{key}} couldn’t be added. See what the server said below.',
       remove: 'Remove {{key}}',
       removeTitle: 'Remove {{key}} from {{alias}}?',
-      removeText:
-        'Whoever has this key can no longer sign in as {{account}}. Other keys keep working.',
+      removeText: 'Its owner can no longer sign in as {{account}} with it.',
       removeOwnText:
-        'This is your key {{key}}. This computer will sign in as {{account}} with another key or the saved password.',
+        'This is your key {{key}}. You’ll sign in as {{account}} with another key or the saved password.',
       removeConfirm: 'Remove key',
-      removeBlocked: 'It’s this computer’s only way in to {{alias}}. Add another key first.',
+      removeBlocked: 'It’s your only way in to {{alias}} from here. Add another key first.',
       removed: 'Removed {{key}} from {{alias}}.',
       gone: '{{key}} was no longer on {{alias}}.',
       removeFailed: 'Signed in, but {{key}} couldn’t be removed. See what the server said below.',
@@ -1789,15 +1782,15 @@ const en = {
       labelBoth: 'key and password',
       noteKey: 'ssh signs in with the key only. A saved password isn’t used.',
       notePassword:
-        'PubkeyAuthentication no is added, so ssh doesn’t try keys. The password and 2FA code come from the vault.',
-      noteBoth: 'ssh tries the key first, then the password. Also fits servers that require both.',
+        'PubkeyAuthentication no goes into the config. The password and 2FA code come from the vault.',
+      noteBoth: 'ssh tries the key first, then the password.',
       trashNote:
-        'Saving moves the saved password for {{alias}} to the vault’s recycle bin. You can restore it from Passwords.',
+        'Saving moves the password for {{alias}} to the recycle bin. You can restore it from Passwords.',
       keyTitle: 'Key',
       keyLabel: 'Key to sign in with',
       anyKey: 'Any key from the agent and ~/.ssh',
       anyKeyStatus:
-        'ssh tries your keys one by one. With many keys, the server may close the connection before the right one.',
+        'ssh tries your keys one by one. With many, the server may stop before the right one.',
       newKey: 'Create a new key…',
       inAgent: 'unlocked in the agent',
       passphraseSaved: 'passphrase saved in the vault',
@@ -1814,7 +1807,7 @@ const en = {
       addOtp: 'Add 2FA',
       notSaved: 'No password saved for {{user}}.',
       notSavedNoUser: 'No password saved.',
-      notSavedHint: 'Save it now or type it when you connect: the app offers to remember it.',
+      notSavedHint: 'Save it now, or the app offers to when you connect.',
       savePassword: 'Save password…',
       locked: 'The vault is locked.',
       lockedHint: 'Unlock it to see and fill in the saved password.',
@@ -1823,12 +1816,10 @@ const en = {
       missingHint: 'Create it once, and the app fills in passwords for you.',
       createVault: 'Create vault',
       calloutTitle: 'The key isn’t on the server yet',
-      calloutText:
-        'The app signs in with the saved password and adds {{key}} to authorized_keys, then checks that the key alone gets in.',
-      calloutTextAnyKey:
-        'The app signs in with the saved password and adds a key to authorized_keys, then checks that the key alone gets in.',
+      calloutText: 'The app adds {{key}} with the saved password, then checks that it gets in.',
+      calloutTextAnyKey: 'The app adds a key with the saved password, then checks that it gets in.',
       calloutNoPassword:
-        'Add the public key to ~/.ssh/authorized_keys on the server before you save. Or save the password, and the app adds the key for you.',
+        'Add it to ~/.ssh/authorized_keys on the server before you save. Or save the password, and the app adds it.',
       installKeyShort: 'Install key…',
       keyThere: 'It’s already there',
       otherDirty: 'Save or discard your other changes first.',
@@ -1853,8 +1844,7 @@ const en = {
       switchDirty: 'Save or discard your changes first.',
       switchAction: 'Switch to a key…',
       lockedError: 'The vault locked. Unlock it in Passwords, then try again.',
-      conflictError:
-        'The vault was changed elsewhere at the same time, so nothing was saved. Try again.',
+      conflictError: 'The vault was just changed elsewhere, so nothing was saved. Try again.',
       dialog: {
         addTitle: 'Save the password for {{alias}}',
         editTitle: 'Edit the password for {{alias}}',
@@ -1865,8 +1855,7 @@ const en = {
         hide: 'Hide password',
         generate: 'Generate a password',
         generated: 'Password generated and filled in',
-        generatedNote:
-          'Saving it here doesn’t change it on the server. Set it there too, for example with passwd.',
+        generatedNote: 'Set it on the server too, for example with passwd.',
         strength: 'Strength: {{level}}',
         strength0: 'Very weak',
         strength1: 'Weak',
@@ -1876,8 +1865,7 @@ const en = {
         passwordRequired: 'Enter the password, or generate one.',
         otp: '2FA secret (optional)',
         otpNew: 'New 2FA secret',
-        otpHint:
-          'The otpauth:// link or setup key shown when you turned on 2FA. The app then fills in the codes.',
+        otpHint: 'The otpauth:// link or setup key from when you turned on 2FA.',
         otpInvalid: 'This isn’t a 2FA secret. Paste the otpauth:// link or the setup key.',
         otpSaved: '2FA secret saved',
         otpSavedHint: 'The app fills in the codes when the server asks.',
@@ -1898,44 +1886,37 @@ const en = {
         keyAdded: 'Key added to ~/.ssh/authorized_keys on the server.',
         keyPresent: 'The server already had this key.',
         passwordRejected: 'The server turned down the saved password.',
-        passwordRejectedHint:
-          'It may have changed on the server. Update it in the vault, then try again.',
+        passwordRejectedHint: 'It may have changed on the server. Update it in the vault.',
         passwordOrCodeRejected: 'The server turned down the saved password or 2FA code.',
-        passwordOrCodeRejectedHint:
-          'Check both in the vault and that this computer’s clock is right, then try again.',
+        passwordOrCodeRejectedHint: 'Check both in the vault, and this computer’s clock.',
         passwordMissing: 'The server asked for a password, but the saved entry has none.',
         passwordMissingHint: 'Add the password to the entry, then try again.',
         otpMissing: 'The server asked for a 2FA code, and no 2FA secret is saved.',
-        otpMissingHint:
-          'Add the 2FA secret to this server’s entry, and the app will fill in the code.',
+        otpMissingHint: 'Add the 2FA secret, and the app will fill in the code.',
         otpRejected: 'The server turned down the 2FA code.',
-        otpRejectedHint:
-          'Check that the saved 2FA secret is for this server and that this computer’s clock is right.',
+        otpRejectedHint: 'Check that the 2FA secret is for this server, and this computer’s clock.',
         hostKeyUnknown: 'This server’s key isn’t trusted yet.',
         hostKeyUnknownHint:
-          'The app never trusts a server for you. Check its key, then connect once in a terminal with ssh\u00A0{{alias}} and answer yes.',
+          'Check its key, then connect once in a terminal with ssh {{alias}} and answer yes.',
         hostKeyChanged: 'This server’s key has changed since you last connected.',
         hostKeyChangedHint:
-          'That happens when a server is reinstalled, but it can also mean someone is intercepting the connection. Check the key before you go on.',
+          'The server was reinstalled, or someone is intercepting the connection. Compare the key.',
         passphraseMissing: 'ssh couldn’t use {{key}}: it has a passphrase.',
         passphraseMissingHint:
-          'Unlock the key in ssh-agent or save its passphrase in the vault, then try again.',
+          'Unlock the key or save its passphrase in the vault, then try again.',
         notFilled: 'You chose “Don’t fill in”, so nothing was sent.',
         notFilledHint:
-          'This server is reached through a program that may run another ssh, so the app asks before each saved password, 2FA code or passphrase goes out. Try again and choose Fill in if you are signing in to this server.',
-        fillLimited:
-          'Nothing was filled in: the app had already asked about this server 3 times in the last minute.',
+          'The way to this server may run another ssh, so the app asks first. If you are signing in here, try again and choose Fill in.',
+        fillLimited: 'Nothing was filled in: the app already asked 3 times in the last minute.',
         fillLimitedHint: 'Wait a minute, then try again.',
         otherAccount: '{{account}} asked for its own password.',
-        otherAccountHint:
-          'Saved passwords go only to this server, never to a jump server. Sign in to the jump server with a key.',
+        otherAccountHint: 'Saved passwords never go to a jump server. Sign in to it with a key.',
         keysRejected: 'The server didn’t accept any of your keys.',
         keysRejectedHint: 'If it uses a password, save the password in the vault and test again.',
         keysRejectedLockedHint:
-          'If it uses a password, unlock the vault to test with the saved one.',
+          'If it takes a password, unlock the vault to test with the saved one.',
         keyRejected: 'The server didn’t accept the key.',
-        keyRejectedHint:
-          'Check that the key was added to the server and that the server allows key logins.',
+        keyRejectedHint: 'Check that it’s on the server and that key logins are allowed there.',
         installFailed: 'Signed in, but the key couldn’t be added.',
         installFailedHint: 'See what the server said below.',
         commandFailed: 'Signed in, but the connection failed afterwards.',
@@ -1962,22 +1943,18 @@ const en = {
         noKeys: 'You don’t have a key that can sign in yet.',
         installTitle: 'Add the key to the server',
         installText:
-          'The app signs in to {{alias}} with the saved password and adds {{key}}.pub to ~/.ssh/authorized_keys. Nothing else on the server changes.',
+          'Signs in to {{alias}} with the saved password and adds {{key}}.pub to ~/.ssh/authorized_keys.',
         install: 'Add key to server',
         configTitle: 'Point the server at the key',
-        configText:
-          'Points the {{alias}} block in ~/.ssh/config at {{key}}. Your other options stay as they are.',
-        identitiesOnlyHint:
-          'ssh offers just this key, so the server doesn’t stop it after too many tries.',
+        configText: '{{alias}} in ~/.ssh/config will use {{key}}. Other options stay.',
+        identitiesOnlyHint: 'ssh offers just this key, so the server doesn’t stop it early.',
         configUnchanged: '{{alias}} already uses this key.',
         saveConfig: 'Save to ~/.ssh/config',
         configSaved: '~/.ssh/config updated. A backup was saved first.',
         verifyTitle: 'Test the key',
-        verifyText:
-          'Signs in to {{alias}} with the key alone. Passwords and 2FA codes are switched off for this test.',
+        verifyText: 'Signs in to {{alias}} with the key alone, without the password and 2FA code.',
         verify: 'Test key login',
-        needsUnlock:
-          '{{key}} has a passphrase that isn’t saved in the vault. Unlock it in ssh-agent first so ssh can use it.',
+        needsUnlock: '{{key}} has a passphrase that isn’t in the vault. Unlock the key first.',
         unlockKey: 'Unlock key…',
         touchKey: 'Touch your security key when it blinks.',
         finishTitle: 'Keep the saved password?',
@@ -2009,103 +1986,89 @@ const en = {
     permissionsNotOffered: 'The audit offers no fix for this file.',
     identitiesOnlySet: 'Only this server’s key will be offered. Save the server to apply.',
     legacyAdded: '{{option}} added to this server. Save it to apply.',
-    publicKeyCopied:
-      'Public key copied. Ask the server’s admin to add it to ~/.ssh/authorized_keys.',
+    publicKeyCopied: 'Public key copied. Ask the server’s admin to add it.',
     cause: {
       keysRejected: 'The server turned down your keys',
       keysRejectedDetail:
-        'None of the keys ssh offered is in the server’s authorized_keys. Install your key on the server, or choose the key it already has.',
+        'None of them is in its authorized_keys. Install your key, or choose the one the server has.',
       keysRejectedPasswordToo: 'The server turned down your keys',
       keysRejectedPasswordTooDetail:
-        'It also takes a password, which this check didn’t try. Install your key with the saved password, or save the password first.',
+        'It also takes a password. Install your key with the saved one, or save the password first.',
       keysRejectedNoKey: 'The server turned down every key ssh tried',
       keysRejectedNoKeyDetail:
-        'No key is chosen for this server, so ssh tried all of yours. Choose the key the server knows.',
+        'No key is chosen for it, so ssh tried them all. Choose the right one.',
       keyLocked: 'The server accepts {{key}}, but it’s locked',
-      keyLockedDetail:
-        'The key has a passphrase and isn’t in ssh-agent. Add it to the agent, then check again.',
+      keyLockedDetail: 'Unlock the key in ssh-agent, then check again.',
       identityFileMissing: 'The key file isn’t there',
       identityFileMissingDetail:
-        'The server’s IdentityFile names {{path}}, which doesn’t exist. Choose another key.',
+        'IdentityFile names {{path}}, which doesn’t exist. Choose another key.',
       passwordRejected: 'The server turned down the password',
       passwordRejectedDetail: 'The saved password may be out of date. Update it, then check again.',
       passwordRequired: 'The server wants a password',
-      passwordRequiredDetail:
-        'This server takes a password only, and none is saved for it. Save the password, then check again.',
+      passwordRequiredDetail: 'None is saved for it. Save the password, then check again.',
       tooManyAuthFailures: 'Too many keys tried',
       tooManyAuthFailuresDetail:
-        'ssh offered more keys than the server allows before it got to the right one. Offer only this server’s key.',
+        'ssh hit the server’s limit before the right key. Offer only this server’s key.',
       tooManyAuthFailuresNoKey: 'Too many keys tried',
-      tooManyAuthFailuresNoKeyDetail:
-        'ssh offered more keys than the server allows. Choose this server’s key, and ssh offers only that one.',
+      tooManyAuthFailuresNoKeyDetail: 'Choose this server’s key, and ssh offers only that one.',
       hostKeyUnknown: 'This server’s key isn’t trusted yet',
-      hostKeyUnknownDetail:
-        'ssh stops at a server it doesn’t know. Compare its key with one you trust before you add it.',
+      hostKeyUnknownDetail: 'Compare it with one you trust before you add it.',
       hostKeyChanged: 'The server’s key has changed',
       hostKeyChangedDetail:
-        'This happens after a server is reinstalled, but it can also mean someone is intercepting the connection. Compare the new key before you replace the saved one. The app never replaces it for you.',
+        'The server was reinstalled, or someone is intercepting the connection. Compare the key.',
       timedOut: 'The server didn’t answer',
       timedOutDetail:
-        'No reply from {{host}} on port {{port}} in time. Check the address and port, whether you need a VPN, and whether a firewall blocks it.',
+        'No reply from {{host}} on port {{port}}. Check the address, the port, the VPN and the firewall.',
       refused: 'Port {{port}} is closed',
       refusedDetail:
-        '{{host}} answered but refused the connection. Check the port, and that the SSH server is running.',
+        '{{host}} refused the connection. Check the port, and that the SSH server is running.',
       noRoute: 'No route to the server',
-      noRouteDetail:
-        'This computer can’t find a way to {{host}}. Check the address, and connect to the VPN or network it’s on.',
+      noRouteDetail: 'Check the address of {{host}}, and connect to its VPN or network.',
       networkUnreachable: 'Not connected to that network',
-      networkUnreachableDetail:
-        'This computer has no network that leads to {{host}}. Check your connection or VPN.',
+      networkUnreachableDetail: 'Nothing here leads to {{host}}. Check your connection or VPN.',
       reset: 'The connection was cut',
       resetDetail:
-        '{{host}} reset the connection before signing in. A firewall, or a ban after failed sign-ins (fail2ban), does this. Wait a little and try again.',
+        '{{host}} may have a firewall, or a ban after failed sign-ins (fail2ban). Wait a little and try again.',
       closed: 'The server closed the connection',
-      closedDetail:
-        '{{host}} hung up before signing in. Its SSH server may be overloaded, limit who can connect, or not be on this port.',
+      closedDetail: '{{host}} may be overloaded, limit who can connect, or use another port.',
       notSsh: 'That isn’t an SSH server',
-      notSshDetail:
-        'Something answers on port {{port}} of {{host}}, but it doesn’t speak SSH. Check the port.',
+      notSshDetail: 'Something else answers on port {{port}} of {{host}}. Check the port.',
       networkOther: 'Couldn’t connect to the server',
       networkOtherDetail: 'ssh couldn’t open a connection to {{host}}. See what it said below.',
       nameNotResolved: '{{host}} wasn’t found',
       nameNotResolvedDetail:
-        'Neither DNS nor the hosts file has an address for this name. Check the spelling, and whether it works only on a VPN or local network.',
+        'Check the spelling, and whether the name works only on a VPN or local network.',
       configPermissions: 'ssh won’t read your config file',
-      configPermissionsDetail:
-        'Other users can change {{path}}, so ssh refuses it. Fix its permissions.',
+      configPermissionsDetail: 'Other users can change {{path}}. Fix its permissions.',
       keyPermissions: 'ssh skipped a key others can read',
-      keyPermissionsDetail:
-        'Other users can read {{path}}, so ssh won’t use it. Fix its permissions.',
+      keyPermissionsDetail: 'It’s {{path}}. Fix its permissions.',
       legacyHostKey: 'The server’s key is of an old type',
       legacyHostKeyDetail:
-        'It offers only {{offer}}, which this ssh turned off as weak. You can turn it on for this server alone with {{option}}.',
+        'It offers only {{offer}}, which this ssh turned off as weak. Turn it on for this server alone: {{option}}.',
       legacyKeyExchange: 'The server uses an old key exchange',
       legacyKeyExchangeDetail:
-        'It offers only {{offer}}, which this ssh turned off as weak. You can turn it on for this server alone with {{option}}.',
+        'It offers only {{offer}}, which this ssh turned off as weak. Turn it on for this server alone: {{option}}.',
       legacyCipher: 'The server uses old ciphers',
       legacyCipherDetail:
-        'It offers only {{offer}}, which this ssh turned off as weak. You can turn it on for this server alone with {{option}}.',
+        'It offers only {{offer}}, which this ssh turned off as weak. Turn it on for this server alone: {{option}}.',
       legacyMac: 'The server uses old integrity checks (MACs)',
       legacyMacDetail:
-        'It offers only {{offer}}, which this ssh turned off as weak. You can turn it on for this server alone with {{option}}.',
+        'It offers only {{offer}}, which this ssh turned off as weak. Turn it on for this server alone: {{option}}.',
       legacySignature: 'The server checks only old RSA signatures',
       legacySignatureDetail:
-        'It can check your RSA key only with SHA-1, which this ssh turned off. You can turn it on for this server alone with {{option}}.',
+        'It checks RSA keys only with SHA-1, which this ssh turned off. Turn it on for this server alone: {{option}}.',
       legacyWarning: 'Old algorithms are weaker. Update the server when you can.',
       nextHopUnreachable: 'The jump server couldn’t reach the server',
       nextHopUnreachableDetail:
-        'The jump server let you in but couldn’t connect onward ({{detail}}). Check this server’s address and port as the jump server sees them.',
+        'It answered: {{detail}}. Check this server’s address and port as the jump server sees them.',
       forwardingProhibited: 'The jump server doesn’t allow forwarding',
-      forwardingProhibitedDetail:
-        'Its SSH server has forwarding turned off (AllowTcpForwarding), so it can’t carry the connection. Ask its admin to allow it.',
+      forwardingProhibitedDetail: 'Ask its admin to turn on AllowTcpForwarding.',
       proxyCommandFailed: 'The proxy command failed',
-      proxyCommandFailedDetail:
-        'Its ProxyCommand stopped before the server answered, for instance because the program isn’t installed. See what it said below.',
+      proxyCommandFailedDetail: 'The program may not be installed. See what it said below.',
       proxyClosed: 'The connection through the jump server closed',
-      proxyClosedDetail:
-        'The jump server stopped before the server answered. See what ssh said below.',
+      proxyClosedDetail: 'See what ssh said below.',
       unknown: 'Unknown error',
-      unknownDetail: 'ssh stopped for a reason the app doesn’t recognize. Here’s what it said.',
+      unknownDetail: 'See what ssh said below.',
     },
     fix: {
       installKey: 'Install key',
@@ -2129,12 +2092,11 @@ const en = {
       open: 'Port {{port}} on {{host}} answers: the server is reachable from here.',
       refused: 'Port {{port}} on {{host}} is closed: nothing listens there.',
       timedOut:
-        'Port {{port}} on {{host}} didn’t answer. A firewall may drop the connection, or the host is reachable only over a VPN.',
+        'Port {{port}} on {{host}} didn’t answer. Check the firewall, and whether you need a VPN.',
       unreachable: 'There’s no way to {{host}} from this computer.',
       notResolved: '{{host}} has no address on this computer.',
       failed: 'Couldn’t check port {{port}} on {{host}}.',
-      proxyCommand:
-        'This server is reached through a ProxyCommand, so its port can’t be checked from here.',
+      proxyCommand: 'Its port can’t be checked from here: it’s reached through a ProxyCommand.',
     },
   },
   agent: {
@@ -2241,7 +2203,7 @@ const en = {
     searchPlaceholder: 'Server name or IP, hashed too',
     bannerTitle: 'Seeing “REMOTE HOST IDENTIFICATION HAS CHANGED”?',
     bannerText:
-      'Remove the old key only if you know the server was rebuilt or re-keyed. Otherwise someone may be intercepting the connection.',
+      'Remove the old key only if you know the server got a new one. Otherwise someone may be intercepting the connection.',
     checkHostKey: 'Check a server’s key',
     filterAll: 'All',
     filterNamed: 'Readable',
@@ -2258,19 +2220,17 @@ const en = {
     remove: 'Remove line {{line}}',
     removed: 'Line {{line}} removed',
     changedOnDisk:
-      'known_hosts changed after it was read, so nothing was removed. It’s been read again: check and try again.',
+      'known_hosts was changed outside the app, so nothing was removed. Check it and try again.',
     removeTitle: 'Remove this server key?',
-    removeText:
-      'ssh will ask you to confirm the server’s key again on the next connection. A backup is kept.',
-    footer: 'Showing {{shown}} of {{total}}. Removed lines are backed up first.',
+    removeText: 'ssh will ask you to confirm the server’s key again. A backup is kept.',
+    footer: 'Showing {{shown}} of {{total}}. Removed lines are backed up.',
     noMatches: 'No entries match.',
     emptyTitle: 'No server keys yet',
     emptyText: 'ssh adds a server here the first time you connect to it.',
     invalid_one: '{{count}} line could not be read and is kept as is.',
     invalid_other: '{{count}} lines could not be read and are kept as is.',
     checkTitle: 'Check a server’s key',
-    checkDescription:
-      'Fetches the key the server offers now and compares it with the one you trusted.',
+    checkDescription: 'Compares the key the server offers now with the one you trusted.',
     checkHost: 'Server',
     checkPort: 'Port',
     check: 'Check',
@@ -2288,7 +2248,7 @@ const en = {
     searchPlaceholder: 'Name, address or comment',
     bannerTitle: 'Names are checked here before DNS',
     bannerText:
-      'ssh, git and your browser use a line from this file before asking DNS. Look up a name to see where it really goes.',
+      'ssh, git and your browser use these lines before DNS. Look up a name to see where it goes.',
     lookUp: 'Look up a name',
     lookUpShort: 'Look up',
     filterAll: 'All',
@@ -2307,15 +2267,14 @@ const en = {
     shadowed: 'An earlier entry wins for {{names}}',
     noMatches: 'No entries match.',
     emptyTitle: 'The hosts file is empty',
-    emptyText: 'No names are overridden, so every name is looked up in DNS.',
+    emptyText: 'Every name is looked up in DNS.',
     errorTitle: 'Couldn’t read the hosts file',
     footer: 'Showing {{shown}} of {{total}}.',
-    footerLimited: 'Showing the first {{shown}} of {{total}} matches. Search to narrow them down.',
+    footerLimited: 'Showing the first {{shown}} of {{total}}. Search to narrow them down.',
     invalid_one: 'Line {{lines}} could not be understood.',
     invalid_other: 'Lines {{lines}} could not be understood.',
     lookupTitle: 'Look up a name',
-    lookupDescription:
-      'Shows the hosts file lines for a name and the addresses your system returns for it, as ssh sees them.',
+    lookupDescription: 'Shows a name’s lines in the hosts file and the addresses ssh gets for it.',
     lookupName: 'Name',
     lookupInvalid: 'Use letters, digits, dots and dashes.',
     lookupFromFile: 'Hosts file',
@@ -2333,14 +2292,12 @@ const en = {
     addEntry: 'Add entry',
     backups: 'Backups',
     colActions: 'Actions',
-    editNote:
-      'Changes are saved together, with your administrator password. A backup is kept first.',
-    readOnlyNotUtf8:
-      'This file is not UTF-8, so the app shows it but does not change it. Edit it in a text editor.',
+    editNote: 'Saving asks for your administrator password. A backup is kept first.',
+    readOnlyNotUtf8: 'This file isn’t UTF-8, so the app can’t change it. Use a text editor.',
     readOnlyLink:
-      'The hosts file is a link to a file another tool manages, so the app does not change it.',
+      'The hosts file is a link to a file of another tool, so the app doesn’t change it.',
     readOnlyNoElevation:
-      'pkexec is not installed, so the app cannot ask for the administrator rights needed to change this file.',
+      'Install pkexec, so the app can ask for administrator rights to change this file.',
     toggle: 'Use {{name}}',
     more: 'More actions for {{name}}',
     edit: 'Edit…',
@@ -2361,8 +2318,7 @@ const en = {
     newGroup: 'New group',
     groupEmpty: 'Drag entries here. A group is saved once it has an entry.',
     groupCreateTitle: 'New group',
-    groupCreateDescription:
-      'Drag entries into it, or choose it when you add one. An empty group isn’t saved.',
+    groupCreateDescription: 'Drag entries into it, or choose it when you add one.',
     groupCreateSubmit: 'Create group',
     groupDeleted: 'Will be deleted',
     entriesOff: '{{count}} off',
@@ -2383,12 +2339,11 @@ const en = {
     groupUngrouped: 'Will be ungrouped',
     pending_one: '{{count}} unsaved change',
     pending_other: '{{count}} unsaved changes',
-    pendingStale:
-      'The hosts file changed outside the app, so these changes no longer fit it. Discard them and start again.',
+    pendingStale: 'The hosts file changed outside the app. Discard these changes and start again.',
     review: 'Review and save',
     reviewTitle: 'Review changes',
     reviewDescription:
-      'Red lines are removed and green lines are added. Saving asks for your administrator password.',
+      'Red lines go, green lines are added. Saving asks for your administrator password.',
     skippedLines_one: '{{count}} unchanged line',
     skippedLines_other: '{{count}} unchanged lines',
     diffAdded: 'Added',
@@ -2398,22 +2353,20 @@ const en = {
     apply: 'Save with password',
     previewFailed: 'Can’t show this change: {{error}}',
     nothingToChange: 'Nothing to change: the file already reads this way.',
-    previewStale:
-      'The hosts file changed since you started. Discard your changes and make them again.',
+    previewStale: 'The hosts file changed meanwhile. Discard your changes and make them again.',
     applied: 'Hosts file saved',
     cancelled: 'Nothing was saved: the password prompt was closed.',
     stale:
-      'Another program changed the hosts file, so nothing was saved. Your changes were discarded.',
+      'Another program changed the hosts file. Nothing was saved, and your changes were discarded.',
     reviewConflict:
-      'Another program changed the hosts file while the password prompt was open, so nothing was saved. Your changes are shown against the file as it is now. Check them and save again.',
+      'Another program just changed the hosts file, so nothing was saved. Check your changes against the new file and save again.',
     received_one:
-      '{{count}} entry from {{from}} is in the group “{{name}}”. Check where it leads before you save.',
+      '{{count}} entry from {{from}} is in “{{name}}”. Check where it leads before you save.',
     received_other:
-      '{{count}} entries from {{from}} are in the group “{{name}}”. Check where they lead before you save.',
+      '{{count}} entries from {{from}} are in “{{name}}”. Check where they lead before you save.',
     entryAddTitle: 'Add an entry',
     entryEditTitle: 'Edit entry',
-    entryDescription:
-      'Sends these names to this address on this computer. Nothing is saved until you review your changes.',
+    entryDescription: 'Sends these names to this address on this computer.',
     address: 'Address',
     addressHint: 'IPv4 or IPv6',
     addressInvalid: 'Enter an IPv4 or IPv6 address.',
@@ -2442,22 +2395,20 @@ const en = {
     renameTitle: 'Rename group',
     backupsTitle: 'Hosts file backups',
     backupsDescription:
-      'The app saves a copy before every change it makes. Restoring one asks for your administrator password.',
+      'Saved before every change. Restoring asks for your administrator password.',
     backupsEmpty: 'No backups yet. One is saved the first time you save a change.',
     restore: 'Restore',
     restored: 'Backup restored',
     undoStale:
-      'The hosts file has changed since, so the change wasn’t undone. The earlier copy is in Backups.',
+      'The hosts file changed since, so nothing was undone. The earlier copy is in Backups.',
     restoreStale:
-      'Another program changed the hosts file while the password prompt was open, so nothing was restored. Restore again to replace its changes too.',
+      'Another program just changed the hosts file, so nothing was restored. Restoring again replaces its changes too.',
     turnedOff: '{{name}} turned off',
     colExpires: 'Turns off',
     showInList: 'Show',
     leaveTitle: 'Discard unsaved changes?',
-    leaveText_one:
-      '{{count}} change to the hosts file has not been saved. Leaving this page discards it.',
-    leaveText_other:
-      '{{count}} changes to the hosts file have not been saved. Leaving this page discards them.',
+    leaveText_one: '{{count}} change isn’t saved. If you leave, it’s gone.',
+    leaveText_other: '{{count}} changes aren’t saved. If you leave, they’re gone.',
     leaveConfirm: 'Discard changes',
     leaveCancel: 'Keep editing',
   },
@@ -3199,10 +3150,9 @@ const en = {
       shell: 'Shell',
       starting: 'Starting {{alias}}…',
       openFailed: 'Couldn’t start the shell',
-      shellMissing:
-        'This shell is no longer on this computer. Choose another one in Settings → Terminal.',
+      shellMissing: 'This shell is no longer here. Choose another one in Settings → Terminal.',
       folderMissing: 'This folder, or its project, is no longer on this computer.',
-      secretsDeclined: 'Not started: you chose not to give it the environment’s secret values.',
+      secretsDeclined: 'Not started: it didn’t get the environment’s secret values.',
       keyChanged: '{{host}}’s key has changed, so ssh didn’t connect.',
       status: {
         connecting: 'starting…',
@@ -3275,26 +3225,24 @@ const en = {
     failed: {
       openFailed: 'Couldn’t start ssh',
       aliasRefused:
-        'ssh is run only with server names made of letters, digits and . _ - @ : [ ], so that no name can run as a command. Rename “{{alias}}” in Servers to connect to it.',
+        'For safety, a server name may have only letters, digits and . _ - @ : [ ]. Rename “{{alias}}” in Servers.',
       passwordRejected: 'The server didn’t accept the password',
       passwordRejectedDetail: 'Check the password for {{user}} and try again.',
       passwordRejectedSavedDetail:
-        'The saved password for {{user}} didn’t work. It may have been changed on the server.',
+        'The saved password for {{user}} may have been changed on the server.',
       oneTimeCodeRejected: 'The server didn’t accept the 2FA code',
       oneTimeCodeRejectedDetail:
-        'Check that this computer’s clock is right and that the saved 2FA secret is for this server.',
+        'Check this computer’s clock, and that the 2FA secret is for this server.',
       oneTimeCodeMissing: 'No 2FA code was entered',
       oneTimeCodeMissingDetail:
-        'The server asked for a verification code. Save the 2FA secret in the server’s entry and the code fills itself in.',
+        'Save the 2FA secret in the server’s entry, and the code fills itself in.',
       notAccepted: 'The server didn’t accept your key',
-      notAcceptedDetail:
-        'Check that the key is on the server, or save the server’s password in the vault.',
+      notAcceptedDetail: 'Check that it’s on the server, or save the server’s password.',
       hostKeyNotTrusted: 'The server’s key wasn’t trusted',
-      hostKeyNotTrustedDetail:
-        'ssh doesn’t connect to a server whose key you haven’t trusted. Try again and compare the fingerprint.',
+      hostKeyNotTrustedDetail: 'Try again and compare the fingerprint.',
       hostKeyChanged: '{{alias}}’s key has changed',
       hostKeyChangedDetail:
-        'This happens after a server is reinstalled, but it can also mean the connection is being intercepted. The connection was stopped.',
+        'The server was reinstalled, or someone is intercepting the connection. It was stopped; compare the key.',
       unreachable: 'Can’t reach the server',
       unreachableDetail: 'Check the address and your network connection, then try again.',
       cancelled: 'Sign-in was cancelled',
@@ -3308,7 +3256,7 @@ const en = {
     },
     empty: {
       title: 'Start a session',
-      text: 'A shell on this computer or an ssh session, each in its own tab. Passwords and codes come from the vault.',
+      text: 'A shell on this computer or an ssh session, each in its own tab.',
       recent: 'Recent servers',
       connect: 'Connect',
       connectTo: 'Connect to {{alias}}',
@@ -3324,7 +3272,7 @@ const en = {
       hosts: 'Servers',
       default: 'default',
       noMatches: 'Nothing matches “{{query}}”.',
-      noHosts: 'No servers yet. Add one in Servers to connect over ssh.',
+      noHosts: 'No servers yet. Add one in Servers.',
       hint: 'Enter opens.',
       open: 'Open',
       connect: 'Connect',
@@ -3364,31 +3312,31 @@ const en = {
       send: 'Send',
       hostKeyTitle: 'Trust {{host}}?',
       hostKeyText:
-        'You’re connecting for the first time. Compare the fingerprint with the one your administrator gave you.',
-      hostKeyExtra: 'ssh has more to say about this key. Read it before you trust it.',
+        'It’s your first connection. Compare the fingerprint with the one from your administrator.',
+      hostKeyExtra: 'ssh has more to say about this key. Read it first.',
       hostKeyExtraLabel: 'What ssh says',
-      hostKeyNote: 'Trusting adds the key to ~/.ssh/known_hosts, as answering yes in ssh would.',
+      hostKeyNote: 'The key goes into ~/.ssh/known_hosts.',
       hostKeyUnverifiedTitle: 'ssh or a server asks to trust a server key',
       hostKeyUnverified:
-        'Your OpenSSH is older than 8.5, so a server can send this same question. ssh asks it only the first time it connects to a server: trust the key only if you expect that, and compare the fingerprint with the one your administrator gave you.',
+        'Your OpenSSH is older than 8.5, so a server could have sent this question. Trust the key only if this is your first connection and the fingerprint matches the one from your administrator.',
       hostKeyUnverifiedExtraLabel: 'What else the question says',
       hostKeyUnverifiedNote:
-        'If ssh asked, trusting adds the key to ~/.ssh/known_hosts. If a server did, it only gets the answer “yes”.',
+        'If ssh asked, the key goes into ~/.ssh/known_hosts. If a server did, it only gets “yes”.',
       dontConnect: 'Don’t connect',
       trust: 'Trust and connect',
       otherTitle: '{{account}} asks for input',
       otherUnverifiedTitle: 'ssh or a server asks for input',
       otherFromServer:
-        'The question below comes from ssh or the server, not from SSH Key Manager. Never enter your master password here.',
+        'ssh or the server asks this, not SSH Key Manager. Never enter your master password here.',
       otherFromForeign:
-        'The question below comes from a server on the way to {{alias}}, not from SSH Key Manager. Never enter your master password here.',
+        'A server on the way to {{alias}} asks this, not SSH Key Manager. Never enter your master password here.',
       otherUnverified:
-        'Your OpenSSH is older than 8.5, so it can’t show which server sent this. It may not be {{alias}}: answer only if you expect this question.',
+        'Your OpenSSH is older than 8.5, so this may not come from {{alias}}. Answer only if you expect the question.',
       otherQuote: 'The question as sent',
       otherAnswer: 'Answer',
       changedTitle: '{{alias}}’s key has changed',
       changedText:
-        'This happens after a server is reinstalled, but it can also mean the connection is being intercepted. The connection was stopped.',
+        'The server was reinstalled, or someone is intercepting the connection. It was stopped; compare the key.',
     },
     toast: {
       passwordSaved: 'Password for {{alias}} saved in the vault',
@@ -3405,8 +3353,7 @@ const en = {
   },
   toolGenerator: {
     title: 'Secret generator',
-    description:
-      'Passwords, tokens and app keys that fit where they go: a database URL, a shell, a .env file.',
+    description: 'Passwords, tokens and app keys, ready for where they go.',
     presetsLabel: 'What to make',
     groups: {
       passwords: 'Passwords',
@@ -3417,74 +3364,64 @@ const en = {
       databasePassword: {
         title: 'Database password',
         hint: 'Fits a connection URL',
-        about:
-          'Only letters, digits, “-” and “_”, so it goes into a postgres:// or mysql:// URL without escaping. It never starts with a dash.',
+        about: 'Letters, digits, “-” and “_”. Goes into a postgres:// or mysql:// URL as it is.',
       },
       shellPassword: {
         title: 'Shell-safe password',
         hint: 'No quotes needed in a terminal',
-        about:
-          'Letters, digits and “- _ . + :”: nothing bash, zsh, fish, PowerShell or cmd treats specially. Paste it into a command as it is.',
+        about: 'Letters, digits and “- _ . + :”. Paste it into any shell command as it is.',
       },
       envPassword: {
         title: '.env-safe password',
         hint: 'No $, # or quotes',
-        about:
-          'Nothing a .env file expands or cuts off: no $, #, quotes, backslashes or spaces. Works unquoted with Docker Compose, Laravel, Node and Python.',
+        about: 'Without $, #, quotes, backslashes or spaces, so it works in a .env file unquoted.',
       },
       wifiPassword: {
         title: 'Wi-Fi password',
         hint: 'Easy to read and type',
         about:
-          'Groups of four lowercase letters and digits, without look-alikes such as l, 1, o and 0. Easy to read off a card and type on a phone or a TV.',
+          'Groups of four without look-alikes such as l, 1, o and 0. Easy to type on a phone or a TV.',
       },
       passphrase: {
         title: 'Passphrase',
         hint: 'Words you can remember',
-        about:
-          'Random words from the EFF word list, about 13 bits each. For a master password or anything you type from memory.',
+        about: 'Random words, about 13 bits each. For what you type from memory.',
       },
       pin: {
         title: 'PIN',
         hint: 'Digits only',
-        about:
-          'Random digits, never all the same or a run like 1234. For a phone, a SIM card or a door code.',
+        about: 'Never all the same or a run like 1234. For a phone, a SIM card or a door.',
       },
       apiToken: {
         title: 'API token',
         hint: '32 random bytes',
-        about:
-          '256 random bits in hex or base64url. For an API key, a webhook secret or a session token.',
+        about: '256 random bits. For an API key, a webhook secret or a session token.',
       },
       jwtSecret: {
         title: 'JWT secret',
         hint: '64 bytes for HS256',
-        about:
-          'A signing key for HS256 tokens: 64 random bytes, the block size of HMAC-SHA-256. Keep it on the server.',
+        about: '64 random bytes to sign HS256 tokens. Keep it on the server.',
       },
       uuid: {
         title: 'UUID',
         hint: 'Random, or ordered by time',
-        about:
-          'An ID, not a secret. Version 4 is random. Version 7 starts with the time, so new IDs sort last and keep database indexes fast.',
+        about: 'An ID, not a secret. Version 4 is random; version 7 sorts by time.',
       },
       laravelAppKey: {
         title: 'Laravel APP_KEY',
         hint: 'base64: and 32 bytes',
-        about:
-          'The key “php artisan key:generate” writes: “base64:” and 32 random bytes. Laravel encrypts cookies and sessions with it.',
+        about: 'Same as “php artisan key:generate”. Laravel encrypts cookies and sessions with it.',
       },
       djangoSecretKey: {
         title: 'Django SECRET_KEY',
         hint: '50 characters',
         about:
-          '50 characters from the alphabet Django’s startproject uses. Django signs sessions, cookies and password reset links with it.',
+          'Same as startproject. Django signs sessions, cookies and password reset links with it.',
       },
       railsSecretKeyBase: {
         title: 'Rails secret_key_base',
         hint: '128 hex characters',
-        about:
-          'What “rails secret” prints: 64 random bytes in hex. Rails derives its encryption and signing keys from it.',
+        about: 'Same as “rails secret”. Rails derives its encryption and signing keys from it.',
       },
     },
     output: 'Generated value',
@@ -3533,8 +3470,7 @@ const en = {
     },
     connection: {
       title: 'Connection string',
-      description:
-        'A URL with this password, for your app’s settings. The user, password and database name are percent-encoded where needed.',
+      description: 'A URL with this password for your app’s settings.',
       database: 'Database',
       user: 'User',
       host: 'Host',
@@ -3555,8 +3491,7 @@ const en = {
     address: 'Address',
     fromConfig: 'From ~/.ssh/config',
     noConfigHosts: 'No servers in ~/.ssh/config',
-    viaJump:
-      '{{alias}} goes through {{jump}}. This check connects to {{host}} directly, from this computer.',
+    viaJump: '{{alias}} goes through {{jump}}, but this check connects to {{host}} directly.',
     ms: '{{value}} ms',
     seconds: '{{value}} s',
     copiedValue: 'Copied',
@@ -3573,8 +3508,7 @@ const en = {
     },
     explain: {
       closed: 'The host answered, but nothing listens on port {{port}}.',
-      noAnswer:
-        'Nothing came back within {{seconds}} s. A firewall may be dropping the connection, or the host is down.',
+      noAnswer: 'Nothing came back within {{seconds}} s. It’s a firewall, or the host is down.',
       unreachable: 'This computer can’t reach {{host}}: {{message}}',
       noAddress: '{{host}} has no address. Check the spelling, or whether it needs a VPN.',
     },
@@ -3594,12 +3528,11 @@ const en = {
       server: 'SSH server',
       software: 'Software',
       versionLine: 'Version line',
-      outdated:
-        'OpenSSH {{version}} is older than 8.0, from 2019. Unless the system’s vendor still ships fixes for it, it misses years of security updates.',
-      protocol1: 'This server speaks only SSH protocol 1, which is broken. Don’t sign in to it.',
+      outdated: 'OpenSSH {{version}} is from before 2019. It may lack years of security updates.',
+      protocol1: 'It speaks only SSH protocol 1, which is broken. Don’t sign in to it.',
       notSsh: 'Port {{port}} is open, but it isn’t SSH. It said: {{line}}',
       silent: 'Port {{port}} is open, but no SSH version line came within 5 s.',
-      note: 'Each attempt opens a TCP connection and closes it before signing in. Nothing is sent to the server.',
+      note: 'Each attempt opens a connection and closes it before signing in.',
     },
     portCheck: {
       title: 'Port check',
@@ -3616,13 +3549,13 @@ const en = {
     },
     dns: {
       title: 'DNS lookup',
-      description: 'A name’s A, AAAA, CNAME, MX and TXT records, and what the hosts file changes.',
+      description: 'A name’s DNS records, and what the hosts file changes.',
       name: 'Name',
       namePlaceholder: 'example.com',
       nameInvalid: 'Enter a name such as example.com, not an address.',
       run: 'Look up',
       pinned:
-        'The hosts file sends {{name}} to {{address}} (line {{line}}). ssh, browsers and other apps here use that address, not DNS.',
+        'The hosts file sends {{name}} to {{address}} (line {{line}}). Apps here use that, not DNS.',
       openHostsFile: 'Open hosts file',
       system: 'This computer connects to',
       systemNone: 'This computer finds no address for {{name}}.',
@@ -3643,8 +3576,7 @@ const en = {
     },
     tls: {
       title: 'TLS certificate',
-      description:
-        'A server’s certificate: who issued it, the names it covers and when it expires.',
+      description: 'Who issued a certificate, its names and when it expires.',
       run: 'Check certificate',
       badges: {
         trusted: 'Trusted',
@@ -3670,11 +3602,10 @@ const en = {
       },
       hints: {
         unknownIssuer:
-          'The server may leave out an intermediate certificate, or use a private authority.',
+          'The server may leave out an intermediate certificate, or the authority is private.',
         selfSigned:
-          'Fine on your own device if you know the fingerprint; on a public site it means something is wrong.',
-        nameMismatch:
-          'Check the address, or whether the server sends the right certificate for this name.',
+          'Fine on your own device if the fingerprint is right. On a public site something is wrong.',
+        nameMismatch: 'Check the address, and which certificate the server sends for it.',
         notYetValid: 'Check this computer’s clock.',
       },
       notTls: 'Port {{port}} answered, but not with TLS.',
@@ -3694,7 +3625,7 @@ const en = {
       moreNames: 'and {{count}} more',
       fingerprint: 'SHA-256',
       copyFingerprint: 'Copy fingerprint',
-      note: 'Checked with this computer’s certificate store, which may ask the issuer whether the certificate was revoked.',
+      note: 'Your system may ask the issuer whether the certificate was revoked.',
     },
   },
   updates: {
@@ -3737,10 +3668,10 @@ const en = {
   },
   tunnels: {
     title: 'Tunnels',
-    description: 'Port forwards over SSH that you switch on and off: local, remote and SOCKS.',
+    description: 'Port forwards over SSH: local, remote and SOCKS.',
     empty: {
       title: 'No tunnels yet',
-      body: 'A tunnel makes a port of a server reachable here, or one of yours reachable there, over SSH.',
+      body: 'A tunnel opens a server’s port here, or one of yours there.',
     },
     add: 'Add tunnel',
     stopAll: 'Stop all',
@@ -3775,17 +3706,17 @@ const en = {
     },
     reason: {
       portUnavailable:
-        'Port {{port}} is in use or can’t be opened here. Pick another port, or quit the app that uses it.',
+        'Port {{port}} is in use or can’t be opened. Pick another port, or quit the app that uses it.',
       forwardRefused:
         'The server didn’t open port {{port}}: it’s taken there, or port forwarding is off.',
       connectionLost: 'The connection dropped: the network or the server went away.',
       passwordRejected: 'The server rejected the password.',
       oneTimeCodeRejected: 'The server rejected the 2FA code.',
       oneTimeCodeMissing: 'The server asked for a 2FA code.',
-      notAccepted: 'The server didn’t accept any key. Check which key this server uses.',
+      notAccepted: 'The server didn’t accept any key. Check which one it needs.',
       hostKeyNotTrusted:
         'The server’s key isn’t trusted yet. Turn the tunnel on again to check it.',
-      hostKeyChanged: 'The server’s key has changed. Compare it in Server keys before you connect.',
+      hostKeyChanged: 'The server’s key has changed. Compare it in Server keys first.',
       unreachable: 'Couldn’t reach the server.',
       cancelled: 'No password or passphrase was given.',
       other: 'ssh stopped. See what it printed.',
@@ -3800,7 +3731,7 @@ const en = {
     export: 'Add to ~/.ssh/config',
     copied: 'Copied: {{line}}',
     exported: 'Added to ~/.ssh/config: {{line}}',
-    noBlock: 'No Host block in ~/.ssh/config names {{alias}}. Add the server in Servers first.',
+    noBlock: '{{alias}} isn’t in ~/.ssh/config. Add it in Servers first.',
     stoppedAll: 'All tunnels stopped',
     delete: {
       title: 'Delete the tunnel {{name}}?',
@@ -3839,18 +3770,17 @@ const en = {
   toolSsh: {
     jump: {
       title: 'Jump server',
-      description:
-        'Reach servers through a bastion: writes ProxyJump into their blocks, then tests.',
+      description: 'Reach servers through a bastion: sets ProxyJump and tests it.',
       bastion: 'Jump server',
       bastionHint: 'The server you can reach directly.',
       bastionPlaceholder: 'Choose a jump server',
       targets: 'Servers to reach through it',
       targetsHint: 'Their blocks in ~/.ssh/config get a ProxyJump line.',
       via: 'via {{jump}}',
-      noHosts: 'No servers in ~/.ssh/config yet. Add them in Servers first.',
+      noHosts: 'No servers yet. Add them in Servers first.',
       noTargets: 'No other servers to reach through it.',
       preview: 'Changes to ~/.ssh/config',
-      proxyCommand: '{{alias}} has a ProxyCommand, which comes first: ssh will ignore ProxyJump.',
+      proxyCommand: '{{alias}} has a ProxyCommand, so ssh will ignore ProxyJump.',
       save_one: 'Save and test {{count}} server',
       save_other: 'Save and test {{count}} servers',
       saveEmpty: 'Save and test',
@@ -3873,7 +3803,7 @@ const en = {
       fromSsh: 'Or a key in ~/.ssh',
       fromSshPlaceholder: 'Choose a key',
       emptyTitle: 'Choose a key file',
-      emptyBody: 'OpenSSH, PuTTY (.ppk v2 and v3), PEM and PKCS#8 keys open, encrypted ones too.',
+      emptyBody: 'OpenSSH, PuTTY (.ppk), PEM and PKCS#8, encrypted ones too.',
       format: {
         openssh: 'OpenSSH',
         ppk3: 'PuTTY .ppk v3',
@@ -3915,7 +3845,7 @@ const en = {
     },
     line: {
       title: 'authorized_keys line',
-      description: 'Limit what a key may do on a server: from where, which command, until when.',
+      description: 'Limit what a key may do: from where, which command, until when.',
       key: 'Public key',
       fromSsh: 'A key in ~/.ssh',
       fromSshPlaceholder: 'Choose a key',
@@ -3950,14 +3880,13 @@ const en = {
       copy: 'Copy line',
       copied: 'Line copied',
       install: 'Install on a server',
-      installHint:
-        'Signs in with keys ssh can use, and with the server’s saved password if the vault is open.',
+      installHint: 'Signs in with your keys, or with the saved password if the vault is open.',
       host: 'Server',
       hostPlaceholder: 'Choose a server',
       installAction: 'Install',
       added: 'Added to {{alias}}',
       present:
-        '{{alias}} has this key already. To change its limits, remove it in Servers → Sign-in keys on {{alias}} first.',
+        '{{alias}} has this key already. To change its limits, remove it in Servers → Sign-in keys on {{alias}}.',
       installFailed: 'Couldn’t install on {{alias}}',
     },
   },

@@ -109,7 +109,7 @@ describe('ServerKeysDialog', () => {
     const blocked = screen.getByRole('button', { name: 'Remove laptop' });
     expect(blocked).toHaveAttribute('aria-disabled', 'true');
     expect(blocked).toHaveAccessibleDescription(
-      'It’s this computer’s only way in to prod. Add another key first.',
+      'It’s your only way in to prod from here. Add another key first.',
     );
     expect(within(theirs as HTMLElement).queryByText('This computer')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove colleague' })).not.toHaveAttribute(

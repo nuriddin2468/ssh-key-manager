@@ -48,7 +48,7 @@ const UNSAVED_RECOVERY_KEY: &str = "recovery-key-unsaved";
 /// In that line, before the id of the key the note is not of: another is being
 /// made in its place.
 const ANOTHER_KEY: &str = "not ";
-const DATABASE_FILE: &str = "vault.kdbx";
+pub const DATABASE_FILE: &str = "vault.kdbx";
 const TICK: Duration = Duration::from_secs(5);
 /// A tick that comes this late means the computer was asleep.
 const SLEEP_GAP: Duration = Duration::from_secs(60);
@@ -1085,6 +1085,12 @@ fn set_excluded(clipboard: &mut arboard::Clipboard, text: &str) -> AppResult<()>
 
 fn clipboard_error(error: &arboard::Error) -> AppError {
     AppError::new(ErrorCode::Io, format!("clipboard: {error}"))
+}
+
+/// The database the settings name, before the app reads them; `None` for the
+/// one in the app's data folder.
+pub fn database_in_settings(data_dir: &Path) -> Option<PathBuf> {
+    load_settings(&data_dir.join(SETTINGS_FILE)).database
 }
 
 fn load_settings(path: &Path) -> VaultSettings {

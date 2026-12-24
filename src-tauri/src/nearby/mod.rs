@@ -46,6 +46,7 @@ mod phone_keys;
 mod presence;
 pub mod prompt;
 pub mod recovery;
+pub mod start_over;
 pub mod sync_prompt;
 
 pub use self::auto::AutoNote;
@@ -380,6 +381,12 @@ pub struct Nearby {
     /// The user's devices, or the keys they share, may be others than those
     /// this computer is announced to ([`Nearby::presence_due`]).
     presence_due: AtomicBool,
+    /// The credential store still has the device key from before this
+    /// computer started over: another takes its place.
+    old_key: AtomicBool,
+    /// Starting over ended as the app started, and the page hasn't asked
+    /// yet.
+    just_started_over: AtomicBool,
     /// Tests: whether a vault is open, and one on disk, in place of the
     /// app's.
     #[cfg(test)]
@@ -614,6 +621,8 @@ impl Nearby {
             .unwrap_or_else(default_name);
         Self {
             shared_vault: Mutex::new(settings.shared_vault.clone()),
+            old_key: AtomicBool::new(start_over::has_old_key(&data_dir)),
+            just_started_over: AtomicBool::new(false),
             data_dir,
             app: OnceLock::new(),
             next_id: AtomicU32::new(1),
@@ -633,6 +642,11 @@ impl Nearby {
             #[cfg(test)]
             test_own: Mutex::new(None),
         }
+    }
+
+    /// Starting over ended as the app started: the page says so at once.
+    pub fn just_started_over(&self) {
+        self.just_started_over.store(true, Ordering::SeqCst);
     }
 
     /// Hands over the app, for events and the vault, and starts keeping
@@ -2108,13 +2122,22 @@ impl Nearby {
             return Ok(Arc::clone(identity));
         }
         let service = crate::profile::keychain_service(KEY_SERVICE);
-        let stored = sshkm_os::secret_store::get(&service, KEY_ACCOUNT).map_err(store_error)?;
+        // One from before this computer started over is never used again.
+        let renew = self.old_key.load(Ordering::SeqCst);
+        let stored = if renew {
+            None
+        } else {
+            sshkm_os::secret_store::get(&service, KEY_ACCOUNT).map_err(store_error)?
+        };
         let identity = if let Some(secret) = stored {
             Identity::from_secret(&secret)?
         } else {
             let identity = Identity::generate()?;
             sshkm_os::secret_store::set(&service, KEY_ACCOUNT, &identity.to_secret())
                 .map_err(store_error)?;
+            if renew {
+                self.has_new_key();
+            }
             identity
         };
         let identity = Arc::new(identity);
@@ -2449,6 +2472,9 @@ pub enum Busy {
     /// sync's copy made under the old secret and kept after would stay
     /// readable with it.
     RecoveryKey,
+    /// Starting over on this computer: its vault goes, and the app
+    /// restarts.
+    StartOver,
 }
 
 impl Busy {
@@ -2456,6 +2482,7 @@ impl Busy {
         match self {
             Self::Undo => "wait for the Undo of a sync to end",
             Self::RecoveryKey => "wait for the new recovery key to be made",
+            Self::StartOver => "this computer is starting over",
         }
     }
 }

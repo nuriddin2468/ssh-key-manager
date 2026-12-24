@@ -94,8 +94,18 @@ pub fn remove_files(paths: &VaultPaths) -> Result<()> {
 /// this device ("Start over"): every KeePass file and key slots file there,
 /// and the backups named as `vaults`' files whatever is in them. Every other
 /// backup stays: those of `~/.ssh/config`, `known_hosts` and the system hosts
-/// file above all. Returns the ones that couldn't be deleted.
-pub fn remove_backups(vaults: &[VaultPaths], backup_dir: &Path) -> Vec<PathBuf> {
+/// file above all, and `kept`, a vault the user has there and that isn't to
+/// go. Returns the ones that couldn't be deleted.
+pub fn remove_backups(
+    vaults: &[VaultPaths],
+    kept: Option<&VaultPaths>,
+    backup_dir: &Path,
+) -> Vec<PathBuf> {
+    let kept: Vec<PathBuf> = kept
+        .into_iter()
+        .flat_map(|paths| [&paths.database, &paths.keys])
+        .map(|path| fsutil::real_path(path))
+        .collect();
     let named: HashSet<PathBuf> = vaults
         .iter()
         .flat_map(|paths| {
@@ -122,6 +132,7 @@ pub fn remove_backups(vaults: &[VaultPaths], backup_dir: &Path) -> Vec<PathBuf> 
         .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
         .map(|entry| entry.path())
         .filter(|path| named.contains(path) || is_vault_file(path))
+        .filter(|path| !kept.contains(&fsutil::real_path(path)))
         .filter(|path| fs::remove_file(path).is_err())
         .collect()
 }
@@ -381,10 +392,14 @@ mod tests {
         }
         fs::write(backups.join("vault.keys.txt"), "{\"format\":\"notes\"}").unwrap();
         kept.push(backups.join("vault.keys.txt"));
-        kept.sort();
+
+        // And a copy the user opened as their vault.
+        let used = VaultPaths::new(backups.join("vault-conflict-17.kdbx"));
+        fs::copy(&paths.keys, &used.keys).unwrap();
+        kept.extend([used.database.clone(), used.keys.clone()]);
 
         assert_eq!(
-            remove_backups(std::slice::from_ref(&paths), &backups),
+            remove_backups(std::slice::from_ref(&paths), Some(&used), &backups),
             Vec::<PathBuf>::new()
         );
         let mut left: Vec<PathBuf> = fs::read_dir(&backups)
@@ -392,6 +407,7 @@ mod tests {
             .map(|entry| entry.unwrap().path())
             .collect();
         left.sort();
+        kept.sort();
         assert_eq!(left, kept);
         // Only copies: the vault itself is the caller's.
         assert!(paths.database.exists() && paths.keys.exists());

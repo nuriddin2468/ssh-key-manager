@@ -47,7 +47,7 @@ use crate::vault::{LockReason, SessionEnd, VaultRuntime};
 
 /// The credential store item's service name, as Keychain Access shows it.
 const SERVICE: &str = "SSH Key Manager vault";
-const LINK_FILE: &str = "device-unlock.json";
+pub const LINK_FILE: &str = "device-unlock.json";
 /// How long an availability answer is reused; asking can take a moment.
 const AVAILABILITY_TTL: Duration = Duration::from_secs(30);
 

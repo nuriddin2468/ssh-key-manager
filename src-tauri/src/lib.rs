@@ -203,6 +203,10 @@ pub fn run() {
             commands::nearby::nearby_recovery_read,
             commands::nearby::nearby_use_recovery_key,
             commands::nearby::nearby_lost_handled,
+            commands::nearby::nearby_start_over_preview,
+            commands::nearby::nearby_start_over,
+            commands::nearby::nearby_started_over,
+            commands::nearby::nearby_started_over_read,
             commands::nearby::nearby_set_reachable,
             commands::nearby::nearby_set_auto,
             commands::nearby::nearby_sync,
@@ -493,11 +497,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     for dir in [&paths.dir, &data_dir, &backup_dir] {
         sshkm_core::fsutil::sweep_abandoned_temps(dir);
     }
+    // Before anything reads the files it may delete.
+    let started_over = nearby::start_over::finish(&data_dir, &backup_dir);
     watcher::start(app.handle(), &paths.dir, &hosts_file);
     commands::agent::check_agent_pipes();
     askpass::fill::attach(app.handle().clone());
     let bridge = Arc::new(browser::Bridge::new(&data_dir));
     let nearby = Arc::new(nearby::Nearby::new(data_dir.clone()));
+    if started_over {
+        nearby.just_started_over();
+    }
     nearby.attach(app.handle().clone());
     let state = Arc::new(AppState::new(
         paths,

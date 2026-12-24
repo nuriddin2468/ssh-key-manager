@@ -29,6 +29,9 @@ mod recovery;
 #[cfg(test)]
 mod recovery_tests;
 mod side;
+mod start_over;
+#[cfg(test)]
+mod start_over_tests;
 mod sync;
 #[cfg(test)]
 mod sync_tests;
@@ -51,6 +54,7 @@ pub use self::auto::{AutoNext, AutoNote, DeviceWaits};
 pub use self::losses::{DeviceKnown, KeyNote, LossAnswer, LossQuestion};
 pub use self::lost::{LossAhead, LostDevice, LostKey, RemovedDevice};
 pub use self::pairing::{CodeKind, LocalNetwork, ScannedCode, read_code};
+pub use self::start_over::{OnlyHere, OnlyHereKind};
 pub use self::sync::{
     ConflictField, Counts, FoundDevice, FoundService, HostConflict, MyDevice, Retirement,
     RiskyEnvironment, RiskyHost, RiskyVariable, SyncChoices, SyncEnd, SyncReport, SyncReview,

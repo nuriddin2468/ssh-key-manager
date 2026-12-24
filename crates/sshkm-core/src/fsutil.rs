@@ -1104,6 +1104,19 @@ fn resolve_symlinks(path: &Path) -> Result<PathBuf> {
     )))
 }
 
+/// Moves the folder `from` to `to` on the same drive, in one step: after a
+/// crash it is whole at one of them. A folder already at `to` is deleted
+/// first.
+pub fn move_dir(from: &Path, to: &Path) -> Result<()> {
+    match fs::remove_dir_all(to) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(Error::io(e, to)),
+        _ => {}
+    }
+    fs::rename(from, to).map_err(|e| Error::io(e, from))?;
+    sync_parent(to);
+    Ok(())
+}
+
 /// Flushes the directory entry after a rename (best effort, Unix only).
 fn sync_parent(path: &Path) {
     #[cfg(unix)]

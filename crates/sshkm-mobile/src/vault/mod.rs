@@ -37,6 +37,7 @@ mod tests;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use sshkm_core::fsutil;
 use sshkm_core::p2p::conversation::recovery;
 use sshkm_core::sync::history::undo::Pending;
 use sshkm_core::vault::{self, OwnDevice, RecoveryTold, Vault, VaultPaths};
@@ -219,7 +220,7 @@ impl PhoneVault {
         let Some(pending) = received.as_ref() else {
             return Err(failed(ErrorCode::NotFound, "no vault was received"));
         };
-        sshkm_core::fsutil::ensure_private_dir(self.folder())?;
+        fsutil::ensure_private_dir(self.folder())?;
         let vault = Vault::join(&self.paths, &pending.database, &pending.secret, &master)?;
         received.take();
         *lock(&self.open) = Some(vault);
@@ -391,6 +392,21 @@ impl PhoneVault {
             contents,
         });
         Ok(given)
+    }
+
+    /// Moves the folder of the open vault, its key slots and backups with it,
+    /// to `aside` in one step, and locks the vault: there is none here from
+    /// then on. What was at `aside` is deleted first. If it fails, the vault
+    /// stays as it is, open.
+    pub(crate) fn move_aside(&self, aside: &Path) -> Result<(), CoreError> {
+        let mut open = lock(&self.open);
+        if open.is_none() {
+            return Err(locked());
+        }
+        fsutil::move_dir(self.folder(), aside)?;
+        drop(open.take());
+        lock(&self.undo).end();
+        Ok(())
     }
 
     /// Whether a vault waits for this phone's master password.

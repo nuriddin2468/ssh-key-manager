@@ -1508,6 +1508,34 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   - The phone marks a device lost too, with the fingerprint or the master password, but
     changes no server. It shows the keys' fingerprints and which other devices' records tell
     the same key, for the user to take them off on a computer.
+- **Starting over.** A device that was found, was marked lost by mistake or is to be given
+  away can start over ("Start over on this computer…" and "… on this phone…" in My devices):
+  its vault goes, and it is added again as a new device. It takes the open vault, and a
+  yes in a system dialog on a computer, the fingerprint or the master password on the
+  phone. With the vault go its backups in the app's folder, the sync history, the chats,
+  the paired browsers, device unlock and the device key; on the phone also the servers it
+  carries and its SSH key in Keystore, so its new key has to be put on servers again.
+  - `~/.ssh` stays as it is, and so do the backups of `config`, `known_hosts` and the
+    system's hosts file. A vault in a folder the user chose is never deleted: the app
+    stops using it and says where it is. If another vault is in the app's own folder then,
+    it gets a name with the date, and its backups there go.
+  - The app first lists what none of the user's other devices had as it is here at the last
+    syncs: everything, on a device that never synced. Server keys aren't in the list, nor what
+    another device deleted since.
+  - The vault goes in one step (its file or folder gets another name, or the settings stop
+    naming it), and the rest as the app starts again, before anything reads it. Cut short
+    before that step, the vault is as it was; after it, the next start finishes. A vault the
+    device has got since is never deleted.
+  - The files are deleted, not overwritten, and the system's own backups (Time Machine) are
+    out of the app's reach. Whoever had the device may have a copy of the vault too: against
+    that, only marking the device lost, new passwords and a new recovery key help.
+  - The servers in a found computer's `~/.ssh/config` go to the user's other devices with
+    its first sync. After starting over, it lists those changed since its last sync. It makes
+    that list itself, so the list is a help and not a guard: whoever changed the computer
+    can have changed that too. What protects is the sync's report, with Undo, on the other
+    devices, and that settings which can run commands are asked about there, as in any sync.
+    Servers deleted on the other devices meanwhile come back, as the computer no longer
+    knows what it synced.
 - **Adding a device.** The computer with the vault connects to the other. Both users
   compare the code, always, even between contacts; then the first user confirms with
   Touch ID / Windows Hello or the master password. Only the app's own check of either

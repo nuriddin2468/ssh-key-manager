@@ -52,6 +52,11 @@ class PrefsUserNames(context: Context) : UserNames {
         prefs.edit { remove(KEY + alias) }
     }
 
+    /** Forgets them all: the phone's servers go. */
+    fun forgetAll() {
+        prefs.edit(commit = true) { prefs.all.keys.filter { it.startsWith(KEY) }.forEach(::remove) }
+    }
+
     private companion object {
         const val KEY = "user:"
     }

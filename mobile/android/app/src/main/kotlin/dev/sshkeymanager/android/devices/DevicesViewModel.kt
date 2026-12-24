@@ -18,6 +18,7 @@ import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.OnlyHere
 import dev.sshkeymanager.android.core.PhoneDevice
 import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.Retirement
@@ -30,11 +31,13 @@ import dev.sshkeymanager.android.core.SyncReview
 import dev.sshkeymanager.android.core.SyncUi
 import dev.sshkeymanager.android.device.DeviceIdentity
 import dev.sshkeymanager.android.device.Networks
+import dev.sshkeymanager.android.device.StartOver
 import dev.sshkeymanager.android.terminal.PhoneKeyState
 import dev.sshkeymanager.android.terminal.PhoneKeys
 import dev.sshkeymanager.android.ui.Notice
 import dev.sshkeymanager.android.ui.coreCode
 import dev.sshkeymanager.android.ui.messageFor
+import java.io.File
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -134,6 +137,15 @@ interface SyncBridge {
 
     /** The git services the user has, by the servers on this phone. */
     fun gitSites(): List<GitSite>
+
+    /** What of the vault only this phone has. Throws [CoreException]. */
+    fun onlyHere(): List<OnlyHere>
+
+    /**
+     * Takes this phone's vault away for good, with the user's `yes`, and
+     * starts the app again. Throws [CoreException], with the vault as it was.
+     */
+    fun startOver(yes: Authorization)
 }
 
 /**
@@ -149,6 +161,10 @@ class RustSync(
     private val names: DeviceNames,
     private val identity: DeviceIdentity,
     private val keys: PhoneKeys,
+    /** Where the vault goes when the user starts over ([StartOver.aside]). */
+    private val aside: File,
+    /** Starts the app again. */
+    private val startAgain: () -> Unit,
     private val sites: () -> List<GitSite> = { emptyList() },
 ) : SyncBridge {
     override fun myDevices(here: List<String>) = device().myDevices(here)
@@ -216,6 +232,15 @@ class RustSync(
 
     override fun gitSites() = sites()
 
+    override fun onlyHere() = device().onlyHere()
+
+    override fun startOver(yes: Authorization) {
+        device().startOver(aside.path, yes)
+        // At once, whatever becomes of the screen: this phone's old keys
+        // aren't to be used with another vault.
+        startAgain()
+    }
+
     override fun syncValue(item: String, field: String, theirs: Boolean) = device().syncValue(item, field, theirs)
 
     override fun rename(name: String): String {
@@ -274,6 +299,16 @@ data class MarkState(
 /** What is left to do about a device marked lost, opened. */
 data class LostState(val device: LostDevice, val gitSites: List<GitSite>)
 
+/** The user is about to start over on this phone. */
+data class StartOverState(
+    /** What goes for good with the vault. */
+    val onlyHere: List<OnlyHere>,
+    /** The core checks the user's yes; once it went through, the app starts again. */
+    val sending: Boolean = false,
+    /** Why the last one didn't count. */
+    @param:StringRes val error: Int? = null,
+)
+
 data class DevicesState(
     val devices: List<MyDevice> = emptyList(),
     /** The list was read: [added] says something. */
@@ -307,6 +342,8 @@ data class DevicesState(
     val mark: MarkState? = null,
     /** The lost device the user looks at. */
     val lost: LostState? = null,
+    /** The user is about to start over. */
+    val startOver: StartOverState? = null,
 ) {
     /** This phone is one of the user's devices: else it is added again from a computer. */
     val added: Boolean get() = !loaded || devices.any { it.`this` }
@@ -764,6 +801,41 @@ class DevicesViewModel(
             withContext(io) { runCatching { bridge.lostHandled(device.key, device.lost) } }
             readRows()
             state.update { it.copy(lost = null) }
+        }
+    }
+
+    /** Shows what starting over on this phone takes away. */
+    fun openStartOver() {
+        viewModelScope.launch {
+            withContext(io) { runCatching { bridge.onlyHere() } }
+                .onSuccess { only -> state.update { if (it.startOver == null) it.copy(startOver = StartOverState(only)) else it } }
+                .onFailure { notices.send(Notice.Text(messageFor(it))) }
+        }
+    }
+
+    /** The user keeps the phone as it is. */
+    fun closeStartOver() = state.update { if (it.startOver?.sending == true) it else it.copy(startOver = null) }
+
+    /** Starts over, confirmed with the fingerprint slot's key (copied here; the caller wipes its own). */
+    fun startOverWithKey(slotId: String, key: ByteArray) = startOver(Authorization.DeviceKey(slotId, key.copyOf()))
+
+    /** [startOverWithKey], confirmed with the master password. */
+    fun startOverWithPassword(password: String) = startOver(Authorization.MasterPassword(password))
+
+    private fun startOver(yes: Authorization) {
+        var asked = false
+        state.update {
+            val start = it.startOver
+            asked = start != null && !start.sending
+            if (asked) it.copy(startOver = start?.copy(sending = true, error = null)) else it
+        }
+        // A second tap: it is under way.
+        if (!asked) return wipe(yes)
+        withYes(yes, { bridge.startOver(yes) }) { failure ->
+            // Else the app is starting again.
+            if (failure != null) {
+                state.update { it.copy(startOver = it.startOver?.copy(sending = false, error = messageFor(failure))) }
+            }
         }
     }
 

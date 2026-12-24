@@ -171,7 +171,7 @@ private fun GitKeys(sites: List<GitSite>) {
 
 /** A page over My devices, back to it with `onBack`. */
 @Composable
-private fun DevicePage(onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun DevicePage(onBack: () -> Unit, content: @Composable () -> Unit) {
     BackHandler(onBack = onBack)
     Scaffold(
         snackbarHost = { AppSnackbarHost() },
@@ -183,7 +183,7 @@ private fun DevicePage(onBack: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeading(title)
         content()
@@ -191,8 +191,8 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium)
+internal fun Line(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
-private fun Muted(text: String) =
+internal fun Muted(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

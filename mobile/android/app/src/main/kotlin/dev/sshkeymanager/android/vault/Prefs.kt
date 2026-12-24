@@ -86,6 +86,18 @@ class Prefs(context: Context) : LockSettings, PasswordUses, DeviceLinks, DeviceN
         get() = prefs.getBoolean(OFFER, true)
         set(value) = prefs.edit { putBoolean(OFFER, value) }
 
+    /** Forgets the vault: fingerprint unlock's slot and when the master password was typed. The settings stay. */
+    fun forgetVault() {
+        clearLink()
+        staleSlot = null
+        offReason = null
+        prefs.edit(commit = true) {
+            remove(OFFER)
+            remove(PASSWORD_BOOT)
+            remove(PASSWORD_AT)
+        }
+    }
+
     override var autoCheck: Boolean
         get() = prefs.getBoolean(UPDATE_AUTO, true)
         set(value) = prefs.edit { putBoolean(UPDATE_AUTO, value) }

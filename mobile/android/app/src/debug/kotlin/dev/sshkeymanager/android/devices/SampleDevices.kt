@@ -18,6 +18,8 @@ import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.LostKey
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.OnlyHere
+import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.SyncEnd
 import dev.sshkeymanager.android.core.SyncUi
@@ -175,6 +177,18 @@ class SampleDevices(private val autoOn: () -> Boolean) : SyncBridge, Discovery {
     override fun removedDevices() = if (OLD in lost) emptyList() else listOf(RemovedDevice(OLD, OLD, false))
 
     override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"), GitSite("git.example.com", null))
+
+    override fun onlyHere() =
+        listOf(OnlyHere(OnlyHereKind.LOGIN, "GitHub", true), OnlyHere(OnlyHereKind.LOGIN, "", false)) +
+            (1..12).map { OnlyHere(OnlyHereKind.LOGIN, "Login $it", false) } +
+            OnlyHere(OnlyHereKind.ENVIRONMENT, "Shop · backend · prod", true) +
+            OnlyHere(OnlyHereKind.PROJECT, "Shop", false) +
+            OnlyHere(OnlyHereKind.CONTACT, "MacBook Aziza", false)
+
+    /** Deletes nothing: says only that a yes was wrong. */
+    override fun startOver(yes: Authorization) {
+        if (yes == Authorization.MasterPassword("wrong")) throw CoreException.Failed(ErrorCode.WRONG_PASSPHRASE, "wrong")
+    }
 
     override fun listen(networks: List<LocalNetwork>, ui: SyncUi) = 4000
 

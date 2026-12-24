@@ -242,6 +242,12 @@ the shared key. It takes no key off a server, having no list of a server's keys:
 lost ones, and a computer, also one added later, offers to take them off, since the tombstone
 keeps them. A new recovery key is made on a computer.
 
+A phone that was found starts over ("Start over on this phone…", `device/start_over.rs`,
+`StartOver.kt`): the core moves the vault's folder aside in one step, the app starts again and
+deletes it with the device key, the sync state, the carried servers and the app's keys in
+Keystore ("Starting over" in [SECURITY.md](../SECURITY.md)). Its settings stay, and the old
+device key's public half, so that its old record goes once a computer added it again.
+
 ### K. Release
 
 Decided with the user on 2026-12-04: the APK goes to **GitHub Releases** for now, with the

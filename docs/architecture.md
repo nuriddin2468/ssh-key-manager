@@ -168,6 +168,9 @@ real `~/.ssh`. Its modules:
     device is added, the system dialogs), `Device` (its name, contacts, own devices
     and vault proof) and `SyncStore` (host blocks and server keys, the records, the
     snapshot per device, the vault's entries).
+    `start_over` tells what only this device has, by those snapshots, before the user
+    starts over on it (`nearby/start_over.rs` in the desktop app, `StartOver.kt` on the
+    phone).
 
 - `sync`: keeping the user's own computers in step.
   - `merge` is a three-way merge of items made of fields, against a snapshot of keyed

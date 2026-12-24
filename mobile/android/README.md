@@ -147,6 +147,15 @@ master password.
     fingerprint or the master password: it stops syncing, and the key the
     others share is renewed. The screen after it names its SSH keys, for a
     computer to take off the servers; My devices keeps it until "Done".
+  - "Start over on this phone…", at the end of the page, deletes the vault
+    here, for a phone that was found or changes hands. The screen lists what
+    no other device has, and takes the fingerprint or the master password.
+    The core moves `vault` to `vault.deleting` in one step and the app starts
+    again; `StartOver.finish`, the first thing `AppGraph` does, then deletes
+    `device`, `hosts`, the app's keys in Keystore (the phone's SSH key too)
+    and that folder, or the rest of it at the next start. A vault received
+    since is left alone. The settings stay, and the old device key's public
+    half stays on the list to retire.
 - **Set up a new computer** (step I, on My devices): a computer without a
   vault shows a code under "Get it from my phone"; the phone scans it (an
   add code there, or a join code in the add flow, says which kind it is),

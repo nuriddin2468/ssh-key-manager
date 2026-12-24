@@ -37,6 +37,8 @@ import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.LostKey
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.OnlyHere
+import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.core.PairingEnd
 import dev.sshkeymanager.android.core.Step
 import dev.sshkeymanager.android.core.SyncReport
@@ -52,6 +54,9 @@ import dev.sshkeymanager.android.devices.LostState
 import dev.sshkeymanager.android.devices.MarkAnswers
 import dev.sshkeymanager.android.devices.MarkLostScreen
 import dev.sshkeymanager.android.devices.MarkState
+import dev.sshkeymanager.android.devices.StartOverAnswers
+import dev.sshkeymanager.android.devices.StartOverScreen
+import dev.sshkeymanager.android.devices.StartOverState
 import dev.sshkeymanager.android.devices.SyncState
 import dev.sshkeymanager.android.devices.SyncStatus
 import dev.sshkeymanager.android.pairing.CheckedCode
@@ -338,6 +343,48 @@ class PhoneScreensTest {
         mark = MarkState(LossAhead(known("k4", "Old iMac", null).copy(since = "", addedHere = false), emptyList()))
         compose.onNodeWithText(string(R.string.lost_title, "Old iMac")).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.loss_computer)).assertIsDisplayed()
+    }
+
+    @Test
+    fun startingOverNamesWhatGoesAndTakesThePassword() {
+        val said = mutableListOf<String>()
+        val logins = (1..12).map { OnlyHere(OnlyHereKind.LOGIN, "Login $it", changed = it == 1) }
+        var start by mutableStateOf(StartOverState(logins + OnlyHere(OnlyHereKind.PROJECT, "", false)))
+        compose.setContent {
+            StartOverScreen(
+                start,
+                UserConfirm(fingerprint = false) { _, _ -> },
+                StartOverAnswers(
+                    onKey = { _, _ -> said += "by key" },
+                    onPassword = { password -> said += password },
+                    onCancel = { said += "cancel" },
+                ),
+            )
+        }
+        compose.onNodeWithText(string(R.string.start_over_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.start_over_key)).assertExists()
+        compose.onNodeWithText(string(R.string.start_over_only, 13)).assertExists()
+        // What another device has as it was before says so.
+        compose.onNodeWithText(string(R.string.start_over_changed, "Login 1")).assertExists()
+        // The first of a long list, with how many there are of a kind; then all.
+        compose.onNodeWithText(string(R.string.start_over_logins, 12)).assertExists()
+        compose.onNodeWithText("Login 12").assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.start_over_all, 13)).performScrollTo().performClick()
+        compose.onNodeWithText("Login 12").assertExists()
+        compose.onNodeWithText(string(R.string.start_over_untitled)).assertExists()
+        compose.onNodeWithText(string(R.string.confirm_master)).performScrollTo().performTextInput("secret")
+        compose.onNodeWithText(string(R.string.confirm_with_master)).performScrollTo().performClick()
+        assertEquals(listOf("secret"), said)
+
+        // Wrong: said. Nothing only here: said too.
+        start = StartOverState(emptyList(), error = R.string.error_wrong_master)
+        compose.onNodeWithText(string(R.string.error_wrong_master)).assertExists()
+        compose.onNodeWithText(string(R.string.start_over_elsewhere)).assertExists()
+        // Under way: no second yes.
+        start = StartOverState(emptyList(), sending = true)
+        compose.onNodeWithText(string(R.string.confirm_with_master)).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(string(R.string.action_back)).performClick()
+        assertEquals("cancel", said.last())
     }
 
     @Test

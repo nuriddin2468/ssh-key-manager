@@ -33,10 +33,11 @@ mod vault;
 pub use device::{
     Answer, Authorization, AutoNext, AutoNote, CodeKind, ConflictField, ConversationUi, Counts,
     DeviceKnown, DeviceWaits, Failure, FoundDevice, FoundService, HostConflict, KeyNote,
-    LocalNetwork, LossAhead, LossAnswer, LossQuestion, LostDevice, LostKey, MyDevice, PairingEnd,
-    PhoneDevice, RemovedDevice, Retirement, RiskyEnvironment, RiskyHost, RiskyVariable,
-    ScannedCode, Step, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi, ThereReport,
-    VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced, new_device_key, read_code,
+    LocalNetwork, LossAhead, LossAnswer, LossQuestion, LostDevice, LostKey, MyDevice, OnlyHere,
+    OnlyHereKind, PairingEnd, PhoneDevice, RemovedDevice, Retirement, RiskyEnvironment, RiskyHost,
+    RiskyVariable, ScannedCode, Step, SyncChoices, SyncEnd, SyncReport, SyncReview, SyncUi,
+    ThereReport, VaultItem, VaultItemConflict, VaultItemKind, VaultNotSynced, new_device_key,
+    read_code,
 };
 pub use error::CoreError;
 pub use generator::{PasswordOptions, PasswordStrength, generate_password, password_strength};

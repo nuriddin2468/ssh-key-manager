@@ -17,6 +17,8 @@ import dev.sshkeymanager.android.core.LossAnswer
 import dev.sshkeymanager.android.core.LossQuestion
 import dev.sshkeymanager.android.core.LostDevice
 import dev.sshkeymanager.android.core.MyDevice
+import dev.sshkeymanager.android.core.OnlyHere
+import dev.sshkeymanager.android.core.OnlyHereKind
 import dev.sshkeymanager.android.core.RemovedDevice
 import dev.sshkeymanager.android.core.RiskyHost
 import dev.sshkeymanager.android.core.SyncChoices
@@ -226,6 +228,20 @@ class DevicesTest {
         override fun removedDevices() = listOf(RemovedDevice("old", "Old iMac", false))
 
         override fun gitSites() = listOf(GitSite("GitHub", "https://github.com/settings/keys"))
+
+        /** What only the phone has; null when it can't be told. */
+        @Volatile var only: List<OnlyHere>? = listOf(OnlyHere(OnlyHereKind.LOGIN, "Bank", false))
+
+        /** The yeses the user started over with. */
+        val startedOver = CopyOnWriteArrayList<Authorization>()
+
+        override fun onlyHere() = only ?: throw CoreException.Failed(ErrorCode.VAULT_LOCKED, "no")
+
+        override fun startOver(yes: Authorization) {
+            handed = (yes as? Authorization.DeviceKey)?.key
+            startedOver += if (yes is Authorization.DeviceKey) yes.copy(key = yes.key.copyOf()) else yes
+            refuses?.let { throw CoreException.Failed(it, "no") }
+        }
 
         override fun recognize(services: List<FoundService>, networks: List<LocalNetwork>) =
             services.filter { it.name == "mac-presence" }.map { FoundDevice("mac", listOf("192.168.1.24:${it.port}")) }
@@ -802,6 +818,54 @@ class DevicesTest {
             val sent = bridge.marked.size
             model.markWithKey(emptySet(), "slot", ByteArray(32) { 7 })
             assertEquals(sent, bridge.marked.size)
+            model.hide()
+        }
+
+    @Test
+    fun `starting over shows what goes first, and takes the user's yes once`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            val model = model(bridge, FakeDiscovery())
+            model.showAndSettle()
+            // Nothing open: nothing is sent.
+            model.startOverWithPassword("master")
+            assertEquals(0, bridge.startedOver.size)
+            model.openStartOver()
+            val start = model.reaches { it.startOver != null }.startOver!!
+            assertEquals(StartOverState(bridge.only!!), start)
+            model.closeStartOver()
+            assertEquals(null, model.uiState.value.startOver)
+
+            // A wrong yes leaves the phone as it was, and says so.
+            model.openStartOver()
+            model.reaches { it.startOver != null }
+            bridge.refuses = ErrorCode.WRONG_PASSPHRASE
+            model.startOverWithPassword("not it")
+            assertEquals(start.copy(error = R.string.error_wrong_master), model.reaches { it.startOver?.error != null }.startOver)
+
+            bridge.refuses = null
+            val key = ByteArray(32) { 7 }
+            model.startOverWithKey("slot", key)
+            // It waits for the app to start again: no second yes, no way back.
+            model.startOverWithPassword("master")
+            model.closeStartOver()
+            eventually { bridge.startedOver.size == 2 && bridge.handed?.all { it == 0.toByte() } == true }
+            assertEquals(start.copy(sending = true), model.uiState.value.startOver)
+            assertTrue((bridge.startedOver.last() as Authorization.DeviceKey).key.all { it == 7.toByte() })
+            assertTrue(key.all { it == 7.toByte() })
+            model.hide()
+        }
+
+    @Test
+    fun `starting over isn't offered blind`() =
+        runTest(main.dispatcher) {
+            val bridge = FakeSync { error("not reached") }
+            bridge.only = null
+            val model = model(bridge, FakeDiscovery())
+            model.showAndSettle()
+            model.openStartOver()
+            assertEquals(Notice.Text(R.string.error_other), model.notice.first())
+            assertEquals(null, model.uiState.value.startOver)
             model.hide()
         }
 

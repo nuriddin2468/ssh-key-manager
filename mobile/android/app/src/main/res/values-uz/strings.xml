@@ -392,7 +392,7 @@
     <string name="settings_title">Sozlamalar</string>
     <string name="settings_security">Xavfsizlik</string>
     <string name="settings_lock_after">Qulflash vaqti</string>
-    <string name="settings_lock_after_body">Ilovadan shuncha vaqt foydalanilmasa.</string>
+    <string name="settings_lock_after_body">Ilovadan oxirgi marta foydalanganingizdan boshlab.</string>
     <string name="lock_after_30s">30 soniya</string>
     <string name="lock_after_1m">1 daqiqa</string>
     <string name="lock_after_5m">5 daqiqa</string>

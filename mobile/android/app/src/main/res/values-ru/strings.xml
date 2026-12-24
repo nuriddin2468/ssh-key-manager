@@ -412,7 +412,7 @@
     <string name="settings_title">Настройки</string>
     <string name="settings_security">Безопасность</string>
     <string name="settings_lock_after">Блокировать через</string>
-    <string name="settings_lock_after_body">Через столько времени без использования приложения.</string>
+    <string name="settings_lock_after_body">Считая с последнего использования приложения.</string>
     <string name="lock_after_30s">30 секунд</string>
     <string name="lock_after_1m">1 минуту</string>
     <string name="lock_after_5m">5 минут</string>

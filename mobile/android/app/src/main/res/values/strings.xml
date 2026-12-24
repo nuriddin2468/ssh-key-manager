@@ -398,7 +398,7 @@
     <string name="settings_title">Settings</string>
     <string name="settings_security">Security</string>
     <string name="settings_lock_after">Lock after</string>
-    <string name="settings_lock_after_body">After this long without using the app.</string>
+    <string name="settings_lock_after_body">Counted from when you last used the app.</string>
     <string name="lock_after_30s">30 seconds</string>
     <string name="lock_after_1m">1 minute</string>
     <string name="lock_after_5m">5 minutes</string>

@@ -10,9 +10,6 @@ struct SSHKeyManagerApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(session: session)
-                // The app switcher keeps a picture of the app as it was when
-                // it left the screen: it gets this instead of the vault.
-                .overlay { if phase != .active { PrivacyCover() } }
                 .tint(.accent1)
                 .task { await session.refresh() }
         }
@@ -32,5 +29,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         shouldAllowExtensionPointIdentifier identifier: UIApplication.ExtensionPointIdentifier
     ) -> Bool {
         identifier != .keyboard
+    }
+
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
     }
 }

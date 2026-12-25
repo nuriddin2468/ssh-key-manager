@@ -7,8 +7,8 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: step 1 is built. The user's decisions below are **open**: what this page says about
-them is a proposal.
+Status: step 1 is built, step 2 is under way. The user answered the eight questions below on
+2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
 the pages read. Where Apple says nothing, the text says so, and the step that needs it checks
@@ -26,18 +26,25 @@ Agreed with the user for the phone apps ([mobile.md](mobile.md#decisions)), and 
 - SSH through `russh` (`crates/sshkm-ssh`); `ProxyCommand` and the like never run.
 - No third-party SDKs, no analytics. English, Russian and Uzbek, in short texts. Open source.
 
-## Open: the user's decisions
+### The user's decisions for the iPhone
 
-| #   | Question                                                   | Proposal                                                                                                                                               | Why                                                                                                                                                                                                                                                         |
-| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | What the first version for people contains                 | Steps 1–5: vault, pairing and sync, autofill, environments and servers. The terminal, a new computer from the phone and lost devices follow in updates | Passwords that sync and fill in are what people open daily. The terminal is worth less on iOS, which stops it in the background                                                                                                                             |
-| 2   | Oldest iOS                                                 | 18                                                                                                                                                     | One-time codes in AutoFill need 18. It keeps the XS and XR, which iOS 26 dropped: about one iPhone in ten still ran [18.7 in November][statcounter]                                                                                                         |
-| 3   | How people get it                                          | TestFlight first (own devices, then a public link), the App Store once steps 1–5 are tried                                                             | [TestFlight][testflight] needs no review for up to 100 people of one's own team and one for a public link; a build lasts 90 days                                                                                                                            |
-| 4   | Bundle id                                                  | `dev.sshkeymanager.ios`                                                                                                                                | As on Android (`dev.sshkeymanager.android`). It can't change once registered                                                                                                                                                                                |
-| 5   | May the iPhone make a vault of its own, without a computer | Yes, from step 2                                                                                                                                       | The App Store wants an app that works without another one (4.2.3) and a way for the reviewer to try it (2.1) ([guidelines][guidelines]). The vault goes to a computer as in step 7; two vaults are still never merged. On Android the phone never makes one |
-| 6   | An exception for app stores in the licence                 | Yes, an additional permission under AGPL §7, before the first outside contribution                                                                     | The store's terms and the AGPL don't fit together cleanly ([licence](#licence))                                                                                                                                                                             |
-| 7   | France                                                     | Leave it out at first                                                                                                                                  | Standard encryption outside the system needs [a declaration][export] there, and nowhere else                                                                                                                                                                |
-| 8   | iPad                                                       | Later; until then it runs the iPhone app                                                                                                               | An iPad layout is a design of its own                                                                                                                                                                                                                       |
+Seven of the eight proposals were accepted on 2026-12-25, as this page worded them. The sixth
+was put off.
+
+| #   | Question                                                   | Decision                                                                                                                                                                                                                                    | Why                                                                                                                                                                                                                                                         |
+| --- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | What the first version for people contains                 | Steps 1–5: vault, pairing and sync, autofill, environments and servers. The terminal, a new computer from the phone and lost devices follow in updates                                                                                      | Passwords that sync and fill in are what people open daily. The terminal is worth less on iOS, which stops it in the background                                                                                                                             |
+| 2   | Oldest iOS                                                 | 18                                                                                                                                                                                                                                          | One-time codes in AutoFill need 18. It keeps the XS and XR, which iOS 26 dropped: about one iPhone in ten still ran [18.7 in November][statcounter]                                                                                                         |
+| 3   | How people get it                                          | TestFlight first (own devices, then a public link), the App Store once steps 1–5 are tried                                                                                                                                                  | [TestFlight][testflight] needs no review for up to 100 people of one's own team and one for a public link; a build lasts 90 days                                                                                                                            |
+| 4   | Bundle id                                                  | `dev.sshkeymanager.ios`                                                                                                                                                                                                                     | As on Android (`dev.sshkeymanager.android`). It can't change once registered                                                                                                                                                                                |
+| 5   | May the iPhone make a vault of its own, without a computer | Yes, from step 2                                                                                                                                                                                                                            | The App Store wants an app that works without another one (4.2.3) and a way for the reviewer to try it (2.1) ([guidelines][guidelines]). The vault goes to a computer as in step 7; two vaults are still never merged. On Android the phone never makes one |
+| 6   | An exception for app stores in the licence                 | Put off on 2026-12-25: the only author can publish in the stores without it. To be looked at again before the first outside contribution or at step 8. The wording is in [PR 151](https://github.com/nuriddin2468/ssh-key-manager/pull/151) | The store's terms and the AGPL don't fit together cleanly ([licence](#licence))                                                                                                                                                                             |
+| 7   | France                                                     | Leave it out at first                                                                                                                                                                                                                       | Standard encryption outside the system needs [a declaration][export] there, and nowhere else                                                                                                                                                                |
+| 8   | iPad                                                       | Later; until then it runs the iPhone app                                                                                                                                                                                                    | An iPad layout is a design of its own                                                                                                                                                                                                                       |
+
+They are no go-ahead for the Apple account: registering the bundle id or an app group,
+certificates, TestFlight, App Store Connect and every build on a real iPhone each need the
+user's own yes.
 
 Two smaller rules are built in step 1 and easy to turn round: keyboards of other apps are
 off in the whole app, and the vault stays out of iCloud and computer backups.
@@ -158,7 +165,7 @@ The same calls, read only. Only the screens are new.
 ### A new computer from the phone (step I)
 
 The same (`PhoneDevice.give`): the computer shows a code, the iPhone scans it, Face ID or the
-master password confirms. If the iPhone may make its own vault, this is how a computer gets it.
+master password confirms. A vault made on the iPhone (decision 5) gets to a computer this way.
 
 ### The phone's key on servers, lost devices, starting over (step J)
 
@@ -193,29 +200,31 @@ It binds people who distribute others' AGPL code. The holder of all of the copyr
 offer the app under other terms as well, and the repository has one author so far.
 `CONTRIBUTING.md` already asks outside contributors for an agreement that names app stores.
 
-The proposal adds an additional permission (AGPL §7) that lets anyone distribute the app
-through an app store, so that a fork may too. [Gomuks][gomuks] (AGPL-3.0) and
-[Nextcloud][nextcloud] have such an exception. This is a reading of public texts, not a
-lawyer's advice.
+An additional permission (AGPL §7) would let anyone distribute the app through an app store, so
+that a fork may too. [Gomuks][gomuks] (AGPL-3.0) and [Nextcloud][nextcloud] have such an
+exception. It is put off (decision 6). This is a reading of public texts, not a lawyer's
+advice.
 
-Dependencies: MIT, Apache-2.0, BSD and similar need their notices shown. MPL-2.0 needs a
-pointer to its source. No dependency of the iPhone build is GPL or LGPL; step 8 adds a check
-that keeps it so.
+Code of others in the app must allow a store by itself, with an exception or without. Checked
+for the iPhone build on 2026-12-25: every crate of others is under MIT, Apache-2.0, BSD, ISC,
+Unicode-3.0 or similar, which need their notices shown, or under MPL-2.0 (`uniffi`,
+`option-ext`), which needs a pointer to its source. None is GPL, LGPL or AGPL, and CI refuses
+one (`deny.toml`). Swift packages come with step 6 and are checked by hand.
 
 ## Steps
 
 Each is one pull request or a few. A step ticks itself here with its link.
 
-| Step                                                          | Needs                                     | Pull requests                                        |
-| ------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------- |
-| 1. The core on iOS and the app's shell                        | —                                         | 1                                                    |
-| 2. The vault                                                  | 1, decision 5                             | 2–3: logins; Face ID and locking; a vault of its own |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                         | 3: pairing; sync and its reviews; auto-sync          |
-| 4. AutoFill                                                   | 2, an app group (the user's yes)          | 2: the extension; one-time codes and settings        |
-| 5. Environments and servers                                   | 3                                         | 1                                                    |
-| 6. The terminal                                               | 3                                         | 2: the Secure Enclave key; sessions                  |
-| 7. A new computer from the phone, lost devices, starting over | 3                                         | 2                                                    |
-| 8. Release                                                    | those of decision 1, decisions 3, 4, 6, 7 | 2: licences, privacy and signing; the store          |
+| Step                                                          | Needs                                  | Pull requests                                                                                                                      |
+| ------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150) |
+| 2. The vault                                                  | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); Face ID and locking; a vault of its own            |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: pairing; sync and its reviews; auto-sync                                                                                        |
+| 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                      |
+| 5. Environments and servers                                   | 3                                      | 1                                                                                                                                  |
+| 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                |
+| 7. A new computer from the phone, lost devices, starting over | 3                                      | 2                                                                                                                                  |
+| 8. Release                                                    | those of decision 1, decisions 3, 4, 7 | 2: licences, privacy and signing; the store                                                                                        |
 
 ### 1. The core on iOS and the app's shell
 
@@ -230,13 +239,29 @@ Built in this step (`mobile/ios`, see [its README](../mobile/ios/README.md)):
   background, no keyboards of other apps, the design tokens, three languages.
 - A workflow of its own (`ci-ios.yml`); `ci.yml` doesn't wait for a Mac.
 
+### 2. The vault
+
+**Logins** are built: the list with its filters and search, an entry with its one-time code,
+adding, changing, the recycle bin and the generator. They do what Android's screens do. What
+is the iPhone's own:
+
+- **What is being typed outlives a lock.** The vault locks whenever the app leaves the screen,
+  so fetching a code from another app would cost the user a half-filled entry. It stays in the
+  app's memory, new password included, and shows again only once the vault is open. iOS ending
+  the app drops it. The place in the app, a search too, is kept the same way.
+- **A shown password hides** after 30 seconds, with its screen, and with a lock.
+- **The cover is a window of its own**, over sheets and questions as well.
+- **A recorded or mirrored screen** hides passwords, one-time codes and the fields they are
+  typed in. Copying still works. Tried with UIKit's own flag set by hand: the Simulator can't
+  tell of a recording.
+- **The clipboard** empties itself 30 seconds after a secret was copied, and never goes to the
+  user's other Apple devices.
+
 ### What later steps must keep in mind
 
 - Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
   the user answers. So that question comes with sync, in step 3, not with step 7. An iPhone
   itself can be marked lost on a computer from the first version on.
-- The cover lies over the app's own screens. A sheet or an alert is above them: the step that
-  brings the first one moves the cover to a window of its own.
 - The vault in the app group (step 4) keeps the protection class and the exclusion from
   backups.
 - A real iPhone is needed for Face ID, file protection, the local-network permission, the

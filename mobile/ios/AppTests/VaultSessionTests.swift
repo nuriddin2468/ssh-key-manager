@@ -4,71 +4,8 @@ import Testing
 
 @testable import SSHKeyManager
 
-/// A vault without the core: what it does is the test's to say.
-private actor FakeVault: VaultBridge {
-    private var status: VaultStatus
-    private var failure: ErrorCode?
-    private var listed: [Login] = []
-    private(set) var tried: [String] = []
-    /// Holds the next unlock until the test lets it go on.
-    private var held: CheckedContinuation<Void, Never>?
-    private var holds = false
-    /// Runs once, when the next `info()` has its answer but hasn't given it.
-    private var meanwhile: (@Sendable () async -> Void)?
-
-    init(_ status: VaultStatus) { self.status = status }
-
-    func fail(_ code: ErrorCode?) { failure = code }
-    func hold() { holds = true }
-    func has(_ logins: [Login]) { listed = logins }
-    func beforeAnswering(_ work: @escaping @Sendable () async -> Void) { meanwhile = work }
-    var waiting: Bool { held != nil }
-    func go() {
-        held?.resume()
-        held = nil
-    }
-
-    private func check() throws {
-        if let failure { throw CoreError.Failed(code: failure, detail: "made up") }
-    }
-
-    func info() async throws -> VaultInfo {
-        try check()
-        let info = VaultInfo(status: status, vaultId: nil, hasMasterPassword: true, deviceSlots: [])
-        if let work = meanwhile {
-            meanwhile = nil
-            await work()
-        }
-        return info
-    }
-    func setMasterPassword(_ master: String) throws {
-        tried.append(master)
-        try check()
-        status = .unlocked
-    }
-    func unlock(_ master: String) async throws {
-        tried.append(master)
-        if holds { await withCheckedContinuation { held = $0 } }
-        try check()
-        status = .unlocked
-    }
-    func lock() { if status == .unlocked { status = .locked } }
-    func logins() throws -> [Login] {
-        guard status == .unlocked else { throw CoreError.Failed(code: .vaultLocked, detail: "made up") }
-        return listed
-    }
-    func receiveTestVault() { status = .received }
-}
-
 @MainActor
 struct VaultSessionTests {
-    private func login(_ title: String, kind: EntryKind = .login, inTrash: Bool = false) -> Login {
-        Login(
-            id: title, title: title, username: "", url: "", kind: kind, host: nil, keyFingerprint: nil,
-            hasPassword: true, hasOtp: false, group: nil, inTrash: inTrash, modified: nil
-        )
-    }
-
     @Test func aNewMasterPasswordIsTypedTwice() async {
         let vault = FakeVault(.received)
         let session = VaultSession(vault: vault)
@@ -83,7 +20,7 @@ struct VaultSessionTests {
 
         #expect(await session.setMasterPassword("one", again: "one"))
         #expect(session.problem == nil)
-        #expect(session.state == .unlocked([]))
+        #expect(session.state == .unlocked(VaultContents()))
     }
 
     @Test func aWrongPasswordLeavesItLocked() async {
@@ -99,15 +36,32 @@ struct VaultSessionTests {
         await vault.fail(nil)
         #expect(await session.unlock("yes"))
         #expect(session.problem == nil)
-        #expect(session.state == .unlocked([]))
+        #expect(session.state == .unlocked(VaultContents()))
     }
 
-    @Test func onlyLoginsOutsideTheBinAreListed() async {
+    @Test func anOpenVaultHasItsEntriesAndProjects() async {
         let vault = FakeVault(.unlocked)
-        await vault.has([login("Mail"), login("server", kind: .host), login("Old", inTrash: true)])
+        let work = ProjectLabel(id: "w", name: "Work", color: .teal, logins: ["Mail"])
+        await vault.has([.made("Mail"), .made("Old", inTrash: true)], projects: [work])
         let session = VaultSession(vault: vault)
         await session.refresh()
-        #expect(session.state == .unlocked([login("Mail")]))
+        #expect(
+            session.state
+                == .unlocked(VaultContents(logins: [.made("Mail"), .made("Old", inTrash: true)], projects: [work]))
+        )
+    }
+
+    @Test func aChangeIsInTheListWhenItIsSaved() async throws {
+        let vault = FakeVault(.unlocked)
+        let session = VaultSession(vault: vault)
+        await session.refresh()
+        _ = try await session.change { try await $0.addLogin(LoginInput(title: "Forge")) }
+        #expect(session.state == .unlocked(VaultContents(logins: [.made("Forge")])))
+        #expect(session.changes == 1)
+
+        await vault.fail(.conflict)
+        await #expect(throws: CoreError.self) { try await session.change { try await $0.trashLogin("Forge") } }
+        #expect(session.changes == 1)
     }
 
     /// The app leaves the screen while the vault is still opening.
@@ -128,7 +82,7 @@ struct VaultSessionTests {
     /// its logins are read.
     @Test func aLockWhileTheLoginsAreReadIsNoFailure() async {
         let vault = FakeVault(.unlocked)
-        await vault.has([login("Mail")])
+        await vault.has([.made("Mail")])
         let session = VaultSession(vault: vault)
         await vault.beforeAnswering { await session.lock() }
         await session.refresh()
@@ -137,7 +91,7 @@ struct VaultSessionTests {
 
     @Test func lockingHidesTheLoginsAtOnce() async {
         let vault = FakeVault(.unlocked)
-        await vault.has([login("Mail")])
+        await vault.has([.made("Mail")])
         let session = VaultSession(vault: vault)
         await session.refresh()
         session.lockInBackground()
@@ -155,7 +109,7 @@ struct VaultSessionTests {
     @Test(arguments: [
         (ErrorCode.wrongPassphrase, Problem.wrongMaster), (.tooManyAttempts, .tooManyAttempts),
         (.conflict, .conflict), (.keysMismatch, .keysMismatch), (.io, .storage),
-        (.permissionDenied, .storage), (.parse, .other),
+        (.permissionDenied, .storage), (.notFound, .gone), (.parse, .other),
     ])
     func theCoresErrorsHaveWords(code: ErrorCode, problem: Problem) {
         #expect(Problem(CoreError.Failed(code: code, detail: "")) == problem)

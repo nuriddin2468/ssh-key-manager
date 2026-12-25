@@ -7,7 +7,17 @@ protocol VaultBridge: Sendable {
     func setMasterPassword(_ master: String) async throws
     func unlock(_ master: String) async throws
     func lock() async
+
     func logins() async throws -> [Login]
+    func projects() async throws -> [ProjectLabel]
+    func login(_ id: String) async throws -> LoginDetail
+    func password(_ id: String) async throws -> String
+    func otpCode(_ id: String) async throws -> OtpCode
+    func addLogin(_ input: LoginInput) async throws -> String
+    func updateLogin(_ id: String, _ input: LoginInput) async throws
+    func trashLogin(_ id: String) async throws
+    func restoreLogin(_ id: String) async throws
+
     #if DEBUG
         func receiveTestVault() async throws
     #endif
@@ -30,7 +40,16 @@ actor CoreVault: VaultBridge {
     func setMasterPassword(_ master: String) throws { try vault.setMasterPassword(master: master) }
     func unlock(_ master: String) throws { try vault.unlock(master: master) }
     func lock() { vault.lock() }
+
     func logins() throws -> [Login] { try vault.logins() }
+    func projects() throws -> [ProjectLabel] { try vault.projects() }
+    func login(_ id: String) throws -> LoginDetail { try vault.login(id: id) }
+    func password(_ id: String) throws -> String { try vault.password(id: id) }
+    func otpCode(_ id: String) throws -> OtpCode { try vault.otpCode(id: id) }
+    func addLogin(_ input: LoginInput) throws -> String { try vault.addLogin(input: input) }
+    func updateLogin(_ id: String, _ input: LoginInput) throws { try vault.updateLogin(id: id, input: input) }
+    func trashLogin(_ id: String) throws { try vault.trashLogin(id: id) }
+    func restoreLogin(_ id: String) throws { try vault.restoreLogin(id: id) }
 
     #if DEBUG
         func receiveTestVault() throws {
@@ -47,7 +66,17 @@ struct NoStorage: VaultBridge {
     func setMasterPassword(_: String) async throws { throw failure }
     func unlock(_: String) async throws { throw failure }
     func lock() async {}
+
     func logins() async throws -> [Login] { throw failure }
+    func projects() async throws -> [ProjectLabel] { throw failure }
+    func login(_: String) async throws -> LoginDetail { throw failure }
+    func password(_: String) async throws -> String { throw failure }
+    func otpCode(_: String) async throws -> OtpCode { throw failure }
+    func addLogin(_: LoginInput) async throws -> String { throw failure }
+    func updateLogin(_: String, _: LoginInput) async throws { throw failure }
+    func trashLogin(_: String) async throws { throw failure }
+    func restoreLogin(_: String) async throws { throw failure }
+
     #if DEBUG
         func receiveTestVault() async throws { throw failure }
     #endif

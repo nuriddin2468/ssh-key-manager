@@ -8,16 +8,7 @@ final class VaultFlowTests: XCTestCase {
 
     @MainActor
     func testAVaultIsMadeLockedAndOpened() throws {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString]
-        app.launch()
-
-        app.buttons["Load a test vault"].tap()
-        type(master, into: app.secureTextFields["Master password"])
-        type(master, into: app.secureTextFields["Repeat master password"])
-        app.buttons["Set password and open"].tap()
-        XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 20))
+        let app = openTestVault()
 
         app.buttons["Lock"].tap()
         XCTAssertTrue(app.staticTexts["The vault is locked"].waitForExistence(timeout: 5))
@@ -39,11 +30,71 @@ final class VaultFlowTests: XCTestCase {
         XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 20))
     }
 
+    /// An entry of its own: added with a generated password, kept through a
+    /// lock before it was saved, and moved to the recycle bin and back.
+    @MainActor
+    func testAnEntryIsAddedAndRestored() throws {
+        let app = openTestVault()
+        app.buttons["Add entry"].tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
+        app.buttons["Save"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Enter a title."].waitForExistence(timeout: 5))
+        type("Forge", into: app.textFields["Title"])
+        app.buttons["Generate password"].tap()
+
+        let length = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Length")).firstMatch
+        XCTAssertTrue(length.waitForExistence(timeout: 5))
+        // Said as a number of characters, not as a part of the slider.
+        XCTAssertEqual(length.value as? String, "20")
+        app.buttons["Use this password"].tap()
+
+        // What was typed waits for the vault to open again.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(app.staticTexts["The vault is locked"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textFields["Title"].exists)
+        unlock(app, with: master)
+        XCTAssertTrue(app.textFields["Title"].waitForExistence(timeout: 20))
+        XCTAssertEqual(app.textFields["Title"].value as? String, "Forge")
+        app.buttons["Save"].firstMatch.tap()
+
+        // Saved, it is on the screen.
+        let trash = app.buttons["Move to recycle bin"]
+        XCTAssertTrue(trash.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Forge"].exists)
+        let row = trash.frame
+        trash.tap()
+        // The question's button says the same as the one under it.
+        let question = app.staticTexts["You can restore it from the recycle bin."]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        let buttons = app.buttons.matching(NSPredicate(format: "label == %@", "Move to recycle bin"))
+        try XCTUnwrap(buttons.allElementsBoundByIndex.first { $0.frame != row && $0.isHittable }).tap()
+        XCTAssertTrue(app.buttons["Restore"].waitForExistence(timeout: 10))
+        app.buttons["Restore"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
+    }
+
+    /// The app with a made-up vault of its own, open.
+    @MainActor
+    private func openTestVault() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString]
+        app.launch()
+
+        app.buttons["Load a test vault"].tap()
+        type(master, into: app.secureTextFields["Master password"])
+        type(master, into: app.secureTextFields["Repeat master password"])
+        app.buttons["Set password and open"].tap()
+        XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 20))
+        return app
+    }
+
     /// A login of the made-up vault. Its row is read out as one text, with the
-    /// user name.
+    /// user name and the badge.
     @MainActor
     private func gitHub(in app: XCUIApplication) -> XCUIElement {
-        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "GitHub,")).firstMatch
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "GitHub,")).firstMatch
     }
 
     @MainActor

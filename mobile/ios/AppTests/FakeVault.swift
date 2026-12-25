@@ -1,0 +1,129 @@
+import SshkmCore
+
+@testable import SSHKeyManager
+
+/// A vault without the core: what it does is the test's to say.
+actor FakeVault: VaultBridge {
+    private var status: VaultStatus
+    private var failure: ErrorCode?
+    private var listed: [Login] = []
+    private var labels: [ProjectLabel] = []
+    private(set) var tried: [String] = []
+    /// What was saved last, and into which entry (`nil`: a new one).
+    private(set) var saved: (id: String?, input: LoginInput)?
+    /// Holds the next call that waits for `hold()` until the test lets it go.
+    private var held: CheckedContinuation<Void, Never>?
+    private var holds = false
+    /// Runs once, when the next `info()` has its answer but hasn't given it.
+    private var meanwhile: (@Sendable () async -> Void)?
+    private var codes: [OtpCode] = []
+
+    init(_ status: VaultStatus) { self.status = status }
+
+    func fail(_ code: ErrorCode?) { failure = code }
+    func hold() { holds = true }
+    func has(_ logins: [Login], projects: [ProjectLabel] = []) {
+        listed = logins
+        labels = projects
+    }
+    func gives(_ codes: [OtpCode]) { self.codes = codes }
+    func beforeAnswering(_ work: @escaping @Sendable () async -> Void) { meanwhile = work }
+    var waiting: Bool { held != nil }
+    func go() {
+        holds = false
+        held?.resume()
+        held = nil
+    }
+
+    private func check() throws {
+        if let failure { throw CoreError.Failed(code: failure, detail: "made up") }
+    }
+
+    /// What needs an open vault.
+    private func open() throws {
+        guard status == .unlocked else { throw CoreError.Failed(code: .vaultLocked, detail: "made up") }
+    }
+
+    private func wait() async {
+        if holds { await withCheckedContinuation { held = $0 } }
+    }
+
+    private func index(_ id: String) throws -> Int {
+        try open()
+        try check()
+        guard let index = listed.firstIndex(where: { $0.id == id }) else {
+            throw CoreError.Failed(code: .notFound, detail: "made up")
+        }
+        return index
+    }
+
+    func info() async throws -> VaultInfo {
+        try check()
+        let info = VaultInfo(status: status, vaultId: nil, hasMasterPassword: true, deviceSlots: [])
+        if let work = meanwhile {
+            meanwhile = nil
+            await work()
+        }
+        return info
+    }
+    func setMasterPassword(_ master: String) throws {
+        tried.append(master)
+        try check()
+        status = .unlocked
+    }
+    func unlock(_ master: String) async throws {
+        tried.append(master)
+        await wait()
+        try check()
+        status = .unlocked
+    }
+    func lock() { if status == .unlocked { status = .locked } }
+
+    func logins() throws -> [Login] {
+        try open()
+        return listed
+    }
+    func projects() throws -> [ProjectLabel] {
+        try open()
+        return labels
+    }
+    func login(_ id: String) throws -> LoginDetail {
+        LoginDetail(login: listed[try index(id)], notes: "", passwordChanged: nil, created: nil)
+    }
+    func password(_ id: String) async throws -> String {
+        await wait()
+        return "password of \(listed[try index(id)].title)"
+    }
+    func otpCode(_ id: String) throws -> OtpCode {
+        _ = try index(id)
+        return codes.count > 1 ? codes.removeFirst() : codes[0]
+    }
+    func addLogin(_ input: LoginInput) async throws -> String {
+        await wait()
+        try open()
+        try check()
+        saved = (nil, input)
+        listed.append(.made(input.title))
+        return input.title
+    }
+    func updateLogin(_ id: String, _ input: LoginInput) throws {
+        _ = try index(id)
+        saved = (id, input)
+    }
+    func trashLogin(_ id: String) throws { listed[try index(id)].inTrash = true }
+    func restoreLogin(_ id: String) throws { listed[try index(id)].inTrash = false }
+    func receiveTestVault() { status = .received }
+}
+
+extension Login {
+    /// A made-up entry; its title is its id too.
+    static func made(
+        _ title: String, username: String = "", url: String = "", kind: EntryKind = .login, host: String? = nil,
+        hasPassword: Bool = true, hasOtp: Bool = false, group: String? = nil, inTrash: Bool = false
+    ) -> Login {
+        Login(
+            id: title, title: title, username: username, url: url, kind: kind, host: host, keyFingerprint: nil,
+            hasPassword: hasPassword, hasOtp: hasOtp, group: group, inTrash: inTrash, modified: nil
+        )
+    }
+}

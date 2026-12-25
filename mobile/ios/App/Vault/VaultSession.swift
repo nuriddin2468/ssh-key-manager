@@ -10,7 +10,7 @@ enum VaultState: Equatable {
     /// A vault came; this iPhone's master password is next.
     case received
     case locked
-    case unlocked([Login])
+    case unlocked(VaultContents)
     /// The vault's files can't be read.
     case failed(Problem)
 }
@@ -24,6 +24,8 @@ final class VaultSession {
     private(set) var busy = false
     /// What went wrong with the last thing the user asked for.
     private(set) var problem: Problem?
+    /// Counts the changes saved: what a screen has read is old then.
+    private(set) var changes = 0
 
     private let vault: any VaultBridge
     /// Counts the locks. What opens the vault takes a while, and the app may
@@ -78,6 +80,20 @@ final class VaultSession {
         problem = nil
     }
 
+    /// Asks the open vault for something.
+    func read<T: Sendable>(_ work: @Sendable (any VaultBridge) async throws -> T) async throws -> T {
+        try await work(vault)
+    }
+
+    /// Changes the open vault. Once this returns, the change is saved and the
+    /// list is new.
+    func change<T: Sendable>(_ work: @Sendable (any VaultBridge) async throws -> T) async throws -> T {
+        let result = try await work(vault)
+        await settle()
+        changes += 1
+        return result
+    }
+
     #if DEBUG
         /// A made-up vault, received as if a computer had sent it.
         func receiveTestVault() async {
@@ -112,8 +128,8 @@ final class VaultSession {
             case .received: state = .received
             case .locked: state = .locked
             case .unlocked:
-                let logins = try await vault.logins().filter { !$0.inTrash && $0.kind == .login }
-                if locks == before { state = .unlocked(logins) }
+                let contents = VaultContents(logins: try await vault.logins(), projects: try await vault.projects())
+                if locks == before { state = .unlocked(contents) }
             }
         } catch {
             if locks == before { state = .failed(Problem(error)) }

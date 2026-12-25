@@ -3,6 +3,8 @@ import SwiftUI
 /// The screen for where the vault stands.
 struct RootView: View {
     let session: VaultSession
+    /// Kept here, it stays through a lock.
+    @State private var place = Place()
 
     var body: some View {
         switch session.state {
@@ -14,8 +16,8 @@ struct RootView: View {
             SetupScreen(session: session)
         case .locked:
             UnlockScreen(session: session)
-        case .unlocked(let logins):
-            LoginsScreen(session: session, logins: logins)
+        case .unlocked(let contents):
+            LoginsScreen(session: session, contents: contents, place: place)
         case .failed(let problem):
             FailedScreen(session: session, problem: problem)
         }

@@ -76,6 +76,18 @@ actor CoreDevice: DeviceBridge {
 
     func remove(_ device: String) throws { try self.device().removeDevice(device: device) }
 
+    func value(_ item: String, _ field: String, theirs: Bool) throws -> String {
+        try device().syncValue(item: item, field: field, theirs: theirs)
+    }
+
+    func lossQuestions() throws -> [LossQuestion] { try device().lossQuestions() }
+
+    func answer(_ question: LossQuestion, _ answer: LossAnswer, _ yes: Authorization?) throws {
+        try device().answerLoss(device: question.device.key, by: question.by.key, answer: answer, yes: yes)
+    }
+
+    func isMine(_ device: String) throws { try self.device().areMine(devices: [device]) }
+
     func removeReplaced() {
         guard let device = try? device(), let old = try? Self.text(Self.replaced(in: folder)) else { return }
         let left = old.split(separator: "\n").map(String.init).filter {
@@ -191,6 +203,10 @@ struct NoDevice: DeviceBridge {
     func stopListening() {}
     func rename(_: String) async throws -> String { throw CocoaError(.fileWriteUnknown) }
     func remove(_: String) async throws { throw CocoaError(.fileWriteUnknown) }
+    func value(_: String, _: String, theirs _: Bool) async throws -> String { throw CocoaError(.fileReadUnknown) }
+    func lossQuestions() async throws -> [LossQuestion] { [] }
+    func answer(_: LossQuestion, _: LossAnswer, _: Authorization?) async throws { throw CocoaError(.fileWriteUnknown) }
+    func isMine(_: String) async throws { throw CocoaError(.fileWriteUnknown) }
     func removeReplaced() async {}
     func takeRecoveryKey(_: String) async throws {}
     func hasNewerRecoveryKey() async -> Bool { false }

@@ -1,4 +1,5 @@
 import Observation
+import SshkmCore
 
 /// Where the user is in the open vault. It stays through a lock: iOS locks
 /// the vault each time the app leaves the screen, and the user comes back to
@@ -13,6 +14,9 @@ final class Place {
         case devices
         /// This iPhone, once it isn't one of the user's devices any more.
         case addAgain
+        case loss(LossQuestion)
+        /// What is left to do about the lost device of this name.
+        case afterLoss(String)
         case settings
         case replace
     }

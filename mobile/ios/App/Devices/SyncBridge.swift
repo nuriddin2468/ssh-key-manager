@@ -25,6 +25,16 @@ protocol SyncBridge: Sendable {
     func rename(_ name: String) async throws -> String
     /// Removes a device from the user's.
     func remove(_ device: String) async throws
+    /// A field of a conflict under review, by its id, as this iPhone or the
+    /// other device has it. Throws for one the review doesn't show.
+    func value(_ item: String, _ field: String, theirs: Bool) async throws -> String
+    /// What the user's other devices say of a lost one, still to be answered.
+    func lossQuestions() async throws -> [LossQuestion]
+    /// The user's answer. One that marks a device lost needs their `yes`.
+    /// Not found: nothing asks that any more.
+    func answer(_ question: LossQuestion, _ answer: LossAnswer, _ yes: Authorization?) async throws
+    /// The user says that a device which came through a lost one is theirs.
+    func isMine(_ device: String) async throws
     /// Removes what this iPhone was before its vault was replaced, once it is
     /// one of the user's devices again.
     func removeReplaced() async
@@ -43,12 +53,25 @@ final class SyncTalk: SyncUi {
         case started(with: String?, incoming: Bool)
         /// A sync another device started ended.
         case ended(SyncEnd)
+        /// The core waits for the user's reply.
+        case asks(SyncQuestion)
+        /// It waits no more: the user replied, or took too long.
+        case answered(SyncQuestion)
     }
 
+    /// How long the user may take: a little less than the core gives them for
+    /// a review. Without an end, a question nobody answers would keep the
+    /// vault open.
+    static let patience = DispatchTimeInterval.seconds(170)
+
     private let tell: @MainActor (Event) -> Void
+    private let patience: DispatchTimeInterval
 
     /// `tell` hears of each event in order.
-    init(_ tell: @escaping @MainActor (Event) -> Void) { self.tell = tell }
+    init(patience: DispatchTimeInterval = SyncTalk.patience, _ tell: @escaping @MainActor (Event) -> Void) {
+        self.patience = patience
+        self.tell = tell
+    }
 
     private func say(_ event: Event) {
         DispatchQueue.main.async { [tell] in tell(event) }
@@ -57,16 +80,30 @@ final class SyncTalk: SyncUi {
     func started(peer: String?, incoming: Bool) { say(.started(with: peer, incoming: incoming)) }
     func ended(end: SyncEnd) { say(.ended(end)) }
 
-    /// Until the app can ask, all that needs the user waits for a later sync:
-    /// what is in none of the lists does.
-    func decide(peer _: String, review _: SyncReview) -> SyncChoices? {
-        SyncChoices(
-            mine: [], theirs: [], apply: [], decline: [], delete: false, vaultMine: [], vaultTheirs: [], vaultApply: [],
-            vaultDecline: []
-        )
+    private func ask(_ what: SyncQuestion.What, _ peer: String) -> SyncQuestion.Reply {
+        let question = SyncQuestion(what, from: peer)
+        say(.asks(question))
+        let reply = question.wait(patience)
+        say(.answered(question))
+        return reply
     }
-    func allowRiskyHosts(peer _: String, hosts _: [RiskyHost]) -> Bool { false }
-    func allowRiskyVariables(peer _: String, environments _: [RiskyEnvironment]) -> Bool { false }
+
+    func decide(peer: String, review: SyncReview) -> SyncChoices? {
+        switch ask(.review(review), peer) {
+        case .choices(let choices): choices
+        case .cancel: nil
+        // What is in none of the lists waits.
+        case .later, .allowed: ReviewChoices().made
+        }
+    }
+
+    // A no puts them off: the core asks again at the next sync.
+    func allowRiskyHosts(peer: String, hosts: [RiskyHost]) -> Bool {
+        if case .allowed = ask(.hosts(hosts), peer) { true } else { false }
+    }
+    func allowRiskyVariables(peer: String, environments: [RiskyEnvironment]) -> Bool {
+        if case .allowed = ask(.variables(environments), peer) { true } else { false }
+    }
 
     /// The app doesn't sync by itself yet.
     func takesAuto() -> Bool { false }

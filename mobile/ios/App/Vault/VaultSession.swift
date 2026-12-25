@@ -185,15 +185,16 @@ final class VaultSession {
         }
     }
 
-    /// Makes sure it is the user, before something that can't be undone. Throws
-    /// if it isn't.
-    func confirm(_ master: String) async throws {
+    /// Makes sure it is the user, before `work` that can't be undone, which
+    /// gets their yes for the core. Throws if it isn't.
+    func confirm<T>(_ master: String, _ work: (Authorization) async -> T) async throws -> T {
         try await vault.verifyMasterPassword(master)
+        return await work(.masterPassword(password: master))
     }
 
     /// The same with Face ID or Touch ID, whose question says `reason`.
-    func confirmWithDevice(_ reason: String) async throws {
-        try await device.confirm(reason, vault)
+    func confirmWithDevice<T>(_ reason: String, _ work: (Authorization) async -> T) async throws -> T {
+        try await device.confirm(reason, vault, work)
     }
 
     func lock() async {

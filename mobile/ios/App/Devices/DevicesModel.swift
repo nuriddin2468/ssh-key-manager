@@ -7,10 +7,18 @@ enum SyncState: Equatable {
     case idle
     /// With the device of this name, once it is known.
     case running(String?)
+    /// It waits for the user.
+    case asking(SyncQuestion)
     case done(String?, SyncReport)
     case failed(Problem)
 
-    var isRunning: Bool { if case .running = self { true } else { false } }
+    /// Also while it waits for the user.
+    var isRunning: Bool {
+        switch self {
+        case .running, .asking: true
+        case .idle, .done, .failed: false
+        }
+    }
 }
 
 /// The user's devices, and syncing with them. While its screen is on, the app
@@ -41,6 +49,9 @@ final class DevicesModel {
     /// Why the devices couldn't be read.
     private(set) var problem: Problem?
     private(set) var sync = SyncState.idle
+    /// What the user's other devices say of a lost one. This iPhone syncs with
+    /// neither until the user answers.
+    private(set) var questions: [LossQuestion] = []
 
     private let bridge: any SyncBridge
     private let discovery: any Discovery
@@ -58,6 +69,10 @@ final class DevicesModel {
     private var hasLooked = false
     /// Counts the syncs: how one ended isn't shown over the next.
     private var turn = 0
+    /// The one going on is to end: it asks nothing any more.
+    private var isCancelled = false
+    /// How many screens show this: one closes after the next has opened.
+    private var screens = 0
 
     /// How long a device on the network may take to answer.
     private static let patience = Duration.seconds(8)
@@ -102,18 +117,23 @@ final class DevicesModel {
             _ = await (looks, waits)
         }
         staying = stay
+        screens += 1
         await withTaskCancellationHandler { await stay.value } onCancel: { stay.cancel() }
+        screens -= 1
+        // The sync goes on without the screen, but nobody can answer.
+        if screens == 0, case .asking = sync { reply(.later) }
     }
 
     /// Syncs with the device of `key`, if it is on the network.
     func sync(with key: String) {
         guard let device = found[key], !sync.isRunning else { return }
         turn += 1
+        isCancelled = false
         let mine = turn
         sync = .running(devices.first { $0.key == key }?.name)
         Task {
             var end = SyncEnd.failed(peer: nil, reason: .cancelled)
-            do { end = try await bridge.sync(device, SyncTalk { [weak self] in self?.heard($0) }) } catch {
+            do { end = try await bridge.sync(device, SyncTalk { [weak self] in self?.heard($0, mine) }) } catch {
                 problem = .deviceKey
             }
             // It may be elsewhere by now.
@@ -122,11 +142,29 @@ final class DevicesModel {
         }
     }
 
-    func cancel() { bridge.cancel() }
+    /// The user's reply to what the sync asks (`SyncState.asking`).
+    func reply(_ reply: SyncQuestion.Reply) {
+        guard case .asking(let question) = sync else { return }
+        sync = .running(question.peer)
+        question.reply(reply)
+    }
+
+    /// A field of a conflict under review; `nil` if it can't be shown.
+    func value(_ item: String, _ field: String, theirs: Bool) async -> String? {
+        try? await bridge.value(item, field, theirs: theirs)
+    }
+
+    /// Ends the sync. What it asked is decided neither way.
+    func cancel() {
+        isCancelled = true
+        // First, or the sync would go on with the reply.
+        bridge.cancel()
+        reply(.cancel)
+    }
 
     /// The app leaves the screen, and the vault locks.
     func leave() {
-        if sync.isRunning { bridge.cancel() }
+        if sync.isRunning { cancel() }
     }
 
     /// The user has seen how the sync ended.
@@ -154,9 +192,44 @@ final class DevicesModel {
         return nil
     }
 
+    /// What came of the user's answer to a question about a lost device.
+    enum LossEnd: Equatable {
+        case done
+        /// Answered already, or one of the two was removed meanwhile.
+        case closed
+        case failed(Problem)
+    }
+
+    /// The user answers such a question; `yes` where that marks one lost.
+    func answer(_ question: LossQuestion, _ answer: LossAnswer, _ yes: Authorization? = nil) async -> LossEnd {
+        var end = LossEnd.done
+        do {
+            try await bridge.answer(question, answer, yes)
+        } catch CoreError.Failed(code: .notFound, _) {
+            end = .closed
+        } catch {
+            return .failed(Problem(error))
+        }
+        await session.synced()
+        await load()
+        return end
+    }
+
+    /// Whether a question about a lost device is about this one, or is its own.
+    func isAsked(about device: MyDevice) -> Bool {
+        questions.contains { [$0.device.key, $0.by.key].contains(device.key) }
+    }
+
+    /// The user says that a device which came through a lost one is theirs.
+    func isMine(_ device: MyDevice) async {
+        try? await bridge.isMine(device.key)
+        await load()
+    }
+
     private func load() async {
         do {
             devices = try await bridge.myDevices(here: Array(found.keys))
+            questions = try await bridge.lossQuestions()
             loaded = true
             problem = nil
         } catch CoreError.Failed(code: .vaultLocked, _) {
@@ -206,7 +279,7 @@ final class DevicesModel {
     /// Listens on a port and announces it, again when the names change or the
     /// iPhone is in another network, or when Bonjour refused.
     private func beFound() async {
-        let talk = SyncTalk { [weak self] in self?.heard($0) }
+        let talk = SyncTalk { [weak self] in self?.heard($0, nil) }
         var port: UInt16?
         var here: [LocalNetwork] = []
         var names: [String] = []
@@ -239,11 +312,21 @@ final class DevicesModel {
         }
     }
 
-    private func heard(_ event: SyncTalk.Event) {
+    /// `mine`: which sync says it, `nil` for one another device started. Only
+    /// one started here asks: the other device's user decides in the rest.
+    private func heard(_ event: SyncTalk.Event, _ mine: Int?) {
         switch event {
         case .started(let peer, let incoming):
-            if incoming { turn += 1 }
+            if incoming {
+                turn += 1
+                isCancelled = false
+            }
             sync = .running(peer)
+        case .asks(let question):
+            guard mine == turn, sync.isRunning, screens > 0, !isCancelled else { return question.reply(.later) }
+            sync = .asking(question)
+        case .answered(let question):
+            if sync == .asking(question) { sync = .running(question.peer) }
         case .ended(let end):
             let mine = turn
             Task { await finish(end, mine) }
@@ -251,6 +334,7 @@ final class DevicesModel {
     }
 
     private func finish(_ end: SyncEnd, _ mine: Int) async {
+        if turn == mine { reply(.later) }
         // The lists first, then how it ended.
         await session.synced()
         await load()
@@ -260,6 +344,8 @@ final class DevicesModel {
         case .synced(let peer, let report, _): sync = .done(peer, report)
         case .failed(_, .cancelled):
             if case .unlocked = session.state { sync = .idle } else { sync = .failed(.syncing(.vaultLocked)) }
+        // The question itself is on the screen now.
+        case .failed(_, .lossAsked) where !questions.isEmpty: sync = .idle
         case .failed(_, let reason): sync = .failed(.syncing(reason))
         }
     }

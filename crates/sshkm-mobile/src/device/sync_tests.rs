@@ -56,6 +56,8 @@ pub(super) struct SyncUser {
     asked_variables: Mutex<Vec<RiskyEnvironment>>,
     refuses_variables: bool,
     on_review: Mutex<Option<OnReview>>,
+    /// Runs as risky hosts are asked about.
+    on_hosts: Mutex<Option<OnTake>>,
     /// Looks at something: an automatic sync a computer starts is hung up
     /// on.
     pub(super) looking: AtomicBool,
@@ -80,6 +82,9 @@ impl SyncUi for SyncUser {
 
     fn allow_risky_hosts(&self, _peer: String, hosts: Vec<RiskyHost>) -> bool {
         self.asked_hosts.lock().unwrap().extend(hosts);
+        if let Some(on_hosts) = lock(&self.on_hosts).as_ref() {
+            on_hosts();
+        }
         true
     }
 
@@ -543,6 +548,119 @@ fn a_risky_host_needs_the_phone_s_user() {
     assert_eq!(review.risky_hosts[0].lines, ["ProxyCommand nc %h %p"]);
     assert_eq!(user.asked_hosts.lock().unwrap().len(), 1);
     assert!(host_config(&pair.phone).contains("ProxyCommand"));
+}
+
+#[test]
+fn a_risky_host_is_asked_about_until_the_user_turns_it_down() {
+    let pair = paired();
+    write_hosts(
+        &pair.computer,
+        "Host jump\n  HostName 10.0.0.9\n  ProxyCommand nc %h %p\n",
+    );
+    let asked = |choices: SyncChoices| {
+        let user = Arc::new(SyncUser::default());
+        *lock(&user.choices) = Some(choices);
+        let (end, _) = sync(
+            &pair.phone,
+            Arc::clone(&user),
+            &pair.computer,
+            Arc::default(),
+        );
+        report(&end);
+        assert!(!host_config(&pair.phone).contains("ProxyCommand"));
+        let reviews = lock(&user.reviews);
+        reviews.iter().any(|review| !review.risky_hosts.is_empty())
+    };
+    // Left unchosen it waits, however often.
+    assert!(asked(SyncChoices::default()));
+    assert!(asked(SyncChoices::default()));
+    let turned_down = SyncChoices {
+        decline: vec!["jump".into()],
+        ..SyncChoices::default()
+    };
+    assert!(asked(turned_down));
+    assert!(!asked(SyncChoices::default()));
+    // Until it changes.
+    write_hosts(
+        &pair.computer,
+        "Host jump\n  HostName 10.0.0.9\n  ProxyCommand ncat %h %p\n",
+    );
+    assert!(asked(SyncChoices::default()));
+}
+
+#[test]
+fn a_sync_cancelled_at_a_question_changes_nothing() {
+    let pair = paired();
+    report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
+    let id = change_mail(&pair.phone, "on the phone");
+    change_mail(&pair.computer, "on the computer");
+    // These would go without a question.
+    add_login(&pair.computer, "Bank", "b1");
+    add_login(&pair.phone, "Forge", "f1");
+    write_hosts(
+        &pair.computer,
+        "Host jump\n  HostName 10.0.0.9\n  ProxyCommand nc %h %p\n",
+    );
+    let before = [titles(&pair.phone), titles(&pair.computer)];
+    // Over a real connection, which a cancel closes.
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let at = listener.local_addr().unwrap();
+    for at_the_review in [true, false] {
+        let user = Arc::new(SyncUser::default());
+        *lock(&user.choices) = Some(SyncChoices {
+            vault_theirs: vec![id.clone()],
+            apply: vec!["jump".into()],
+            ..SyncChoices::default()
+        });
+        // The app leaves the screen, and what the user had chosen comes
+        // through all the same.
+        let phone = Arc::clone(&pair.phone);
+        if at_the_review {
+            *lock(&user.on_review) = Some(Box::new(move |_| phone.cancel()));
+        } else {
+            *lock(&user.on_hosts) = Some(Box::new(move || phone.cancel()));
+        }
+        let ui: Arc<dyn SyncUi> = Arc::clone(&user) as _;
+        let computer = pair.computer.identity.public();
+        let (on_phone, on_computer) = thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                let keys = pair.computer.own_keys();
+                let mut session = accept_own(stream, &pair.computer.identity, &keys).unwrap();
+                let hello: Message = session.recv().unwrap();
+                pair.computer
+                    .synced_after(session, Arc::new(SyncUser::default()), hello)
+            });
+            let end = pair
+                .phone
+                .sync_at(&[at], Some(computer), None, &ui, Goal::ByHand);
+            (end, other.join().unwrap())
+        });
+        assert_eq!(lock(&user.reviews).len(), 1);
+        assert!(at_the_review || !lock(&user.asked_hosts).is_empty());
+        assert!(
+            matches!(
+                on_phone,
+                SyncEnd::Failed {
+                    reason: Failure::Cancelled,
+                    ..
+                }
+            ),
+            "{on_phone:?}"
+        );
+        assert!(
+            matches!(on_computer, SyncEnd::Failed { .. }),
+            "{on_computer:?}"
+        );
+        assert_eq!([titles(&pair.phone), titles(&pair.computer)], before);
+        for (device, password) in [
+            (&pair.phone, "on the phone"),
+            (&pair.computer, "on the computer"),
+        ] {
+            assert_eq!(device.vault.password(&id).unwrap(), password);
+        }
+        assert!(!host_config(&pair.phone).contains("ProxyCommand"));
+    }
 }
 
 #[test]

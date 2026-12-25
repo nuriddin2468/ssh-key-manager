@@ -89,8 +89,17 @@ final class DeviceUnlock {
     }
 
     /// Makes sure the user is here, by the same key: the vault is open already.
-    func confirm(_ reason: String, _ bridge: any VaultBridge) async throws {
-        try await ask(reason, bridge) { try await bridge.verifyDeviceUnlock($0, $1) }
+    /// Then does `work`, with the key as their yes.
+    func confirm<T>(
+        _ reason: String, _ bridge: any VaultBridge, _ work: (Authorization) async -> T
+    ) async throws -> T {
+        var result: T?
+        try await ask(reason, bridge) { slot, key in
+            try await bridge.verifyDeviceUnlock(slot, key)
+            result = await work(.deviceKey(slotId: slot, key: key))
+        }
+        guard let result else { throw DeviceKeyError.cancelled }
+        return result
     }
 
     /// Asks for the face or finger and gives `work` the slot and its key.

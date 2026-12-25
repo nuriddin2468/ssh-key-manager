@@ -16,12 +16,14 @@ struct AppTile: View {
 struct FormScreen<Content: View>: View {
     let title: LocalizedStringResource
     let text: LocalizedStringResource
+    /// Without it more of a long form is on the screen.
+    var showsTile = true
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                AppTile()
+                if showsTile { AppTile() }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(plain: title)
                         .font(.title2.bold())
@@ -43,6 +45,26 @@ struct FormScreen<Content: View>: View {
         // What scrolls away goes behind this, not behind the clock.
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(.canvas)
+        }
+    }
+}
+
+/// What belongs together in a form: a heading, a card, and a word under it.
+struct FormCard<Content: View>: View {
+    var title: LocalizedStringResource?
+    var note: LocalizedStringResource?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title {
+                Text(plain: title).font(.headline).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+            }
+            VStack(alignment: .leading, spacing: 12) { content }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.card, in: .rect(cornerRadius: Metric.corner))
+            if let note { Text(plain: note).font(.footnote).foregroundStyle(.muted) }
         }
     }
 }

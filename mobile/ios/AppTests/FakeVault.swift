@@ -11,7 +11,7 @@ actor FakeVault: VaultBridge {
     private var labels: [ProjectLabel] = []
     /// By the entry's id.
     private var notes: [String: String] = [:]
-    private var passwordsChanged: [String: String] = [:]
+    private var marks: [String: (password: UInt64?, otp: UInt64?)] = [:]
     private var refuses = false
     private(set) var tried: [String] = []
     /// What was saved last, and into which entry (`nil`: a new one).
@@ -46,7 +46,7 @@ actor FakeVault: VaultBridge {
         listed.removeAll { $0.id == detail.login.id }
         listed.append(detail.login)
         notes[detail.login.id] = detail.notes
-        passwordsChanged[detail.login.id] = detail.passwordChanged
+        marks[detail.login.id] = (detail.passwordMark, detail.otpMark)
     }
     func gives(_ codes: [OtpCode]) { self.codes = codes }
     func has(slots: [String: Data]) { self.slots = slots }
@@ -181,7 +181,10 @@ actor FakeVault: VaultBridge {
     }
     func login(_ id: String) throws -> LoginDetail {
         let login = listed[try index(id)]
-        return LoginDetail(login: login, notes: notes[id] ?? "", passwordChanged: passwordsChanged[id], created: nil)
+        return LoginDetail(
+            login: login, notes: notes[id] ?? "", passwordChanged: nil, created: nil,
+            passwordMark: marks[id]?.password, otpMark: marks[id]?.otp
+        )
     }
     func password(_ id: String) async throws -> String {
         await wait()
@@ -199,11 +202,12 @@ actor FakeVault: VaultBridge {
         listed.append(.made(input.title))
         return input.title
     }
-    func updateLogin(_ seen: LoginDetail, _ input: LoginInput) throws {
+    func updateLogin(_ seen: LoginDetail, _ input: LoginInput, restores: Bool) throws {
         guard try login(seen.login.id) == seen, !refuses else {
             throw CoreError.Failed(code: .conflict, detail: "made up")
         }
         saved = (seen.login.id, input)
+        if restores { listed[try index(seen.login.id)].inTrash = false }
     }
     func trashLogin(_ id: String) throws { listed[try index(id)].inTrash = true }
     func restoreLogin(_ id: String) throws { listed[try index(id)].inTrash = false }
@@ -212,6 +216,16 @@ actor FakeVault: VaultBridge {
 
 extension ReceivedVault {
     static func made() -> ReceivedVault { ReceivedVault(from: "Laptop", logins: 12, servers: 3) }
+}
+
+extension LoginDetail {
+    /// `password` and `otp` are the marks of the secrets it has.
+    static func made(_ login: Login, notes: String = "", password: UInt64 = 1, otp: UInt64 = 1) -> LoginDetail {
+        LoginDetail(
+            login: login, notes: notes, passwordChanged: nil, created: nil,
+            passwordMark: login.hasPassword ? password : nil, otpMark: login.hasOtp ? otp : nil
+        )
+    }
 }
 
 extension Login {

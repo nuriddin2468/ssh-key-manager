@@ -122,7 +122,7 @@ struct CoreVaultTests {
 
         // No password and no secret given: both stay.
         let first = try await vault.login(id)
-        try await vault.updateLogin(first, LoginInput(title: "Forge 2", username: "octo"))
+        try await vault.updateLogin(first, LoginInput(title: "Forge 2", username: "octo"), restores: false)
         let detail = try await vault.login(id)
         #expect(detail.login.title == "Forge 2" && detail.login.hasOtp)
         #expect(try await vault.password(id) == "first")
@@ -131,7 +131,7 @@ struct CoreVaultTests {
         #expect(abs(try Date(changed, strategy: .iso8601).timeIntervalSinceNow) < 60)
 
         let refused = await #expect(throws: CoreError.self) {
-            try await vault.updateLogin(detail, LoginInput(title: "Forge 2", otp: "not a secret!"))
+            try await vault.updateLogin(detail, LoginInput(title: "Forge 2", otp: "not a secret!"), restores: false)
         }
         guard case .Failed(.invalidInput, _)? = refused else {
             Issue.record("not refused as input: \(String(describing: refused))")
@@ -140,12 +140,12 @@ struct CoreVaultTests {
 
         // On what is no longer there, nothing is written.
         let late = await #expect(throws: CoreError.self) {
-            try await vault.updateLogin(first, LoginInput(title: "Forge", username: "late"))
+            try await vault.updateLogin(first, LoginInput(title: "Forge", username: "late"), restores: false)
         }
         #expect(late.map(Problem.init) == .conflict)
         #expect(try await vault.login(id) == detail)
 
-        try await vault.updateLogin(detail, LoginInput(title: "Forge 2", otp: ""))
+        try await vault.updateLogin(detail, LoginInput(title: "Forge 2", otp: ""), restores: false)
         #expect(try await !vault.login(id).login.hasOtp)
 
         try await vault.trashLogin(id)

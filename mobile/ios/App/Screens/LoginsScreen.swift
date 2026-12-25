@@ -50,6 +50,11 @@ struct LoginsScreen: View {
                 case .generator: GeneratorScreen(notices: notices)
                 case .devices: DevicesScreen(model: app.home.devices, place: place, notices: notices)
                 case .addAgain: PairingScreen(pairing: app.home.pairing)
+                case .loss(let question):
+                    LossScreen(
+                        question: question, model: app.home.devices, session: session, place: place, notices: notices
+                    )
+                case .afterLoss(let name): AfterLossScreen(name: name, place: place)
                 case .settings: SettingsScreen(session: session)
                 case .replace: ReplaceScreen(app: app)
                 }

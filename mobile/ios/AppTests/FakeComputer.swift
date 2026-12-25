@@ -75,6 +75,10 @@ extension Alone {
     func sync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { .failed(peer: nil, reason: .cancelled) }
     func rename(_ name: String) async throws -> String { name }
     func remove(_: String) async throws {}
+    func value(_: String, _: String, theirs _: Bool) async throws -> String { "" }
+    func lossQuestions() async throws -> [LossQuestion] { [] }
+    func answer(_: LossQuestion, _: LossAnswer, _: Authorization?) async throws {}
+    func isMine(_: String) async throws {}
     func removeReplaced() async {}
     func takeRecoveryKey(_: String) async throws {}
     func hasNewerRecoveryKey() async -> Bool { false }

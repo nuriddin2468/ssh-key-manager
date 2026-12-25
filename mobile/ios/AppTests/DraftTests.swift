@@ -11,7 +11,7 @@ struct DraftTests {
     init() { session = VaultSession.made(vault) }
 
     private func changing(_ login: Login) async -> Draft {
-        let detail = LoginDetail(login: login, notes: "a note", passwordChanged: nil, created: nil)
+        let detail = LoginDetail.made(login, notes: "a note")
         await vault.syncs(detail)
         return Draft(changing: detail)
     }
@@ -98,14 +98,14 @@ struct DraftTests {
     // A sync changes the entry while its form is open.
 
     /// The entry as another device has it now.
-    private func synced(_ login: Login, notes: String = "a note", password: String? = nil) async {
-        await vault.syncs(LoginDetail(login: login, notes: notes, passwordChanged: password, created: nil))
+    private func synced(_ login: Login, notes: String = "a note", password: UInt64 = 1, otp: UInt64 = 1) async {
+        await vault.syncs(.made(login, notes: notes, password: password, otp: otp))
     }
 
     @Test func whatOnlyASyncChangedIsTakenOver() async {
         let draft = await changing(.made("Mail", username: "me", url: "old.example"))
         draft.username = "you"
-        await synced(.made("Mail", username: "me", url: "new.example"), notes: "a longer note", password: "today")
+        await synced(.made("Mail", username: "me", url: "new.example"), notes: "a longer note", password: 2)
         #expect(await draft.save(in: session) == "Mail")
         #expect(draft.clashes.isEmpty)
         #expect(
@@ -118,14 +118,14 @@ struct DraftTests {
         let draft = await changing(.made("Mail", username: "me"))
         draft.username = "mine"
         draft.password = "typed"
-        await synced(.made("Mail", username: "theirs"), notes: "their note", password: "today")
+        await synced(.made("Mail", username: "theirs"), notes: "their note", password: 2)
         #expect(await draft.save(in: session) == nil)
         #expect(draft.clashes == [.username, .password] && draft.problem == nil)
         #expect(await vault.saved == nil)
         // What was typed is still there, with the rest as the sync left it.
         #expect(draft.username == "mine" && draft.password == "typed" && draft.notes == "their note")
 
-        draft.keepMine()
+        draft.goOn()
         #expect(await draft.save(in: session) == "Mail")
         #expect(
             await vault.saved?.input
@@ -138,7 +138,7 @@ struct DraftTests {
         draft.username = "mine"
         draft.password = "typed"
         draft.notes = "my note"
-        await synced(.made("Mail", username: "theirs"), password: "today")
+        await synced(.made("Mail", username: "theirs"), password: 2)
         #expect(await draft.save(in: session) == nil)
         draft.takeTheirs()
         #expect(draft.clashes.isEmpty && draft.username == "theirs" && draft.password.isEmpty)
@@ -153,7 +153,42 @@ struct DraftTests {
         await synced(.made("GitHub", hasOtp: true))
         #expect(await draft.save(in: session) == nil)
         #expect(draft.clashes == [.otp] && draft.otpChoice == .replace)
-        draft.keepMine()
+        draft.goOn()
+        #expect(await draft.save(in: session) == "GitHub")
+        #expect(await vault.saved?.input.otp == "JBSWY3DP")
+    }
+
+    /// The entry has a secret before and after: only its mark is another.
+    @Test(arguments: [Draft.OtpChoice.replace, .remove])
+    func aSecretReplacedOnBothIsTheUsersToChoose(_ choice: Draft.OtpChoice) async {
+        let draft = await changing(.made("GitHub", hasOtp: true))
+        draft.otpChoice = choice
+        if choice == .replace { draft.otp = "JBSWY3DP" }
+        await synced(.made("GitHub", hasOtp: true), otp: 2)
+        #expect(await draft.save(in: session) == nil)
+        #expect(draft.clashes == [.otp])
+        #expect(await vault.saved == nil)
+        draft.takeTheirs()
+        #expect(draft.otpChoice == .keep && draft.otp.isEmpty)
+        #expect(await draft.save(in: session) == "GitHub")
+        #expect(await vault.saved?.input.otp == nil)
+    }
+
+    @Test func aSecretRemovedOnBothIsNoQuestion() async {
+        let draft = await changing(.made("GitHub", hasOtp: true))
+        draft.otpChoice = .remove
+        await synced(.made("GitHub"))
+        #expect(await draft.save(in: session) == "GitHub")
+        #expect(await vault.saved?.input.otp == nil)
+    }
+
+    /// A sync changed the notes only: what is typed for the secrets goes in.
+    @Test func secretsNobodyElseChangedAreNoQuestion() async {
+        let draft = await changing(.made("GitHub", hasOtp: true))
+        draft.otpChoice = .replace
+        draft.otp = "JBSWY3DP"
+        draft.password = "typed"
+        await synced(.made("GitHub", hasOtp: true), notes: "their note")
         #expect(await draft.save(in: session) == "GitHub")
         #expect(await vault.saved?.input.otp == "JBSWY3DP")
     }
@@ -165,10 +200,37 @@ struct DraftTests {
         #expect(await draft.save(in: session) == nil)
         #expect(draft.clashes == [.bin])
         #expect(await vault.isInTrash("Mail"))
-        draft.keepMine()
+        draft.goOn()
         #expect(await draft.save(in: session) == "Mail")
         #expect(await vault.saved?.input.username == "me")
         #expect(await !vault.isInTrash("Mail"))
+    }
+
+    /// The form said that saving brings it back, whatever the user did next.
+    @Test func anEntryInTheBinComesBackWhenItIsSavedLater() async {
+        for takes in [true, false] {
+            let draft = await changing(.made("Mail"))
+            draft.username = "me"
+            await synced(.made("Mail", inTrash: true))
+            #expect(await draft.save(in: session) == nil)
+            if takes { draft.takeTheirs() } else { draft.goOn() }
+            draft.notes = "a longer note"
+            #expect(await vault.isInTrash("Mail"))
+            // The next sync has nothing to say of the bin.
+            await synced(.made("Mail", inTrash: true), notes: "their note")
+            #expect(await draft.save(in: session) == nil)
+            #expect(draft.clashes == [.notes])
+            draft.goOn()
+            #expect(await draft.save(in: session) == "Mail")
+            #expect(await !vault.isInTrash("Mail"))
+        }
+    }
+
+    @Test func anEntryOpenedInTheBinStaysThere() async {
+        let draft = await changing(.made("Mail", inTrash: true))
+        draft.username = "me"
+        #expect(await draft.save(in: session) == "Mail")
+        #expect(await vault.isInTrash("Mail"))
     }
 
     @Test func anEntryASyncDeletedIsGone() async {

@@ -13,6 +13,9 @@ enum Notice: Equatable {
     case faceOn(String)
     /// One of the user's devices isn't any more.
     case removed(String)
+    case lost(String)
+    /// The question about a lost device needs no answer any more.
+    case lossClosed
 
     var text: String {
         switch self {
@@ -23,6 +26,8 @@ enum Notice: Equatable {
         case .restored(let title): String(localized: "“\(title)” restored")
         case .faceOn(let name): String(localized: "Unlocking with \(name) is on")
         case .removed(let name): String(localized: "Removed \(name) from your devices")
+        case .lost(let name): String(localized: "\(name) is marked lost")
+        case .lossClosed: String(localized: "This question is closed already")
         }
     }
 }

@@ -41,7 +41,7 @@ struct ReplaceScreen: View {
         }
     }
 
-    private func start() async -> Problem? {
+    private func start(_: Authorization) async -> Problem? {
         do { try await app.replace() } catch { return .storage }
         // Whoever keeps the vault is back in Settings.
         app.home.place.path.removeAll { $0 == .replace }

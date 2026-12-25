@@ -4,14 +4,14 @@ import UIKit
 @main
 struct SSHKeyManagerApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var app = AppFolder.open()
+    @State private var app = AppModel.own()
 
     var body: some Scene {
         WindowGroup {
-            RootView(session: app.session, pairing: app.pairing)
+            RootView(app: app)
                 .tint(.accent1)
-                .task { await app.session.refresh() }
-                .modifier(LocksItself(session: app.session))
+                .task { await app.home.session.refresh() }
+                .modifier(LocksItself(app: app))
         }
     }
 }

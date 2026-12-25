@@ -1,6 +1,8 @@
 import Foundation
 import SshkmCore
+import Synchronization
 import Testing
+import UIKit
 
 @testable import SSHKeyManager
 
@@ -8,8 +10,11 @@ import Testing
 @MainActor
 struct PairingModelTests {
     /// A clock that only pauses move, and what is over the app.
-    private final class World {
-        var now: TimeInterval = 100
+    private final class World: @unchecked Sendable {
+        /// Attempts, which take their time, move it too.
+        let clock = Mutex<TimeInterval>(100)
+        /// Tells when something comes over the app.
+        let center = NotificationCenter()
         /// How many pauses iOS's question stays for.
         var covered = 0
         var pauses = 0
@@ -20,14 +25,14 @@ struct PairingModelTests {
 
     private func model(_ computer: FakeComputer) -> PairingModel {
         PairingModel(
-            bridge: computer, now: { world.now },
-            pause: {
-                world.now += Double($0.components.seconds) + 0.3
+            bridge: computer, now: { world.clock.withLock { $0 } },
+            pause: { pause in
+                world.clock.withLock { $0 += Double(pause.components.seconds) + 0.3 }
                 world.pauses += 1
                 if world.covered > 0 { world.covered -= 1 }
                 await Task.yield()
             },
-            isCovered: { world.covered > 0 }, received: { world.received += 1 }
+            isCovered: { world.covered > 0 }, center: world.center, received: { world.received += 1 }
         )
     }
 
@@ -110,6 +115,35 @@ struct PairingModelTests {
         #expect(computer.tries == 3)
     }
 
+    /// A code with several addresses is tried for longer than the app's
+    /// patience: the user may answer iOS meanwhile.
+    @Test func anAttemptThatWasCoveredIsNeverTheLast() async {
+        let world = world
+        let slow: FakeComputer.Meeting = { _ in
+            world.clock.withLock { $0 += 9 }
+            return .failed(reason: .notReached)
+        }
+        let computer = FakeComputer(
+            { ui in
+                world.center.post(name: UIApplication.willResignActiveNotification, object: nil)
+                return try slow(ui)
+            }, slow
+        )
+        let model = model(computer)
+        model.scan()
+        model.found("add")
+        await until { model.state == .failed(.pairing(.notReached)) }
+        #expect(computer.tries == 2)
+
+        // Nothing was over the app: once is enough.
+        let another = FakeComputer(slow)
+        let uncovered = self.model(another)
+        uncovered.scan()
+        uncovered.found("add")
+        await until { uncovered.state == .failed(.pairing(.notReached)) }
+        #expect(another.tries == 1)
+    }
+
     @Test func aComputerThatDoesntAnswerIsGivenUp() async {
         let computer = FakeComputer { _ in .failed(reason: .notReached) }
         let model = model(computer)
@@ -152,6 +186,26 @@ struct PairingModelTests {
         await until { model.state == .talking(.init(computer: "Desktop", step: .compare(code: "222222"))) }
         model.compared(true)
         await until { model.state == .failed(.pairing(.timedOut)) }
+    }
+
+    @Test func stoppingWaitsForTheEnd() async {
+        let ended = Mutex(false)
+        let model = model(
+            FakeComputer { ui in
+                ui.show(peer: "Laptop", step: .approving)
+                _ = FakeComputer.answer(ui)
+                Thread.sleep(forTimeInterval: 0.2)
+                ended.withLock { $0 = true }
+                return .failed(reason: .cancelled)
+            }
+        )
+        await model.stop()
+        model.scan()
+        model.found("add")
+        await until { model.state == .talking(.init(computer: "Laptop", step: .approving)) }
+        await model.stop()
+        #expect(ended.withLock { $0 })
+        #expect(model.state == .steps)
     }
 
     /// The user cancelled as the vault came: it is there all the same.

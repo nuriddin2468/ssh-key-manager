@@ -171,6 +171,17 @@ final class VaultSession {
         }
     }
 
+    /// Makes sure it is the user, before something that can't be undone. Throws
+    /// if it isn't.
+    func confirm(_ master: String) async throws {
+        try await vault.verifyMasterPassword(master)
+    }
+
+    /// The same with Face ID or Touch ID, whose question says `reason`.
+    func confirmWithDevice(_ reason: String) async throws {
+        try await device.confirm(reason, vault)
+    }
+
     func lock() async {
         opensOnReturn = false
         await close().value
@@ -201,17 +212,8 @@ final class VaultSession {
         lastUse = now().uptime
     }
 
-    /// Locks the vault each time nobody has used the app for `lockAfter`. Runs
-    /// while the app is on the screen.
-    func lockWhenIdle() async {
-        while !Task.isCancelled {
-            let left = await lockIfIdle()
-            // The user may choose a shorter time meanwhile.
-            try? await Task.sleep(for: .seconds(min(left, 5)))
-        }
-    }
-
-    /// Locks if it is time to, and says when to look again.
+    /// Locks if nobody has used the app for `lockAfter`, and says when to look
+    /// again.
     func lockIfIdle() async -> TimeInterval {
         // The recovery key takes a while to write down.
         let after = TimeInterval(max(lockAfter().rawValue, recoveryKey == nil ? 0 : LockAfter.minutes5.rawValue))

@@ -11,6 +11,7 @@ final class Place {
         case entry(String)
         case generator
         case settings
+        case replace
     }
 
     var path: [Step] = []

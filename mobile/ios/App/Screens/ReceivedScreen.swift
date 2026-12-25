@@ -6,6 +6,8 @@ import SwiftUI
 struct ReceivedScreen: View {
     let session: VaultSession
     let vault: ReceivedVault
+    /// It is to replace the vault here.
+    var replacing: AppModel?
     @State private var keeping = false
     @State private var asking = false
 
@@ -24,12 +26,23 @@ struct ReceivedScreen: View {
                 BusyButton(title: "Set a master password", busy: false) { keeping = true }
                 TextButton(title: "This isn’t my vault") { asking = true }
             }
-            .navigationDestination(isPresented: $keeping) { SetupScreen(session: session) }
+            .navigationDestination(isPresented: $keeping) { SetupScreen(session: session, replacing: replacing) }
+            .toolbar {
+                if let replacing {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { replacing.keep() } }
+                }
+            }
             .alert("Throw this vault away?", isPresented: $asking) {
-                Button("Throw away", role: .destructive) { Task { await session.discardReceived() } }
+                Button("Throw away", role: .destructive) {
+                    if let replacing { replacing.keep() } else { Task { await session.discardReceived() } }
+                }
                 Button("Keep it", role: .cancel) {}
             } message: {
-                Text("Nothing of it stays on this iPhone. Add the iPhone again from your own computer.")
+                Text(
+                    replacing == nil
+                        ? "Nothing of it stays on this iPhone. Add the iPhone again from your own computer."
+                        : "Nothing of it stays on this iPhone. The vault you have here stays."
+                )
             }
         }
     }

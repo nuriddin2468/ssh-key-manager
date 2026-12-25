@@ -1,18 +1,37 @@
 import SwiftUI
 
-/// The screen for where the vault stands.
 struct RootView: View {
+    let app: AppModel
+
+    var body: some View {
+        Group {
+            if let next = app.next {
+                ReplacingScreen(app: app, next: next)
+            } else {
+                VaultScreen(app: app, session: app.home.session)
+            }
+        }
+        .alert(
+            "The vault wasn’t replaced", isPresented: .constant(app.problem != nil), presenting: app.problem
+        ) { _ in
+            Button("OK", role: .cancel) { app.clearProblem() }
+        } message: {
+            Text($0.message)
+        }
+    }
+}
+
+/// The screen for where the vault stands.
+private struct VaultScreen: View {
+    let app: AppModel
     let session: VaultSession
-    let pairing: PairingModel
-    /// Kept here, it stays through a lock.
-    @State private var place = Place()
 
     var body: some View {
         switch session.state {
         case .loading:
             Color.canvas.ignoresSafeArea()
         case .missing:
-            MissingScreen(session: session, pairing: pairing)
+            MissingScreen(session: session, pairing: app.home.pairing)
         case .received(let vault):
             ReceivedScreen(session: session, vault: vault)
         case .locked:
@@ -21,7 +40,7 @@ struct RootView: View {
             if let key = session.recoveryKey {
                 RecoveryKeyScreen(session: session, key: key)
             } else {
-                LoginsScreen(session: session, contents: contents, place: place)
+                LoginsScreen(app: app, session: session, contents: contents, place: app.home.place)
             }
         case .failed(let problem):
             FailedScreen(session: session, problem: problem)
@@ -62,6 +81,8 @@ struct MissingScreen: View {
 struct SetupScreen: View {
     let session: VaultSession
     var creates = false
+    /// The vault that came is to replace the one here.
+    var replacing: AppModel?
     @FocusState private var focus: MasterField?
     @State private var typed = NewMaster()
 
@@ -73,20 +94,32 @@ struct SetupScreen: View {
                 : "It opens the vault on this iPhone and can differ from your computers’."
         ) {
             NewMasterFields(typed: $typed, focus: $focus, submit: submit)
+            if replacing != nil {
+                Note(text: "This deletes the vault this iPhone has now. It can’t be undone.", warns: true)
+            }
             if let problem = session.problem { ErrorText(problem: problem) }
-            BusyButton(title: creates ? "Create vault" : "Set password and open", busy: session.busy, action: submit)
+            BusyButton(title: button, busy: session.busy || replacing?.busy == true, action: submit)
         }
+        .navigationBarBackButtonHidden(replacing?.busy == true)
         .onChange(of: typed) { session.clearProblem() }
         .onChange(of: session.idles) { typed = NewMaster() }
         .onDisappear { session.clearProblem() }
     }
 
+    private var button: LocalizedStringResource {
+        creates ? "Create vault" : replacing == nil ? "Set password and open" : "Replace the vault"
+    }
+
     private func submit() {
         Task {
             let done =
-                creates
-                ? await session.create(typed.first, again: typed.again)
-                : await session.setMasterPassword(typed.first, again: typed.again)
+                if let replacing {
+                    await replacing.finish(typed.first, again: typed.again)
+                } else if creates {
+                    await session.create(typed.first, again: typed.again)
+                } else {
+                    await session.setMasterPassword(typed.first, again: typed.again)
+                }
             if done { typed = NewMaster() }
         }
     }

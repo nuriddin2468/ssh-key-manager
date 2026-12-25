@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The open vault: its entries by title and user name, no secret among them.
 struct LoginsScreen: View {
+    let app: AppModel
     let session: VaultSession
     let contents: VaultContents
     @Bindable var place: Place
@@ -48,6 +49,7 @@ struct LoginsScreen: View {
                 case .entry(let id): EntryScreen(id: id, session: session, place: place, notices: notices)
                 case .generator: GeneratorScreen(notices: notices)
                 case .settings: SettingsScreen(session: session)
+                case .replace: ReplaceScreen(app: app)
                 }
             }
         }

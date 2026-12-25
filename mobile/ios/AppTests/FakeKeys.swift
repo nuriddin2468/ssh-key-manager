@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Synchronization
 
 @testable import SSHKeyManager
@@ -39,6 +40,22 @@ final class FakeKeys: DeviceKeys {
     }
 
     func forget() async { state.withLock { $0.kept = [:] } }
+}
+
+/// Device keys kept in memory.
+final class FakeDeviceKeys: DeviceKeyStore {
+    let kept = Mutex<[String: Data]>([:])
+    let broken = Mutex(false)
+
+    var names: Set<String> { kept.withLock { Set($0.keys) } }
+
+    func key(named name: String) throws -> Data? {
+        if broken.withLock({ $0 }) { throw DeviceKeychain.Failure(status: errSecInteractionNotAllowed) }
+        return kept.withLock { $0[name] }
+    }
+    func keep(_ key: Data, named name: String) { kept.withLock { $0[name] = key } }
+    func forget(_ name: String) { kept.withLock { $0[name] = nil } }
+    func forgetAll() { kept.withLock { $0 = [:] } }
 }
 
 /// Both clocks of an iPhone that stands still until the test moves them.

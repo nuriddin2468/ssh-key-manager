@@ -68,6 +68,25 @@ struct DeviceUnlockTests {
         #expect(again.state == .unlocked(VaultContents()))
     }
 
+    @Test func theOpenVaultsUserConfirmsWithEither() async throws {
+        let session = await turnedOn()
+        try await session.confirmWithDevice("Do it")
+        try await session.confirm("yes")
+        #expect(session.state == .unlocked(VaultContents()))
+
+        await vault.fail(.wrongPassphrase)
+        await #expect(throws: CoreError.self) { try await session.confirm("no") }
+        await vault.fail(nil)
+        keys.state.withLock { $0.refusal = .cancelled }
+        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") }
+        keys.state.withLock { $0.refusal = nil }
+
+        // The master password comes first after a restart.
+        clock.restarts()
+        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") }
+        #expect(session.device.status == .afterRestart)
+    }
+
     @Test func aRefusedFaceTurnsNothingOn() async {
         let session = await started()
         #expect(await session.unlock("yes"))

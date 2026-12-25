@@ -23,7 +23,7 @@ final class TouchWatch: UIGestureRecognizer {
 /// used the app for a while. Typing counts as use, the keyboard being no window
 /// of the app's, and so does VoiceOver's way through a screen.
 struct LocksItself: ViewModifier {
-    let session: VaultSession
+    let app: AppModel
     @Environment(\.scenePhase) private var phase
 
     private static let uses = [
@@ -34,15 +34,15 @@ struct LocksItself: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(Publishers.MergeMany(Self.uses.map { NotificationCenter.default.publisher(for: $0) })) { _ in
-                session.used()
+                app.used()
             }
             .onChange(of: phase) { _, phase in
                 // iOS stops the app a few seconds after it leaves the screen,
                 // so no timer could lock the vault later.
-                if phase == .background { session.lockInBackground() }
+                if phase == .background { app.leave() }
             }
             .task(id: phase == .background) {
-                if phase != .background { await session.lockWhenIdle() }
+                if phase != .background { await app.lockWhenIdle() }
             }
     }
 }

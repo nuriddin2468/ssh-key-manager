@@ -7,21 +7,8 @@ import Testing
 
 /// This iPhone's device key, with the real core.
 struct CoreDeviceTests {
-    /// Keys kept in memory.
-    private final class Keys: DeviceKeyStore {
-        let kept = Mutex<[String: Data]>([:])
-        let broken = Mutex(false)
-
-        func key(named name: String) throws -> Data? {
-            if broken.withLock({ $0 }) { throw DeviceKeychain.Failure(status: errSecInteractionNotAllowed) }
-            return kept.withLock { $0[name] }
-        }
-        func keep(_ key: Data, named name: String) { kept.withLock { $0 = [name: key] } }
-        func forget() { kept.withLock { $0 = [:] } }
-    }
-
     private let folder = FileManager.default.temporaryDirectory.appending(path: "device-\(UUID().uuidString)")
-    private let keys = Keys()
+    private let keys = FakeDeviceKeys()
 
     /// The app as it starts.
     private func started() -> CoreDevice {
@@ -55,7 +42,18 @@ struct CoreDeviceTests {
         try FileManager.default.removeItem(at: folder)
         let new = try await started().key()
         #expect(new != old)
-        #expect(keys.kept.withLock { Array($0.keys) } == [new])
+    }
+
+    @Test func aKeyGoesWithItsFolder() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        keys.keep(Data([1]), named: "another folder's")
+        _ = try await started().key()
+        #expect(keys.names.count == 2)
+        CoreDevice.forgetKey(in: folder, keys: keys)
+        #expect(keys.names == ["another folder's"])
+        // One that never needed a key has none to forget.
+        CoreDevice.forgetKey(in: folder.appending(path: "none"), keys: keys)
+        #expect(keys.names == ["another folder's"])
     }
 
     @Test func aCodeIsReadForTheNetworksOfThisIPhone() throws {
@@ -66,16 +64,20 @@ struct CoreDeviceTests {
         }
     }
 
-    @Test func theKeychainKeepsOneKey() throws {
+    @Test func theKeychainKeepsAKeyForEachName() throws {
         let keychain = DeviceKeychain(service: "test-\(UUID().uuidString)")
-        defer { keychain.forget() }
+        defer { keychain.forgetAll() }
         #expect(try keychain.key(named: "a") == nil)
         try keychain.keep(Data([1]), named: "a")
         #expect(try keychain.key(named: "a") == Data([1]))
         try keychain.keep(Data([2]), named: "b")
+        try keychain.keep(Data([3]), named: "b")
+        #expect(try keychain.key(named: "a") == Data([1]))
+        #expect(try keychain.key(named: "b") == Data([3]))
+        keychain.forget("a")
         #expect(try keychain.key(named: "a") == nil)
-        #expect(try keychain.key(named: "b") == Data([2]))
-        keychain.forget()
+        #expect(try keychain.key(named: "b") == Data([3]))
+        keychain.forgetAll()
         #expect(try keychain.key(named: "b") == nil)
     }
 

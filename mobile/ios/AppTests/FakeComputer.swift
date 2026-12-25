@@ -52,6 +52,8 @@ final class FakeComputer: PairingBridge {
 
     func cancel() { counted.withLock { $0.cancels += 1 } }
 
+    func startOverAhead() -> StartOverAhead { StartOverAhead(onlyHere: [], elsewhere: []) }
+
     /// Asks until the user answers.
     static func answer(_ ui: any ConversationUi) -> Answer {
         while true {

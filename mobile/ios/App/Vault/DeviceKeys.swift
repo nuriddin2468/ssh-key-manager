@@ -58,6 +58,15 @@ protocol DeviceKeys: Sendable {
     func forget() async
 }
 
+/// Where no vault is that Face ID could open.
+struct NoFace: DeviceKeys {
+    func biometry() -> Biometry? { nil }
+    func confirm(_: DevicePrompt) async throws { throw DeviceKeyError.gone }
+    func keep(_: Data, of _: String) async throws { throw DeviceKeyError.gone }
+    func key(of _: String, _: DevicePrompt) async throws -> Data { throw DeviceKeyError.gone }
+    func forget() async {}
+}
+
 /// The Keychain. The key is there only for the face or fingers set up when it
 /// was kept, only on this iPhone, and only as long as it has a passcode: iOS
 /// drops it with any of these. The passcode doesn't open it; the master

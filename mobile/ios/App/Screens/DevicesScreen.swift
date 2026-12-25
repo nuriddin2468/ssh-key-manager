@@ -16,27 +16,13 @@ struct DevicesScreen: View {
     @State private var problem: Problem?
 
     var body: some View {
-        List {
-            if !model.isAdded {
-                Section {
-                    OfferCard(
-                        icon: "iphone.slash", title: "This iPhone isn’t one of your devices",
-                        text: "It was removed, or has a new device key. Add it again from one of your computers."
-                    ) {
-                        TextButton(title: "Add this iPhone again") { place.path.append(.addAgain) }.fontWeight(.semibold)
-                    }
-                }
+        ZStack {
+            if case .asking(let question) = model.sync {
+                SyncQuestionScreen(model: model, question: question).id(ObjectIdentifier(question))
+            } else {
+                list
             }
-            if model.sync != .idle { Section { SyncCard(model: model) } }
-            if let problem = problem ?? model.problem {
-                Section { ErrorText(problem: problem).listRowBackground(Color.card) }
-            }
-            if model.loaded { devices }
-            if model.isAdded, hasOthers { hint }
         }
-        .listSectionSpacing(20)
-        .scrollContentBackground(.hidden)
-        .background(.canvas)
         .navigationTitle("My devices")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.stay() }
@@ -52,6 +38,41 @@ struct DevicesScreen: View {
         }
     }
 
+    private var list: some View {
+        List {
+            if !model.isAdded {
+                Section {
+                    OfferCard(
+                        icon: "iphone.slash", title: "This iPhone isn’t one of your devices",
+                        text: "It was removed, or has a new device key. Add it again from one of your computers."
+                    ) {
+                        TextButton(title: "Add this iPhone again") { place.path.append(.addAgain) }.fontWeight(.semibold)
+                    }
+                }
+            }
+            ForEach(model.questions, id: \.self) { question in
+                Section {
+                    OfferCard(
+                        icon: "questionmark.circle", title: "\(question.by.name) says \(question.device.name) is lost",
+                        text: "Syncing with both is paused until you answer."
+                    ) {
+                        TextButton(title: "Answer") { place.path.append(.loss(question)) }.fontWeight(.semibold)
+                    }
+                }
+            }
+            if model.sync != .idle { Section { SyncCard(model: model) } }
+            if let problem = problem ?? model.problem {
+                Section { ErrorText(problem: problem).listRowBackground(Color.card) }
+            }
+            if model.loaded { devices }
+            if model.isAdded, hasOthers { hint }
+        }
+        .listSectionSpacing(20)
+        .scrollContentBackground(.hidden)
+        .background(.canvas)
+        .onChange(of: model.questions) { AccessibilityNotification.LayoutChanged().post() }
+    }
+
     private var hasOthers: Bool { model.devices.contains { !$0.this } }
 
     private var devices: some View {
@@ -59,7 +80,7 @@ struct DevicesScreen: View {
             ForEach(model.devices, id: \.key) { device in
                 DeviceRow(
                     device: device, isHere: model.found[device.key] != nil, isAway: isAway(device),
-                    canSync: !model.sync.isRunning, sync: { model.sync(with: device.key) }
+                    canSync: !model.sync.isRunning && !model.isAsked(about: device), sync: { model.sync(with: device.key) }
                 ) {
                     if device.this {
                         Button("Rename") {
@@ -69,6 +90,7 @@ struct DevicesScreen: View {
                         // A computer that removed this iPhone only hangs up.
                         Button("Add this iPhone again") { place.path.append(.addAgain) }
                     } else {
+                        if device.throughLost { Button("It’s mine") { Task { await model.isMine(device) } } }
                         Button("Remove from my devices", role: .destructive) { removing = device }
                     }
                 }
@@ -213,7 +235,7 @@ private struct DeviceRow<Actions: View>: View {
             // Under the text: beside it, the word is too long in Russian.
             if isHere {
                 Button(action: sync) {
-                    Text("Sync")
+                    Text(waits == nil ? "Sync" : "Review")
                         .fontWeight(.semibold)
                         .multilineTextAlignment(.leading)
                         .frame(minHeight: Metric.touch)
@@ -222,7 +244,7 @@ private struct DeviceRow<Actions: View>: View {
                 .buttonStyle(.borderless)
                 .foregroundStyle(canSync ? .accent1 : .muted)
                 .disabled(!canSync)
-                .accessibilityLabel(Text(plain: "Sync with \(device.name)"))
+                .accessibilityLabel(Text(plain: waits == nil ? "Sync with \(device.name)" : "Review changes from \(device.name)"))
                 .padding(.leading, indent)
             }
         }
@@ -272,7 +294,7 @@ private struct SyncCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             switch model.sync {
-            case .idle: EmptyView()
+            case .idle, .asking: EmptyView()
             case .running(let peer):
                 HStack(spacing: 12) {
                     ProgressView()

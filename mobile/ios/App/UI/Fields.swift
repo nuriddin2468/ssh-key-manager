@@ -1,3 +1,4 @@
+import SshkmCore
 import SwiftUI
 
 /// What every field has: its label above, the box, and under it what went
@@ -89,7 +90,8 @@ struct SecretField<Field: Hashable>: View {
     /// it doesn't submit.
     var wraps = false
     @State var shown = false
-    @Environment(\.isSceneCaptured) private var captured
+    // The core has an `Environment` too.
+    @SwiftUI.Environment(\.isSceneCaptured) private var captured
 
     private var typing: Bool { focus == field }
 
@@ -125,6 +127,7 @@ struct SecretField<Field: Hashable>: View {
         if shown && !captured {
             TextField(text: $text, prompt: placeholder, axis: wraps ? .vertical : .horizontal) { EmptyView() }
                 .font(.body.monospaced())
+                .asWritten()
                 .padding(.vertical, wraps ? 14 : 0)
         } else {
             SecureField(text: $text, prompt: placeholder) { EmptyView() }
@@ -177,8 +180,9 @@ struct ConfirmFields: View {
     let session: VaultSession
     /// What the question for the face or finger says.
     let reason: String
-    /// It is the user. Says what went wrong then, if anything did.
-    let confirmed: () async -> Problem?
+    /// It is the user, and this is their yes for the core. Says what went wrong
+    /// then, if anything did.
+    let confirmed: (Authorization) async -> Problem?
     @FocusState private var focus: Field?
     @State private var typing = false
     @State private var master = ""
@@ -190,7 +194,7 @@ struct ConfirmFields: View {
             if let problem { ErrorText(problem: problem) }
             BusyButton(title: "Continue with \(kind.name)", busy: busy) {
                 confirm {
-                    try await session.confirmWithDevice(reason)
+                    try await session.confirmWithDevice(reason, confirmed)
                 } refused: {
                     type()
                 }
@@ -220,23 +224,22 @@ struct ConfirmFields: View {
         // A wrong one goes too: it is typed again from the start.
         master = ""
         confirm {
-            try await session.confirm(typed)
+            try await session.confirm(typed, confirmed)
         } refused: {
             focus = .master
         }
     }
 
-    private func confirm(_ check: @escaping () async throws -> Void, refused: @escaping () -> Void) {
+    private func confirm(_ check: @escaping () async throws -> Problem?, refused: @escaping () -> Void) {
         guard !busy else { return }
         busy = true
         problem = nil
         Task {
             defer { busy = false }
-            do { try await check() } catch {
+            do { problem = try await check() } catch {
                 problem = .telling(error)
-                return refused()
+                refused()
             }
-            problem = await confirmed()
         }
     }
 }

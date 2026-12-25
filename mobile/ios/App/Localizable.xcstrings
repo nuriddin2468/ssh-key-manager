@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (from the recycle bin)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (из корзины)"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (savatdan)"
+          }
+        }
+      }
+    },
     "%@ and %@" : {
       "localizations" : {
         "ru" : {
@@ -13,6 +29,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ va %@"
+          }
+        }
+      }
+    },
+    "%@ as “%@”" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ под именем «%2$@»"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, «%2$@» nomi bilan"
           }
         }
       }
@@ -81,6 +113,38 @@
         }
       }
     },
+    "%@ is lost" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потеряно %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ yoʻqolgan"
+          }
+        }
+      }
+    },
+    "%@ is marked lost" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство %@ отмечено потерянным"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ yoʻqolgan deb belgilandi"
+          }
+        }
+      }
+    },
     "%@ no longer opens this vault." : {
       "localizations" : {
         "ru" : {
@@ -97,6 +161,38 @@
         }
       }
     },
+    "%@ says %@ is lost" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ сообщает, что устройство %2$@ потеряно"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ xabari: %2$@ yoʻqolgan"
+          }
+        }
+      }
+    },
+    "%@ says so. If you don’t have %@, that may be the lost one." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Так сообщает %1$@. Если %2$@ не у вас, потеряно может быть именно оно."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buni %1$@ xabar qildi. %2$@ sizda boʻlmasa, yoʻqolgani aynan u boʻlishi mumkin."
+          }
+        }
+      }
+    },
     "%@ shows a code. Is it the same as this one?" : {
       "localizations" : {
         "ru" : {
@@ -109,6 +205,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ kod koʻrsatmoqda. U shu kod bilan bir xilmi?"
+          }
+        }
+      }
+    },
+    "%@ stops syncing with your devices; this can’t be undone. Its copy of the vault stays on it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ перестанет синхронизироваться с вашими устройствами, отменить это нельзя. Копия хранилища на нём останется."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ qurilmalaringiz bilan sinxronlanmay qoʻyadi, buni bekor qilib boʻlmaydi. Undagi ombor nusxasi oʻzida qoladi."
+          }
+        }
+      }
+    },
+    "%@ · added here on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · добавлен здесь %2$@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · shu yerda qoʻshilgan: %2$@"
+          }
+        }
+      }
+    },
+    "%@ · added through %@ on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · добавлен %3$@ через %2$@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ orqali qoʻshilgan: %3$@"
+          }
+        }
+      }
+    },
+    "%@ · added to the vault on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · добавлен в хранилище %2$@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · omborga qoʻshilgan: %2$@"
           }
         }
       }
@@ -339,6 +499,22 @@
         }
       }
     },
+    ".env files" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы .env"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ".env fayllar"
+          }
+        }
+      }
+    },
     "1 minute" : {
       "localizations" : {
         "ru" : {
@@ -483,6 +659,22 @@
         }
       }
     },
+    "Add" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qoʻshish"
+          }
+        }
+      }
+    },
     "Add entry" : {
       "localizations" : {
         "ru" : {
@@ -611,6 +803,22 @@
         }
       }
     },
+    "Allow" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruxsat berish"
+          }
+        }
+      }
+    },
     "Allow %@ for this app in the iPhone’s Settings." : {
       "localizations" : {
         "ru" : {
@@ -643,6 +851,38 @@
         }
       }
     },
+    "Allow these servers from %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить эти серверы с %@?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’dagi bu serverlarga ruxsat berilsinmi?"
+          }
+        }
+      }
+    },
+    "Allow these variables from %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить эти переменные с %@?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’dagi bu oʻzgaruvchilarga ruxsat berilsinmi?"
+          }
+        }
+      }
+    },
     "Another device answered instead of that computer. Nothing was added. Show a new code and try again." : {
       "localizations" : {
         "ru" : {
@@ -655,6 +895,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "U kompyuter oʻrniga boshqa qurilma javob berdi. Hech narsa qoʻshilmadi. Yangi kod koʻrsating va qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "Answer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Javob berish"
           }
         }
       }
@@ -691,6 +947,22 @@
         }
       }
     },
+    "Can’t be shown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нельзя показать"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koʻrsatib boʻlmaydi"
+          }
+        }
+      }
+    },
     "Capital letters" : {
       "localizations" : {
         "ru" : {
@@ -703,6 +975,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bosh harflar"
+          }
+        }
+      }
+    },
+    "Change the passwords that were in the vault, the important ones first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смените пароли из хранилища, начиная с самых важных."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombordagi parollarni eng muhimlaridan boshlab almashtiring."
+          }
+        }
+      }
+    },
+    "Changed here and on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено здесь и на %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yerda ham, %@’da ham oʻzgargan"
+          }
+        }
+      }
+    },
+    "Changed here, deleted on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено здесь, удалено на %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yerda oʻzgargan, %@’da oʻchirilgan"
+          }
+        }
+      }
+    },
+    "Changed here, moved to the recycle bin on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено здесь, перемещено в корзину на %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yerda oʻzgargan, %@’da savatga oʻtkazilgan"
+          }
+        }
+      }
+    },
+    "Changed on both" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено на обоих"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikkalasida oʻzgargan"
           }
         }
       }
@@ -735,6 +1087,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "oʻzgardi: %lld"
+          }
+        }
+      }
+    },
+    "Changes from %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения от %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ oʻzgarishlari"
           }
         }
       }
@@ -799,6 +1167,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kodlarni solishtiring"
+          }
+        }
+      }
+    },
+    "Computer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компьютер"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuter"
           }
         }
       }
@@ -979,6 +1363,22 @@
         }
       }
     },
+    "Create a new recovery key there: the old one still opens the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Там же создайте новый ключ восстановления: старый ещё открывает хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oʻsha yerda yangi tiklash kalitini yarating: eskisi omborni hali ham ochadi."
+          }
+        }
+      }
+    },
     "Create a vault here" : {
       "localizations" : {
         "ru" : {
@@ -1011,6 +1411,54 @@
         }
       }
     },
+    "Delete them here too" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить их и здесь"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ularni bu yerda ham oʻchirish"
+          }
+        }
+      }
+    },
+    "Deleted here, changed on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалено здесь, изменено на %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yerda oʻchirilgan, %@’da oʻzgargan"
+          }
+        }
+      }
+    },
+    "Deleted on %@: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалено на %1$@: %2$lld"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@’da oʻchirilgan: %2$lld"
+          }
+        }
+      }
+    },
     "deleted: %lld" : {
       "localizations" : {
         "ru" : {
@@ -1039,6 +1487,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unda nima oʻzgarganini aytmadi."
+          }
+        }
+      }
+    },
+    "Differs: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Различается: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farq qiladi: %@"
           }
         }
       }
@@ -1139,6 +1603,22 @@
         }
       }
     },
+    "Don’t add" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не добавлять"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qoʻshmaslik"
+          }
+        }
+      }
+    },
     "e.g. GitHub" : {
       "localizations" : {
         "ru" : {
@@ -1215,6 +1695,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tahrirlash"
+          }
+        }
+      }
+    },
+    "Empty" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пусто"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boʻsh"
           }
         }
       }
@@ -1327,6 +1823,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muhitlar — %@"
+          }
+        }
+      }
+    },
+    "File %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fayli"
+          }
+        }
+      }
+    },
+    "Folder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Papka"
           }
         }
       }
@@ -1619,6 +2147,22 @@
         }
       }
     },
+    "Is %@ lost?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Устройство %@ потеряно?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ yoʻqolganmi?"
+          }
+        }
+      }
+    },
     "It asks about a lost device. Answer there, then sync again." : {
       "localizations" : {
         "ru" : {
@@ -1631,6 +2175,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "U yoʻqolgan qurilma haqida soʻramoqda. Unda javob bering va qayta sinxronlang."
+          }
+        }
+      }
+    },
+    "It had your vault, so there’s more to do." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На нём было ваше хранилище, поэтому сделайте ещё это."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unda omboringiz bor edi, shuning uchun yana shularni qiling."
           }
         }
       }
@@ -1715,18 +2275,34 @@
         }
       }
     },
-    "It’s in the recycle bin now. Saving yours brings it back." : {
+    "It’s in the recycle bin now. Saving brings it back." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запись уже в корзине. Если сохранить вашу версию, она вернётся."
+            "value" : "Запись уже в корзине. При сохранении она вернётся."
           }
         },
         "uz" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yozuv endi savatda. Siznikini saqlasangiz, u qaytadi."
+            "value" : "Yozuv endi savatda. Saqlasangiz, u qaytadi."
+          }
+        }
+      }
+    },
+    "It’s mine" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это моё"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu meniki"
           }
         }
       }
@@ -1795,6 +2371,22 @@
         }
       }
     },
+    "Keep both" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить оба"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikkalasini qoldirish"
+          }
+        }
+      }
+    },
     "Keep current" : {
       "localizations" : {
         "ru" : {
@@ -1855,6 +2447,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ilovani yopmang."
+          }
+        }
+      }
+    },
+    "Keep this iPhone’s" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить версию iPhone"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’dagisini qoldirish"
           }
         }
       }
@@ -2003,6 +2611,22 @@
         }
       }
     },
+    "Look and settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид и настройки"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koʻrinish va sozlamalar"
+          }
+        }
+      }
+    },
     "Looking for your devices…" : {
       "localizations" : {
         "ru" : {
@@ -2031,6 +2655,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kichik harflar"
+          }
+        }
+      }
+    },
+    "Make programs load code: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заставляют программы загружать код: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dasturlarni kod yuklashga majbur qiladi: %@"
+          }
+        }
+      }
+    },
+    "Mark %@ as lost" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отметить %@ потерянным"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yoʻqolgan deb belgilash: %@"
           }
         }
       }
@@ -2175,6 +2831,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Biror narsa kerak boʻlsa, avval uni kompyuterda kiriting."
+          }
+        }
+      }
+    },
+    "Neither is lost" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ни одно не потеряно"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hech biri yoʻqolmagan"
           }
         }
       }
@@ -2553,6 +3225,22 @@
         }
       }
     },
+    "On a computer, take its keys off your servers." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На компьютере удалите его ключи с серверов."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterda uning kalitlarini serverlaringizdan olib tashlang."
+          }
+        }
+      }
+    },
     "On a Mac, allow it in System Settings → Privacy & Security → Local Network." : {
       "localizations" : {
         "ru" : {
@@ -2729,6 +3417,22 @@
         }
       }
     },
+    "Other data" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие данные"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqa maʼlumotlar"
+          }
+        }
+      }
+    },
     "Other items — %@" : {
       "localizations" : {
         "ru" : {
@@ -2757,6 +3461,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ulangan kompyuterlar · %lld"
+          }
+        }
+      }
+    },
+    "Part" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Часть"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qism"
           }
         }
       }
@@ -2853,6 +3573,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sayt koʻrsatgan otpauth:// havolasini yoki sozlash kalitini qoʻying."
+          }
+        }
+      }
+    },
+    "Phone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon"
           }
         }
       }
@@ -3145,6 +3881,54 @@
         }
       }
     },
+    "Review" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посмотреть"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koʻrib chiqish"
+          }
+        }
+      }
+    },
+    "Review changes from %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посмотреть изменения от %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ oʻzgarishlarini koʻrib chiqish"
+          }
+        }
+      }
+    },
+    "Runs a program or opens access" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запускает программу или открывает доступ"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dastur ishga tushiradi yoki kirish ochadi"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "ru" : {
@@ -3301,6 +4085,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ uchun server kalitlari farq qiladi. Ularni kompyuterda solishtiring."
+          }
+        }
+      }
+    },
+    "Server or key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер или ключ"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server yoki kalit"
           }
         }
       }
@@ -3497,6 +4297,22 @@
         }
       }
     },
+    "Sign it out of your accounts too." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершите его сеансы в своих аккаунтах."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hisoblaringizda ham uning seanslarini tugating."
+          }
+        }
+      }
+    },
     "Something went wrong. Try again." : {
       "localizations" : {
         "ru" : {
@@ -3641,6 +4457,22 @@
         }
       }
     },
+    "Syncing with both is paused until you answer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация с обоими приостановлена, пока вы не ответите."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Javob bermaguningizcha ikkalasi bilan sinxronlash toʻxtatib turiladi."
+          }
+        }
+      }
+    },
     "Syncing…" : {
       "localizations" : {
         "ru" : {
@@ -3653,6 +4485,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sinxronlanmoqda…"
+          }
+        }
+      }
+    },
+    "Tags" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теги"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teglar"
+          }
+        }
+      }
+    },
+    "Take %@’s" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Взять версию %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’dagisini olish"
           }
         }
       }
@@ -4041,6 +4905,22 @@
         }
       }
     },
+    "The version you don’t keep stays among the entry’s earlier versions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версия, которую вы не оставите, сохранится среди прежних версий записи."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siz qoldirmagan versiya yozuvning avvalgi versiyalari orasida qoladi."
+          }
+        }
+      }
+    },
     "The versions of SSH Key Manager don’t match. Update both devices." : {
       "localizations" : {
         "ru" : {
@@ -4085,6 +4965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu sozlamalar bilan parol yaratib boʻlmaydi."
+          }
+        }
+      }
+    },
+    "They make programs load code when set in a shell or a .env file." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В оболочке или файле .env они заставляют программы загружать код."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shell yoki .env faylida ular dasturlarni kod yuklashga majbur qiladi."
           }
         }
       }
@@ -4341,6 +5237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu kalit omborni ochmaydi. Agar u yangi boʻlsa, avvalgisini kiriting."
+          }
+        }
+      }
+    },
+    "This question is closed already" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот вопрос уже закрыт"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu savol allaqachon yopilgan"
           }
         }
       }
@@ -4761,6 +5673,38 @@
         }
       }
     },
+    "Value" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значение"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qiymat"
+          }
+        }
+      }
+    },
+    "Variable order and notes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порядок и заметки переменных"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oʻzgaruvchilar tartibi va izohlari"
+          }
+        }
+      }
+    },
     "Waiting for %@ to compare the code…" : {
       "localizations" : {
         "ru" : {
@@ -4805,6 +5749,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kelgan narsalarni saqlab boʻlmadi, bu yerda hech narsa oʻzgarmadi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "What you don’t add isn’t asked about again until it changes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О том, что вы не добавите, не спросят снова, пока оно не изменится."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qoʻshmaganlaringiz oʻzgarmaguncha qayta soʻralmaydi."
+          }
+        }
+      }
+    },
+    "What you leave unchosen waits for the next sync." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что вы не выберете, подождёт следующей синхронизации."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanlanmay qolgani keyingi sinxronlashni kutadi."
+          }
+        }
+      }
+    },
+    "When connecting, they run a program or open access. Your other devices may get them too." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При подключении они запускают программу или открывают доступ. Их могут получить и другие ваши устройства."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ular ulanishda dastur ishga tushiradi yoki kirish ochadi. Boshqa qurilmalaringiz ham ularni olishi mumkin."
           }
         }
       }
@@ -4869,6 +5861,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uni savatdan tiklash mumkin."
+          }
+        }
+      }
+    },
+    "You have both." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оба у вас."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikkalasi ham sizda."
           }
         }
       }

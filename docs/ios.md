@@ -7,8 +7,7 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: steps 1 and 2 and the first three parts of step 3 (pairing, replacing a vault, sync)
-are built.
+Status: steps 1 and 2 are built, and step 3 except auto-sync.
 The user answered the questions below on 2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
@@ -222,16 +221,16 @@ one (`deny.toml`). Swift packages come with step 6 and are checked by hand.
 
 Each is one pull request or a few. A step ticks itself here with its link.
 
-| Step                                                          | Needs                                  | Pull requests                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                                                              |
-| ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155))                                               |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 5: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); ✔ replacing a vault ([#157](https://github.com/nuriddin2468/ssh-key-manager/pull/157)); ✔ sync ([#158](https://github.com/nuriddin2468/ssh-key-manager/pull/158)); its reviews and the question about a lost device; auto-sync |
-| 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                                                                   |
-| 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                                                               |
-| 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                                                                             |
-| 7. A new computer from the phone, lost devices, starting over | 3                                      | 2                                                                                                                                                                                                                                                                                                               |
-| 8. Release                                                    | those of decision 1, decisions 3, 4, 7 | 2: licences, privacy and signing; the store                                                                                                                                                                                                                                                                     |
+| Step                                                          | Needs                                  | Pull requests                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                                                                      |
+| ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155))                                                       |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 5: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); ✔ replacing a vault ([#157](https://github.com/nuriddin2468/ssh-key-manager/pull/157)); ✔ sync ([#158](https://github.com/nuriddin2468/ssh-key-manager/pull/158)); its reviews and the question about a lost device (#NEXT); auto-sync |
+| 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                                                                           |
+| 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                                                                       |
+| 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                                                                                     |
+| 7. A new computer from the phone, lost devices, starting over | 3                                      | 2                                                                                                                                                                                                                                                                                                                       |
+| 8. Release                                                    | those of decision 1, decisions 3, 4, 7 | 2: licences, privacy and signing; the store                                                                                                                                                                                                                                                                             |
 
 ### 1. The core on iOS and the app's shell
 
@@ -368,15 +367,30 @@ The core does all of it (`PhoneDevice.sync`, `listen`), by the rules of
 - **Leaving the screen** lets a running sync go on. **Leaving the app** ends it, as the vault
   locks then; the screen says so when the user is back. A running sync keeps the vault from
   locking itself and the iPhone's screen from going dark.
-- **Nothing is decided for the user.** The app can't ask yet, so a conflict, a deletion the core
-  asks about, a host or a variable that runs something, and all else that needs an answer waits
-  (`SyncTalk`), as it is on both devices. The result says first how many changes wait, not that
-  all is synced. Where another device says that one is lost, the sync ends and says so. The next
-  pull request asks.
+- **The reviews** take the place of the list of devices while the core waits for an answer
+  (`SyncQuestion`): what both devices changed, what runs a program or opens access, and what the
+  other device deleted beyond the limit. A conflict's values are read only when the user asks to
+  see them, and not while the screen is recorded.
+- **Nothing is decided for the user.** What is left unchosen waits, as it is on both devices, and
+  the result says first how many changes wait. Something risky is turned down, and not asked about
+  again until it changes, only by a "Don't add" of its own: untouched it waits, as on the desktop,
+  and "Not now" to the core's last question about it also only puts it off. Leaving the app, a
+  lock and "Cancel" end the sync, whatever was chosen until then. Closing the screen, or three
+  minutes without an answer, puts the rest off and lets the sync finish. A sync that another device
+  started asks nothing here: its own user decides.
+- **A device that another one says is lost** (`lossQuestions`): the sync ends, a card on the screen
+  asks, and this iPhone syncs with neither until the user answers: the one is lost, the other is,
+  or neither. Marking one lost needs Face ID or the master password. If it is the device that
+  asked, the app lists what is left to do.
 - **An entry's form that was open during a sync** doesn't write over it. The core refuses to save
   over an entry that isn't as the form showed it (`update_seen_login`). The form then takes over
   what only the sync changed, and where both changed the same field, or the entry went to the
-  recycle bin, asks: save mine, take the other, or go on editing.
+  recycle bin, asks: save mine, take the other, or go on editing. For the password and the 2FA
+  secret the core gives a mark that changes with them (`password_mark`, `otp_mark`), never the
+  value.
+- **What is read letter by letter** (a password, a user name, a host's directive) breaks without a
+  hyphen (`asWritten()`): in Russian iOS puts one into Latin words too, and it would look like a
+  part of the password.
 - **Another recovery key**: a sync may bring one, which opens this iPhone's vault once the master
   password was typed here. Until then the old one works, and the app says that a newer one waits.
   One made here that isn't saved yet goes to no other device: the sync goes on without it, and
@@ -396,14 +410,14 @@ outlasts the one about the local network, and Bonjour over the iPhone's own hots
 - **A recovery key that isn't saved** goes to no other device: it would replace one the user
   has written down. The core sees to it since step 3, in a sync and in giving the vault to a
   computer (`RecoveryKeyUnsaved`). Step 7 has to say so on its screen.
-- Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
-  the user answers. So that question comes with the reviews, in step 3, not with step 7. An
-  iPhone itself can be marked lost on a computer from the first version on.
+- **After a loss** the core keeps what is left to do about the lost device (its keys on servers,
+  the passwords, a new recovery key). Until step 7 the app only names it once. Marking a device
+  lost on the iPhone itself comes in step 7 too; a computer can mark the iPhone from the first
+  version on.
 - **A computer removed from the user's devices can't add itself or the iPhone back**: the core
   takes that only from a device that is still one of them. Where the iPhone is the last one, that
   computer has to start over and get the iPhone's vault, which comes in step 7.
-- **Until the iPhone can ask**, `SyncTalk` has to go on answering nothing for the user. Auto-sync
-  comes only after the reviews.
+- **Auto-sync** may ask nothing by itself: what needs an answer waits for a sync the user starts.
 - The vault in the app group (step 4) keeps the protection class and the exclusion from
   backups. The Keychain item and `unlock.json` move with it.
 - A real iPhone is needed for Face ID, file protection, the local-network permission, the

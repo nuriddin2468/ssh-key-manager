@@ -82,6 +82,36 @@ struct FilterChip: View {
     }
 }
 
+/// One of a few to choose from. None is chosen until the user does.
+struct ChoiceRow: View {
+    let title: LocalizedStringResource
+    var note: String?
+    let chosen: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(chosen ? .accent1 : .faint)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plain: title).foregroundStyle(.fg)
+                    if let note { Text(verbatim: note).font(.subheadline).foregroundStyle(.muted) }
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Metric.touch, alignment: .leading)
+            .contentShape(.rect)
+        }
+        // In a list's row each button takes its own taps with this style.
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
 /// A field to read, in a list: its label, its value, a line under it, and
 /// its buttons. With the largest text the buttons go under the value.
 struct FieldRow<Value: View, Buttons: View>: View {
@@ -133,6 +163,7 @@ struct SecretText: View {
         if let text, !captured {
             Text(verbatim: text)
                 .font(font)
+                .asWritten()
                 .accessibilityLabel(Text(verbatim: spoken ?? text))
         } else {
             VStack(alignment: .leading, spacing: 2) {
@@ -167,4 +198,10 @@ struct Countdown: View {
             .accessibilityLabel("New code in \(left) seconds")
         }
     }
+}
+
+extension View {
+    /// Text that is read letter by letter: a line that breaks in a word gets no
+    /// hyphen, which would look like a part of it.
+    func asWritten() -> some View { typesettingLanguage(Locale.Language(identifier: "zxx")) }
 }

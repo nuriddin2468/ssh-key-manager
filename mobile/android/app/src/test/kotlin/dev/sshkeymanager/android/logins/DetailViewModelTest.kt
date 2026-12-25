@@ -144,7 +144,7 @@ class DetailViewModelTest {
             model.refresh()
             assertTrue(model.uiState.value.otpUnreadable)
 
-            fixture.session.change { updateLogin("1", LoginInput(title = "GitHub", username = "octo", otp = "JBSWY3DPEHPK3PXP")) }
+            fixture.session.change { updateLogin(login("1"), LoginInput(title = "GitHub", username = "octo", otp = "JBSWY3DPEHPK3PXP")) }
             assertFalse(model.uiState.value.otpUnreadable)
             model.refresh()
             assertEquals("000001", model.uiState.value.otp?.code)

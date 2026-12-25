@@ -62,7 +62,12 @@ interface VaultBridge {
 
     fun addLogin(input: LoginInput): String
 
-    fun updateLogin(id: String, input: LoginInput)
+    /**
+     * Changes the entry the user saw as `seen`; a `CONFLICT`, and nothing
+     * changes, if it isn't so any more: a sync may have changed it.
+     * `restore` moves it out of the recycle bin too.
+     */
+    fun updateLogin(seen: LoginDetail, input: LoginInput, restore: Boolean = false)
 
     fun trashLogin(id: String)
 
@@ -117,7 +122,8 @@ class RustVaultBridge(private val vault: PhoneVault) : VaultBridge {
 
     override fun addLogin(input: LoginInput) = vault.addLogin(input)
 
-    override fun updateLogin(id: String, input: LoginInput) = vault.updateLogin(id, input)
+    override fun updateLogin(seen: LoginDetail, input: LoginInput, restore: Boolean) =
+        vault.updateSeenLogin(seen.login.id, seen, input, restore)
 
     override fun trashLogin(id: String) = vault.trashLogin(id)
 

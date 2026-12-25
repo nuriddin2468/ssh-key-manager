@@ -368,6 +368,12 @@
     <string name="edit_otp_removing">Saqlaganingizda 2FA maxfiy kaliti olib tashlanadi.</string>
     <string name="edit_title_required">Nomini kiriting.</string>
     <string name="edit_otp_invalid">Bu 2FA maxfiy kalitiga oʻxshamaydi. otpauth:// havolasini yoki sozlash kalitini qoʻying.</string>
+    <string name="edit_clash_title">Yozuv boshqa qurilmada oʻzgardi</string>
+    <string name="edit_clash_both">Ikkalasida oʻzgargan: %1$s. Siznikini saqlasangiz, boshqasi yozuvning avvalgi versiyalari orasida qoladi.</string>
+    <string name="edit_clash_bin">Yozuv endi savatda. Saqlasangiz, u qaytadi.</string>
+    <string name="edit_clash_mine">Menikini saqlash</string>
+    <string name="edit_clash_theirs">Boshqasini olish</string>
+    <string name="edit_clash_keep">Tahrirlashni davom ettirish</string>
 
     <!-- Password generator -->
     <string name="generator_title">Parol generatori</string>

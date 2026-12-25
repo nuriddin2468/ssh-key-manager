@@ -388,6 +388,12 @@
     <string name="edit_otp_removing">Секрет 2FA удалится при сохранении.</string>
     <string name="edit_title_required">Введите название.</string>
     <string name="edit_otp_invalid">Это не похоже на секрет 2FA. Вставьте ссылку otpauth:// или ключ настройки.</string>
+    <string name="edit_clash_title">Запись изменилась на другом устройстве</string>
+    <string name="edit_clash_both">Изменено на обоих: %1$s. Если сохранить вашу версию, другая останется среди прежних версий записи.</string>
+    <string name="edit_clash_bin">Запись уже в корзине. При сохранении она вернётся.</string>
+    <string name="edit_clash_mine">Сохранить мою</string>
+    <string name="edit_clash_theirs">Взять другую</string>
+    <string name="edit_clash_keep">Продолжить редактирование</string>
 
     <!-- Password generator -->
     <string name="generator_title">Генератор паролей</string>

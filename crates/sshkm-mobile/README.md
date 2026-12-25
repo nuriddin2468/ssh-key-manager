@@ -23,15 +23,17 @@ computers use (see the core's README). The API grows with the steps of
 ### The vault on the phone (`PhoneVault`, step C)
 
 One object for the vault in a folder of the app's private storage
-(`vault.kdbx`, `vault.keys`, `backups/`). The phone never makes a vault: it
-gets the one its computers share (step E) and sets its own master password,
-as a new computer does (`Vault::join`). Until it is unlocked nothing but
-`info()` reads the files.
+(`vault.kdbx`, `vault.keys`, `backups/`). A phone gets the vault its computers
+share (step E) and sets its own master password, as a new computer does
+(`Vault::join`). Only the iPhone's app may make one instead (`create`). Until it
+is unlocked nothing but `info()` reads the files.
 
 | Kotlin | What it does |
 |---|---|
 | `PhoneVault(folder)` | The vault in `folder`; reads nothing yet. |
 | `info()` | `VaultInfo(status, vaultId, hasMasterPassword, deviceSlots)`: `MISSING`, `RECEIVED` (waiting for the master password), `LOCKED`, `UNLOCKED`. Without `hasMasterPassword` only the recovery key opens a vault. |
+| `create(master)` | iPhone only: makes an empty vault, open, and returns its recovery key. `ALREADY_EXISTS` where there is a vault or one waits: two are never merged. |
+| `isRecoveryKeyUnsaved()`, `unsavedRecoveryKey()`, `recoveryKeySaved()` | Whether the key `create` made isn't saved yet, the key to show again, and the user's word that they saved it. |
 | `setMasterPassword(master)` | Writes the received vault with this phone's master password and opens it. |
 | `unlock(master)` | Opens it; wrong passwords in a row wait (`TOO_MANY_ATTEMPTS`), as on computers. |
 | `recover(recoveryKey, newMaster)` | Opens it with the recovery key, and `newMaster` is this phone's master password from then on; the same wait after wrong keys. |

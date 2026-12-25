@@ -17,76 +17,97 @@ struct RootView: View {
         case .locked:
             UnlockScreen(session: session)
         case .unlocked(let contents):
-            LoginsScreen(session: session, contents: contents, place: place)
+            if let key = session.recoveryKey {
+                RecoveryKeyScreen(session: session, key: key)
+            } else {
+                LoginsScreen(session: session, contents: contents, place: place)
+            }
         case .failed(let problem):
             FailedScreen(session: session, problem: problem)
         }
     }
 }
 
-/// No vault yet. Adding the iPhone to the user's devices comes with pairing
-/// (docs/ios.md); a debug build has a made-up vault meanwhile.
+/// No vault yet: it is made here. Getting one from a computer comes with
+/// pairing (docs/ios.md); a debug build has a made-up one meanwhile.
 struct MissingScreen: View {
     let session: VaultSession
+    @State private var creating = false
 
     var body: some View {
-        FormScreen(title: "No vault on this iPhone", text: "It will come from one of your computers.") {
-            #if DEBUG
-                if let problem = session.problem { ErrorText(problem: problem) }
-                BusyButton(title: "Load a test vault", busy: session.busy) {
-                    Task { await session.receiveTestVault() }
-                }
-            #endif
+        NavigationStack {
+            FormScreen(
+                title: "No vault on this iPhone",
+                text: "Create one here only if your computer has none: two vaults can’t be merged."
+            ) {
+                BusyButton(title: "Create vault", busy: false) { creating = true }
+                #if DEBUG
+                    if let problem = session.problem { ErrorText(problem: problem) }
+                    SecondaryButton(title: "Load a test vault", icon: "testtube.2") {
+                        Task { await session.receiveTestVault() }
+                    }
+                #endif
+            }
+            .navigationDestination(isPresented: $creating) { SetupScreen(session: session, creates: true) }
         }
     }
 }
 
-/// This iPhone's master password, for the vault that came.
+/// This iPhone's master password, for the vault that came or for a new one.
 struct SetupScreen: View {
-    private enum Field { case master, again }
-
     let session: VaultSession
-    @FocusState private var focus: Field?
-    @State private var master = ""
-    @State private var again = ""
+    var creates = false
+    @FocusState private var focus: MasterField?
+    @State private var typed = NewMaster()
 
     var body: some View {
         FormScreen(
             title: "Set a master password for this iPhone",
-            text: "It opens the vault on this iPhone and can differ from your computers’."
+            text: creates
+                ? "If you lose both it and the recovery key you get next, nobody can open the vault."
+                : "It opens the vault on this iPhone and can differ from your computers’."
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                SecretField(label: "Master password", text: $master, field: .master, focus: $focus, submitLabel: .next)
-                    .onSubmit { focus = .again }
-                if !master.isEmpty { StrengthMeter(score: Strength.of(master)) }
-            }
-            SecretField(label: "Repeat master password", text: $again, field: .again, focus: $focus)
-                .onSubmit(submit)
+            NewMasterFields(typed: $typed, focus: $focus, submit: submit)
             if let problem = session.problem { ErrorText(problem: problem) }
-            BusyButton(title: "Set password and open", busy: session.busy, action: submit)
+            BusyButton(title: creates ? "Create vault" : "Set password and open", busy: session.busy, action: submit)
         }
-        .onChange(of: master) { session.clearProblem() }
-        .onChange(of: again) { session.clearProblem() }
-        .onChange(of: session.idles) {
-            master = ""
-            again = ""
-        }
+        .onChange(of: typed) { session.clearProblem() }
+        .onChange(of: session.idles) { typed = NewMaster() }
+        .onDisappear { session.clearProblem() }
     }
 
     private func submit() {
         Task {
-            if await session.setMasterPassword(master, again: again) {
-                master = ""
-                again = ""
-            }
+            let done =
+                creates
+                ? await session.create(typed.first, again: typed.again)
+                : await session.setMasterPassword(typed.first, again: typed.again)
+            if done { typed = NewMaster() }
         }
     }
 }
 
+/// The locked vault: opened with the master password, Face ID, or the
+/// recovery key.
 struct UnlockScreen: View {
+    let session: VaultSession
+    @State private var recovering = false
+
+    var body: some View {
+        if recovering || session.recoveryOnly {
+            RecoverScreen(session: session) { recovering = false }
+        } else {
+            MasterScreen(session: session) { recovering = true }
+        }
+    }
+}
+
+private struct MasterScreen: View {
     private enum Field { case master }
 
     let session: VaultSession
+    /// Asks for the recovery key instead.
+    let recover: () -> Void
     @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Field?
     @State private var master = ""
@@ -105,6 +126,11 @@ struct UnlockScreen: View {
                 }
                 .disabled(session.busy)
             }
+            TextButton(title: "Forgot it? Use the recovery key") {
+                session.clearProblem()
+                recover()
+            }
+            .disabled(session.busy)
         }
         .onChange(of: master) { if !master.isEmpty { session.clearProblem() } }
         .onChange(of: session.idles) { master = "" }

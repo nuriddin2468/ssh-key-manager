@@ -107,6 +107,108 @@ fn a_phone_with_a_vault_never_takes_another() {
 }
 
 #[test]
+fn a_vault_made_here_opens_with_its_master_password_and_its_recovery_key() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let made = phone.create(PHONE_MASTER.into()).unwrap();
+    assert_eq!(status(&phone), VaultStatus::Unlocked);
+    assert_eq!(phone.logins().unwrap(), []);
+    assert_eq!(made, recovery_key(&phone));
+    phone.add_login(input("The first")).unwrap();
+
+    phone.lock();
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    assert_eq!(phone.logins().unwrap().len(), 1);
+    phone.lock();
+    phone.recover(made, "another password".into()).unwrap();
+    phone.lock();
+    assert_eq!(
+        code(phone.unlock(PHONE_MASTER.into())),
+        ErrorCode::WrongPassphrase
+    );
+    phone.unlock("another password".into()).unwrap();
+    assert_eq!(phone.logins().unwrap().len(), 1);
+}
+
+#[test]
+fn a_vault_is_made_only_where_there_is_none() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    assert_eq!(code(phone.create(String::new())), ErrorCode::InvalidInput);
+    assert_eq!(status(&phone), VaultStatus::Missing);
+
+    // One from a computer waits for its master password.
+    let (database, secret) = from_a_computer();
+    phone.receive(database, secret).unwrap();
+    assert_eq!(
+        code(phone.create(PHONE_MASTER.into())),
+        ErrorCode::AlreadyExists
+    );
+    assert_eq!(status(&phone), VaultStatus::Received);
+    phone.discard_received();
+
+    let made = phone.create(PHONE_MASTER.into()).unwrap();
+    phone.lock();
+    assert_eq!(
+        code(phone.create("another password".into())),
+        ErrorCode::AlreadyExists
+    );
+    let (database, secret) = from_a_computer();
+    assert_eq!(
+        code(phone.receive(database, secret)),
+        ErrorCode::AlreadyExists
+    );
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    assert_eq!(made, recovery_key(&phone));
+}
+
+#[test]
+fn a_recovery_key_made_here_is_shown_again_until_it_is_saved() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let made = phone.create(PHONE_MASTER.into()).unwrap();
+    assert!(phone.is_recovery_key_unsaved().unwrap());
+    phone.lock();
+    assert_eq!(code(phone.unsaved_recovery_key()), ErrorCode::VaultLocked);
+    // The note has nothing of the key.
+    let note = std::fs::read_to_string(dir.path().join("vault/recovery-key-unsaved")).unwrap();
+    assert!(made.split('-').all(|group| !note.contains(group)));
+
+    // Also in an app started anew.
+    let phone = self::phone(dir.path());
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    assert_eq!(phone.unsaved_recovery_key().unwrap(), Some(made));
+    phone.recovery_key_saved().unwrap();
+    assert!(!phone.is_recovery_key_unsaved().unwrap());
+    assert_eq!(phone.unsaved_recovery_key().unwrap(), None);
+    phone.recovery_key_saved().unwrap();
+}
+
+#[test]
+fn who_types_the_recovery_key_has_it() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    let made = phone.create(PHONE_MASTER.into()).unwrap();
+    phone.lock();
+    assert!(phone.recover("not a key".into(), "new".into()).is_err());
+    phone.unlock(PHONE_MASTER.into()).unwrap();
+    assert!(phone.is_recovery_key_unsaved().unwrap());
+    phone.lock();
+    phone
+        .recover(made.to_lowercase(), "another password".into())
+        .unwrap();
+    assert!(!phone.is_recovery_key_unsaved().unwrap());
+}
+
+/// The computer that made it showed it.
+#[test]
+fn a_vault_from_a_computer_has_no_unsaved_recovery_key() {
+    let (_dir, phone) = unlocked_phone();
+    assert!(!phone.is_recovery_key_unsaved().unwrap());
+    assert_eq!(phone.unsaved_recovery_key().unwrap(), None);
+}
+
+#[test]
 fn an_empty_master_password_is_refused_and_the_vault_still_waits() {
     let dir = TempDir::new().unwrap();
     let phone = phone(dir.path());

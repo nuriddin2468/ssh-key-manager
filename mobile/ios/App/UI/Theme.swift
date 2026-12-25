@@ -24,6 +24,8 @@ extension ShapeStyle where Self == Color {
     /// `secondaryContainer`.
     static var badge: Color { .init(light: 0xEDE9FE, dark: 0x2E1F5E) }
     static var badgeInk: Color { .init(light: 0x4C1D95, dark: 0xDDD6FE) }
+    /// What to be careful about, `--color-warning`.
+    static var warning: Color { .init(light: 0x93500A, dark: 0xFFC266) }
     /// What went wrong, `--color-critical`.
     static var critical: Color { .init(light: 0xB42318, dark: 0xFF9B9B) }
 }

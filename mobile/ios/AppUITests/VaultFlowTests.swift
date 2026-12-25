@@ -30,6 +30,55 @@ final class VaultFlowTests: XCTestCase {
         XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 20))
     }
 
+    /// A vault made here: its recovery key is put off, shown again, saved, and
+    /// opens the vault with a new master password.
+    @MainActor
+    func testAVaultOfItsOwnOpensWithItsRecoveryKey() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString, "-lock-after", "900"]
+        app.launch()
+
+        let create = app.buttons["Create vault"]
+        XCTAssertTrue(create.waitForExistence(timeout: 10))
+        create.tap()
+        type(master, into: app.secureTextFields["Master password"])
+        type(master + "\n", into: app.secureTextFields["Repeat master password"])
+        XCTAssertTrue(app.staticTexts["Save your recovery key"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+
+        app.buttons["Later"].tap()
+        XCTAssertTrue(app.staticTexts["No passwords yet"].waitForExistence(timeout: 5))
+        app.buttons["Show key"].tap()
+        // Read out one character after another.
+        let shown = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(\\w( \\w){3}(, )?){13}")).firstMatch
+        XCTAssertTrue(shown.waitForExistence(timeout: 5))
+        let key = shown.label.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "-")
+        // The switch itself, at the end of its row.
+        app.switches["I’ve saved my recovery key"].firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["No passwords yet"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Show key"].exists)
+
+        app.buttons["Lock"].tap()
+        let forgot = app.buttons["Forgot it? Use the recovery key"]
+        XCTAssertTrue(forgot.waitForExistence(timeout: 5))
+        forgot.tap()
+        // It grows with its text: iOS may call it a text view.
+        let kinds = [XCUIElement.ElementType.textView, .textField].map(\.rawValue)
+        let field = NSPredicate(format: "label == %@ AND elementType IN %@", "Recovery key", kinds)
+        type(key + "\n", into: app.descendants(matching: .any).matching(field).firstMatch)
+        type("another " + master, into: app.secureTextFields["New master password"])
+        type("another " + master + "\n", into: app.secureTextFields["Repeat new master password"])
+        XCTAssertTrue(app.staticTexts["No passwords yet"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Show key"].exists)
+
+        app.buttons["Lock"].tap()
+        unlock(app, with: "another " + master)
+        XCTAssertTrue(app.staticTexts["No passwords yet"].waitForExistence(timeout: 20))
+    }
+
     /// An entry of its own: added with a generated password, kept through a
     /// lock before it was saved, and moved to the recycle bin and back.
     @MainActor

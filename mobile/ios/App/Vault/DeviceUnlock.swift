@@ -29,7 +29,8 @@ final class DeviceUnlock {
     private let file: UnlockFile?
     private let now: () -> Moment
     private var record = UnlockRecord()
-    /// Until then the file is not written: it may hold more.
+    /// Until then Face ID may be on without anyone knowing: the file is not
+    /// written, and neither the key nor a slot goes.
     private var loaded = false
     private var vault: String?
 
@@ -111,6 +112,8 @@ final class DeviceUnlock {
     /// Turns it on for the open vault, after the face or finger.
     func turnOn(_ bridge: any VaultBridge) async throws {
         guard let vault, let biometry else { return }
+        // The new key would take the place of one that may be there.
+        guard loaded else { throw CocoaError(.fileReadUnknown) }
         let reason = String(localized: "Turn on unlocking with \(biometry.kind.name)")
         try await keys.confirm(DevicePrompt(reason: reason))
         var new = try await bridge.enableDeviceUnlock()
@@ -147,6 +150,7 @@ final class DeviceUnlock {
     /// The master password opened the vault: its week starts anew, and slots
     /// that nothing opens any more go.
     func masterTyped(_ bridge: any VaultBridge) async {
+        guard loaded else { return }
         change {
             $0.master = now()
             $0.off = nil

@@ -133,15 +133,18 @@ struct SecondaryButton: View {
     }
 }
 
-/// Why something works differently now: no error, so no colour of one.
+/// Why something works differently now, or what could be lost: no error, so
+/// no colour of one.
 struct Note: View {
     let text: LocalizedStringResource
+    var warns = false
 
     var body: some View {
         Label {
             Text(text).foregroundStyle(.fg)
         } icon: {
-            Image(systemName: "info.circle").foregroundStyle(.accent1)
+            Image(systemName: warns ? "exclamationmark.triangle" : "info.circle")
+                .foregroundStyle(warns ? .warning : .accent1)
         }
         .font(.subheadline)
         .padding(16)
@@ -168,6 +171,40 @@ struct TextButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Something to do about the vault, over the list.
+struct OfferCard<Buttons: View>: View {
+    let icon: String
+    let title: LocalizedStringResource
+    let text: LocalizedStringResource
+    var problem: Problem?
+    @ViewBuilder let buttons: Buttons
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // The largest text needs the room.
+                if !size.isAccessibilitySize {
+                    Image(systemName: icon).foregroundStyle(.accent1).accessibilityHidden(true)
+                }
+                Text(title).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+            }
+            .font(.headline)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(.muted)
+            if let problem { ErrorText(problem: problem).padding(.top, 4) }
+            // Under each other where they have no room side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 24) { buttons }
+                VStack(alignment: .leading, spacing: 0) { buttons }
+            }
+        }
+        .padding(.top, 6)
+        .listRowBackground(Color.card)
     }
 }
 

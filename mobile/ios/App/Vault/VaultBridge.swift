@@ -4,6 +4,12 @@ import SshkmCore
 /// What the app asks of the core's vault; the tests have one of their own.
 protocol VaultBridge: Sendable {
     func info() async throws -> VaultInfo
+    /// Makes a vault and gives its recovery key.
+    func create(_ master: String) async throws -> String
+    func isRecoveryKeyUnsaved() async throws -> Bool
+    func unsavedRecoveryKey() async throws -> String?
+    func recoveryKeySaved() async throws
+    func recover(_ recoveryKey: String, _ master: String) async throws
     func setMasterPassword(_ master: String) async throws
     func unlock(_ master: String) async throws
     func unlockWithDevice(_ slot: String, _ key: Data) async throws
@@ -40,6 +46,13 @@ actor CoreVault: VaultBridge {
     }
 
     func info() throws -> VaultInfo { try vault.info() }
+    func create(_ master: String) throws -> String { try vault.create(master: master) }
+    func isRecoveryKeyUnsaved() throws -> Bool { try vault.isRecoveryKeyUnsaved() }
+    func unsavedRecoveryKey() throws -> String? { try vault.unsavedRecoveryKey() }
+    func recoveryKeySaved() throws { try vault.recoveryKeySaved() }
+    func recover(_ recoveryKey: String, _ master: String) throws {
+        try vault.recover(recoveryKey: recoveryKey, newMaster: master)
+    }
     func setMasterPassword(_ master: String) throws { try vault.setMasterPassword(master: master) }
     func unlock(_ master: String) throws { try vault.unlock(master: master) }
     func unlockWithDevice(_ slot: String, _ key: Data) throws { try vault.unlockWithDevice(slotId: slot, key: key) }
@@ -69,6 +82,11 @@ struct NoStorage: VaultBridge {
     private var failure: CoreError { .Failed(code: .io, detail: "the app's folder can't be made") }
 
     func info() async throws -> VaultInfo { throw failure }
+    func create(_: String) async throws -> String { throw failure }
+    func isRecoveryKeyUnsaved() async throws -> Bool { throw failure }
+    func unsavedRecoveryKey() async throws -> String? { throw failure }
+    func recoveryKeySaved() async throws { throw failure }
+    func recover(_: String, _: String) async throws { throw failure }
     func setMasterPassword(_: String) async throws { throw failure }
     func unlock(_: String) async throws { throw failure }
     func unlockWithDevice(_: String, _: Data) async throws { throw failure }

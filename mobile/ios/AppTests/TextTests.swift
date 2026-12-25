@@ -49,7 +49,7 @@ struct TextTests {
         let strings = try #require(Bundle(path: path)?.url(forResource: "Localizable", withExtension: "strings"))
         let translated = try #require(NSDictionary(contentsOf: strings) as? [String: String])
         for problem in [
-            Problem.emptyMaster, .mismatch, .wrongMaster, .tooManyAttempts, .conflict, .keysMismatch, .storage, .emptyTitle, .badOtp,
+            Problem.emptyMaster, .mismatch, .wrongMaster, .emptyRecoveryKey, .wrongRecoveryKey, .tooManyAttempts, .conflict, .keysMismatch, .storage, .emptyTitle, .badOtp,
             .gone, .noSuchPassword, .faceFailed(""), .faceLockedOut(""), .other,
         ] {
             #expect(translated[problem.message.key] != nil, "\(problem.message.key)")

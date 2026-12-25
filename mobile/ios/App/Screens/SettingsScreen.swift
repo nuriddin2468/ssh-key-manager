@@ -74,38 +74,18 @@ struct DeviceUnlockOffer: View {
     let session: VaultSession
     let notices: Notices
     let kind: Biometry.Kind
-    @Environment(\.dynamicTypeSize) private var size
     @State private var busy = false
     @State private var problem: Problem?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                // The largest text needs the room.
-                if !size.isAccessibilitySize {
-                    Image(systemName: kind.icon).foregroundStyle(.accent1).accessibilityHidden(true)
-                }
-                Text("Unlock with \(kind.name)?").foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
-            }
-            .font(.headline)
-            Text("Open the vault without typing the master password.")
-                .font(.subheadline)
-                .foregroundStyle(.muted)
-            if let problem { ErrorText(problem: problem).padding(.top, 4) }
-            // Under each other where they have no room side by side.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 24) { buttons }
-                VStack(alignment: .leading, spacing: 0) { buttons }
-            }
-            .disabled(busy)
+        OfferCard(
+            icon: kind.icon, title: "Unlock with \(kind.name)?",
+            text: "Open the vault without typing the master password.", problem: problem
+        ) {
+            TextButton(title: "Turn on", action: turnOn).fontWeight(.semibold)
+            TextButton(title: "Not now") { session.device.decline() }
         }
-        .padding(.top, 6)
-        .listRowBackground(Color.card)
-    }
-
-    @ViewBuilder private var buttons: some View {
-        TextButton(title: "Turn on", action: turnOn).fontWeight(.semibold)
-        TextButton(title: "Not now") { session.device.decline() }
+        .disabled(busy)
     }
 
     private func turnOn() {

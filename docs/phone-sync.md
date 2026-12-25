@@ -227,7 +227,8 @@ Once the phone is added again with its new key, the record of the old one is ret
 and is added again from a computer: Devices → "Add this phone again", the same QR code
 flow, ending with this user's yes (`allow_added`). Its name: the phone's own device name
 (`Settings.Global.DEVICE_NAME`, e.g. "Galaxy A56"), else the model; the user can rename it on
-the Devices screen (kept for the next start; computers hear it in the next conversation).
+the Devices screen (kept for the next start, and in the phone's record, so computers hear it
+in the next sync).
 
 ### Compatibility of sync
 

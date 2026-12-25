@@ -301,12 +301,37 @@ fn a_sync_both_ways_brings_logins_hosts_and_devices() {
     let me = devices.iter().find(|d| d.this).unwrap();
     assert!(me.phone);
 
-    // A second sync changes nothing.
+    // A second sync changes nothing, but tells the computer the new name.
     let (again, _) = sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
     let again = report(&again);
     assert_eq!(
         (again.logins, again.hosts),
         (Counts::default(), Counts::default())
+    );
+    let devices = pair.computer.my_devices(Vec::new()).unwrap();
+    let phone = devices.iter().find(|d| d.key == pair.phone.key()).unwrap();
+    assert_eq!((phone.name.as_str(), phone.phone), ("Work phone", true));
+}
+
+#[test]
+fn a_new_name_adds_no_removed_phone_again() {
+    let pair = paired();
+    pair.computer.remove_device(&pair.phone.key()).unwrap();
+    // The phone hears of it from another computer, say.
+    let me = pair.phone.key();
+    pair.phone
+        .vault
+        .change(|vault| vault.remove_own_device(&me))
+        .unwrap();
+    pair.phone.set_name("Work phone");
+    assert_eq!(pair.phone.name(), "Work phone");
+    assert!(
+        !pair
+            .phone
+            .my_devices(Vec::new())
+            .unwrap()
+            .iter()
+            .any(|d| d.this)
     );
 }
 

@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-25",
+    "changes": [
+      {
+        "kind": "notice",
+        "en": "Android: the app now looks for a new version once a day even while it’s closed, and can show a notification. To turn this off, use Settings → Updates.",
+        "ru": "Android: приложение теперь раз в день проверяет, нет ли новой версии, даже когда оно закрыто, и может показать уведомление. Отключить это можно в «Настройки» → «Обновления».",
+        "uz": "Android: ilova endi yopiq boʻlsa ham kuniga bir marta yangi versiyani tekshiradi va bildirishnoma koʻrsatishi mumkin. Buni «Sozlamalar» → «Yangilanishlar»da oʻchirish mumkin."
+      },
+      {
+        "kind": "new",
+        "en": "Android: the app can update itself. Turn on Settings → Updates → Update automatically (Android 12 and newer), and new versions install over Wi‑Fi while you’re not using it.",
+        "ru": "Android: приложение может обновляться само. Включите «Настройки» → «Обновления» → «Обновлять автоматически» (Android 12 и новее), и новые версии будут устанавливаться по Wi‑Fi, когда вы им не пользуетесь.",
+        "uz": "Android: ilova oʻzi yangilana oladi. «Sozlamalar» → «Yangilanishlar» → «Avtomatik yangilash»ni yoqing (Android 12 va undan yangi), shunda yangi versiyalar Wi‑Fi orqali, ilovadan foydalanmayotganingizda oʻrnatiladi."
+      },
+      {
+        "kind": "new",
+        "en": "Android: a server got new keys? Forget the old ones on its page, and the phone takes the new ones from your computer. Before, the phone kept the old keys and couldn’t connect.",
+        "ru": "Android: у сервера сменились ключи? Забудьте старые на его странице, и телефон возьмёт новые с компьютера. Раньше телефон хранил старые ключи и не мог подключиться.",
+        "uz": "Android: server kalitlari almashdimi? Eskilarini server sahifasida unuting, telefon yangilarini kompyuterdan oladi. Ilgari telefon eski kalitlarni saqlab, ulana olmasdi."
+      },
+      {
+        "kind": "fixed",
+        "en": "macOS: computers and phones find each other again. macOS could keep the app off the local network, so only the QR code worked. If macOS asks about the local network, allow it.",
+        "ru": "macOS: компьютеры и телефоны снова находят друг друга. macOS могла не пускать приложение в локальную сеть, и работал только QR-код. Если macOS спросит про локальную сеть, разрешите.",
+        "uz": "macOS: kompyuter va telefonlar yana bir-birini topadi. macOS ilovani mahalliy tarmoqqa qoʻymasligi mumkin edi va faqat QR kod ishlardi. macOS mahalliy tarmoq haqida soʻrasa, ruxsat bering."
+      }
+    ]
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-24",
     "changes": [

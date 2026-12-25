@@ -4,6 +4,21 @@ What changed in each version of SSH Key Manager. The app shows these notes in yo
 
 <!-- Made from changelog/releases.json by scripts/changelog.mjs: edit that file, then run `node scripts/changelog.mjs write`. -->
 
+## 0.15.0 (2026-12-25)
+
+### Before you update
+
+- Android: the app now looks for a new version once a day even while it’s closed, and can show a notification. To turn this off, use Settings → Updates.
+
+### New
+
+- Android: the app can update itself. Turn on Settings → Updates → Update automatically (Android 12 and newer), and new versions install over Wi‑Fi while you’re not using it.
+- Android: a server got new keys? Forget the old ones on its page, and the phone takes the new ones from your computer. Before, the phone kept the old keys and couldn’t connect.
+
+### Fixed
+
+- macOS: computers and phones find each other again. macOS could keep the app off the local network, so only the QR code worked. If macOS asks about the local network, allow it.
+
 ## 0.14.0 (2026-12-24)
 
 ### Before you update

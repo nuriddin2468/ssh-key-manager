@@ -6422,7 +6422,7 @@ dependencies = [
 
 [[package]]
 name = "sshkm-app"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "arboard",
  "auto-launch",
@@ -6470,14 +6470,14 @@ dependencies = [
 
 [[package]]
 name = "sshkm-bindgen"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "uniffi",
 ]
 
 [[package]]
 name = "sshkm-core"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -6535,7 +6535,7 @@ dependencies = [
 
 [[package]]
 name = "sshkm-mobile"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "base64ct",
@@ -6555,7 +6555,7 @@ dependencies = [
 
 [[package]]
 name = "sshkm-os"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "apple-native-keyring-store",
  "block2",
@@ -6582,7 +6582,7 @@ dependencies = [
 
 [[package]]
 name = "sshkm-ssh"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "base64ct",
@@ -6598,7 +6598,7 @@ dependencies = [
 
 [[package]]
 name = "sshkm-unlock-helper"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",

@@ -1,6 +1,0 @@
-{
-  "kind": "fixed",
-  "en": "macOS: computers and phones find each other again. macOS could keep the app off the local network, so only the QR code worked. If macOS asks about the local network, allow it.",
-  "ru": "macOS: компьютеры и телефоны снова находят друг друга. macOS могла не пускать приложение в локальную сеть, и работал только QR-код. Если macOS спросит про локальную сеть, разрешите.",
-  "uz": "macOS: kompyuter va telefonlar yana bir-birini topadi. macOS ilovani mahalliy tarmoqqa qoʻymasligi mumkin edi va faqat QR kod ishlardi. macOS mahalliy tarmoq haqida soʻrasa, ruxsat bering."
-}

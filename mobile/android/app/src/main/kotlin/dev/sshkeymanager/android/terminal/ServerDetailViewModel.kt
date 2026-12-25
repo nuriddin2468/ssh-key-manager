@@ -32,10 +32,10 @@ class ServerDetailViewModel(
     /** The vault's login for a server, or `null` (none, or the vault is locked). */
     private val login: suspend (alias: String) -> ServerLogin?,
     private val users: UserNames,
-    /** The carried hosts changed here: the user's other devices are due a sync. */
-    private val onChange: () -> Unit = {},
     private val servers: (config: String) -> List<SshServer> = ::sshServers,
     private val keys: (knownHosts: String, host: String, port: UShort) -> List<SshServerKey> = ::sshServerKeys,
+    /** The carried hosts changed here: the user's other devices are due a sync. */
+    private val onChange: () -> Unit = {},
 ) : ViewModel() {
     data class State(
         val loading: Boolean = true,

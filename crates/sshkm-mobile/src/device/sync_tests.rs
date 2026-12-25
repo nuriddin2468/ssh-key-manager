@@ -617,8 +617,8 @@ fn a_server_s_new_key_comes_once_the_phone_forgot_the_old_one() {
             .unwrap()
     );
     let (on_phone, on_computer) = sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
-    assert!(report(&on_phone).keys_differ.is_empty());
-    assert!(report(&on_computer).keys_differ.is_empty());
+    assert_eq!(report(&on_phone).keys_differ, Vec::<String>::new());
+    assert_eq!(report(&on_computer).keys_differ, Vec::<String>::new());
     assert_eq!(report(&on_phone).keys_added, 1);
     assert_eq!(pair.phone.hosts.read().unwrap().known_hosts, new);
     assert_eq!(pair.computer.hosts.read().unwrap().known_hosts, new);

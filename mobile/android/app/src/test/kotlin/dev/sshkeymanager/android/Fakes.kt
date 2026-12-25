@@ -162,7 +162,14 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
     override fun login(id: String): LoginDetail {
         open()
         val login = logins[id] ?: throw failed(ErrorCode.NOT_FOUND)
-        return LoginDetail(login = login, notes = notes[id].orEmpty(), passwordChanged = null, created = null)
+        return LoginDetail(
+            login = login,
+            notes = notes[id].orEmpty(),
+            passwordChanged = null,
+            created = null,
+            passwordMark = passwords[id]?.hashCode()?.toULong(),
+            otpMark = otps[id]?.hashCode()?.toULong(),
+        )
     }
 
     override fun projects(): List<ProjectLabel> {
@@ -193,9 +200,42 @@ class FakeVault(var status: VaultStatus = VaultStatus.LOCKED) : VaultBridge {
         return id
     }
 
-    override fun updateLogin(id: String, input: LoginInput) {
-        open()
-        apply(id, input, logins[id] ?: throw failed(ErrorCode.NOT_FOUND))
+    /** Set to make a change fail as when the vault's file changed on the disk. */
+    var fileChanged = false
+
+    override fun updateLogin(seen: LoginDetail, input: LoginInput, restore: Boolean) {
+        val id = seen.login.id
+        if (login(id) != seen || fileChanged) throw failed(ErrorCode.CONFLICT)
+        apply(id, input, logins[id])
+        if (restore) restoreLogin(id)
+    }
+
+    /** An entry as a sync leaves it: what another device changed; what isn't given stays. */
+    fun syncs(
+        id: String,
+        title: String? = null,
+        username: String? = null,
+        url: String? = null,
+        notes: String? = null,
+        password: String? = null,
+        /** Empty: removed there. */
+        otp: String? = null,
+        inTrash: Boolean? = null,
+    ) {
+        notes?.let { this.notes[id] = it }
+        password?.let { passwords[id] = it }
+        otp?.let { if (it.isEmpty()) otps.remove(id) else otps[id] = it }
+        val before = logins.getValue(id)
+        logins[id] =
+            before.copy(
+                title = title ?: before.title,
+                username = username ?: before.username,
+                url = url ?: before.url,
+                hasPassword = !passwords[id].isNullOrEmpty(),
+                hasOtp = id in otps,
+                inTrash = inTrash ?: before.inTrash,
+                modified = "revision ${++revision}",
+            )
     }
 
     private fun apply(id: String, input: LoginInput, current: Login?) {

@@ -2,6 +2,7 @@ package dev.sshkeymanager.android
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import dev.sshkeymanager.android.core.LoginInput
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +41,15 @@ class VaultFlowTest {
         compose.waitUntil(30_000) {
             compose.onAllNodesWithContentDescription(string(R.string.detail_edit)).fetchSemanticsNodes().isNotEmpty()
         }
+
+    /** Opens the entry's form, and waits for what the entry has: typed before, it would be replaced. */
+    private fun edit(title: String) {
+        compose.onNodeWithContentDescription(string(R.string.detail_edit)).performClick()
+        compose.waitUntil(30_000) { compose.onAllNodes(hasSetTextAction() and hasText(title)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** By the button's own action, not a touch: the keyboard that comes up moves the button from under it. */
+    private fun save() = compose.onNodeWithText(string(R.string.action_save)).performSemanticsAction(SemanticsActions.OnClick)
 
     private fun openWithTestVault() {
         // The first screen comes once the vault's files were looked at, off the main thread.
@@ -126,14 +138,14 @@ class VaultFlowTest {
         fields[0].performTextInput("Bank")
         fields[1].performTextInput("me@example.com")
         fields[2].performTextInput("s3cret!")
-        compose.onNodeWithText(string(R.string.action_save)).performScrollTo().performClick()
+        save()
         waitForDetail()
         compose.onNodeWithText("me@example.com").assertExists()
 
         // Edit: a new title, the password kept.
-        compose.onNodeWithContentDescription(string(R.string.detail_edit)).performClick()
+        edit("Bank")
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Bank (old)")
-        compose.onNodeWithText(string(R.string.action_save)).performScrollTo().performClick()
+        save()
         waitForDetail()
         val id = fresh.app.graph.vault.logins().single { it.title == "Bank (old)" }.id
         assertTrue(fresh.app.graph.vault.password(id) == "s3cret!")
@@ -146,6 +158,52 @@ class VaultFlowTest {
         compose.onNodeWithText(string(R.string.detail_restore)).performScrollTo().performClick()
         waitFor(string(R.string.detail_trash))
         assertFalse(fresh.app.graph.vault.login(id).login.inTrash)
+    }
+
+    /** Another device's change to an entry, as a sync writes it: past the app, with its form open. */
+    private fun syncs(id: String, change: (LoginInput) -> LoginInput) {
+        val vault = fresh.app.graph.phoneVault
+        val now = vault.login(id)
+        vault.updateLogin(id, change(LoginInput(now.login.title, now.login.username, now.login.url, now.notes)))
+    }
+
+    @Test
+    fun aFormLeftOpenNeverOverwritesWhatASyncBrought() {
+        openWithTestVault()
+        val vault = fresh.app.graph.phoneVault
+        val id = vault.logins().single { it.title == "GitHub" }.id
+        compose.onNodeWithText("GitHub").performClick()
+        waitForDetail()
+
+        // The notes here, the user name there: both are kept, and nothing is asked.
+        edit("GitHub")
+        val fields = compose.onAllNodes(hasSetTextAction())
+        fields[4].performScrollTo().performTextReplacement("typed here")
+        syncs(id) { it.copy(username = "computer@example.com") }
+        save()
+        waitForDetail()
+        compose.onNodeWithText("computer@example.com").assertExists()
+        assertEquals("typed here", vault.login(id).notes)
+
+        // The user name on both, and to the recycle bin there: the user is asked.
+        edit("GitHub")
+        fields[1].performTextReplacement("phone@example.com")
+        syncs(id) { it.copy(username = "other@example.com") }
+        vault.trashLogin(id)
+        save()
+        waitFor(string(R.string.edit_clash_title))
+        compose.onNodeWithText(string(R.string.edit_clash_both, string(R.string.field_username))).assertExists()
+        assertEquals("other@example.com", vault.login(id).login.username)
+
+        // Back in the form, it still says what saving does.
+        compose.onNodeWithText(string(R.string.edit_clash_keep)).performClick()
+        compose.onNodeWithText(string(R.string.edit_clash_title)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.edit_clash_bin)).assertExists()
+        save()
+        waitForDetail()
+        val login = vault.login(id).login
+        assertEquals("phone@example.com", login.username)
+        assertFalse(login.inTrash)
     }
 
     private companion object {

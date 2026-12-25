@@ -180,6 +180,11 @@ master password.
   server keys in the host store the terminal reads too (`noBackupFilesDir/hosts`,
   below), each only if it is as the sync read it; the sync state per device in
   `noBackupFilesDir/device/sync/`.
+- **An entry's form open during a sync** never writes over it (`EditViewModel`).
+  The core refuses to save over an entry that isn't as the form read it; the
+  form then takes over what only the sync changed and saves. Where both changed
+  the same field, or the entry went to the recycle bin, the user chooses: save
+  theirs, take the other version, or go on editing.
 
 - **Fingerprint unlock** is a device key slot of the vault, as Touch ID on a
   Mac. The slot's random key is wrapped by an AES-256-GCM key in Android

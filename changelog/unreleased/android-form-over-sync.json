@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "On Android, saving an entry no longer undoes what another device changed in it while its form was open. If the same field changed on both, the app asks which version to keep.",
+  "ru": "На Android сохранение записи больше не отменяет то, что другое устройство изменило в ней, пока форма была открыта. Если одно и то же поле изменилось на обоих, приложение спросит, какую версию оставить.",
+  "uz": "Android’da yozuvni saqlash endi uning shakli ochiq turganda boshqa qurilmada qilingan oʻzgarishlarni bekor qilmaydi. Agar bitta maydon ikkalasida ham oʻzgargan boʻlsa, ilova qaysi versiyani qoldirishni soʻraydi."
+}

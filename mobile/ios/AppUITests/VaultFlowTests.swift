@@ -39,7 +39,7 @@ final class VaultFlowTests: XCTestCase {
         app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString, "-lock-after", "900"]
         app.launch()
 
-        let create = app.buttons["Create vault"]
+        let create = app.buttons["Create a vault here"]
         XCTAssertTrue(create.waitForExistence(timeout: 10))
         create.tap()
         type(master, into: app.secureTextFields["Master password"])
@@ -140,6 +140,27 @@ final class VaultFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["The vault is locked"].waitForExistence(timeout: 60))
     }
 
+    /// The way to a computer's vault, up to a code that isn't one. The computer
+    /// itself has no part here.
+    @MainActor
+    func testOnlyAComputersCodeIsTaken() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-AppleLanguages", "(en)", "-test-folder", UUID().uuidString, "-test-code", "https://example.com",
+        ]
+        app.launch()
+
+        let get = app.buttons["Get it from my computer"]
+        XCTAssertTrue(get.waitForExistence(timeout: 10))
+        get.tap()
+        XCTAssertTrue(app.staticTexts["Add this iPhone to your devices"].waitForExistence(timeout: 5))
+        app.buttons["Scan the code"].tap()
+        let wrong = "That isn’t a code from “Add a phone”, or your computer is on another network."
+        XCTAssertTrue(app.staticTexts[wrong].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Create a vault here"].waitForExistence(timeout: 5))
+    }
+
     /// The app with a made-up vault of its own, open. A slow machine must not
     /// find it locked between two steps.
     @MainActor
@@ -150,6 +171,8 @@ final class VaultFlowTests: XCTestCase {
         app.launch()
 
         app.buttons["Load a test vault"].tap()
+        XCTAssertTrue(app.staticTexts["A test vault"].waitForExistence(timeout: 10))
+        app.buttons["Set a master password"].tap()
         type(master, into: app.secureTextFields["Master password"])
         type(master, into: app.secureTextFields["Repeat master password"])
         app.buttons["Set password and open"].tap()

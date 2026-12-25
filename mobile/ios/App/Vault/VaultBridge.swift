@@ -10,6 +10,9 @@ protocol VaultBridge: Sendable {
     func unsavedRecoveryKey() async throws -> String?
     func recoveryKeySaved() async throws
     func recover(_ recoveryKey: String, _ master: String) async throws
+    /// What the vault that came holds, while it waits for a master password.
+    func received() async throws -> ReceivedVault?
+    func discardReceived() async
     func setMasterPassword(_ master: String) async throws
     func unlock(_ master: String) async throws
     func unlockWithDevice(_ slot: String, _ key: Data) async throws
@@ -41,8 +44,8 @@ actor CoreVault: VaultBridge {
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    init(folder: URL) {
-        vault = PhoneVault(folder: folder.path)
+    init(_ vault: PhoneVault) {
+        self.vault = vault
     }
 
     func info() throws -> VaultInfo { try vault.info() }
@@ -53,6 +56,8 @@ actor CoreVault: VaultBridge {
     func recover(_ recoveryKey: String, _ master: String) throws {
         try vault.recover(recoveryKey: recoveryKey, newMaster: master)
     }
+    func received() -> ReceivedVault? { vault.received() }
+    func discardReceived() { vault.discardReceived() }
     func setMasterPassword(_ master: String) throws { try vault.setMasterPassword(master: master) }
     func unlock(_ master: String) throws { try vault.unlock(master: master) }
     func unlockWithDevice(_ slot: String, _ key: Data) throws { try vault.unlockWithDevice(slotId: slot, key: key) }
@@ -87,6 +92,8 @@ struct NoStorage: VaultBridge {
     func unsavedRecoveryKey() async throws -> String? { throw failure }
     func recoveryKeySaved() async throws { throw failure }
     func recover(_: String, _: String) async throws { throw failure }
+    func received() async throws -> ReceivedVault? { throw failure }
+    func discardReceived() async {}
     func setMasterPassword(_: String) async throws { throw failure }
     func unlock(_: String) async throws { throw failure }
     func unlockWithDevice(_: String, _: Data) async throws { throw failure }

@@ -113,6 +113,8 @@ actor FakeVault: VaultBridge {
         unsaved = false
         hasMaster = true
     }
+    func received() -> ReceivedVault? { status == .received ? .made() : nil }
+    func discardReceived() { status = .missing }
     func setMasterPassword(_ master: String) throws {
         tried.append(master)
         try check()
@@ -179,6 +181,10 @@ actor FakeVault: VaultBridge {
     func trashLogin(_ id: String) throws { listed[try index(id)].inTrash = true }
     func restoreLogin(_ id: String) throws { listed[try index(id)].inTrash = false }
     func receiveTestVault() { status = .received }
+}
+
+extension ReceivedVault {
+    static func made() -> ReceivedVault { ReceivedVault(from: "Laptop", logins: 12, servers: 3) }
 }
 
 extension Login {

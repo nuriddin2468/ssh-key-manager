@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ and %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ и %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ va %@"
+          }
+        }
+      }
+    },
     "%@ changed on this iPhone, so it no longer opens the vault." : {
       "localizations" : {
         "ru" : {
@@ -77,6 +93,162 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ endi bu omborni ochmaydi."
+          }
+        }
+      }
+    },
+    "%@ shows a code. Is it the same as this one?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ показывает код. Он совпадает с этим?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kod koʻrsatmoqda. U shu kod bilan bir xilmi?"
+          }
+        }
+      }
+    },
+    "%lld logins" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld login"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld logins"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld логина"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld логинов"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld логин"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld логина"
+                }
+              }
+            }
+          }
+        },
+        "uz" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta login"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta login"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld server passwords" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld server password"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld server passwords"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld пароля от серверов"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld паролей от серверов"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld пароль от сервера"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld пароля от серверов"
+                }
+              }
+            }
+          }
+        },
+        "uz" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta server paroli"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta server paroli"
+                }
+              }
+            }
           }
         }
       }
@@ -209,6 +381,22 @@
         }
       }
     },
+    "A test vault" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тестовое хранилище"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinov ombori"
+          }
+        }
+      }
+    },
     "Add entry" : {
       "localizations" : {
         "ru" : {
@@ -221,6 +409,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yozuv qoʻshish"
+          }
+        }
+      }
+    },
+    "Add this iPhone to your devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте iPhone в свои устройства"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’ni qurilmalaringizga qoʻshing"
           }
         }
       }
@@ -273,6 +477,54 @@
         }
       }
     },
+    "Allow the local network for this app in Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите приложению локальную сеть в настройках."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sozlamalarda ilovaga mahalliy tarmoqqa ruxsat bering."
+          }
+        }
+      }
+    },
+    "Another device answered instead of that computer. Nothing was added. Show a new code and try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вместо этого компьютера ответило другое устройство. Ничего не добавлено. Покажите новый код и попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U kompyuter oʻrniga boshqa qurilma javob berdi. Hech narsa qoʻshilmadi. Yangi kod koʻrsating va qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "Camera, looking for the code" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Камера, ищет код"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera, kodni qidirmoqda"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "ru" : {
@@ -301,6 +553,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bosh harflar"
+          }
+        }
+      }
+    },
+    "Check that it’s yours before you set a master password for this iPhone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убедитесь, что оно ваше, прежде чем задать мастер-пароль для iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone uchun asosiy parol qoʻyishdan oldin u sizniki ekanini tekshiring."
+          }
+        }
+      }
+    },
+    "Codes differ" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не совпадает"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mos kelmaydi"
+          }
+        }
+      }
+    },
+    "Codes match" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Совпадает"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mos keladi"
+          }
+        }
+      }
+    },
+    "Compare the codes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравните коды"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodlarni solishtiring"
+          }
+        }
+      }
+    },
+    "Confirm on %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подтвердите на %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’da tasdiqlang"
+          }
+        }
+      }
+    },
+    "Connect both to the same Wi‑Fi." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите оба устройства к одной сети Wi‑Fi."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikkalasini bitta Wi‑Fi’ga ulang."
+          }
+        }
+      }
+    },
+    "Connecting to your computer…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключение к компьютеру…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterga ulanmoqda…"
           }
         }
       }
@@ -353,6 +717,22 @@
         }
       }
     },
+    "Couldn’t read this iPhone’s device key. Restart the iPhone and try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удаётся прочитать ключ устройства этого iPhone. Перезапустите iPhone и попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’ning qurilma kalitini oʻqib boʻlmadi. iPhone’ni qayta ishga tushirib, yana urinib koʻring."
+          }
+        }
+      }
+    },
     "Couldn’t write to the iPhone’s storage. Free up some space and try again." : {
       "localizations" : {
         "ru" : {
@@ -385,18 +765,18 @@
         }
       }
     },
-    "Create one here only if your computer has none: two vaults can’t be merged." : {
+    "Create a vault here" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Создайте его здесь, только если на компьютере хранилища нет: два потом не объединить."
+            "value" : "Создать здесь"
           }
         },
         "uz" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faqat kompyuterda ombor boʻlmasa yarating: ikkitasini keyin birlashtirib boʻlmaydi."
+            "value" : "Shu yerda yaratish"
           }
         }
       }
@@ -689,6 +1069,22 @@
         }
       }
     },
+    "Get it from my computer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получить с компьютера"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterimdan olish"
+          }
+        }
+      }
+    },
     "Good password" : {
       "localizations" : {
         "ru" : {
@@ -769,6 +1165,54 @@
         }
       }
     },
+    "If iOS asks about your local network, allow it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если iOS спросит о локальной сети, разрешите доступ."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS mahalliy tarmoq haqida soʻrasa, ruxsat bering."
+          }
+        }
+      }
+    },
+    "If that Wi‑Fi keeps devices apart, connect the computer to this iPhone’s hotspot." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если эта сеть не пускает устройства друг к другу, подключите компьютер к режиму модема на iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu Wi‑Fi qurilmalarni ajratib qoʻysa, kompyuterni iPhone’ning modem rejimiga ulang."
+          }
+        }
+      }
+    },
+    "If you didn’t use it, someone else may have. On your computer, confirm only a code this iPhone shows." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если вы его не использовали, это мог сделать кто-то другой. Подтверждайте на компьютере только тот код, который есть на этом iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uni siz ishlatmagan boʻlsangiz, boshqa kimdir ishlatgan boʻlishi mumkin. Kompyuterda faqat shu iPhone koʻrsatgan kodni tasdiqlang."
+          }
+        }
+      }
+    },
     "If you forget the master password, only this key opens the vault. Nobody can reset it." : {
       "localizations" : {
         "ru" : {
@@ -801,6 +1245,38 @@
         }
       }
     },
+    "If your computer has a vault, get it from there: two vaults can’t be merged." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если на компьютере есть хранилище, получите его оттуда: два хранилища не объединяются."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuteringizda ombor boʻlsa, uni oʻsha yerdan oling: ikki ombor birlashtirilmaydi."
+          }
+        }
+      }
+    },
+    "In Nearby, under My devices, choose “Add a phone”." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В «Рядом» в разделе «Мои устройства» выберите «Добавить телефон»."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Yaqin atrofda»dagi «Mening qurilmalarim» boʻlimida «Telefon qoʻshish»ni tanlang."
+          }
+        }
+      }
+    },
     "In the recycle bin" : {
       "localizations" : {
         "ru" : {
@@ -829,6 +1305,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "U iPhone’dagi omborni ochadi va kompyuterlardagidan farq qilishi mumkin."
+          }
+        }
+      }
+    },
+    "It was turned down on your computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На компьютере отказались."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterda rad etildi."
           }
         }
       }
@@ -893,6 +1385,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tahrirlashni davom ettirish"
+          }
+        }
+      }
+    },
+    "Keep it" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qoldirish"
+          }
+        }
+      }
+    },
+    "Keep the app open." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не закрывайте приложение."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilovani yopmang."
           }
         }
       }
@@ -1271,6 +1795,22 @@
         }
       }
     },
+    "Nobody answered in time. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никто не ответил вовремя. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hech kim oʻz vaqtida javob bermadi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
     "Not now" : {
       "localizations" : {
         "ru" : {
@@ -1335,6 +1875,38 @@
         }
       }
     },
+    "Nothing of it stays on this iPhone. Add the iPhone again from your own computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На iPhone от него ничего не останется. Добавьте iPhone снова со своего компьютера."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’da undan hech narsa qolmaydi. iPhone’ni oʻz kompyuteringizdan qayta qoʻshing."
+          }
+        }
+      }
+    },
+    "On your computer:" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На компьютере:"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuteringizda:"
+          }
+        }
+      }
+    },
     "Once a week, %@ needs your master password." : {
       "localizations" : {
         "ru" : {
@@ -1363,6 +1935,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sozlamalarni ochish"
+          }
+        }
+      }
+    },
+    "Open SSH Key Manager and unlock the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте SSH Key Manager и разблокируйте хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH Key Manager’ni oching va omborni oching."
           }
         }
       }
@@ -1443,6 +2031,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sayt koʻrsatgan otpauth:// havolasini yoki sozlash kalitini qoʻying."
+          }
+        }
+      }
+    },
+    "Point the camera at the QR code in “Add a phone”." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наведите камеру на QR-код в окне «Добавить телефон»."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamerani «Telefon qoʻshish»dagi QR kodga qarating."
+          }
+        }
+      }
+    },
+    "Receiving the vault…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получение хранилища…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor qabul qilinmoqda…"
           }
         }
       }
@@ -1591,6 +2211,70 @@
         }
       }
     },
+    "Scan a new code" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканировать новый код"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi kodni skanerlash"
+          }
+        }
+      }
+    },
+    "Scan the code" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканировать код"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodni skanerlash"
+          }
+        }
+      }
+    },
+    "Scan the code it shows. The iPhone needs to be on the same Wi‑Fi." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируйте показанный код. iPhone должен быть в той же сети Wi‑Fi."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koʻrsatilgan kodni skanerlang. iPhone xuddi shu Wi‑Fi tarmogʻida boʻlishi kerak."
+          }
+        }
+      }
+    },
+    "Scan the code on your computer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируйте код на компьютере"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterdagi kodni skanerlang"
+          }
+        }
+      }
+    },
     "Server password · %@" : {
       "localizations" : {
         "ru" : {
@@ -1619,6 +2303,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qoʻyilgan: %@"
+          }
+        }
+      }
+    },
+    "Set a master password" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задать мастер-пароль"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asosiy parol qoʻyish"
           }
         }
       }
@@ -1767,6 +2467,54 @@
         }
       }
     },
+    "That code is from a newer version. Update this app, then scan it again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот код из более новой версии. Обновите приложение и отсканируйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kod yangiroq versiyadan. Ilovani yangilang va qayta skanerlang."
+          }
+        }
+      }
+    },
+    "That computer has another vault, and two vaults are never merged." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом компьютере другое хранилище, а два хранилища не объединяются."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kompyuterda boshqa ombor bor, ikki ombor esa birlashtirilmaydi."
+          }
+        }
+      }
+    },
+    "That isn’t a code from “Add a phone”, or your computer is on another network." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это не код из «Добавить телефон», или компьютер в другой сети."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu «Telefon qoʻshish»dagi kod emas yoki kompyuter boshqa tarmoqda."
+          }
+        }
+      }
+    },
     "The 2FA secret is removed when you save." : {
       "localizations" : {
         "ru" : {
@@ -1779,6 +2527,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saqlaganingizda 2FA maxfiy kaliti olib tashlanadi."
+          }
+        }
+      }
+    },
+    "The iPhone wasn’t added" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone не добавлен"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone qoʻshilmadi"
           }
         }
       }
@@ -1863,6 +2627,38 @@
         }
       }
     },
+    "The vault couldn’t be kept on this iPhone. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить хранилище на iPhone. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omborni iPhone’da saqlab boʻlmadi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "The vault from %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище с %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’dan kelgan ombor"
+          }
+        }
+      }
+    },
     "The vault is locked" : {
       "localizations" : {
         "ru" : {
@@ -1875,6 +2671,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ombor qulflangan"
+          }
+        }
+      }
+    },
+    "The versions of SSH Key Manager on the iPhone and the computer don’t match. Update both." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версии SSH Key Manager на iPhone и компьютере не подходят друг к другу. Обновите обе."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone va kompyuterdagi SSH Key Manager versiyalari bir-biriga mos emas. Ikkalasini ham yangilang."
           }
         }
       }
@@ -1911,6 +2723,22 @@
         }
       }
     },
+    "This code was used or closed. Show a new one on your computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот код уже использован или закрыт. Покажите на компьютере новый."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kod ishlatilgan yoki yopilgan. Kompyuterda yangisini koʻrsating."
+          }
+        }
+      }
+    },
     "This doesn’t look like a 2FA secret. Paste the otpauth:// link or the setup key." : {
       "localizations" : {
         "ru" : {
@@ -1939,6 +2767,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu yozuv endi yoʻq."
+          }
+        }
+      }
+    },
+    "This iPhone has no camera to scan the code with." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого iPhone нет камеры, чтобы отсканировать код."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’da kodni skanerlash uchun kamera yoʻq."
+          }
+        }
+      }
+    },
+    "This iPhone or that computer was removed from your devices. Add the iPhone from one that’s still there." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот iPhone или компьютер удалён из ваших устройств. Добавьте iPhone с компьютера, который там остался."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone yoki kompyuter qurilmalaringizdan olib tashlangan. iPhone’ni ular qatorida qolgan kompyuterdan qoʻshing."
+          }
+        }
+      }
+    },
+    "This is a new computer’s code. To add this iPhone, show the “Add a phone” code on a computer with your vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это код нового компьютера. Чтобы добавить этот iPhone, покажите код «Добавить телефон» на компьютере с вашим хранилищем."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yangi kompyuterning kodi. Bu iPhone’ni qoʻshish uchun omboringiz bor kompyuterda «Telefon qoʻshish» kodini koʻrsating."
+          }
+        }
+      }
+    },
+    "This isn’t my vault" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это не моё хранилище"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu mening omborim emas"
           }
         }
       }
@@ -1975,6 +2867,38 @@
         }
       }
     },
+    "Throw away" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбросить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tashlab yuborish"
+          }
+        }
+      }
+    },
+    "Throw this vault away?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбросить это хранилище?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ombor tashlab yuborilsinmi?"
+          }
+        }
+      }
+    },
     "Title" : {
       "localizations" : {
         "ru" : {
@@ -2003,6 +2927,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nomi, foydalanuvchi yoki sayt"
+          }
+        }
+      }
+    },
+    "To scan the code, allow the camera in Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сканировать код, разрешите доступ к камере в настройках."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodni skanerlash uchun sozlamalarda kameraga ruxsat bering."
           }
         }
       }
@@ -2247,6 +3187,22 @@
         }
       }
     },
+    "Waiting for %@ to compare the code…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждём, пока %@ сравнит код…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kodni solishtirishini kutyapmiz…"
+          }
+        }
+      }
+    },
     "Website" : {
       "localizations" : {
         "ru" : {
@@ -2259,6 +3215,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sayt"
+          }
+        }
+      }
+    },
+    "With Touch ID, Windows Hello or the master password." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Через Touch ID, Windows Hello или мастер-пароль."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch ID, Windows Hello yoki asosiy parol bilan."
           }
         }
       }
@@ -2311,6 +3283,22 @@
         }
       }
     },
+    "You said the codes differ, so nothing was added." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы ответили, что коды не совпадают, поэтому ничего не добавлено."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siz kodlar mos kelmaydi dedingiz, shuning uchun hech narsa qoʻshilmadi."
+          }
+        }
+      }
+    },
     "You still enter the master password after a restart, and once a week." : {
       "localizations" : {
         "ru" : {
@@ -2323,6 +3311,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qayta ishga tushgandan keyin va haftada bir marta baribir asosiy parolni kiritasiz."
+          }
+        }
+      }
+    },
+    "Your computer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компьютер"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuteringiz"
+          }
+        }
+      }
+    },
+    "Your computer didn’t answer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компьютер не ответил."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuter javob bermadi."
+          }
+        }
+      }
+    },
+    "Your computer stopped. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Компьютер прервал подключение. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuter ulanishni toʻxtatdi. Qayta urinib koʻring."
           }
         }
       }

@@ -467,7 +467,7 @@ impl PhoneVault {
 
     /// The note of a recovery key made here. In the vault's own folder, it
     /// goes where the vault goes.
-    fn unsaved_key(&self) -> UnsavedKey {
+    pub(crate) fn unsaved_key(&self) -> UnsavedKey {
         UnsavedKey::new(self.folder())
     }
 

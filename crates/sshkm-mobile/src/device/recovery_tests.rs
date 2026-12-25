@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
+use sshkm_core::p2p::invite::{Invite, InviteKind};
 use sshkm_core::{ExposeSecret, SecretString};
 
 use super::sync_tests::{MASTER, Pair, add_login, paired, report, sync, titles};
+use super::tests::PhoneUser;
 use super::*;
 
 /// The computer's user makes a new recovery key.
@@ -130,6 +132,48 @@ fn a_forgotten_master_password_doesnt_keep_the_phone_from_a_new_recovery_key() {
     assert!(!newer());
     assert!(open(&old).is_err());
     pair.phone.vault.unlock("new master".into()).unwrap();
+}
+
+#[test]
+fn a_key_the_user_has_not_saved_goes_to_no_other_device() {
+    let pair = paired();
+    sync_both(&pair);
+    renew(&pair.computer);
+    let here = &pair.computer.vault;
+    here.read(|vault| here.unsaved_key().note(vault)).unwrap();
+
+    // Neither with a sync, whoever starts it,
+    sync_both(&pair);
+    sync(&pair.computer, Arc::default(), &pair.phone, Arc::default());
+    assert!(!waits(&pair.phone));
+    // nor with the vault itself, to a new computer. Nothing is connected to.
+    let user = Arc::new(PhoneUser::new(Answer::Matches));
+    let ui = Arc::clone(&user) as Arc<dyn ConversationUi>;
+    assert_eq!(
+        pair.computer.give(join_code(), ui),
+        PairingEnd::Failed {
+            reason: Failure::RecoveryKeyUnsaved
+        }
+    );
+    assert!(user.steps.lock().unwrap().is_empty());
+
+    here.recovery_key_saved().unwrap();
+    sync_both(&pair);
+    assert!(waits(&pair.phone));
+}
+
+/// A new computer's code; nobody listens there.
+fn join_code() -> Arc<ScannedCode> {
+    let key = Identity::generate().unwrap().public();
+    let invite = Invite::new(
+        InviteKind::Join,
+        key,
+        9,
+        &["169.254.0.1".parse().unwrap()],
+        &[],
+    )
+    .unwrap();
+    read_code(&invite.text(), Vec::new()).unwrap()
 }
 
 #[test]

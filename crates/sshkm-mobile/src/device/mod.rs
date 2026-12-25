@@ -4,9 +4,9 @@
 //! the conversation's side on the phone ([`side`]).
 //!
 //! The device key is made here ([`new_device_key`]); the app keeps it
-//! wrapped by an Android Keystore key and hands it back at each start
-//! ([`PhoneDevice::new`]). It names the phone to the user's computers, as a
-//! computer's key in its system credential store does.
+//! wrapped by an Android Keystore key, or in the iPhone's Keychain, and hands
+//! it back at each start ([`PhoneDevice::new`]). It names the phone to the
+//! user's computers, as a computer's key in its system credential store does.
 //!
 //! A conversation runs on the thread that asks for it, one at a time; the
 //! app answers what it asks through [`ConversationUi`], which may block
@@ -66,7 +66,7 @@ use crate::{CoreError, HostStore, PhoneVault};
 const FALLBACK_NAME: &str = "Phone";
 
 /// A new device key for this phone: 64 bytes (the private and the public
-/// key), for the app to wrap with Keystore at once and wipe.
+/// key), for the app to put away at once and wipe.
 #[uniffi::export]
 pub fn new_device_key() -> Result<Vec<u8>, CoreError> {
     let secret = Identity::generate()?.to_secret();
@@ -205,6 +205,9 @@ pub enum Failure {
     /// The vault here is under another recovery key than there, and the
     /// other device's version can't sync its entries then.
     OldRecoveryKey,
+    /// The vault here would go to a new computer, but the user hasn't saved
+    /// its recovery key yet ([`PhoneVault::is_recovery_key_unsaved`]).
+    RecoveryKeyUnsaved,
 }
 
 impl From<PairingFailure> for Failure {

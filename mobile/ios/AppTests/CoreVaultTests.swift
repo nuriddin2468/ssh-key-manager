@@ -18,11 +18,12 @@ struct CoreVaultTests {
 
     @Test func aVaultIsMadeLockedAndOpened() async throws {
         let scratch = Scratch()
-        let vault = CoreVault(folder: scratch.url)
+        let vault = CoreVault(PhoneVault(folder: scratch.url.path))
         #expect(try await vault.info().status == .missing)
 
         try await vault.receiveTestVault()
         #expect(try await vault.info().status == .received)
+        #expect(await vault.received().map { $0.from == nil && $0.logins > 0 } == true)
         #expect(!FileManager.default.fileExists(atPath: scratch.url.path), "nothing is kept before the password")
 
         try await vault.setMasterPassword("a made-up master password")
@@ -41,14 +42,14 @@ struct CoreVaultTests {
         }
 
         // As after the app starts again: from the files alone.
-        let again = CoreVault(folder: scratch.url)
+        let again = CoreVault(PhoneVault(folder: scratch.url.path))
         try await again.unlock("a made-up master password")
         #expect(try await again.logins() == logins)
     }
 
     @Test func aVaultOfItsOwnOpensWithItsRecoveryKeyToo() async throws {
         let scratch = Scratch()
-        let vault = CoreVault(folder: scratch.url)
+        let vault = CoreVault(PhoneVault(folder: scratch.url.path))
         let key = try await vault.create("a made-up master password")
         #expect(key.split(separator: "-").count == 13)
         #expect(try await vault.info().status == .unlocked)
@@ -85,7 +86,7 @@ struct CoreVaultTests {
     /// What Face ID opens: a slot whose key only the Keychain has.
     @Test func aDeviceSlotOpensTheVaultUntilItIsRemoved() async throws {
         let scratch = Scratch()
-        let vault = CoreVault(folder: scratch.url)
+        let vault = CoreVault(PhoneVault(folder: scratch.url.path))
         try await vault.receiveTestVault()
         try await vault.setMasterPassword("a made-up master password")
         let slot = try await vault.enableDeviceUnlock()
@@ -108,7 +109,7 @@ struct CoreVaultTests {
 
     @Test func anEntryIsAddedChangedAndRestored() async throws {
         let scratch = Scratch()
-        let vault = CoreVault(folder: scratch.url)
+        let vault = CoreVault(PhoneVault(folder: scratch.url.path))
         try await vault.receiveTestVault()
         try await vault.setMasterPassword("a made-up master password")
 
@@ -147,7 +148,7 @@ struct CoreVaultTests {
 
     @Test func theVaultsFilesAreForTheAppAlone() async throws {
         let scratch = Scratch()
-        let vault = CoreVault(folder: scratch.url)
+        let vault = CoreVault(PhoneVault(folder: scratch.url.path))
         try await vault.receiveTestVault()
         try await vault.setMasterPassword("a made-up master password")
         for name in ["vault.kdbx", "vault.keys"] {

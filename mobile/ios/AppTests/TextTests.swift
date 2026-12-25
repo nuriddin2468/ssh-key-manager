@@ -50,16 +50,19 @@ struct TextTests {
         let translated = try #require(NSDictionary(contentsOf: strings) as? [String: String])
         for problem in [
             Problem.emptyMaster, .mismatch, .wrongMaster, .emptyRecoveryKey, .wrongRecoveryKey, .tooManyAttempts, .conflict, .keysMismatch, .storage, .emptyTitle, .badOtp,
-            .gone, .noSuchPassword, .faceFailed(""), .faceLockedOut(""), .other,
+            .gone, .noSuchPassword, .faceFailed(""), .faceLockedOut(""), .other, .notACode, .newerCode, .deviceKey,
+            .pairing(.codeClosed), .pairing(.notReached), .pairing(.wrongComputer), .pairing(.declined),
+            .pairing(.peerDeclined), .pairing(.peerLeft), .pairing(.timedOut), .pairing(.version), .pairing(.notSaved),
+            .pairing(.otherVault), .pairing(.notOwn), .pairing(.joinCode), .pairing(.broken),
         ] {
             #expect(translated[problem.message.key] != nil, "\(problem.message.key)")
         }
         for choice in LockAfter.allCases { #expect(translated[choice.label.key] != nil, "\(choice.label.key)") }
     }
 
-    /// iOS asks it once, and ends an app that has no words for it.
-    @Test func whyFaceIDIsUsedIsSaid() throws {
-        let key = "NSFaceIDUsageDescription"
+    /// iOS asks each once, and ends an app that has no words for it.
+    @Test(arguments: ["NSFaceIDUsageDescription", "NSCameraUsageDescription", "NSLocalNetworkUsageDescription"])
+    func whatTheAppAsksForIsExplained(key: String) throws {
         #expect(Bundle.main.object(forInfoDictionaryKey: key) != nil)
         let words = try #require(try catalog("InfoPlist").strings[key]?.localizations)
         #expect(Set(words.keys) == ["en", "ru", "uz"])

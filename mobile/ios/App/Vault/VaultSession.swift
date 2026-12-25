@@ -8,7 +8,7 @@ enum VaultState: Equatable {
     /// No vault: it is made here, or comes from a computer.
     case missing
     /// A vault came; this iPhone's master password is next.
-    case received
+    case received(ReceivedVault)
     case locked
     case unlocked(VaultContents)
     /// The vault's files can't be read.
@@ -72,6 +72,12 @@ final class VaultSession {
     func setMasterPassword(_ master: String, again: String) async -> Bool {
         guard accepts(master, again: again) else { return false }
         return await run(typed: true) { try await $0.setMasterPassword(master) }
+    }
+
+    /// The vault that came isn't the user's.
+    func discardReceived() async {
+        await vault.discardReceived()
+        await settle()
     }
 
     /// Makes a vault with this master password, open, and shows its recovery
@@ -274,7 +280,9 @@ final class VaultSession {
             device.refresh(info)
             switch info.status {
             case .missing: state = .missing
-            case .received: state = .received
+            case .received:
+                // `nil`: it was thrown away meanwhile.
+                state = try await vault.received().map(VaultState.received) ?? .missing
             case .locked:
                 recoveryOnly = !info.hasMasterPassword
                 state = .locked

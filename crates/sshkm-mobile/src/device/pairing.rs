@@ -39,7 +39,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// One of the phone's own networks: an address it has and the length of
-/// its network's prefix, as Android's link properties give them.
+/// its network's prefix, as the system gives them.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct LocalNetwork {
     pub address: String,
@@ -174,6 +174,12 @@ impl PhoneDevice {
         if !self.keyed() {
             return PairingEnd::Failed {
                 reason: self.unkeyed(),
+            };
+        }
+        // Its recovery key goes with it.
+        if self.vault.is_recovery_key_unsaved().unwrap_or(true) {
+            return PairingEnd::Failed {
+                reason: Failure::RecoveryKeyUnsaved,
             };
         }
         ui.show(None, super::Step::Connecting);

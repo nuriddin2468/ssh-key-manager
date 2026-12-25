@@ -7,7 +7,7 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: steps 1 and 2 are built, step 3 is next. The user answered the eight questions below on
+Status: steps 1 and 2 and the first part of step 3 (pairing) are built. The user answered the eight questions below on
 2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
@@ -220,7 +220,7 @@ Each is one pull request or a few. A step ticks itself here with its link.
 | ------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                |
 | ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155)) |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: pairing; sync and its reviews; auto-sync                                                                                                                                                                                                                       |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); sync and its reviews; auto-sync                                                                                                                                                  |
 | 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                     |
 | 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                 |
 | 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                               |
@@ -283,7 +283,7 @@ a "no" to it; the lockout after too many tries; Touch ID.
 **A vault of its own** is built, by the core's own `Vault::create`, as on a computer. The
 first screen says when not to make one: two vaults can't be merged. The next says that
 nobody opens the vault once both the master password and the recovery key are lost. Getting a
-vault from a computer joins that screen in step 3; until then nothing there promises it.
+vault from a computer is that screen's main way since step 3.
 
 - **The recovery key** is shown once the vault is made, until the user says they saved it. The
   note that they haven't (`UnsavedKey`) moved from the desktop app into the core, and both use
@@ -301,14 +301,44 @@ vault from a computer joins that screen in step 3; until then nothing there prom
   that. Whether it holds on a real iPhone with iCloud Keychain on, the first build there has to
   show.
 
+### 3. One of my devices
+
+**Pairing** is built: an iPhone without a vault gets one from a computer, by the core's own
+`PhoneDevice.pair`, as on Android. "Get it from my computer" is the first screen's main button,
+making a vault the second. The user scans the computer's code, compares six digits on both
+screens, confirms on the computer, sees what came and sets a master password for this iPhone.
+What is the iPhone's own:
+
+- **No Bonjour yet.** The code holds the computer's addresses, so pairing finds and announces
+  nothing. Both come with sync, and with them `NSBonjourServices`.
+- **iOS's question about the local network** comes with the first connection. A computer that
+  doesn't answer is tried again for as long as something of iOS covers the app, and eight
+  seconds more. Then the app says what to check, that permission first, with a button to its
+  page in Settings.
+- **The camera** may be refused, which iOS asks once: the screen then leads to Settings.
+- **The device key** is made at the first pairing. Its Keychain item is named by its public
+  half, which the app's folder remembers. A key that can't be read is an error, never replaced
+  in silence: with a new one the iPhone would be another device to the computers. A new folder
+  removes the key of an earlier install.
+- **What came is shown first**: from which computer, and how many logins and server passwords.
+  "This isn't my vault" throws it away.
+- **The iPhone's name** on the computers is "iPhone": iOS tells an app no more without an
+  entitlement. Changing it comes with the list of devices, in the next pull request.
+- **An iPhone that has a vault** offers no pairing yet; the first screen says beforehand that two
+  vaults can't be merged. What it should offer is a question to the user.
+
+Tried in the Simulator with a made-up computer that ran the desktop's side of the core, over
+the Mac's own network. A real iPhone has to show what the Simulator can't: reading a code with the
+camera, both of iOS's questions and a "no" to each, and that the retry outlasts the one about the
+local network.
+
 ### What later steps must keep in mind
 
-- **A vault made on the iPhone** may meet a computer that has another. Step 3 has to say so
-  before anything is sent, and what to do: the iPhone has no way yet to start over but
-  deleting the app.
+- **A vault made on the iPhone** may meet a computer that has another. The iPhone has no way yet
+  to start over but deleting the app.
 - **A recovery key that isn't saved** goes to no other device: it would replace one the user
-  has written down. The desktop app checks the note before it gives a key; steps 3 and 7 have
-  to as well.
+  has written down. The core sees to it since step 3, in a sync and in giving the vault to a
+  computer (`RecoveryKeyUnsaved`). Step 7 has to say so on its screen.
 - Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
   the user answers. So that question comes with sync, in step 3, not with step 7. An iPhone
   itself can be marked lost on a computer from the first version on.

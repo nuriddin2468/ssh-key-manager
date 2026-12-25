@@ -335,38 +335,99 @@ fn a_new_name_adds_no_removed_phone_again() {
     );
 }
 
+/// Gives the login both have another password; returns its id.
+fn change_mail(device: &PhoneDevice, password: &str) -> String {
+    let logins = device.vault.logins().unwrap();
+    let mail = logins.into_iter().find(|l| l.title == "Mail").unwrap();
+    let input = EntryInput {
+        title: mail.title,
+        password: Some(SecretString::from(password)),
+        ..EntryInput::default()
+    };
+    device
+        .vault
+        .change(|vault| vault.update_entry(&mail.id, &input))
+        .unwrap();
+    mail.id
+}
+
+#[test]
+fn a_device_removed_and_added_again_syncs_from_the_start() {
+    let pair = paired();
+    report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
+    // What changed on one side only comes without a question.
+    let id = change_mail(&pair.computer, "the first");
+    report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
+    assert_eq!(pair.phone.vault.password(&id).unwrap(), "the first");
+
+    let computer = pair.computer.identity.public();
+    pair.phone.remove_device(&computer.to_string()).unwrap();
+    change_mail(&pair.computer, "the second");
+    pair.phone
+        .vault
+        .change(|vault| vault.add_own_device(&computer, "MacBook Pro"))
+        .unwrap();
+    // The phone knows no more what both had, so its user is asked.
+    let user = Arc::new(SyncUser::default());
+    let (end, _) = sync(
+        &pair.phone,
+        Arc::clone(&user),
+        &pair.computer,
+        Arc::default(),
+    );
+    assert_eq!(report(&end).conflicts, 1);
+    let [review] = lock(&user.reviews).clone().try_into().unwrap();
+    assert_eq!(review.vault_conflicts[0].label, "Mail");
+    assert_eq!(pair.phone.vault.password(&id).unwrap(), "the first");
+}
+
+#[test]
+fn removing_a_device_ends_the_sync_with_it() {
+    let pair = paired();
+    report(&sync(&pair.phone, Arc::default(), &pair.computer, Arc::default()).0);
+    let id = change_mail(&pair.phone, "on the phone");
+    change_mail(&pair.computer, "on the computer");
+    add_login(&pair.computer, "Bank", "b1");
+    let laptop = Identity::generate().unwrap().public();
+    pair.phone
+        .vault
+        .change(|vault| vault.add_own_device(&laptop, "Laptop"))
+        .unwrap();
+    // While the phone's user decides about the conflict.
+    let removing = |device: PeerKey| {
+        let user = Arc::new(SyncUser::default());
+        let phone = Arc::clone(&pair.phone);
+        let ended = Arc::new(Mutex::new(None));
+        let at_once = Arc::clone(&ended);
+        *lock(&user.on_review) = Some(Box::new(move |_| {
+            phone.remove_device(&device.to_string()).unwrap();
+            *lock(&at_once) = Some(phone.is_cancelled());
+        }));
+        let ends = sync(&pair.phone, user, &pair.computer, Arc::default());
+        (ends, *lock(&ended))
+    };
+    // Another one's removal lets it go on.
+    let ((on_phone, _), ended) = removing(laptop);
+    assert_eq!((report(&on_phone).logins.added, ended), (1, Some(false)));
+
+    // Its own ends it at once, not when the other side says something next.
+    add_login(&pair.computer, "Forge", "f1");
+    let ((on_phone, on_computer), ended) = removing(pair.computer.identity.public());
+    assert_eq!(ended, Some(true));
+    for end in [on_phone, on_computer] {
+        assert!(matches!(end, SyncEnd::Failed { .. }), "it went on: {end:?}");
+    }
+    assert_eq!(titles(&pair.phone), ["Bank", "Mail", "prod"]);
+    assert_eq!(pair.phone.vault.password(&id).unwrap(), "on the phone");
+}
+
 #[test]
 fn a_conflict_is_decided_on_the_phone_when_it_connects() {
     let pair = paired();
     // Both sync once, then change the same login differently.
     sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
-    let id = pair
-        .phone
-        .vault
-        .logins()
-        .unwrap()
-        .into_iter()
-        .find(|l| l.title == "Mail")
-        .unwrap()
-        .id;
-    for (device, password) in [
-        (&pair.phone, "on the phone"),
-        (&pair.computer, "on the computer"),
-    ] {
-        device
-            .vault
-            .change(|vault| {
-                vault.update_entry(
-                    &id,
-                    &EntryInput {
-                        title: "Mail".into(),
-                        password: Some(SecretString::from(password)),
-                        ..EntryInput::default()
-                    },
-                )
-            })
-            .unwrap();
-    }
+    let id = change_mail(&pair.phone, "on the phone");
+    change_mail(&pair.computer, "on the computer");
     let user = Arc::new(SyncUser::default());
     *user.choices.lock().unwrap() = Some(SyncChoices {
         vault_theirs: vec![id.clone()],

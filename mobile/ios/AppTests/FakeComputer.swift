@@ -19,7 +19,7 @@ final class FakeCode: ScannedCode, @unchecked Sendable {
 }
 
 /// A computer without the core: what it says and asks is the test's to say.
-final class FakeComputer: PairingBridge {
+final class FakeComputer: PairingBridge, Alone {
     typealias Meeting = @Sendable (any ConversationUi) throws -> PairingEnd
 
     /// How each attempt goes; the last one goes on.
@@ -61,4 +61,21 @@ final class FakeComputer: PairingBridge {
             if answer != .notYet { return answer }
         }
     }
+}
+
+/// Has nobody to sync with.
+protocol Alone: SyncBridge {}
+
+extension Alone {
+    func myDevices(here _: [String]) async throws -> [MyDevice] { [] }
+    func recognize(_: [FoundService]) async throws -> [FoundDevice] { [] }
+    func presenceNames() async throws -> [String] { [] }
+    func listen(_: any SyncUi) async throws -> UInt16 { 0 }
+    func stopListening() {}
+    func sync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { .failed(peer: nil, reason: .cancelled) }
+    func rename(_ name: String) async throws -> String { name }
+    func remove(_: String) async throws {}
+    func removeReplaced() async {}
+    func takeRecoveryKey(_: String) async throws {}
+    func hasNewerRecoveryKey() async -> Bool { false }
 }

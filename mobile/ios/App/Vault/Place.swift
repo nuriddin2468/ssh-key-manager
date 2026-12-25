@@ -10,6 +10,9 @@ final class Place {
     enum Step: Hashable {
         case entry(String)
         case generator
+        case devices
+        /// This iPhone, once it isn't one of the user's devices any more.
+        case addAgain
         case settings
         case replace
     }

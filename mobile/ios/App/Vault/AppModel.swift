@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import SshkmCore
-import UIKit
 
 /// All that one folder of the app has: a vault, and this iPhone as one of the
 /// devices it goes with.
@@ -10,14 +9,29 @@ struct VaultHome: Identifiable {
     let id = UUID()
     let session: VaultSession
     let pairing: PairingModel
-    let device: any PairingBridge
+    let devices: DevicesModel
+    let device: any DeviceBridge
     /// Where the user is in it. Kept here, it stays through a lock.
     let place = Place()
 
-    init(session: VaultSession, device: any PairingBridge) {
+    init(session: VaultSession, device: any DeviceBridge, discovery: any Discovery = Bonjour()) {
         self.session = session
         self.device = device
+        devices = DevicesModel(bridge: device, session: session, discovery: discovery)
         pairing = PairingModel(bridge: device) { await session.refresh() }
+    }
+
+    /// The app leaves the screen: the vault locks, and a sync ends with it.
+    func leave() {
+        devices.leave()
+        session.lockInBackground()
+    }
+
+    /// As `VaultSession.lockIfIdle`; a running sync counts as use, as the user
+    /// may be deciding something in it on the computer.
+    func lockIfIdle() async -> TimeInterval {
+        if devices.sync.isRunning { session.used() }
+        return await session.lockIfIdle()
     }
 }
 
@@ -34,7 +48,7 @@ struct VaultHome: Identifiable {
 @Observable
 final class AppModel {
     /// What a folder's vault pairs with; the tests have a computer of their own.
-    typealias Devices = @MainActor (AppFolder, PhoneVault) -> any PairingBridge
+    typealias Devices = @MainActor (AppFolder, PhoneVault) -> any DeviceBridge
 
     private(set) var home: VaultHome
     /// The one that is to replace it.
@@ -60,10 +74,8 @@ final class AppModel {
         self.parent = parent
         self.deviceKeys = deviceKeys
         self.faceKeys = faceKeys
-        // "iPhone" on every iPhone: the name its user gave it needs an
-        // entitlement from Apple.
         let devices: Devices =
-            devices ?? { CoreDevice(folder: $0.url, name: UIDevice.current.name, keys: deviceKeys, vault: $1) }
+            devices ?? { CoreDevice(folder: $0.url, name: DeviceName.chosen, keys: deviceKeys, vault: $1) }
         self.devices = devices
         let folder = try? AppFolder(in: parent)
         home = Self.home(in: folder, faceKeys, devices)
@@ -115,6 +127,7 @@ final class AppModel {
         // Neither may write any more: its path is the other's from here on.
         await next.session.lock()
         await home.session.lock()
+        CoreDevice.remember(AppFolder.url(in: parent, .current), in: AppFolder.url(in: parent, .next))
         do {
             try AppFolder.swap(in: parent)
         } catch {
@@ -146,16 +159,16 @@ final class AppModel {
     /// The app leaves the screen.
     func leave() {
         leaves += 1
-        home.session.lockInBackground()
-        next?.session.lockInBackground()
+        home.leave()
+        next?.leave()
     }
 
     /// Locks the vault each time nobody has used the app for a while. Runs
     /// while the app is on the screen.
     func lockWhenIdle() async {
         while !Task.isCancelled {
-            var left = await home.session.lockIfIdle()
-            if let next { left = min(left, await next.session.lockIfIdle()) }
+            var left = await home.lockIfIdle()
+            if let next { left = min(left, await next.lockIfIdle()) }
             // The user may choose a shorter time meanwhile.
             try? await Task.sleep(for: .seconds(min(left, 5)))
         }
@@ -187,7 +200,10 @@ final class AppModel {
         }
         let vault = PhoneVault(folder: folder.vault.path)
         let device = DeviceUnlock(keys: faceKeys ?? NoFace(), file: faceKeys == nil ? nil : folder.unlock)
-        return VaultHome(session: VaultSession(vault: CoreVault(vault), device: device), device: devices(folder, vault))
+        let bridge = devices(folder, vault)
+        return VaultHome(
+            session: VaultSession(vault: CoreVault(vault), device: device, sync: bridge), device: bridge
+        )
     }
 
     private static func service(_ name: String) -> String {

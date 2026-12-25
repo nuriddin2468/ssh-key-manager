@@ -5,10 +5,11 @@ reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
 iOS makes different are in [docs/ios.md](../../docs/ios.md).
 
 **Not for people yet.** Today the app gets the vault from a computer by its QR
-code, also in place of one it has, or makes one with a recovery key, shows, adds and changes its logins, makes
-one-time codes and passwords, locks itself, and opens with the master password,
-Face ID or Touch ID, or the recovery key. It doesn't sync yet (step 3). Debug
-builds have a made-up vault too.
+code, also in place of one it has, or makes one with a recovery key, syncs it with
+the user's computers, shows, adds and changes its logins, makes one-time codes and
+passwords, locks itself, and opens with the master password, Face ID or Touch ID,
+or the recovery key. What the user has to decide in a sync waits for now (step 3).
+Debug builds have a made-up vault too.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
 third-party code besides the Rust crates.
@@ -117,6 +118,14 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 - **Pairing** (`CoreDevice`, `PairingModel`): the core reads the code, runs the
   session and connects only to addresses on the iPhone's own networks. Nothing is
   taken before the user said the codes match.
+- **Sync** (`App/Devices`): the iPhone looks for the user's devices, and can be
+  found and reached, only while the screen of devices is on and the vault is open.
+  The names it announces mean nothing to others and change every ten minutes. What
+  needs the user's word is never decided without it (`SyncTalk`).
+- **Names from others are plain text** (`Text(plain:)`): SwiftUI would make a link of
+  one that is written as Markdown.
+- **An open form** (`Draft`) never writes over what a sync changed meanwhile: the
+  user chooses.
 - **Replacing the vault** (`AppModel`): the computer's vault waits in a folder of
   its own, `next`, and nothing touches the one here until the new one has opened
   with its master password. Then the two folders swap names in one step
@@ -146,6 +155,7 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 | --- | --- |
 | `App/SSHKeyManagerApp.swift` | The app, the keyboards |
 | `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the vault here and the one to replace it (`AppModel`), Face ID (`DeviceUnlock`), pairing (`PairingBridge`), the folder, the clipboard, the wording of errors (`Problem`) |
+| `App/Devices/` | The user's devices and syncing with them: Bonjour (`Discovery`), this iPhone in the core (`CoreDevice`), what the screen shows (`DevicesModel`) |
 | `App/UI/` | The design tokens, by the desktop app's names, and shared components |
 | `App/Screens/` | The screens |
 | `App/Localizable.xcstrings` | The texts, in three languages; iOS's questions about Face ID, the camera and the local network are in `InfoPlist.xcstrings` |

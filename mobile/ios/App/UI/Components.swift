@@ -23,11 +23,11 @@ struct FormScreen<Content: View>: View {
             VStack(alignment: .leading, spacing: 20) {
                 AppTile()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(title)
+                    Text(plain: title)
                         .font(.title2.bold())
                         .foregroundStyle(.fg)
                         .accessibilityAddTraits(.isHeader)
-                    Text(text)
+                    Text(plain: text)
                         .foregroundStyle(.muted)
                 }
                 content
@@ -64,7 +64,7 @@ struct StrengthMeter: View {
                         .frame(height: 4)
                 }
             }
-            Text(word)
+            Text(plain: word)
                 .font(.footnote)
                 .foregroundStyle(.muted)
         }
@@ -90,7 +90,7 @@ struct BusyButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Text(title)
+                Text(plain: title)
                     .fontWeight(.semibold)
                     .opacity(busy ? 0 : 1)
                 if busy {
@@ -119,7 +119,7 @@ struct SecondaryButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon).accessibilityHidden(true)
-                Text(title).fontWeight(.semibold)
+                Text(plain: title).fontWeight(.semibold)
             }
             .foregroundStyle(.accent1)
             .multilineTextAlignment(.center)
@@ -141,7 +141,7 @@ struct Note: View {
 
     var body: some View {
         Label {
-            Text(text).foregroundStyle(.fg)
+            Text(plain: text).foregroundStyle(.fg)
         } icon: {
             Image(systemName: warns ? "exclamationmark.triangle" : "info.circle")
                 .foregroundStyle(warns ? .warning : .accent1)
@@ -164,7 +164,7 @@ struct TextButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon { Image(systemName: icon).accessibilityHidden(true) }
-                Text(title)
+                Text(plain: title)
             }
             .foregroundStyle(.accent1)
             .frame(minHeight: Metric.touch)
@@ -186,7 +186,7 @@ struct NumberedSteps: View {
                         .monospacedDigit()
                         .fontWeight(.semibold)
                         .foregroundStyle(.accent1)
-                    Text(steps[index]).foregroundStyle(.fg)
+                    Text(plain: steps[index]).foregroundStyle(.fg)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -213,10 +213,10 @@ struct OfferCard<Buttons: View>: View {
                 if !size.isAccessibilitySize {
                     Image(systemName: icon).foregroundStyle(.accent1).accessibilityHidden(true)
                 }
-                Text(title).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
+                Text(plain: title).foregroundStyle(.fg).accessibilityAddTraits(.isHeader)
             }
             .font(.headline)
-            Text(text)
+            Text(plain: text)
                 .font(.subheadline)
                 .foregroundStyle(.muted)
             if let problem { ErrorText(problem: problem).padding(.top, 4) }
@@ -237,7 +237,7 @@ struct ErrorText: View {
 
     var body: some View {
         Label {
-            Text(problem.message)
+            Text(plain: problem.message)
         } icon: {
             Image(systemName: "exclamationmark.circle.fill")
         }

@@ -56,6 +56,29 @@ struct CoreDeviceTests {
         #expect(keys.names == ["another folder's"])
     }
 
+    /// A vault made here is no other device's: nobody is looked for, nor told
+    /// of this iPhone.
+    @Test func aVaultMadeHereHasNobodyToSyncWith() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let vault = PhoneVault(folder: folder.appending(path: "vault").path)
+        let device = CoreDevice(folder: folder, name: "iPhone", keys: keys, vault: vault)
+        _ = try await CoreVault(vault).create("a made-up master password")
+        #expect(try await device.myDevices(here: []).allSatisfy(\.this))
+        #expect(try await device.presenceNames().isEmpty)
+        #expect(try await device.recognize([.made("a neighbour's")]).isEmpty)
+        let stranger = await #expect(throws: CoreError.self) { try await device.remove("a stranger's") }
+        #expect(stranger.map(Problem.init) == .gone)
+        await CoreVault(vault).lock()
+        await #expect(throws: CoreError.self) { try await device.myDevices(here: []) }
+    }
+
+    @Test func aNameWithNothingToReadKeepsTheOldOne() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let device = started()
+        #expect(try await device.rename(" Work iPhone ") == "Work iPhone")
+        #expect(try await device.rename(" \u{7} ") == "Work iPhone")
+    }
+
     @Test func aCodeIsReadForTheNetworksOfThisIPhone() throws {
         let invalid = #expect(throws: CoreError.self) { try started().read("https://example.com") }
         guard case .Failed(.invalidInput, _)? = invalid else {

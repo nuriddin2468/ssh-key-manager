@@ -14,6 +14,7 @@ struct PairingScreen: View {
             case .steps: StepsScreen(pairing: pairing)
             case .scanning(let wrong): ScannerScreen(pairing: pairing, wrong: wrong)
             case .talking(let talk): TalkScreen(pairing: pairing, talk: talk)
+            case .added(let computer): AddedScreen(computer: computer)
             case .failed(let problem): NotAddedScreen(pairing: pairing, problem: problem, isReplacing: replacing != nil)
             }
         }
@@ -189,6 +190,21 @@ private struct CodeCard: View {
             .padding(20)
             .frame(maxWidth: .infinity)
             .background(.card, in: .rect(cornerRadius: Metric.corner))
+    }
+}
+
+/// This iPhone is one of the user's devices again.
+private struct AddedScreen: View {
+    let computer: String
+    // The core has an `Environment` too.
+    @SwiftUI.Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        FormScreen(
+            title: "This iPhone was added", text: "It’s one of your devices with \(computer) now, and can sync."
+        ) {
+            BusyButton(title: "Done", busy: false) { dismiss() }
+        }
     }
 }
 

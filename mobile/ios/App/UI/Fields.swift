@@ -11,7 +11,7 @@ struct FieldBox<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label)
+            Text(plain: label)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.fg)
                 .accessibilityHidden(true)
@@ -24,7 +24,7 @@ struct FieldBox<Content: View>: View {
             if let problem {
                 ErrorText(problem: problem)
             } else if let hint {
-                Text(hint)
+                Text(plain: hint)
                     .font(.footnote)
                     .foregroundStyle(.muted)
             }
@@ -56,7 +56,7 @@ struct PlainField<Field: Hashable>: View {
                 text: $text, prompt: (prompt.map { Text($0) } ?? Text(verbatim: "")).foregroundStyle(.muted),
                 axis: multiline ? .vertical : .horizontal
             ) { EmptyView() }
-            .accessibilityLabel(Text(label))
+            .accessibilityLabel(Text(plain: label))
             .lineLimit(multiline ? 3...12 : 1...1)
             .focused($focus, equals: field)
             .keyboardType(keyboard)
@@ -105,7 +105,7 @@ struct SecretField<Field: Hashable>: View {
                     // password for an account's and offers to make one, kept in
                     // Apple's Passwords.
                     .textContentType(.oneTimeCode)
-                    .accessibilityLabel(Text(label))
+                    .accessibilityLabel(Text(plain: label))
                     .padding(.leading, 14)
                     .frame(minHeight: 50)
                 IconButton(

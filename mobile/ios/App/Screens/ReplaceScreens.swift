@@ -15,6 +15,7 @@ struct ReplaceScreen: View {
         ) {
             if let ahead {
                 if !ahead.onlyHere.isEmpty { OnlyHereCard(items: ahead.onlyHere) }
+                if !ahead.elsewhere.isEmpty { ElsewhereCard(ahead: ahead) }
                 ConfirmFields(
                     session: app.home.session, reason: String(localized: "Replace this iPhone’s vault"),
                     confirmed: start
@@ -77,8 +78,7 @@ private struct OnlyHereCard: View {
                             .foregroundStyle(.muted)
                             .accessibilityAddTraits(.isHeader)
                         ForEach(ofKind.indices, id: \.self) { index in
-                            let title = ofKind[index].title
-                            (title.isEmpty ? Text("Untitled") : Text(verbatim: title)).foregroundStyle(.fg)
+                            name(of: ofKind[index]).foregroundStyle(.fg)
                         }
                     }
                 }
@@ -90,6 +90,37 @@ private struct OnlyHereCard: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.card, in: .rect(cornerRadius: Metric.corner))
+    }
+
+    private func name(of item: OnlyHere) -> Text {
+        let title = item.title.isEmpty ? String(localized: "Untitled") : item.title
+        return item.changed ? Text(plain: "\(title) · differs elsewhere") : Text(verbatim: title)
+    }
+}
+
+/// Whether the user's other devices have the rest, and since when.
+private struct ElsewhereCard: View {
+    let ahead: StartOverAhead
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if ahead.onlyHere.isEmpty {
+                Text("Your other devices had every password, environment and project.").foregroundStyle(.fg)
+            }
+            Text(plain: "Last synced with: \(devices)").font(.subheadline).foregroundStyle(.muted)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.card, in: .rect(cornerRadius: Metric.corner))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var devices: String {
+        ahead.elsewhere.map { device in
+            guard let synced = SyncTime.ago(device.synced) else { return device.name }
+            return "\(device.name) (\(synced))"
+        }
+        .formatted(.list(type: .and, width: .narrow))
     }
 }
 

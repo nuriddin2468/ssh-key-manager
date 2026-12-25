@@ -7,7 +7,8 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: steps 1 and 2 and the first two parts of step 3 (pairing, replacing a vault) are built.
+Status: steps 1 and 2 and the first three parts of step 3 (pairing, replacing a vault, sync)
+are built.
 The user answered the questions below on 2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
@@ -225,7 +226,7 @@ Each is one pull request or a few. A step ticks itself here with its link.
 | ------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                |
 | ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155)) |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 4: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); ✔ replacing a vault ([#157](https://github.com/nuriddin2468/ssh-key-manager/pull/157)); sync and its reviews; auto-sync                                                          |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 5: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); ✔ replacing a vault ([#157](https://github.com/nuriddin2468/ssh-key-manager/pull/157)); ✔ sync; its reviews and the question about a lost device; auto-sync                      |
 | 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                     |
 | 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                 |
 | 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                               |
@@ -314,8 +315,8 @@ making a vault the second. The user scans the computer's code, compares six digi
 screens, confirms on the computer, sees what came and sets a master password for this iPhone.
 What is the iPhone's own:
 
-- **No Bonjour yet.** The code holds the computer's addresses, so pairing finds and announces
-  nothing. Both come with sync, and with them `NSBonjourServices`.
+- **No Bonjour.** The code holds the computer's addresses, so pairing finds and announces
+  nothing.
 - **iOS's question about the local network** comes with the first connection. A computer that
   doesn't answer is tried again for as long as something of iOS covers the app, and eight
   seconds more. Then the app says what to check, that permission first, with a button to its
@@ -328,7 +329,7 @@ What is the iPhone's own:
 - **What came is shown first**: from which computer, and how many logins and server passwords.
   "This isn't my vault" throws it away.
 - **The iPhone's name** on the computers is "iPhone": iOS tells an app no more without an
-  entitlement. Changing it comes with the list of devices, in the next pull request.
+  entitlement. The user changes it in the list of devices.
 
 **Replacing the iPhone's vault** with a computer's is built, in Settings. Before the camera and
 any connection, a screen says that two vaults can't be merged and that this one will be
@@ -347,29 +348,62 @@ master password confirms. Then it is pairing as above. How the old vault stays s
   swap it holds a vault that never got here, after it the one that was replaced. So an app that
   ended halfway starts with the old vault, and one that ended after the swap with the new one.
 - **To the computers it is a new device**, as after "Start over" on Android. The replaced vault's
-  device key is gone, but a computer it was paired with still lists it.
+  device key is gone, but its public half is remembered beside the new one (`replaced`). Once
+  the iPhone is among the devices of the new vault, it takes the old one off that list
+  (`PhoneDevice::retire`), and the next sync tells the computers.
+- **A vault that has synced**: the screen before it lists only what no other device has as it is
+  here, marks what differs elsewhere, and says with which devices it last synced, and when.
 
-Both were tried in the Simulator with a made-up computer that ran the desktop's side of the
-core, over the Mac's own network. A real iPhone has to show what the Simulator can't: reading a
-code with the camera, both of iOS's questions and a "no" to each, and that the retry outlasts
-the one about the local network.
+**Sync** is built, on a screen of its own, "My devices" in the menu of the list: the user's
+devices, which of them are here, when each last synced, and what a sync changed on both sides.
+The core does all of it (`PhoneDevice.sync`, `listen`), by the rules of
+[phone-sync.md](phone-sync.md). What is the iPhone's own:
+
+- **Bonjour** (`Bonjour`) finds and announces only while that screen is on. The port and the
+  names are looked at every five seconds: the names change every ten minutes, and the iPhone
+  may have moved to another network. After a failed connection it looks anew, as the system may
+  still know where a computer was.
+- **When nothing is found** the screen says why it may be so: no Wi-Fi, no permission, or, after
+  eight seconds, what to check on the computer, macOS's own local-network permission included.
+- **Leaving the screen** lets a running sync go on. **Leaving the app** ends it, as the vault
+  locks then; the screen says so when the user is back. A running sync keeps the vault from
+  locking itself and the iPhone's screen from going dark.
+- **Nothing is decided for the user.** The app can't ask yet, so a conflict, a deletion the core
+  asks about, a host or a variable that runs something, and all else that needs an answer waits
+  (`SyncTalk`), as it is on both devices. The result says first how many changes wait, not that
+  all is synced. Where another device says that one is lost, the sync ends and says so. The next
+  pull request asks.
+- **An entry's form that was open during a sync** doesn't write over it. The core refuses to save
+  over an entry that isn't as the form showed it (`update_seen_login`). The form then takes over
+  what only the sync changed, and where both changed the same field, or the entry went to the
+  recycle bin, asks: save mine, take the other, or go on editing.
+- **Another recovery key**: a sync may bring one, which opens this iPhone's vault once the master
+  password was typed here. Until then the old one works, and the app says that a newer one waits.
+  One made here that isn't saved yet goes to no other device: the sync goes on without it, and
+  the list of logins still asks the user to save it.
+- **Names of others are plain text** (`Text(plain:)`). SwiftUI reads Markdown in a localized text,
+  what is put into it included, so a computer could have put a link on the screen by its name.
+
+All three were tried in the Simulator with a made-up computer that ran the desktop's side of the
+core, over the Mac's own network and its Bonjour. A real iPhone has to show what the Simulator
+can't: reading a code with the camera, both of iOS's questions and a "no" to each, that the retry
+outlasts the one about the local network, and Bonjour over the iPhone's own hotspot.
 
 ### What later steps must keep in mind
 
-- **Replacing a vault that has synced** isn't covered yet, as none has. With sync, the screen
-  before it has to say what is newer here than elsewhere (`OnlyHere.changed`) and when this
-  iPhone last synced (`StartOverAhead.elsewhere`). Until then a vault that came from a computer
-  lists all it holds as only here. The computers have to stop listing the replaced device, as
-  after Android's "Start over".
+- **A new text with a name or a title in it** goes on the screen by `Text(plain:)`, never as the
+  localized text itself.
 - **A recovery key that isn't saved** goes to no other device: it would replace one the user
   has written down. The core sees to it since step 3, in a sync and in giving the vault to a
   computer (`RecoveryKeyUnsaved`). Step 7 has to say so on its screen.
 - Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
-  the user answers. So that question comes with sync, in step 3, not with step 7. An iPhone
-  itself can be marked lost on a computer from the first version on.
-- An entry's form (`Draft(changing:)`) holds the fields as they were when it opened, and may
-  wait through a lock. If a sync changes the entry meanwhile, saving the form would silently
-  write over that change. Step 3 has to notice it before the first sync lands.
+  the user answers. So that question comes with the reviews, in step 3, not with step 7. An
+  iPhone itself can be marked lost on a computer from the first version on.
+- **A computer removed from the user's devices can't add itself or the iPhone back**: the core
+  takes that only from a device that is still one of them. Where the iPhone is the last one, that
+  computer has to start over and get the iPhone's vault, which comes in step 7.
+- **Until the iPhone can ask**, `SyncTalk` has to go on answering nothing for the user. Auto-sync
+  comes only after the reviews.
 - The vault in the app group (step 4) keeps the protection class and the exclusion from
   backups. The Keychain item and `unlock.json` move with it.
 - A real iPhone is needed for Face ID, file protection, the local-network permission, the

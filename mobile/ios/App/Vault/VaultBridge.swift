@@ -29,7 +29,9 @@ protocol VaultBridge: Sendable {
     func password(_ id: String) async throws -> String
     func otpCode(_ id: String) async throws -> OtpCode
     func addLogin(_ input: LoginInput) async throws -> String
-    func updateLogin(_ id: String, _ input: LoginInput) async throws
+    /// Changes the entry the user saw as `seen`. A conflict, and nothing
+    /// changes, if it is another by now: a sync may have changed it.
+    func updateLogin(_ seen: LoginDetail, _ input: LoginInput) async throws
     func trashLogin(_ id: String) async throws
     func restoreLogin(_ id: String) async throws
 
@@ -78,7 +80,9 @@ actor CoreVault: VaultBridge {
     func password(_ id: String) throws -> String { try vault.password(id: id) }
     func otpCode(_ id: String) throws -> OtpCode { try vault.otpCode(id: id) }
     func addLogin(_ input: LoginInput) throws -> String { try vault.addLogin(input: input) }
-    func updateLogin(_ id: String, _ input: LoginInput) throws { try vault.updateLogin(id: id, input: input) }
+    func updateLogin(_ seen: LoginDetail, _ input: LoginInput) throws {
+        try vault.updateSeenLogin(id: seen.login.id, seen: seen, input: input)
+    }
     func trashLogin(_ id: String) throws { try vault.trashLogin(id: id) }
     func restoreLogin(_ id: String) throws { try vault.restoreLogin(id: id) }
 
@@ -116,7 +120,7 @@ struct NoStorage: VaultBridge {
     func password(_: String) async throws -> String { throw failure }
     func otpCode(_: String) async throws -> OtpCode { throw failure }
     func addLogin(_: LoginInput) async throws -> String { throw failure }
-    func updateLogin(_: String, _: LoginInput) async throws { throw failure }
+    func updateLogin(_: LoginDetail, _: LoginInput) async throws { throw failure }
     func trashLogin(_: String) async throws { throw failure }
     func restoreLogin(_: String) async throws { throw failure }
 

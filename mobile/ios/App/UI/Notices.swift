@@ -11,6 +11,8 @@ enum Notice: Equatable {
     case restored(String)
     /// Face ID or Touch ID, by its name.
     case faceOn(String)
+    /// One of the user's devices isn't any more.
+    case removed(String)
 
     var text: String {
         switch self {
@@ -20,6 +22,7 @@ enum Notice: Equatable {
         case .trashed(let title): String(localized: "“\(title)” moved to the recycle bin")
         case .restored(let title): String(localized: "“\(title)” restored")
         case .faceOn(let name): String(localized: "Unlocking with \(name) is on")
+        case .removed(let name): String(localized: "Removed \(name) from your devices")
         }
     }
 }

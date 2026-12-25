@@ -41,6 +41,9 @@ final class VaultSession {
 
     let device: DeviceUnlock
     private let vault: any VaultBridge
+    /// Has the recovery key that a sync brought, if one waits for the master
+    /// password.
+    private let sync: (any SyncBridge)?
     /// Counts the locks. What opens the vault takes a while, and the app may
     /// leave the screen meanwhile: the vault then stays locked.
     private var locks = 0
@@ -53,10 +56,11 @@ final class VaultSession {
     private let lockAfter: () -> LockAfter
 
     init(
-        vault: any VaultBridge, device: DeviceUnlock, now: @escaping () -> Moment = Moment.now,
-        lockAfter: @escaping () -> LockAfter = { .chosen }
+        vault: any VaultBridge, device: DeviceUnlock, sync: (any SyncBridge)? = nil,
+        now: @escaping () -> Moment = Moment.now, lockAfter: @escaping () -> LockAfter = { .chosen }
     ) {
         self.vault = vault
+        self.sync = sync
         self.device = device
         self.now = now
         self.lockAfter = lockAfter
@@ -95,8 +99,13 @@ final class VaultSession {
             return false
         }
         guard accepts(master, again: again) else { return false }
-        let opened = await run(typed: true) { try await $0.recover(key, master) }
-        if problem == .wrongMaster { problem = .wrongRecoveryKey }
+        let opened = await run(typed: true) {
+            try await $0.recover(key, master)
+            try? await sync?.takeRecoveryKey(master)
+        }
+        if problem == .wrongMaster {
+            problem = await sync?.hasNewerRecoveryKey() == true ? .newerRecoveryKey : .wrongRecoveryKey
+        }
         return opened
     }
 
@@ -139,7 +148,12 @@ final class VaultSession {
             problem = .emptyMaster
             return false
         }
-        return await run(typed: true) { try await $0.unlock(master) }
+        return await run(typed: true) {
+            try await $0.unlock(master)
+            // One that fails leaves the vault open as it is, and is tried
+            // again the next time.
+            try? await sync?.takeRecoveryKey(master)
+        }
     }
 
     /// What came of asking for the face or finger.
@@ -241,6 +255,13 @@ final class VaultSession {
         await settle()
         changes += 1
         return result
+    }
+
+    /// A sync ended: what it brought is in the vault. It counts as use.
+    func synced() async {
+        used()
+        await settle()
+        changes += 1
     }
 
     #if DEBUG

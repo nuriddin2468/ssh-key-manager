@@ -218,7 +218,7 @@ struct LockingTests {
         while await !vault.waiting { await Task.yield() }
         session.lockInBackground()
         await vault.go()
-        await unlock.value
+        _ = await unlock.value
         #expect(session.state == .locked)
     }
 }

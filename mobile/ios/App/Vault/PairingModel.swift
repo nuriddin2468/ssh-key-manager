@@ -15,6 +15,9 @@ final class PairingModel {
         /// The camera looks for the code; what was wrong with the last one.
         case scanning(Problem?)
         case talking(Talk)
+        /// This iPhone had the computer's vault, and is one of the user's
+        /// devices again.
+        case added(String)
         case failed(Problem)
     }
 
@@ -124,7 +127,8 @@ final class PairingModel {
             self.talk = nil
             state =
                 switch end {
-                case .success(.received), .success(.added), .success(.failed(.cancelled)): .steps
+                case .success(.received), .success(.failed(.cancelled)): .steps
+                case .success(.added(let computer)): .added(computer)
                 case .success(.failed(let reason)): .failed(.pairing(reason))
                 case .failure: .failed(.deviceKey)
                 }

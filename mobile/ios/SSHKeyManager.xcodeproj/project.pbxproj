@@ -335,6 +335,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "SSH Key Manager";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code your computer shows.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "To open the vault without typing the master password.";
@@ -352,6 +353,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "SSH Key Manager";
 				INFOPLIST_KEY_NSCameraUsageDescription = "To scan the code your computer shows.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "To open the vault without typing the master password.";

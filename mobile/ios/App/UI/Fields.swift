@@ -168,3 +168,75 @@ struct NewMasterFields: View {
             .onSubmit(submit)
     }
 }
+
+/// Makes sure it is the user before something that can't be undone: with Face
+/// ID or Touch ID where it opens the vault, or with the master password.
+struct ConfirmFields: View {
+    private enum Field { case master }
+
+    let session: VaultSession
+    /// What the question for the face or finger says.
+    let reason: String
+    /// It is the user. Says what went wrong then, if anything did.
+    let confirmed: () async -> Problem?
+    @FocusState private var focus: Field?
+    @State private var typing = false
+    @State private var master = ""
+    @State private var busy = false
+    @State private var problem: Problem?
+
+    var body: some View {
+        if let kind = session.device.biometry?.kind, session.device.status == .ready, !typing {
+            if let problem { ErrorText(problem: problem) }
+            BusyButton(title: "Continue with \(kind.name)", busy: busy) {
+                confirm {
+                    try await session.confirmWithDevice(reason)
+                } refused: {
+                    type()
+                }
+            }
+            TextButton(title: "Use master password", action: type).disabled(busy)
+        } else {
+            SecretField(label: "Master password", text: $master, field: .master, focus: $focus)
+                .onSubmit(submit)
+                .onChange(of: master) { if !master.isEmpty { problem = nil } }
+                .onChange(of: session.idles) { master = "" }
+            if let problem { ErrorText(problem: problem) }
+            BusyButton(title: "Continue", busy: busy, action: submit)
+        }
+    }
+
+    private func type() {
+        typing = true
+        focus = .master
+    }
+
+    private func submit() {
+        guard !master.isEmpty else {
+            problem = .emptyMaster
+            return
+        }
+        let typed = master
+        // A wrong one goes too: it is typed again from the start.
+        master = ""
+        confirm {
+            try await session.confirm(typed)
+        } refused: {
+            focus = .master
+        }
+    }
+
+    private func confirm(_ check: @escaping () async throws -> Void, refused: @escaping () -> Void) {
+        guard !busy else { return }
+        busy = true
+        problem = nil
+        Task {
+            defer { busy = false }
+            do { try await check() } catch {
+                problem = .telling(error)
+                return refused()
+            }
+            problem = await confirmed()
+        }
+    }
+}

@@ -38,6 +38,10 @@ final class PairingModel {
     /// Whether something of iOS is over the app, such as its question about the
     /// local network.
     private let isCovered: () -> Bool
+    /// Tells when something comes over the app.
+    private let center: NotificationCenter
+    /// Something was over the app during the last attempt to connect.
+    private var wasCovered = false
 
     /// How long a computer that doesn't answer is tried again.
     private static let patience: TimeInterval = 8
@@ -46,12 +50,14 @@ final class PairingModel {
         bridge: any PairingBridge, now: @escaping () -> TimeInterval = { Moment.now().uptime },
         pause: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         isCovered: @escaping () -> Bool = { UIApplication.shared.applicationState != .active },
+        center: NotificationCenter = .default,
         received: @escaping () async -> Void
     ) {
         self.bridge = bridge
         self.now = now
         self.pause = pause
         self.isCovered = isCovered
+        self.center = center
         self.received = received
     }
 
@@ -93,6 +99,12 @@ final class PairingModel {
         bridge.cancel()
     }
 
+    /// Cancels, and returns when nothing goes on any more.
+    func stop() async {
+        cancel()
+        await ending?.value
+    }
+
     private func start(_ code: ScannedCode) {
         let talk = Conversation()
         self.talk = talk
@@ -128,17 +140,29 @@ final class PairingModel {
     /// at the first connection, and may refuse it before they answer (Apple's
     /// TN3179). Nobody tells the app, so a computer that doesn't answer is
     /// tried again: for as long as something covers the app, and a while after.
+    /// An attempt takes a few seconds for each of the code's addresses, so one
+    /// that was covered, however briefly, is never the last.
     private func outcome(_ code: ScannedCode, _ talk: Conversation) async -> Result<PairingEnd, any Error> {
-        defer { talk.end() }
+        let watch = center.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.wasCovered = true }
+        }
+        defer {
+            center.removeObserver(watch)
+            talk.end()
+        }
         var last = now() + Self.patience
         while !talk.isCancelled {
+            wasCovered = isCovered()
             let end: PairingEnd
             do { end = try await bridge.pair(code, talk) } catch { return .failure(error) }
             guard end == .failed(reason: .notReached) else { return .success(end) }
             while isCovered(), !talk.isCancelled {
+                wasCovered = true
                 await pause(.milliseconds(300))
-                last = now() + Self.patience
             }
+            if wasCovered { last = now() + Self.patience }
             if now() >= last { return .success(end) }
             await pause(.seconds(1))
         }

@@ -7,9 +7,11 @@ protocol DeviceKeyStore: Sendable {
     /// `nil` when it isn't there. Throws when it can't be read now, so that
     /// nobody takes that for none and makes another.
     func key(named name: String) throws -> Data?
-    /// Keeps the key, in place of any other.
+    /// Keeps the key, in place of any other of this name.
     func keep(_ key: Data, named name: String) throws
-    func forget()
+    func forget(_ name: String)
+    /// Also what a deleted app left behind.
+    func forgetAll()
 }
 
 /// The Keychain: the key is there while the iPhone is unlocked, and never
@@ -30,7 +32,7 @@ struct DeviceKeychain: DeviceKeyStore {
     }
 
     func keep(_ key: Data, named name: String) throws {
-        forget()
+        forget(name)
         var item = query(name)
         item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         item[kSecValueData] = key
@@ -38,7 +40,11 @@ struct DeviceKeychain: DeviceKeyStore {
         guard status == errSecSuccess else { throw Failure(status: status) }
     }
 
-    func forget() {
+    func forget(_ name: String) {
+        SecItemDelete(query(name) as CFDictionary)
+    }
+
+    func forgetAll() {
         SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service] as CFDictionary)
     }
 

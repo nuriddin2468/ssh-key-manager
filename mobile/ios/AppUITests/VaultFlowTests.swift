@@ -161,6 +161,30 @@ final class VaultFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Create a vault here"].waitForExistence(timeout: 5))
     }
 
+    /// Before a computer's vault replaces the one here: what goes, and the
+    /// user's yes. Whoever goes back has it still.
+    @MainActor
+    func testTheVaultStaysUntilAnotherReplacesIt() {
+        let app = openTestVault()
+        app.buttons["More options"].tap()
+        app.buttons["Settings"].tap()
+        let replace = app.buttons["Replace with a computer’s vault"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 5))
+        replace.tap()
+        let only = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Only on this iPhone: "))
+        XCTAssertTrue(only.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["GitHub"].exists)
+
+        type("not this one\n", into: app.secureTextFields["Master password"])
+        XCTAssertTrue(app.staticTexts["Wrong master password."].waitForExistence(timeout: 20))
+        type(master + "\n", into: app.secureTextFields["Master password"])
+        XCTAssertTrue(app.staticTexts["Add this iPhone to your devices"].waitForExistence(timeout: 20))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(replace.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 5))
+    }
+
     /// The app with a made-up vault of its own, open. A slow machine must not
     /// find it locked between two steps.
     @MainActor

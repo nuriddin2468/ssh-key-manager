@@ -19,6 +19,26 @@ struct AppFolderTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test func twoFoldersSwapNames() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let (current, next) = (try AppFolder(in: parent), try AppFolder(in: parent, .next))
+        try Data("old".utf8).write(to: current.url.appending(path: "file"))
+        try Data("new".utf8).write(to: next.url.appending(path: "file"))
+
+        try AppFolder.swap(in: parent)
+        #expect(try String(contentsOf: current.url.appending(path: "file"), encoding: .utf8) == "new")
+        #expect(try String(contentsOf: next.url.appending(path: "file"), encoding: .utf8) == "old")
+        for folder in [current, next] {
+            let values = try URL(filePath: folder.url.path).resourceValues(forKeys: [.isExcludedFromBackupKey])
+            #expect(values.isExcludedFromBackup == true)
+        }
+
+        try FileManager.default.removeItem(at: next.url)
+        #expect(throws: POSIXError.self) { try AppFolder.swap(in: parent) }
+        #expect(try String(contentsOf: current.url.appending(path: "file"), encoding: .utf8) == "new")
+    }
+
     @Test func aFolderThatCantBeMadeIsAnError() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

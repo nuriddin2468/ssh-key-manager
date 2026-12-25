@@ -22,6 +22,11 @@ struct SettingsScreen: View {
             } footer: {
                 Text("Counted from your last touch. Leaving the app locks it at once.").foregroundStyle(.muted)
             }
+            Section {
+                NavigationLink("Replace with a computer’s vault", value: Place.Step.replace)
+                    .foregroundStyle(.fg)
+                    .listRowBackground(Color.card)
+            }
         }
         .listSectionSpacing(20)
         .scrollContentBackground(.hidden)

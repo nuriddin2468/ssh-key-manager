@@ -85,15 +85,25 @@ final class DeviceUnlock {
     /// Opens the vault after the face or finger. Where it can't, the lock
     /// screen says why (`status`) and this only ends.
     func unlock(_ bridge: any VaultBridge) async throws {
+        try await ask(String(localized: "Unlock the vault"), bridge) { try await bridge.unlockWithDevice($0, $1) }
+    }
+
+    /// Makes sure the user is here, by the same key: the vault is open already.
+    func confirm(_ reason: String, _ bridge: any VaultBridge) async throws {
+        try await ask(reason, bridge) { try await bridge.verifyDeviceUnlock($0, $1) }
+    }
+
+    /// Asks for the face or finger and gives `work` the slot and its key.
+    private func ask(
+        _ reason: String, _ bridge: any VaultBridge, _ work: (String, Data) async throws -> Void
+    ) async throws {
         update()
         guard status == .ready, let link else { throw DeviceKeyError.cancelled }
-        let prompt = DevicePrompt(
-            reason: String(localized: "Unlock the vault"), cancel: String(localized: "Use master password")
-        )
+        let prompt = DevicePrompt(reason: reason, cancel: String(localized: "Use master password"))
         do {
             var key = try await keys.key(of: link.vault, prompt)
             defer { key.resetBytes(in: key.startIndex..<key.endIndex) }
-            try await bridge.unlockWithDevice(link.slot, key)
+            try await work(link.slot, key)
         } catch DeviceKeyError.gone {
             let enrolment = keys.biometry()?.enrolment
             turnedOff(enrolment == link.enrolment ? .gone : .changed)

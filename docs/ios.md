@@ -7,8 +7,8 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: steps 1 and 2 and the first part of step 3 (pairing) are built. The user answered the eight questions below on
-2026-12-25.
+Status: steps 1 and 2 and the first two parts of step 3 (pairing, replacing a vault) are built.
+The user answered the questions below on 2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
 the pages read. Where Apple says nothing, the text says so, and the step that needs it checks
@@ -41,6 +41,11 @@ was put off.
 | 6   | An exception for app stores in the licence                 | Put off on 2026-12-25: the only author can publish in the stores without it. To be looked at again before the first outside contribution or at step 8. The wording is in [PR 151](https://github.com/nuriddin2468/ssh-key-manager/pull/151) | The store's terms and the AGPL don't fit together cleanly ([licence](#licence))                                                                                                                                                                             |
 | 7   | France                                                     | Leave it out at first                                                                                                                                                                                                                       | Standard encryption outside the system needs [a declaration][export] there, and nowhere else                                                                                                                                                                |
 | 8   | iPad                                                       | Later; until then it runs the iPhone app                                                                                                                                                                                                    | An iPad layout is a design of its own                                                                                                                                                                                                                       |
+
+Step 3 asked one more: what an iPhone that has a vault offers when the user wants the one on
+their computer. Two vaults are never merged. The user chose **Replace** on 2026-12-25, on one
+condition: the iPhone's old vault is deleted only once the computer's is here and has opened
+with its master password. [Step 3](#3-one-of-my-devices) says how.
 
 They are no go-ahead for the Apple account: registering the bundle id or an app group,
 certificates, TestFlight, App Store Connect and every build on a real iPhone each need the
@@ -220,7 +225,7 @@ Each is one pull request or a few. A step ticks itself here with its link.
 | ------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                |
 | ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155)) |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); sync and its reviews; auto-sync                                                                                                                                                  |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 4: ✔ pairing ([#156](https://github.com/nuriddin2468/ssh-key-manager/pull/156)); ✔ replacing a vault ([#157](https://github.com/nuriddin2468/ssh-key-manager/pull/157)); sync and its reviews; auto-sync                                                          |
 | 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                     |
 | 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                 |
 | 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                               |
@@ -324,18 +329,38 @@ What is the iPhone's own:
   "This isn't my vault" throws it away.
 - **The iPhone's name** on the computers is "iPhone": iOS tells an app no more without an
   entitlement. Changing it comes with the list of devices, in the next pull request.
-- **An iPhone that has a vault** offers no pairing yet; the first screen says beforehand that two
-  vaults can't be merged. What it should offer is a question to the user.
 
-Tried in the Simulator with a made-up computer that ran the desktop's side of the core, over
-the Mac's own network. A real iPhone has to show what the Simulator can't: reading a code with the
-camera, both of iOS's questions and a "no" to each, and that the retry outlasts the one about the
-local network.
+**Replacing the iPhone's vault** with a computer's is built, in Settings. Before the camera and
+any connection, a screen says that two vaults can't be merged and that this one will be
+deleted, and lists what only this iPhone has (the core's `start_over_ahead`). Face ID or the
+master password confirms. Then it is pairing as above. How the old vault stays safe
+(`AppModel`):
+
+- **The old vault isn't moved aside; the new one waits beside it**, in a folder and with a device
+  key of its own. So the old one, `unlock.json`, Face ID and the note about an unsaved recovery
+  key are never touched, and there is nothing to put back after a cancel, a refusal, a lost
+  connection or "This isn't my vault". The computer's side of the conversation can't tell that
+  there is another vault here.
+- **The folders swap names in one step** (`renamex_np`) once the new vault has its master
+  password and has opened with it. Then the old one goes, with its device key and Face ID's.
+- **Every start deletes the folder beside the vault**, without asking what it is: before the
+  swap it holds a vault that never got here, after it the one that was replaced. So an app that
+  ended halfway starts with the old vault, and one that ended after the swap with the new one.
+- **To the computers it is a new device**, as after "Start over" on Android. The replaced vault's
+  device key is gone, but a computer it was paired with still lists it.
+
+Both were tried in the Simulator with a made-up computer that ran the desktop's side of the
+core, over the Mac's own network. A real iPhone has to show what the Simulator can't: reading a
+code with the camera, both of iOS's questions and a "no" to each, and that the retry outlasts
+the one about the local network.
 
 ### What later steps must keep in mind
 
-- **A vault made on the iPhone** may meet a computer that has another. The iPhone has no way yet
-  to start over but deleting the app.
+- **Replacing a vault that has synced** isn't covered yet, as none has. With sync, the screen
+  before it has to say what is newer here than elsewhere (`OnlyHere.changed`) and when this
+  iPhone last synced (`StartOverAhead.elsewhere`). Until then a vault that came from a computer
+  lists all it holds as only here. The computers have to stop listing the replaced device, as
+  after Android's "Start over".
 - **A recovery key that isn't saved** goes to no other device: it would replace one the user
   has written down. The core sees to it since step 3, in a sync and in giving the vault to a
   computer (`RecoveryKeyUnsaved`). Step 7 has to say so on its screen.

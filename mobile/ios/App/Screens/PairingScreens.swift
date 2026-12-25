@@ -5,6 +5,8 @@ import UIKit
 /// Getting the vault from a computer, one step after another.
 struct PairingScreen: View {
     let pairing: PairingModel
+    /// The vault is to replace the one here.
+    var replacing: AppModel?
 
     var body: some View {
         Group {
@@ -12,13 +14,15 @@ struct PairingScreen: View {
             case .steps: StepsScreen(pairing: pairing)
             case .scanning(let wrong): ScannerScreen(pairing: pairing, wrong: wrong)
             case .talking(let talk): TalkScreen(pairing: pairing, talk: talk)
-            case .failed(let problem): NotAddedScreen(pairing: pairing, problem: problem)
+            case .failed(let problem): NotAddedScreen(pairing: pairing, problem: problem, isReplacing: replacing != nil)
             }
         }
         .navigationBarBackButtonHidden(isTalking)
         .toolbar {
             if isTalking {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { pairing.cancel() } }
+            } else if let replacing {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { replacing.keep() } }
             }
         }
         .onChange(of: staysOn, initial: true) { UIApplication.shared.isIdleTimerDisabled = staysOn }
@@ -192,6 +196,7 @@ private struct CodeCard: View {
 private struct NotAddedScreen: View {
     let pairing: PairingModel
     let problem: Problem
+    let isReplacing: Bool
 
     var body: some View {
         FormScreen(title: "The iPhone wasn’t added", text: problem.message) {
@@ -210,6 +215,7 @@ private struct NotAddedScreen: View {
             default:
                 EmptyView()
             }
+            if isReplacing { Note(text: "The vault on this iPhone hasn’t changed.") }
             BusyButton(title: "Scan a new code", busy: false) { pairing.scan() }
             if problem == .pairing(.notReached) { OpenSettings() }
         }

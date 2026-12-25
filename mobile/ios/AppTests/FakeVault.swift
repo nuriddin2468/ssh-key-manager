@@ -133,6 +133,16 @@ actor FakeVault: VaultBridge {
         guard opens == key else { throw CoreError.Failed(code: .wrongPassphrase, detail: "made up") }
         status = .unlocked
     }
+    func verifyMasterPassword(_ master: String) throws {
+        tried.append(master)
+        try open()
+        try check()
+    }
+    func verifyDeviceUnlock(_ slot: String, _ key: Data) throws {
+        try open()
+        try check()
+        guard slots[slot] == key else { throw CoreError.Failed(code: .wrongPassphrase, detail: "made up") }
+    }
     func enableDeviceUnlock() throws -> DeviceUnlockKey {
         try open()
         try check()

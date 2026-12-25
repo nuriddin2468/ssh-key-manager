@@ -199,7 +199,6 @@ impl PhoneVault {
         clippy::needless_pass_by_value,
         reason = "UniFFI passes records by value"
     )]
-    #[uniffi::method(default(restore = false))]
     pub fn update_seen_login(
         &self,
         id: &str,

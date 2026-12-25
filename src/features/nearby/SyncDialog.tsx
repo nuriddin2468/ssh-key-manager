@@ -422,7 +422,7 @@ function Summary({
             {t('nearby.sync.keysDiffer')}
           </span>
           <span className="text-[12.5px] leading-[18px] text-fg-2">
-            {t('nearby.sync.keysDifferText', { peer })}
+            {t('nearby.sync.keysDifferText')}
           </span>
           <ul className="flex flex-col gap-1.5">
             {summary.keysDiffer.map((host) => (

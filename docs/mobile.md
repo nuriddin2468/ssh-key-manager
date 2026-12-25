@@ -161,13 +161,19 @@ and passkeys are not part of it.
 ### G. Environments and servers, to look at
 
 Environments (variables, values one at a time, copy) and servers (hosts the phone carries,
-their server keys), read only.
+their server keys), read only, except that a server's keys can be forgotten.
 
 Done in the environments and servers pull request: Environments in the overflow menu,
 grouped as on computers, values shown one at a time and copied (every clip sensitive, a
 secret one's cleared); each server's details on the Servers screen (its settings as the
 phone uses them, its server keys with fingerprints, its vault entry). See
 `mobile/android/README.md`.
+
+"Forget keys" on a server's page is for a server that got new ones. A sync never replaces a
+server's keys (`SECURITY.md`, "Syncing server keys"), so before it a phone kept the old ones
+for good and couldn't connect. It drops the keys trusted for the server, after a question,
+and makes a sync due: that brings the keys a computer trusts, or the next connection shows
+the server's to check.
 
 ### H. The terminal
 

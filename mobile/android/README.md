@@ -323,8 +323,10 @@ of the core (`terminal/TerminalTab.kt`).
   marked lost (step J, `docs/mobile.md`).
 - **Server keys**: an unknown one is asked about with its fingerprint; a
   yes adds the line to the carried `known_hosts`, which syncs to computers.
-  A changed one is a hard stop showing both fingerprints, fixed on a
-  computer.
+  A changed one is a hard stop showing both fingerprints. If the server
+  got new keys, "Forget keys" on its page drops the old ones (a sync never
+  replaces them): the next sync brings a computer's, or the next
+  connection asks.
 - **Signing in**: the phone's key first. Passwords and one-time codes come
   from the vault login a computer saved for the server (the desktop's
   binding, `sshkm_core::vault::host_entry`), filled in by the core while

@@ -575,6 +575,55 @@ fn a_server_key_the_terminal_trusts_during_a_sync_is_kept() {
     assert_eq!(now.config, "");
 }
 
+#[test]
+fn a_server_s_new_key_comes_once_the_phone_forgot_the_old_one() {
+    const NEW: &str = "AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g";
+    let trust = |device: &PhoneDevice, key: &str| {
+        let mut known = KnownHosts::default();
+        assert!(
+            known
+                .add_key("web.example.com", 22, "ssh-ed25519", key)
+                .unwrap()
+        );
+        let line = known.to_string();
+        device
+            .hosts
+            .add_known_host(line.trim_end().to_owned())
+            .unwrap();
+        line
+    };
+    let pair = paired();
+    write_hosts(
+        &pair.computer,
+        "Host web\n  HostName web.example.com\n  User deploy\n",
+    );
+    let old = trust(&pair.phone, ED25519);
+    let new = trust(&pair.computer, NEW);
+
+    // The server got a new key, which the computer trusts: a sync only says so.
+    for _ in 0..2 {
+        let (on_phone, on_computer) =
+            sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
+        assert_eq!(report(&on_phone).keys_differ, ["web.example.com"]);
+        assert_eq!(report(&on_computer).keys_differ, ["web.example.com"]);
+        assert_eq!(pair.phone.hosts.read().unwrap().known_hosts, old);
+    }
+
+    // Forgotten on the phone, the next sync brings the computer's.
+    assert!(
+        pair.phone
+            .hosts
+            .forget_server_keys("web.example.com".into(), 22)
+            .unwrap()
+    );
+    let (on_phone, on_computer) = sync(&pair.phone, Arc::default(), &pair.computer, Arc::default());
+    assert!(report(&on_phone).keys_differ.is_empty());
+    assert!(report(&on_computer).keys_differ.is_empty());
+    assert_eq!(report(&on_phone).keys_added, 1);
+    assert_eq!(pair.phone.hosts.read().unwrap().known_hosts, new);
+    assert_eq!(pair.computer.hosts.read().unwrap().known_hosts, new);
+}
+
 fn add_env(device: &PhoneDevice, name: &str, vars: &[(&str, &str)]) -> String {
     device
         .vault

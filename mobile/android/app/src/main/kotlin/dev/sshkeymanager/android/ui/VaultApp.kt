@@ -312,6 +312,7 @@ private fun UnlockedApp(graph: AppGraph, navigator: Navigator, prompter: Prompte
                                     io = Dispatchers.IO,
                                     login = { alias -> session.read { serverLogin(alias) } },
                                     users = graph.userNames,
+                                    onChange = { graph.autoSync.changed() },
                                 )
                             },
                         alias = route.alias,

@@ -117,10 +117,13 @@ Tests open their vaults with next to no key derivation (the `cheap-kdf` feature 
 
 ## License of contributions
 
-SSH Key Manager is licensed under the [GNU AGPL v3](LICENSE) (`AGPL-3.0-only`). So that the
-project can also be offered under other terms, for example in app stores, an outside
-contribution is merged only after you agree to a contributor license agreement; the pull
-request links to it.
+SSH Key Manager is licensed under the [GNU AGPL v3](LICENSE) (`AGPL-3.0-only`) with an
+[exception for app stores](APP-STORE-EXCEPTION.md), and your contribution comes under both. So
+that the project can also be offered under other terms, an outside contribution is merged only
+after you agree to a contributor license agreement; the pull request links to it.
+
+The exception can't cover code of others, so the phone apps take no dependency and no copied
+code under the GPL, LGPL or AGPL.
 
 ## Builds and releases
 

@@ -51,7 +51,9 @@ allow-wildcard-paths = true
 
 # The app is AGPL-3.0-only, so it ships only code under licenses that allow
 # that: permissive ones, and MPL-2.0, whose files stay under it. A crate under
-# any other license fails until someone checks it and adds it here.
+# any other license fails until someone checks it and adds it here. Under
+# the GPL, LGPL or AGPL, never one the phone apps link: the app store exception
+# (APP-STORE-EXCEPTION.md) covers only the app's own code.
 [licenses]
 allow = [
     "0BSD",

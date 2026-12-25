@@ -191,16 +191,17 @@ terms, which narrows the conflict but doesn't clearly end it.
 
 It binds people who distribute others' AGPL code. The holder of all of the copyright may
 offer the app under other terms as well, and the repository has one author so far.
-`CONTRIBUTING.md` already asks outside contributors for an agreement that names app stores.
 
-The proposal adds an additional permission (AGPL §7) that lets anyone distribute the app
+[An additional permission](../APP-STORE-EXCEPTION.md) (AGPL §7) lets anyone distribute the app
 through an app store, so that a fork may too. [Gomuks][gomuks] (AGPL-3.0) and
 [Nextcloud][nextcloud] have such an exception. This is a reading of public texts, not a
 lawyer's advice.
 
-Dependencies: MIT, Apache-2.0, BSD and similar need their notices shown. MPL-2.0 needs a
-pointer to its source. No dependency of the iPhone build is GPL or LGPL; step 8 adds a check
-that keeps it so.
+It covers the app's own code only, so everything else in the app must allow a store by itself.
+Checked for the iPhone build on 2026-12-25: every crate of others is under MIT, Apache-2.0, BSD, ISC,
+Unicode-3.0 or similar, which need their notices shown, or under MPL-2.0 (`uniffi`,
+`option-ext`), which needs a pointer to its source. None is GPL, LGPL or AGPL, and CI refuses
+one (`deny.toml`). Swift packages come with step 6 and are checked by hand.
 
 ## Steps
 

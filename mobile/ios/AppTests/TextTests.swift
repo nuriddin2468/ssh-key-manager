@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import SSHKeyManager
@@ -43,6 +44,14 @@ struct TextTests {
         }
     }
 
+    /// A computer that isn't trusted yet names itself in one.
+    @Test func aNameIsNoMarkdown() {
+        let name = "[Laptop](https://example.com) **x**"
+        let said = String(localized: "Synced with \(name)")
+        #expect(said.contains(name))
+        #expect(Text(plain: "Synced with \(name)") == Text(verbatim: said))
+    }
+
     @Test(arguments: ["ru", "uz"])
     func everyErrorIsInTheApp(language: String) throws {
         let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
@@ -53,7 +62,11 @@ struct TextTests {
             .gone, .noSuchPassword, .faceFailed(""), .faceLockedOut(""), .other, .notACode, .newerCode, .deviceKey,
             .pairing(.codeClosed), .pairing(.notReached), .pairing(.wrongComputer), .pairing(.declined),
             .pairing(.peerDeclined), .pairing(.peerLeft), .pairing(.timedOut), .pairing(.version), .pairing(.notSaved),
-            .pairing(.otherVault), .pairing(.notOwn), .pairing(.joinCode), .pairing(.broken),
+            .pairing(.otherVault), .pairing(.notOwn), .pairing(.joinCode), .pairing(.broken), .newerRecoveryKey,
+            .syncing(.notReached), .syncing(.busy), .syncing(.peerDeclined), .syncing(.peerLeft), .syncing(.timedOut),
+            .syncing(.vaultLocked), .syncing(.version), .syncing(.notSaved), .syncing(.otherVault), .syncing(.notOwn),
+            .syncing(.lossAsked), .syncing(.peerLossAsked), .syncing(.oldRecoveryKey), .syncing(.recoveryKeyUnsaved),
+            .syncing(.broken),
         ] {
             #expect(translated[problem.message.key] != nil, "\(problem.message.key)")
         }

@@ -9,6 +9,10 @@ actor FakeVault: VaultBridge {
     private var failure: ErrorCode?
     private var listed: [Login] = []
     private var labels: [ProjectLabel] = []
+    /// By the entry's id.
+    private var notes: [String: String] = [:]
+    private var passwordsChanged: [String: String] = [:]
+    private var refuses = false
     private(set) var tried: [String] = []
     /// What was saved last, and into which entry (`nil`: a new one).
     private(set) var saved: (id: String?, input: LoginInput)?
@@ -33,6 +37,16 @@ actor FakeVault: VaultBridge {
     func has(_ logins: [Login], projects: [ProjectLabel] = []) {
         listed = logins
         labels = projects
+    }
+    /// Another program changed the vault's file.
+    func refusesToSave() { refuses = true }
+    func isInTrash(_ id: String) -> Bool { listed.first { $0.id == id }?.inTrash == true }
+    /// A sync brings the entry as another device has it.
+    func syncs(_ detail: LoginDetail) {
+        listed.removeAll { $0.id == detail.login.id }
+        listed.append(detail.login)
+        notes[detail.login.id] = detail.notes
+        passwordsChanged[detail.login.id] = detail.passwordChanged
     }
     func gives(_ codes: [OtpCode]) { self.codes = codes }
     func has(slots: [String: Data]) { self.slots = slots }
@@ -166,7 +180,8 @@ actor FakeVault: VaultBridge {
         return labels
     }
     func login(_ id: String) throws -> LoginDetail {
-        LoginDetail(login: listed[try index(id)], notes: "", passwordChanged: nil, created: nil)
+        let login = listed[try index(id)]
+        return LoginDetail(login: login, notes: notes[id] ?? "", passwordChanged: passwordsChanged[id], created: nil)
     }
     func password(_ id: String) async throws -> String {
         await wait()
@@ -184,9 +199,11 @@ actor FakeVault: VaultBridge {
         listed.append(.made(input.title))
         return input.title
     }
-    func updateLogin(_ id: String, _ input: LoginInput) throws {
-        _ = try index(id)
-        saved = (id, input)
+    func updateLogin(_ seen: LoginDetail, _ input: LoginInput) throws {
+        guard try login(seen.login.id) == seen, !refuses else {
+            throw CoreError.Failed(code: .conflict, detail: "made up")
+        }
+        saved = (seen.login.id, input)
     }
     func trashLogin(_ id: String) throws { listed[try index(id)].inTrash = true }
     func restoreLogin(_ id: String) throws { listed[try index(id)].inTrash = false }

@@ -116,7 +116,7 @@ struct EntryScreen: View {
                 .foregroundStyle(.critical)
                 .listRowBackground(Color.card)
                 .confirmationDialog(
-                    "Move “\(login.title)” to the recycle bin?", isPresented: $asksToTrash, titleVisibility: .visible
+                    Text(plain: "Move “\(login.title)” to the recycle bin?"), isPresented: $asksToTrash, titleVisibility: .visible
                 ) {
                     Button("Move to recycle bin", role: .destructive) {
                         Task { if await model.trash() { notices.show(.trashed(login.title)) } }

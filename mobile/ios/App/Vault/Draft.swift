@@ -13,6 +13,13 @@ final class Draft: Identifiable {
     /// What happens to the 2FA secret an entry has.
     enum OtpChoice: Hashable, CaseIterable { case keep, replace, remove }
 
+    /// What the user changed here and a sync has changed too since.
+    enum Clash: CaseIterable {
+        case title, username, password, website, otp, notes
+        /// A sync moved the entry to the recycle bin.
+        case bin
+    }
+
     private struct Fields: Equatable {
         var title = ""
         var username = ""
@@ -21,11 +28,24 @@ final class Draft: Identifiable {
         var password = ""
         var otp = ""
         var otpChoice = OtpChoice.keep
+
+        init() {}
+
+        init(_ detail: LoginDetail) {
+            title = detail.login.title
+            username = detail.login.username
+            website = detail.login.url
+            notes = detail.notes
+        }
     }
 
-    /// The entry changed; `nil` for a new one.
-    let entry: Login?
+    /// The entry being changed, as it was when it was read; `nil` for a new one.
+    private var seen: LoginDetail?
     private(set) var saving = false
+    /// What the user has to choose about before this is saved.
+    private(set) var clashes: [Clash] = []
+    /// Saving it takes the entry out of the recycle bin.
+    private var restores = false
     /// What went wrong with the last save, until something is typed.
     private(set) var problem: Problem?
 
@@ -33,21 +53,21 @@ final class Draft: Identifiable {
         // A field that gets the focus writes back what it has.
         didSet { if fields != oldValue { problem = nil } }
     }
-    private let before: Fields
+    private var before: Fields
 
     init() {
-        entry = nil
         before = Fields()
-        fields = before
+        fields = Fields()
     }
 
     init(changing detail: LoginDetail) {
-        entry = detail.login
-        before = Fields(
-            title: detail.login.title, username: detail.login.username, website: detail.login.url, notes: detail.notes
-        )
-        fields = before
+        seen = detail
+        before = Fields(detail)
+        fields = Fields(detail)
     }
+
+    /// The entry changed; `nil` for a new one.
+    var entry: Login? { seen?.login }
 
     var title: String { get { fields.title } set { fields.title = newValue } }
     var username: String { get { fields.username } set { fields.username = newValue } }
@@ -68,28 +88,100 @@ final class Draft: Identifiable {
 
     /// Saves it, and returns the entry's id; `nil` if it isn't saved, with
     /// the reason in `problem`. A vault locked meanwhile is no reason to
-    /// give: the draft is there when it opens.
+    /// give: the draft is there when it opens. Where a sync changed what the
+    /// user did too, that is in `clashes`; what only it changed is taken over.
     func save(in session: VaultSession) async -> String? {
         guard !saving else { return nil }
         guard !title.trimmed.isEmpty else {
             problem = .emptyTitle
             return nil
         }
-        let input = input
         saving = true
         problem = nil
+        clashes = []
         defer { saving = false }
         do {
-            guard let id = entry?.id else { return try await session.change { try await $0.addLogin(input) } }
-            try await session.change { try await $0.updateLogin(id, input) }
-            return id
-        } catch CoreError.Failed(code: .invalidInput, _) where input.otp?.isEmpty == false {
+            guard entry != nil else { return try await session.change { [input] in try await $0.addLogin(input) } }
+            while let seen {
+                do {
+                    try await session.change { [input, restores] in
+                        try await $0.updateLogin(seen, input)
+                        if restores { try await $0.restoreLogin(seen.login.id) }
+                    }
+                    return seen.login.id
+                } catch CoreError.Failed(code: .conflict, let detail) {
+                    let now = try await session.read { try await $0.login(seen.login.id) }
+                    // It was the vault's file then.
+                    if now == seen { throw CoreError.Failed(code: .conflict, detail: detail) }
+                    clashes = take(now)
+                    if !clashes.isEmpty { return nil }
+                }
+            }
+        } catch CoreError.Failed(code: .invalidInput, _) where !otp.trimmed.isEmpty {
             problem = .badOtp
         } catch CoreError.Failed(code: .vaultLocked, _) {
         } catch {
             problem = Problem(error)
         }
         return nil
+    }
+
+    /// The user keeps what they typed: the next save has all of it.
+    func keepMine() {
+        restores = clashes.contains(.bin)
+        clashes = []
+    }
+
+    /// What clashes becomes as the sync left it. The rest stays as typed, and
+    /// nothing is saved yet.
+    func takeTheirs() {
+        for clash in clashes {
+            if let field = Self.texts[clash] {
+                fields[keyPath: field] = before[keyPath: field]
+            } else if clash == .password {
+                fields.password = ""
+            } else if clash == .otp {
+                otpChoice = .keep
+                fields.otp = ""
+            }
+        }
+        clashes = []
+    }
+
+    /// The user goes on editing, and knows of the clashes now.
+    func goOn() { clashes = [] }
+
+    private static let texts: [Clash: WritableKeyPath<Fields, String>] = [
+        .title: \.title, .username: \.username, .website: \.website, .notes: \.notes,
+    ]
+
+    /// Goes on from the entry as it is `now`: takes over what the user hasn't
+    /// changed here. Gives what they have.
+    private func take(_ now: LoginDetail) -> [Clash] {
+        guard let old = seen else { return [] }
+        let theirs = Fields(now)
+        let (mine, base) = (fields, before)
+        let clashes = Clash.allCases.filter { clash in
+            switch clash {
+            case .title, .username, .website, .notes:
+                guard let field = Self.texts[clash], theirs[keyPath: field] != base[keyPath: field] else { return false }
+                if mine[keyPath: field] == base[keyPath: field] {
+                    fields[keyPath: field] = theirs[keyPath: field]
+                    return false
+                }
+                return mine[keyPath: field] != theirs[keyPath: field]
+            case .password: return !mine.password.isEmpty && now.passwordChanged != old.passwordChanged
+            case .otp:
+                let changes = mine.otpChoice == .remove || !mine.otp.trimmed.isEmpty
+                return changes && now.login.hasOtp != old.login.hasOtp
+            case .bin: return now.login.inTrash && !old.login.inTrash
+            }
+        }
+        // Typed for an entry that had none, it would replace one now.
+        if now.login.hasOtp, mine.otpChoice == .keep, !mine.otp.trimmed.isEmpty { fields.otpChoice = .replace }
+        seen = now
+        before = theirs
+        return clashes
     }
 
     private var input: LoginInput {

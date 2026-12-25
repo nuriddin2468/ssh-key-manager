@@ -17,7 +17,7 @@ struct ReceivedScreen: View {
                 title: vault.from.map { "The vault from \($0)" } ?? "A test vault",
                 text: "Check that it’s yours before you set a master password for this iPhone."
             ) {
-                Text(contents)
+                Text(plain: contents)
                     .font(.headline)
                     .foregroundStyle(.fg)
                     .padding(20)

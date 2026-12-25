@@ -48,6 +48,8 @@ struct LoginsScreen: View {
                 switch step {
                 case .entry(let id): EntryScreen(id: id, session: session, place: place, notices: notices)
                 case .generator: GeneratorScreen(notices: notices)
+                case .devices: DevicesScreen(model: app.home.devices, place: place, notices: notices)
+                case .addAgain: PairingScreen(pairing: app.home.pairing)
                 case .settings: SettingsScreen(session: session)
                 case .replace: ReplaceScreen(app: app)
                 }
@@ -80,6 +82,7 @@ struct LoginsScreen: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Menu("More options", systemImage: "ellipsis") {
+                Button("My devices", systemImage: "laptopcomputer.and.iphone") { place.path.append(.devices) }
                 Button("Password generator", systemImage: "dice") { place.path.append(.generator) }
                 Button("Settings", systemImage: "gearshape") { place.path.append(.settings) }
             }
@@ -135,12 +138,12 @@ struct LoginsScreen: View {
 
 /// Why a list is empty.
 private struct EmptyNote: View {
-    private let text: LocalizedStringKey
+    private let text: LocalizedStringResource
 
-    init(_ text: LocalizedStringKey) { self.text = text }
+    init(_ text: LocalizedStringResource) { self.text = text }
 
     var body: some View {
-        Text(text)
+        Text(plain: text)
             .foregroundStyle(.muted)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 32)
@@ -182,7 +185,7 @@ extension Login {
     /// The second line of an entry: what it opens, or whose it is.
     var subtitle: Text? {
         switch kind {
-        case .host: Text("Server password · \(host ?? "")")
+        case .host: Text(plain: "Server password · \(host ?? "")")
         case .key: Text("Key passphrase")
         case .login: username.isEmpty ? (url.isEmpty ? nil : Text(verbatim: url)) : Text(verbatim: username)
         }

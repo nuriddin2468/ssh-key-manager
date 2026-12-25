@@ -350,11 +350,22 @@ impl PhoneDevice {
     }
 
     /// Renames this phone; a name with nothing printable keeps the old one.
+    /// While the vault is open and this phone is one of the user's devices,
+    /// its record there gets the name too, and the next sync tells the
+    /// others.
     pub fn set_name(&self, name: &str) {
         let name = clean_name(name);
-        if !name.is_empty() {
-            *crate::vault::lock(&self.name) = name;
+        if name.is_empty() {
+            return;
         }
+        crate::vault::lock(&self.name).clone_from(&name);
+        let me = self.identity.public();
+        // Best effort: this phone goes by the name anyway.
+        let _ = self.vault.change_when(|vault| {
+            // One that was removed isn't added again by a new name.
+            let renamed = vault.is_own_device(&me) && vault.add_own_phone(&me, &name)?;
+            Ok(((), renamed))
+        });
     }
 }
 

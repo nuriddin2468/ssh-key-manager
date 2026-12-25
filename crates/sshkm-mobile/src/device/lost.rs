@@ -381,6 +381,6 @@ fn kind(public_key: &str) -> String {
     .to_owned()
 }
 
-fn not_one_of_them() -> CoreError {
+pub(super) fn not_one_of_them() -> CoreError {
     failed(ErrorCode::NotFound, "that device is not one of yours")
 }

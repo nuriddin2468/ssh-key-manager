@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- What Xcode has no build setting for; the rest it makes itself. -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sshkm-own._tcp</string>
+	</array>
+</dict>
+</plist>

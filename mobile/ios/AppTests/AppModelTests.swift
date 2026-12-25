@@ -10,7 +10,7 @@ import Testing
 @MainActor
 struct AppModelTests {
     /// This iPhone with its real device key, and a computer that is made up.
-    private struct Device: PairingBridge {
+    private struct Device: PairingBridge, Alone {
         let core: CoreDevice
         let computer: FakeComputer
 
@@ -149,6 +149,9 @@ struct AppModelTests {
         #expect(deviceKeys.names.count == 1 && deviceKeys.names.isDisjoint(with: oldKeys))
         #expect(faceKeys.state.withLock { $0.kept.isEmpty })
         #expect(app.home.session.device.offered && !app.home.session.isKeyUnsaved)
+        // The user's other devices may list what this iPhone was.
+        let replaced = try String(contentsOf: url(.current).appending(path: "device/replaced"), encoding: .utf8)
+        #expect([replaced] == Array(oldKeys))
 
         let again = await started()
         #expect(again.home.session.state == .locked)
@@ -295,7 +298,10 @@ struct AppModelTests {
         await until { came(next) }
         async let finished = app.finish("the new one", again: "the new one")
         await until { app.busy }
+        let old = app.home.session
+        #expect(old.state != .locked)
         app.leave()
+        #expect(old.state == .locked)
         // Nor can anyone go back now.
         app.keep()
         #expect(app.next != nil)

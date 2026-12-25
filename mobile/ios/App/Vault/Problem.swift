@@ -8,6 +8,8 @@ enum Problem: Equatable {
     case wrongMaster
     case emptyRecoveryKey
     case wrongRecoveryKey
+    /// Neither does the one before a newer key, which a sync brought.
+    case newerRecoveryKey
     case tooManyAttempts
     case conflict
     case keysMismatch
@@ -21,6 +23,8 @@ enum Problem: Equatable {
     case newerCode
     /// Why the vault didn't come from the computer.
     case pairing(Failure)
+    /// Why a sync didn't go through.
+    case syncing(Failure)
     /// This iPhone's device key can't be read or made.
     case deviceKey
     /// Face ID or Touch ID, by its name.
@@ -67,6 +71,7 @@ enum Problem: Equatable {
         case .wrongMaster: "Wrong master password."
         case .emptyRecoveryKey: "Enter the recovery key."
         case .wrongRecoveryKey: "This recovery key doesn’t open the vault."
+        case .newerRecoveryKey: "This key doesn’t open the vault. If it’s your new one, enter the one before it."
         case .tooManyAttempts: "Too many wrong attempts. Wait a few seconds, then try again."
         case .conflict: "The vault changed meanwhile, so this wasn’t saved. Try again."
         case .keysMismatch: "This vault’s files don’t go together. Open it with your recovery key."
@@ -78,6 +83,7 @@ enum Problem: Equatable {
         case .notACode: "That isn’t a code from “Add a phone”, or your computer is on another network."
         case .newerCode: "That code is from a newer version. Update this app, then scan it again."
         case .pairing(let reason): Self.message(reason)
+        case .syncing(let reason): Self.syncMessage(reason)
         case .deviceKey: "Couldn’t read this iPhone’s device key. Restart the iPhone and try again."
         case .faceFailed(let name): "\(name) didn’t work. Try again."
         case .faceLockedOut(let name):
@@ -107,6 +113,27 @@ enum Problem: Equatable {
         case .busy, .cancelled, .vaultLocked, .broken, .addCode, .lossAsked, .peerLossAsked, .oldRecoveryKey,
             .recoveryKeyUnsaved:
             "Something went wrong. Try again."
+        }
+    }
+
+    private static func syncMessage(_ reason: Failure) -> LocalizedStringResource {
+        switch reason {
+        case .notReached: "Couldn’t reach that device. Check that its vault is unlocked and both are on the same Wi‑Fi."
+        case .busy: "This iPhone is busy with another sync. Try again when it’s over."
+        case .declined, .peerDeclined: "It was turned down on the other device."
+        case .peerLeft: "The other device hung up. It may be busy, or this iPhone was removed on it. Check there, then try again."
+        case .timedOut: "Nobody answered in time. Try again."
+        case .vaultLocked: "The vault locked, so the sync stopped. Sync again."
+        case .version, .unsupported: "The versions of SSH Key Manager don’t match. Update both devices."
+        case .notSaved: "What came couldn’t be saved, so nothing changed here. Try again."
+        case .otherVault: "That computer has another vault, and two vaults are never merged."
+        case .notOwn: "This iPhone or that device is no longer one of yours."
+        case .lossAsked: "One of your devices says another is lost. Answer about it first, then sync again."
+        case .peerLossAsked: "It asks about a lost device. Answer there, then sync again."
+        case .oldRecoveryKey: "It’s still on the old recovery key. Update the app on it."
+        case .recoveryKeyUnsaved: "Save your recovery key first, then sync again."
+        case .broken, .cancelled, .codeClosed, .wrongComputer, .joinCode, .addCode:
+            "The connection broke. Try again."
         }
     }
 }

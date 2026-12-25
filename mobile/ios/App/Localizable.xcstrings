@@ -113,6 +113,92 @@
         }
       }
     },
+    "%@ · differs elsewhere" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · на других устройствах иначе"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · boshqa qurilmalarda boshqacha"
+          }
+        }
+      }
+    },
+    "%lld changes wait for you" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld change waits for you"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld changes wait for you"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld изменения ждут вас"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld изменений ждут вас"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld изменение ждёт вас"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld изменения ждут вас"
+                }
+              }
+            }
+          }
+        },
+        "uz" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta oʻzgarish sizni kutmoqda"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ta oʻzgarish sizni kutmoqda"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld logins" : {
       "localizations" : {
         "en" : {
@@ -413,6 +499,22 @@
         }
       }
     },
+    "Add this iPhone again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить iPhone снова"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’ni qayta qoʻshish"
+          }
+        }
+      }
+    },
     "Add this iPhone to your devices" : {
       "localizations" : {
         "ru" : {
@@ -425,6 +527,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu iPhone’ni qurilmalaringizga qoʻshing"
+          }
+        }
+      }
+    },
+    "Added through a device that’s now lost. If it isn’t yours, mark it lost on a computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено через устройство, которое теперь потеряно. Если оно не ваше, отметьте его потерянным на компьютере."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endi yoʻqolgan qurilma orqali qoʻshilgan. Sizniki boʻlmasa, kompyuterda uni ham yoʻqolgan deb belgilang."
+          }
+        }
+      }
+    },
+    "Added to your devices: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено в ваши устройства: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalaringizga qoʻshildi: %@"
+          }
+        }
+      }
+    },
+    "added: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "добавлено: %lld"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "qoʻshildi: %lld"
           }
         }
       }
@@ -553,6 +703,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bosh harflar"
+          }
+        }
+      }
+    },
+    "Changed on both: %@. If you save yours, the other stays among the entry’s earlier versions." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменено на обоих: %@. Если сохранить вашу версию, другая останется среди прежних версий записи."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikkalasida oʻzgargan: %@. Siznikini saqlasangiz, boshqasi yozuvning avvalgi versiyalari orasida qoladi."
+          }
+        }
+      }
+    },
+    "changed: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "изменено: %lld"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oʻzgardi: %lld"
           }
         }
       }
@@ -733,6 +915,22 @@
         }
       }
     },
+    "Couldn’t reach that device. Check that its vault is unlocked and both are on the same Wi‑Fi." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось связаться с устройством. Проверьте, что хранилище на нём разблокировано и оба в одной сети Wi‑Fi."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmaga ulanib boʻlmadi. Undagi ombor ochiqligini va ikkalasi bitta Wi‑Fi’da ekanini tekshiring."
+          }
+        }
+      }
+    },
     "Couldn’t read this iPhone’s device key. Restart the iPhone and try again." : {
       "localizations" : {
         "ru" : {
@@ -813,6 +1011,38 @@
         }
       }
     },
+    "deleted: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "удалено: %lld"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oʻchirildi: %lld"
+          }
+        }
+      }
+    },
+    "Didn’t say what it changed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не сообщило, что у него изменилось."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unda nima oʻzgarganini aytmadi."
+          }
+        }
+      }
+    },
     "Digits" : {
       "localizations" : {
         "ru" : {
@@ -857,6 +1087,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saqlanmagan oʻzgarishlar bekor qilinsinmi?"
+          }
+        }
+      }
+    },
+    "Doesn’t have the new sync key yet. Open the app on it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не получило новый ключ синхронизации. Откройте на нём приложение."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi sinxronlash kalitini hali olmagan. Unda ilovani oching."
+          }
+        }
+      }
+    },
+    "Doesn’t have the new sync key yet. Sync with it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не получило новый ключ синхронизации. Синхронизируйте с ним."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi sinxronlash kalitini hali olmagan. U bilan sinxronlang."
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tayyor"
           }
         }
       }
@@ -1033,6 +1311,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muhitlar · %lld"
+          }
+        }
+      }
+    },
+    "Environments — %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Окружения — %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muhitlar — %@"
           }
         }
       }
@@ -1325,6 +1619,22 @@
         }
       }
     },
+    "It asks about a lost device. Answer there, then sync again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оно спрашивает о потерянном устройстве. Ответьте на нём и синхронизируйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U yoʻqolgan qurilma haqida soʻramoqda. Unda javob bering va qayta sinxronlang."
+          }
+        }
+      }
+    },
     "It opens the vault on this iPhone and can differ from your computers’." : {
       "localizations" : {
         "ru" : {
@@ -1341,6 +1651,54 @@
         }
       }
     },
+    "It stops syncing. Its copy of the vault and its keys on servers stay." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация с ним прекратится. Копия хранилища на нём и его ключи на серверах останутся."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U sinxronlanmay qoʻyadi. Undagi ombor nusxasi va serverlardagi kalitlari qoladi."
+          }
+        }
+      }
+    },
+    "It was removed, or has a new device key. Add it again from one of your computers." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Его удалили, или у него новый ключ устройства. Добавьте его снова с одного из ваших компьютеров."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U olib tashlangan yoki uning qurilma kaliti yangi. Uni kompyuterlaringizdan biridan qayta qoʻshing."
+          }
+        }
+      }
+    },
+    "It was turned down on the other device." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На другом устройстве отказались."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqa qurilmada rad etildi."
+          }
+        }
+      }
+    },
     "It was turned down on your computer." : {
       "localizations" : {
         "ru" : {
@@ -1353,6 +1711,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kompyuterda rad etildi."
+          }
+        }
+      }
+    },
+    "It’s in the recycle bin now. Saving yours brings it back." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись уже в корзине. Если сохранить вашу версию, она вернётся."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yozuv endi savatda. Siznikini saqlasangiz, u qaytadi."
+          }
+        }
+      }
+    },
+    "It’s one of your devices with %@ now, and can sync." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Теперь это одно из ваших устройств вместе с %@, его можно синхронизировать."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endi u %@ bilan birga qurilmalaringizdan biri va sinxronlana oladi."
+          }
+        }
+      }
+    },
+    "It’s still on the old recovery key. Update the app on it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оно ещё на старом ключе восстановления. Обновите на нём приложение."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U hali eski tiklash kalitida. Undagi ilovani yangilang."
           }
         }
       }
@@ -1469,6 +1875,22 @@
         }
       }
     },
+    "Last synced with: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последняя синхронизация: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oxirgi sinxronlash: %@"
+          }
+        }
+      }
+    },
     "Later" : {
       "localizations" : {
         "ru" : {
@@ -1581,6 +2003,22 @@
         }
       }
     },
+    "Looking for your devices…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ищем ваши устройства…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalaringiz qidirilmoqda…"
+          }
+        }
+      }
+    },
     "Lowercase letters" : {
       "localizations" : {
         "ru" : {
@@ -1609,6 +2047,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Asosiy parol"
+          }
+        }
+      }
+    },
+    "More for %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё для %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ uchun yana"
           }
         }
       }
@@ -1657,6 +2111,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«%@» savatga tashlansinmi?"
+          }
+        }
+      }
+    },
+    "My devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мои устройства"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mening qurilmalarim"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomi"
+          }
+        }
+      }
+    },
+    "Name of this iPhone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название этого iPhone"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone nomi"
           }
         }
       }
@@ -1843,6 +2345,22 @@
         }
       }
     },
+    "No Wi‑Fi. Join your computer’s, or connect the computer to this iPhone’s hotspot." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет Wi‑Fi. Подключитесь к сети компьютера или подключите его к режиму модема на iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi‑Fi yoʻq. Kompyuter tarmogʻiga ulaning yoki uni iPhone’ning modem rejimiga ulang."
+          }
+        }
+      }
+    },
     "Nobody answered in time. Try again." : {
       "localizations" : {
         "ru" : {
@@ -1855,6 +2373,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hech kim oʻz vaqtida javob bermadi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "None of your devices is found yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши устройства пока не найдены"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalaringiz hali topilmadi"
           }
         }
       }
@@ -1875,6 +2409,38 @@
         }
       }
     },
+    "Not on this network · %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не в этой сети · %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shu tarmoqda emas · %@"
+          }
+        }
+      }
+    },
+    "Not synced yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё не синхронизировано"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hali sinxronlanmagan"
+          }
+        }
+      }
+    },
     "Notes" : {
       "localizations" : {
         "ru" : {
@@ -1887,6 +2453,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Izohlar"
+          }
+        }
+      }
+    },
+    "Nothing changed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не изменилось"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hech narsa oʻzgarmadi"
           }
         }
       }
@@ -1971,6 +2553,38 @@
         }
       }
     },
+    "On a Mac, allow it in System Settings → Privacy & Security → Local Network." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На Mac разрешите ему доступ: Системные настройки → Конфиденциальность и безопасность → Локальная сеть."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac’da unga ruxsat bering: System Settings → Privacy & Security → Local Network."
+          }
+        }
+      }
+    },
+    "On the old recovery key: sync, then enter the master password there." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старый ключ восстановления: синхронизируйте и введите там мастер-пароль."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eski tiklash kalitida: sinxronlang va unda asosiy parolni kiriting."
+          }
+        }
+      }
+    },
     "On your computer:" : {
       "localizations" : {
         "ru" : {
@@ -2003,6 +2617,22 @@
         }
       }
     },
+    "One of your devices says another is lost. Answer about it first, then sync again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одно из ваших устройств сообщает, что другое потеряно. Сначала ответьте о нём, потом синхронизируйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalaringizdan biri boshqasi yoʻqolganini aytmoqda. Avval u haqida javob bering, keyin qayta sinxronlang."
+          }
+        }
+      }
+    },
     "Only on this iPhone: %lld" : {
       "localizations" : {
         "ru" : {
@@ -2015,6 +2645,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Faqat shu iPhone’da bor: %lld"
+          }
+        }
+      }
+    },
+    "Only this iPhone so far, so there’s nothing to sync with." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока только этот iPhone, синхронизировать не с чем."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hozircha faqat shu iPhone, sinxronlaydigan qurilma yoʻq."
           }
         }
       }
@@ -2051,6 +2697,22 @@
         }
       }
     },
+    "Open SSH Key Manager on your computer and unlock its vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте SSH Key Manager на компьютере и разблокируйте хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompyuterda SSH Key Manager’ni ochib, omborni oching."
+          }
+        }
+      }
+    },
     "Open the vault without typing the master password." : {
       "localizations" : {
         "ru" : {
@@ -2063,6 +2725,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Omborni asosiy parolni yozmasdan oching."
+          }
+        }
+      }
+    },
+    "Other items — %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остальное — %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqalar — %@"
           }
         }
       }
@@ -2143,6 +2821,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parollar · %lld"
+          }
+        }
+      }
+    },
+    "Passwords — %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пароли — %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parollar — %@"
           }
         }
       }
@@ -2255,6 +2949,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Olib tashlash"
+          }
+        }
+      }
+    },
+    "Remove %@ from your devices?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать %@ из ваших устройств?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ qurilmalaringizdan olib tashlansinmi?"
+          }
+        }
+      }
+    },
+    "Remove from my devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать из моих устройств"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalarimdan olib tashlash"
+          }
+        }
+      }
+    },
+    "Removed %@ from your devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрано из ваших устройств: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ qurilmalaringizdan olib tashlandi"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переименовать"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nomini oʻzgartirish"
           }
         }
       }
@@ -2403,6 +3161,22 @@
         }
       }
     },
+    "Save mine" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить мою"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menikini saqlash"
+          }
+        }
+      }
+    },
     "Save your recovery key" : {
       "localizations" : {
         "ru" : {
@@ -2415,6 +3189,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tiklash kalitini saqlab qoʻying"
+          }
+        }
+      }
+    },
+    "Save your recovery key first, then sync again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала сохраните ключ восстановления, потом синхронизируйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avval tiklash kalitini saqlang, keyin qayta sinxronlang."
           }
         }
       }
@@ -2483,6 +3273,38 @@
         }
       }
     },
+    "Server keys added: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено ключей серверов: %lld"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server kalitlari qoʻshildi: %lld"
+          }
+        }
+      }
+    },
+    "Server keys differ for %@. Compare them on your computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи серверов различаются: %@. Сверьте их на компьютере."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ uchun server kalitlari farq qiladi. Ularni kompyuterda solishtiring."
+          }
+        }
+      }
+    },
     "Server password · %@" : {
       "localizations" : {
         "ru" : {
@@ -2495,6 +3317,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server paroli · %@"
+          }
+        }
+      }
+    },
+    "Servers — %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Серверы — %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serverlar — %@"
           }
         }
       }
@@ -2707,6 +3545,134 @@
         }
       }
     },
+    "Sync" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinxronlash"
+          }
+        }
+      }
+    },
+    "Sync with %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать с %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan sinxronlash"
+          }
+        }
+      }
+    },
+    "Synced" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinxronlandi"
+          }
+        }
+      }
+    },
+    "Synced %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinxronlandi: %@"
+          }
+        }
+      }
+    },
+    "Synced with %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировано с %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan sinxronlandi"
+          }
+        }
+      }
+    },
+    "Syncing with %@…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация с %@…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan sinxronlanmoqda…"
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация…"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinxronlanmoqda…"
+          }
+        }
+      }
+    },
+    "Take the other version" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Взять другую"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqasini olish"
+          }
+        }
+      }
+    },
     "That code is from a newer version. Update this app, then scan it again." : {
       "localizations" : {
         "ru" : {
@@ -2771,6 +3737,22 @@
         }
       }
     },
+    "The connection broke. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Соединение прервалось. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aloqa uzildi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
     "The iPhone wasn’t added" : {
       "localizations" : {
         "ru" : {
@@ -2803,6 +3785,38 @@
         }
       }
     },
+    "The other device" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое устройство"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqa qurilma"
+          }
+        }
+      }
+    },
+    "The other device hung up. It may be busy, or this iPhone was removed on it. Check there, then try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другое устройство прервало связь: оно занято или этот iPhone на нём убрали. Проверьте там и попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boshqa qurilma aloqani uzdi: u band yoki bu iPhone unda olib tashlangan. U yerda tekshirib, qayta urinib koʻring."
+          }
+        }
+      }
+    },
     "The passwords don’t match." : {
       "localizations" : {
         "ru" : {
@@ -2831,6 +3845,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Savat boʻsh."
+          }
+        }
+      }
+    },
+    "The rest is synced. Until you decide, each device keeps its own." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остальное синхронизировано. Пока вы не решите, у каждого устройства останется своё."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qolgani sinxronlandi. Siz hal qilmaguningizcha, har bir qurilmada oʻziniki qoladi."
+          }
+        }
+      }
+    },
+    "The sync didn’t go through" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация не прошла"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinxronlash amalga oshmadi"
           }
         }
       }
@@ -2915,6 +3961,22 @@
         }
       }
     },
+    "The vault locked, so the sync stopped. Sync again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище заблокировалось, и синхронизация остановилась. Синхронизируйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor qulflandi va sinxronlash toʻxtadi. Qayta sinxronlang."
+          }
+        }
+      }
+    },
     "The vault on this iPhone hasn’t changed." : {
       "localizations" : {
         "ru" : {
@@ -2943,6 +4005,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ombor almashtirilmadi"
+          }
+        }
+      }
+    },
+    "The vault wasn’t synced: on that computer it’s in %@, which keeps it in step." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище не синхронизировано: на том компьютере оно в %@, который и так держит его в актуальном виде."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor sinxronlanmadi: u kompyuterda u %@ ichida, u uni oʻzi bir xil holatda saqlaydi."
+          }
+        }
+      }
+    },
+    "The vault wasn’t synced: update SSH Key Manager on that computer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище не синхронизировано: обновите SSH Key Manager на том компьютере."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor sinxronlanmadi: u kompyuterda SSH Key Manager’ni yangilang."
+          }
+        }
+      }
+    },
+    "The versions of SSH Key Manager don’t match. Update both devices." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версии SSH Key Manager не подходят друг к другу. Обновите оба устройства."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH Key Manager versiyalari bir-biriga mos emas. Ikkala qurilmani ham yangilang."
           }
         }
       }
@@ -3043,6 +4153,22 @@
         }
       }
     },
+    "This entry changed on another device" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись изменилась на другом устройстве"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yozuv boshqa qurilmada oʻzgardi"
+          }
+        }
+      }
+    },
     "This entry is gone." : {
       "localizations" : {
         "ru" : {
@@ -3055,6 +4181,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu yozuv endi yoʻq."
+          }
+        }
+      }
+    },
+    "This iPhone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот iPhone"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shu iPhone"
           }
         }
       }
@@ -3075,6 +4217,38 @@
         }
       }
     },
+    "This iPhone is busy with another sync. Try again when it’s over." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На iPhone уже идёт другая синхронизация. Попробуйте, когда она закончится."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone’da boshqa sinxronlash ketyapti. Tugagach, qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "This iPhone isn’t one of your devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот iPhone не входит в ваши устройства"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone qurilmalaringiz qatorida emas"
+          }
+        }
+      }
+    },
     "This iPhone or that computer was removed from your devices. Add the iPhone from one that’s still there." : {
       "localizations" : {
         "ru" : {
@@ -3087,6 +4261,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu iPhone yoki kompyuter qurilmalaringizdan olib tashlangan. iPhone’ni ular qatorida qolgan kompyuterdan qoʻshing."
+          }
+        }
+      }
+    },
+    "This iPhone or that device is no longer one of yours." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот iPhone или то устройство больше не входит в ваши."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone yoki u qurilma endi sizniki qatorida emas."
+          }
+        }
+      }
+    },
+    "This iPhone was added" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone добавлен"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone qoʻshildi"
           }
         }
       }
@@ -3119,6 +4325,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu mening omborim emas"
+          }
+        }
+      }
+    },
+    "This key doesn’t open the vault. If it’s your new one, enter the one before it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ не подходит. Если он новый, введите прежний."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kalit omborni ochmaydi. Agar u yangi boʻlsa, avvalgisini kiriting."
           }
         }
       }
@@ -3215,6 +4437,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nomi, foydalanuvchi yoki sayt"
+          }
+        }
+      }
+    },
+    "To find your devices, allow the local network for this app in Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы находить ваши устройства, разрешите приложению локальную сеть в Настройках."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qurilmalaringizni topish uchun Sozlamalarda ilovaga mahalliy tarmoqqa ruxsat bering."
           }
         }
       }
@@ -3443,6 +4681,22 @@
         }
       }
     },
+    "Update the app on it so it can get the new sync key." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновите на нём приложение, чтобы оно получило новый ключ синхронизации."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi sinxronlash kalitini olishi uchun undagi ilovani yangilang."
+          }
+        }
+      }
+    },
     "Use master password" : {
       "localizations" : {
         "ru" : {
@@ -3535,6 +4789,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sayt"
+          }
+        }
+      }
+    },
+    "What came couldn’t be saved, so nothing changed here. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полученное не удалось сохранить, здесь ничего не изменилось. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kelgan narsalarni saqlab boʻlmadi, bu yerda hech narsa oʻzgarmadi. Qayta urinib koʻring."
           }
         }
       }
@@ -3679,6 +4949,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kompyuter ulanishni toʻxtatdi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "Your devices can reach this iPhone while this screen is open." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши устройства могут связаться с iPhone, пока открыт этот экран."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ekran ochiq ekan, qurilmalaringiz iPhone’ga ulana oladi."
+          }
+        }
+      }
+    },
+    "Your other devices had every password, environment and project." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все пароли, окружения и проекты были и на других ваших устройствах."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcha parollar, muhitlar va loyihalar boshqa qurilmalaringizda ham bor edi."
           }
         }
       }

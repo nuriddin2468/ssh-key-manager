@@ -45,6 +45,22 @@ struct EditScreen: View {
             }
         }
         .interactiveDismissDisabled(draft.changed || draft.saving)
+        .alert("This entry changed on another device", isPresented: .constant(!draft.clashes.isEmpty)) {
+            Button("Save mine") {
+                draft.keepMine()
+                save()
+            }
+            if !clashing.isEmpty { Button("Take the other version") { draft.takeTheirs() } }
+            Button("Keep editing", role: .cancel) { draft.goOn() }
+        } message: {
+            if clashing.isEmpty {
+                Text("It’s in the recycle bin now. Saving yours brings it back.")
+            } else {
+                Text(
+                    "Changed on both: \(clashing.formatted(.list(type: .and, width: .narrow))). If you save yours, the other stays among the entry’s earlier versions."
+                )
+            }
+        }
     }
 
     @ToolbarContentBuilder private var bar: some ToolbarContent {
@@ -65,6 +81,22 @@ struct EditScreen: View {
                 Button("Save", action: save)
             }
         }
+    }
+
+    /// The fields changed both here and on another device.
+    private var clashing: [String] {
+        draft.clashes.compactMap { clash -> LocalizedStringResource? in
+            switch clash {
+            case .title: "Title"
+            case .username: "User name"
+            case .password: "Password"
+            case .website: "Website"
+            case .otp: "2FA secret"
+            case .notes: "Notes"
+            case .bin: nil
+            }
+        }
+        .map { String(localized: $0) }
     }
 
     private var form: some View {

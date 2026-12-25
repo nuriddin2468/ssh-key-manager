@@ -85,10 +85,11 @@ extension VaultSession {
     @MainActor
     static func made(
         _ vault: any VaultBridge, keys: FakeKeys = FakeKeys(), file: UnlockFile = .made(), clock: FakeClock = FakeClock(),
-        lockAfter: LockAfter = .minute1
+        lockAfter: LockAfter = .minute1, sync: (any SyncBridge)? = nil
     ) -> VaultSession {
         VaultSession(
-            vault: vault, device: DeviceUnlock(keys: keys, file: file, now: { clock.now }), now: { clock.now },
+            vault: vault, device: DeviceUnlock(keys: keys, file: file, now: { clock.now }), sync: sync,
+            now: { clock.now },
             lockAfter: { lockAfter }
         )
     }

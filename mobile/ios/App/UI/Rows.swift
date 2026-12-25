@@ -42,13 +42,13 @@ struct Badge: View {
     let spoken: LocalizedStringResource
 
     var body: some View {
-        Text(text)
+        Text(plain: text)
             .font(.caption.weight(.medium))
             .foregroundStyle(.badgeInk)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(.badge, in: .rect(cornerRadius: 5))
-            .accessibilityLabel(Text(spoken))
+            .accessibilityLabel(Text(plain: spoken))
     }
 }
 
@@ -97,7 +97,7 @@ struct FieldRow<Value: View, Buttons: View>: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text(label).font(.footnote).foregroundStyle(.muted)
+                Text(plain: label).font(.footnote).foregroundStyle(.muted)
                 value.foregroundStyle(.fg)
                 note?.font(.footnote).foregroundStyle(.muted)
             }

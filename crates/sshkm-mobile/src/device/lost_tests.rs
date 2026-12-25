@@ -164,6 +164,36 @@ fn a_device_removed_before_can_still_be_marked_lost() {
 }
 
 #[test]
+fn a_device_removed_here_syncs_no_more_and_the_others_hear_of_it() {
+    let (pair, laptop) = with_laptop();
+    let (me, computer) = (pair.phone.key(), pair.computer.key());
+    for other in [me.as_str(), "", "not a key"] {
+        assert_eq!(code(pair.phone.remove_device(other)), ErrorCode::NotFound);
+    }
+    pair.phone.remove_device(&laptop).unwrap();
+    assert!(row(&pair.phone, &laptop).is_none());
+    assert_eq!(code(pair.phone.remove_device(&laptop)), ErrorCode::NotFound);
+    let [removed] = pair.phone.removed_devices().unwrap().try_into().unwrap();
+    assert_eq!(removed.name, "Laptop");
+    // It wasn't lost: the key the others share stays, and nobody is asked.
+    let own = pair.phone.own_keys()[0].name();
+    syncs(&pair);
+    assert!(row(&pair.computer, &laptop).is_none());
+    assert_eq!(pair.phone.own_keys()[0].name(), own);
+
+    assert!(row(&pair.phone, &computer).unwrap().last_sync.is_some());
+    pair.phone.remove_device(&computer).unwrap();
+    assert_eq!(reason(&sync_from_computer(&pair).0), Failure::NotOwn);
+    // Added again, it starts anew.
+    let key = PeerKey::from_base64(&computer).unwrap();
+    pair.phone
+        .vault
+        .change(|vault| vault.add_own_device(&key, "MacBook Pro"))
+        .unwrap();
+    assert_eq!(row(&pair.phone, &computer).unwrap().last_sync, None);
+}
+
+#[test]
 fn a_lost_devices_keys_are_named_and_who_else_may_need_one() {
     let pair = paired();
     let [laptop, mini] = [0, 1].map(|_| Identity::generate().unwrap());

@@ -1,8 +1,8 @@
 //! The vault's logins, as the phone lists, shows and edits them.
 
-use sshkm_core::SecretString;
 use sshkm_core::vault::projects::ProjectColor;
-use sshkm_core::vault::{EntryDetail, EntryInput, EntryKind, EntrySummary, SecretField};
+use sshkm_core::vault::{EntryDetail, EntryInput, EntryKind, EntrySummary, SecretField, Vault};
+use sshkm_core::{Error, SecretString};
 
 use super::{PhoneVault, exposed};
 use crate::CoreError;
@@ -175,9 +175,30 @@ impl PhoneVault {
     /// Updates a login; its previous version stays in its history.
     pub fn update_login(&self, id: &str, input: LoginInput) -> Result<(), CoreError> {
         self.change(|vault| {
-            let current = vault.entry(id)?.summary;
-            let input = entry_input(input, current.kind, current.host, current.key_fingerprint);
-            vault.update_entry(id, &input)
+            let current = vault.entry(id)?;
+            update(vault, id, input, current)
+        })
+    }
+
+    /// [`Self::update_login`] for a form that was open for a while, on the
+    /// login as it was then (`seen`): if a sync has changed it since, it
+    /// stays as the sync left it, and this is a `Conflict`.
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI passes records by value"
+    )]
+    pub fn update_seen_login(
+        &self,
+        id: &str,
+        seen: LoginDetail,
+        input: LoginInput,
+    ) -> Result<(), CoreError> {
+        self.change(|vault| {
+            let current = vault.entry(id)?;
+            if LoginDetail::from(current.clone()) != seen {
+                return Err(Error::Conflict("the login changed since".into()));
+            }
+            update(vault, id, input, current)
         })
     }
 
@@ -191,6 +212,17 @@ impl PhoneVault {
     pub fn restore_login(&self, id: &str) -> Result<(), CoreError> {
         self.change(|vault| vault.restore_entry(id))
     }
+}
+
+fn update(
+    vault: &mut Vault,
+    id: &str,
+    input: LoginInput,
+    current: EntryDetail,
+) -> sshkm_core::Result<()> {
+    let current = current.summary;
+    let input = entry_input(input, current.kind, current.host, current.key_fingerprint);
+    vault.update_entry(id, &input)
 }
 
 fn entry_input(

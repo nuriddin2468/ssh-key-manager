@@ -475,6 +475,33 @@ fn a_change_that_fails_leaves_the_vault_as_it_was() {
 }
 
 #[test]
+fn a_form_left_open_never_overwrites_what_came_since() {
+    let (_dir, phone) = unlocked_phone();
+    let id = phone.add_login(input("Mail")).unwrap();
+    let seen = phone.login(&id).unwrap();
+    // As a sync does, within the same second: only the notes tell.
+    phone
+        .update_login(
+            &id,
+            LoginInput {
+                notes: "from a computer".into(),
+                ..input("Mail")
+            },
+        )
+        .unwrap();
+    let late = phone.update_seen_login(&id, seen, input("Mine"));
+    assert_eq!(code(late), ErrorCode::Conflict);
+    let now = phone.login(&id).unwrap();
+    assert_eq!(
+        (now.login.title.as_str(), now.notes.as_str()),
+        ("Mail", "from a computer")
+    );
+    // Seen as it is, it is saved.
+    phone.update_seen_login(&id, now, input("Mine")).unwrap();
+    assert_eq!(phone.login(&id).unwrap().login.title, "Mine");
+}
+
+#[test]
 fn an_edit_keeps_what_a_computer_linked_the_entry_to() {
     let (_dir, phone) = unlocked_phone();
     let id = phone

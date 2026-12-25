@@ -38,6 +38,7 @@ use sshkm_core::vault::{DeviceKind, envs::files::CloudService};
 use sshkm_core::{ErrorCode, ExposeSecret};
 
 use super::auto::{AutoNote, DeviceWaits};
+use super::lost::not_one_of_them;
 use super::side::PhoneSide;
 use super::{Failure, KeyNote, LocalNetwork, PhoneDevice, failed};
 use crate::CoreError;
@@ -717,6 +718,29 @@ impl PhoneDevice {
         if let Some(listening) = lock(&self.listening).take() {
             listening.stop.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// Removes `device` (its device key) from the user's devices, as a
+    /// computer does: this phone syncs with it no more, and the next sync
+    /// tells the others. It keeps its copy of the vault, and can be added
+    /// again, or [marked lost](Self::mark_lost). `NotFound` for one that
+    /// isn't theirs, and for this phone.
+    pub fn remove_device(&self, device: &str) -> Result<(), CoreError> {
+        let other = PeerKey::from_base64(device)
+            .ok()
+            .filter(|key| *key != self.identity.public())
+            .ok_or_else(not_one_of_them)?;
+        self.vault
+            .change_when(|vault| {
+                let removed = vault.remove_own_device(device)?;
+                Ok((removed, removed))
+            })?
+            .then_some(())
+            .ok_or_else(not_one_of_them)?;
+        store::forget(&self.folder, &other);
+        self.hang_up_on(&other);
+        self.auto_changed();
+        Ok(())
     }
 
     /// Retires the record of a device key this phone had before

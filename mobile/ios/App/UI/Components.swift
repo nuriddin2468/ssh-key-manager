@@ -1,4 +1,3 @@
-import SshkmCore
 import SwiftUI
 
 /// The app's icon over a form.
@@ -48,72 +47,13 @@ struct FormScreen<Content: View>: View {
     }
 }
 
-/// A field for a secret, hidden until the user shows it. Shown, it is a
-/// plain field without suggestions, so the keyboard learns nothing from it.
-/// `focus` is the screen's: which of its fields is typed in.
-struct SecretField<Field: Hashable>: View {
-    let label: LocalizedStringResource
-    @Binding var text: String
-    let field: Field
-    @FocusState.Binding var focus: Field?
-    var submitLabel: SubmitLabel = .done
-    @State private var shown = false
-
-    private var typing: Bool { focus == field }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.fg)
-                .accessibilityHidden(true)
-            HStack(spacing: 0) {
-                input
-                    .focused($focus, equals: field)
-                    .submitLabel(submitLabel)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityLabel(Text(label))
-                    .padding(.leading, 14)
-                    .frame(minHeight: 50)
-                Button {
-                    let wasTyping = typing
-                    shown.toggle()
-                    // The input is another one now: the keyboard stays.
-                    if wasTyping { Task { focus = field } }
-                } label: {
-                    Image(systemName: shown ? "eye.slash" : "eye")
-                        .foregroundStyle(.muted)
-                        // Larger, it would leave the field no room.
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        .frame(minWidth: Metric.touch + 4, minHeight: 50)
-                        .contentShape(.rect)
-                }
-                .accessibilityLabel(shown ? Text("Hide \(String(localized: label))") : Text("Show \(String(localized: label))"))
-            }
-            .background(.card, in: .rect(cornerRadius: Metric.corner))
-            .overlay {
-                RoundedRectangle(cornerRadius: Metric.corner)
-                    .strokeBorder(typing ? .accent1 : .faint, lineWidth: typing ? 2 : 1)
-            }
-        }
-    }
-
-    @ViewBuilder private var input: some View {
-        if shown {
-            TextField(text: $text) { EmptyView() }
-                .font(.body.monospaced())
-        } else {
-            SecureField(text: $text) { EmptyView() }
-        }
-    }
-}
-
 /// How strong a new password is: four bars and the word for it, so that
 /// colour isn't the only sign.
 struct StrengthMeter: View {
     /// zxcvbn's score, 0 to 4.
     let score: Int
+    /// What helps a weak one.
+    var advice: LocalizedStringResource = "Easy to guess. Add a word or two."
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -133,7 +73,7 @@ struct StrengthMeter: View {
 
     private var word: LocalizedStringResource {
         switch score {
-        case ...2: "Easy to guess. Add a word or two."
+        case ...2: advice
         case 3: "Good password"
         default: "Strong password"
         }
@@ -169,6 +109,26 @@ struct BusyButton: View {
     }
 }
 
+/// A smaller action under a field or an empty list. All of it takes taps.
+struct TextButton: View {
+    let title: LocalizedStringResource
+    var icon: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let icon { Image(systemName: icon).accessibilityHidden(true) }
+                Text(title)
+            }
+            .foregroundStyle(.accent1)
+            .frame(minHeight: Metric.touch)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// What went wrong, read out as it appears.
 struct ErrorText: View {
     let problem: Problem
@@ -187,15 +147,5 @@ struct ErrorText: View {
 
     private func announce() {
         AccessibilityNotification.Announcement(String(localized: problem.message)).post()
-    }
-}
-
-/// Covers the app while it isn't in front.
-struct PrivacyCover: View {
-    var body: some View {
-        ZStack {
-            Color.canvas.ignoresSafeArea()
-            AppTile()
-        }
     }
 }

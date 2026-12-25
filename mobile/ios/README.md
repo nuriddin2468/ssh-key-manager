@@ -4,9 +4,10 @@ The iPhone app: Swift and SwiftUI over the Rust core (`crates/sshkm-core`),
 reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
 iOS makes different are in [docs/ios.md](../../docs/ios.md).
 
-**Not for people yet.** Today (step 1) the app sets a master password for a
-vault, lists its logins, locks it and opens it again. The vault is a made-up
-one that only debug builds have: a real one comes with pairing (step 3).
+**Not for people yet.** Today the app sets a master password for a vault, shows,
+adds and changes its logins, makes one-time codes and passwords, and locks. The
+vault is a made-up one that only debug builds have; making one on the iPhone is
+next (step 2), one from a computer comes with pairing (step 3).
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
 third-party code besides the Rust crates.
@@ -69,10 +70,16 @@ scripts/test-core.sh     # the Rust crates' tests, on iOS's own system library
 
 Both take a simulator's UDID when more than one is booted.
 
-The UI test (`AppUITests`) makes a vault, locks it and opens it as a person
-would. It runs in Xcode or with `xcodebuild test`, which need macOS's
+The UI test (`AppUITests`) makes a vault, locks and opens it, and adds an entry
+as a person would. It runs in Xcode or with `xcodebuild test`, which need macOS's
 developer mode (`DevToolsSecurity -status`); where that is off,
 `xcodebuild test` waits for good, and `scripts/test.sh` still works.
+
+A debug build takes two launch arguments (in Xcode, the scheme's Run):
+
+- `-test-folder <name>`: another folder for the vault, to start anew.
+- `-test-captured YES`: as if the screen were recorded, which the Simulator
+  can't tell of. Secrets must be hidden.
 
 `.github/workflows/ci-ios.yml` runs all of it on `main`, and by hand on a
 branch: `gh workflow run "CI iOS" --ref <branch>`.
@@ -85,8 +92,15 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 - **Locking.** The vault locks as the app goes to the background: iOS stops
   the app soon after, so no timer could do it later. The list leaves the
   screen before the core is done.
-- **The app switcher** gets a cover instead of the app. iOS lets no app forbid
-  screenshots.
+- **What is being typed outlives a lock** (`Place`, `Draft`): an entry half
+  filled in stays in memory, its new password too, and shows only once the vault
+  is open again.
+- **The app switcher** gets a cover instead of the app, in a window over sheets
+  and alerts (`PrivacyCover`). iOS lets no app forbid screenshots.
+- **A recorded or mirrored screen** hides secrets. So a new screen shows one only
+  through `SecretText`, and has it typed only into `SecretField`.
+- **The clipboard** (`Clipboard`): a secret leaves it after 30 seconds, and
+  nothing copied goes to the user's other Apple devices.
 - **Keyboards of other apps** are off in the whole app. A field that shows its
   secret has no suggestions or autocorrection.
 - **Secrets in Swift.** A `String` can't be wiped, so a master password lives
@@ -97,8 +111,8 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 
 | Path | What it is |
 | --- | --- |
-| `App/SSHKeyManagerApp.swift` | The app: the cover, locking, the keyboards |
-| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession`), the folder, the wording of errors (`Problem`) |
+| `App/SSHKeyManagerApp.swift` | The app: locking, the keyboards |
+| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the folder, the clipboard, the wording of errors (`Problem`) |
 | `App/UI/` | The design tokens, by the desktop app's names, and shared components |
 | `App/Screens/` | The screens |
 | `App/Localizable.xcstrings` | The texts, in three languages |

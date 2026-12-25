@@ -46,6 +46,45 @@ struct CoreVaultTests {
         #expect(try await again.logins() == logins)
     }
 
+    @Test func anEntryIsAddedChangedAndRestored() async throws {
+        let scratch = Scratch()
+        let vault = CoreVault(folder: scratch.url)
+        try await vault.receiveTestVault()
+        try await vault.setMasterPassword("a made-up master password")
+
+        let id = try await vault.addLogin(
+            LoginInput(title: "Forge", username: "octo", password: "first", otp: "JBSWY3DPEHPK3PXP")
+        )
+        #expect(try await vault.password(id) == "first")
+        let otp = try await vault.otpCode(id)
+        #expect(otp.code.count == 6 && (1...30).contains(otp.validFor))
+
+        // No password and no secret given: both stay.
+        try await vault.updateLogin(id, LoginInput(title: "Forge 2", username: "octo"))
+        let detail = try await vault.login(id)
+        #expect(detail.login.title == "Forge 2" && detail.login.hasOtp)
+        #expect(try await vault.password(id) == "first")
+        // The date the entry's screen shows.
+        let changed = try #require(detail.passwordChanged)
+        #expect(abs(try Date(changed, strategy: .iso8601).timeIntervalSinceNow) < 60)
+
+        let refused = await #expect(throws: CoreError.self) {
+            try await vault.updateLogin(id, LoginInput(title: "Forge 2", otp: "not a secret!"))
+        }
+        guard case .Failed(.invalidInput, _)? = refused else {
+            Issue.record("not refused as input: \(String(describing: refused))")
+            return
+        }
+
+        try await vault.updateLogin(id, LoginInput(title: "Forge 2", otp: ""))
+        #expect(try await !vault.login(id).login.hasOtp)
+
+        try await vault.trashLogin(id)
+        #expect(try await vault.login(id).login.inTrash)
+        try await vault.restoreLogin(id)
+        #expect(try await !vault.login(id).login.inTrash)
+    }
+
     @Test func theVaultsFilesAreForTheAppAlone() async throws {
         let scratch = Scratch()
         let vault = CoreVault(folder: scratch.url)

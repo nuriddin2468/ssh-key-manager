@@ -10,6 +10,10 @@ enum Problem: Equatable {
     case conflict
     case keysMismatch
     case storage
+    case emptyTitle
+    case badOtp
+    case gone
+    case noSuchPassword
     case other
 
     /// The core's `detail` is English for developers and never shown.
@@ -25,6 +29,7 @@ enum Problem: Equatable {
             case .conflict: .conflict
             case .keysMismatch: .keysMismatch
             case .io, .permissionDenied: .storage
+            case .notFound: .gone
             default: .other
             }
     }
@@ -38,6 +43,10 @@ enum Problem: Equatable {
         case .conflict: "The vault changed meanwhile, so this wasn’t saved. Try again."
         case .keysMismatch: "This vault’s files don’t go together. Open it with your recovery key."
         case .storage: "Couldn’t write to the iPhone’s storage. Free up some space and try again."
+        case .emptyTitle: "Enter a title."
+        case .badOtp: "This doesn’t look like a 2FA secret. Paste the otpauth:// link or the setup key."
+        case .gone: "This entry is gone."
+        case .noSuchPassword: "These settings can’t make a password."
         case .other: "Something went wrong. Try again."
         }
     }

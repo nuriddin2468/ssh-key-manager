@@ -238,6 +238,6 @@ SSH Key Manager is open source. To build it yourself or help out, see [CONTRIBUT
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`).
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`), with [an exception](APP-STORE-EXCEPTION.md) that also allows distribution through app stores.
 
 Versions up to and including 0.4.0 were released under the MIT license, and those releases stay available under it.

@@ -44,8 +44,8 @@ final class Draft: Identifiable {
     private(set) var saving = false
     /// What the user has to choose about before this is saved.
     private(set) var clashes: [Clash] = []
-    /// Saving it takes the entry out of the recycle bin.
-    private var restores = false
+    /// It was opened from the recycle bin, where saving leaves it.
+    private let wasInBin: Bool
     /// What went wrong with the last save, until something is typed.
     private(set) var problem: Problem?
 
@@ -56,12 +56,14 @@ final class Draft: Identifiable {
     private var before: Fields
 
     init() {
+        wasInBin = false
         before = Fields()
         fields = Fields()
     }
 
     init(changing detail: LoginDetail) {
         seen = detail
+        wasInBin = detail.login.inTrash
         before = Fields(detail)
         fields = Fields(detail)
     }
@@ -82,6 +84,10 @@ final class Draft: Identifiable {
             if newValue != .replace { fields.otp = "" }
         }
     }
+
+    /// Saving takes the entry out of the recycle bin: a sync put it there, and
+    /// the user was told (`Clash.bin`).
+    private var restores: Bool { !wasInBin && entry?.inTrash == true }
 
     /// Something would be lost if it went.
     var changed: Bool { fields != before }
@@ -105,8 +111,7 @@ final class Draft: Identifiable {
             while let seen {
                 do {
                     try await session.change { [input, restores] in
-                        try await $0.updateLogin(seen, input)
-                        if restores { try await $0.restoreLogin(seen.login.id) }
+                        try await $0.updateLogin(seen, input, restores: restores)
                     }
                     return seen.login.id
                 } catch CoreError.Failed(code: .conflict, let detail) {
@@ -126,12 +131,6 @@ final class Draft: Identifiable {
         return nil
     }
 
-    /// The user keeps what they typed: the next save has all of it.
-    func keepMine() {
-        restores = clashes.contains(.bin)
-        clashes = []
-    }
-
     /// What clashes becomes as the sync left it. The rest stays as typed, and
     /// nothing is saved yet.
     func takeTheirs() {
@@ -148,7 +147,8 @@ final class Draft: Identifiable {
         clashes = []
     }
 
-    /// The user goes on editing, and knows of the clashes now.
+    /// The user knows of the clashes, and what they typed stays: the next save
+    /// has all of it.
     func goOn() { clashes = [] }
 
     private static let texts: [Clash: WritableKeyPath<Fields, String>] = [
@@ -170,15 +170,17 @@ final class Draft: Identifiable {
                     return false
                 }
                 return mine[keyPath: field] != theirs[keyPath: field]
-            case .password: return !mine.password.isEmpty && now.passwordChanged != old.passwordChanged
+            case .password: return !mine.password.isEmpty && now.passwordMark != old.passwordMark
             case .otp:
-                let changes = mine.otpChoice == .remove || !mine.otp.trimmed.isEmpty
-                return changes && now.login.hasOtp != old.login.hasOtp
+                let changes = mine.otpChoice == .remove ? now.login.hasOtp : !mine.otp.trimmed.isEmpty
+                return changes && now.otpMark != old.otpMark
             case .bin: return now.login.inTrash && !old.login.inTrash
             }
         }
         // Typed for an entry that had none, it would replace one now.
         if now.login.hasOtp, mine.otpChoice == .keep, !mine.otp.trimmed.isEmpty { fields.otpChoice = .replace }
+        // Removed on both.
+        if !now.login.hasOtp, mine.otpChoice == .remove { fields.otpChoice = .keep }
         seen = now
         before = theirs
         return clashes

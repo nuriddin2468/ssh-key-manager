@@ -47,19 +47,13 @@ struct EditScreen: View {
         .interactiveDismissDisabled(draft.changed || draft.saving)
         .alert("This entry changed on another device", isPresented: .constant(!draft.clashes.isEmpty)) {
             Button("Save mine") {
-                draft.keepMine()
+                draft.goOn()
                 save()
             }
             if !clashing.isEmpty { Button("Take the other version") { draft.takeTheirs() } }
             Button("Keep editing", role: .cancel) { draft.goOn() }
         } message: {
-            if clashing.isEmpty {
-                Text("It’s in the recycle bin now. Saving yours brings it back.")
-            } else {
-                Text(
-                    "Changed on both: \(clashing.formatted(.list(type: .and, width: .narrow))). If you save yours, the other stays among the entry’s earlier versions."
-                )
-            }
+            Text(verbatim: whatClashes)
         }
     }
 
@@ -81,6 +75,23 @@ struct EditScreen: View {
                 Button("Save", action: save)
             }
         }
+    }
+
+    private var whatClashes: String {
+        var lines: [String] = []
+        if !clashing.isEmpty {
+            let fields = clashing.formatted(.list(type: .and, width: .narrow))
+            lines.append(
+                String(
+                    localized:
+                        "Changed on both: \(fields). If you save yours, the other stays among the entry’s earlier versions."
+                )
+            )
+        }
+        if draft.clashes.contains(.bin) {
+            lines.append(String(localized: "It’s in the recycle bin now. Saving brings it back."))
+        }
+        return lines.joined(separator: "\n\n")
     }
 
     /// The fields changed both here and on another device.

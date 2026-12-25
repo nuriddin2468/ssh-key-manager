@@ -1002,7 +1002,7 @@ const en = {
       failed_other: '{{count}} changes couldn’t be written to ~/.ssh/config.',
       keysDiffer: 'Different server keys',
       keysDifferText:
-        'This computer and {{peer}} have different keys for these servers. Compare them with “Check a server’s key” before you connect.',
+        '“Check a server’s key” shows whose are right. Forget the old ones on the device that has them, then sync again.',
       openHosts: 'Open Servers',
       notice: 'Synced with {{peer}}',
       undoToast: 'Undo…',

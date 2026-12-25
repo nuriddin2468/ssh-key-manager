@@ -4,17 +4,23 @@ import dev.sshkeymanager.android.ui.AppSnackbarHost
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,14 +43,17 @@ import dev.sshkeymanager.android.ui.components.EmptyState
 import dev.sshkeymanager.android.ui.components.ErrorText
 import dev.sshkeymanager.android.ui.components.FieldRow
 import dev.sshkeymanager.android.ui.components.ListSubheading
+import dev.sshkeymanager.android.ui.components.LocalUse
 import dev.sshkeymanager.android.ui.components.ScreenColumn
 import dev.sshkeymanager.android.ui.components.VaultTopBar
+import dev.sshkeymanager.android.ui.components.countsAsUse
 
 /**
  * A server the phone carries, as the terminal will use it: the way to it,
  * or why the phone can't connect; its server keys with their fingerprints,
  * as `ssh-keygen -l` prints them; the vault login bound to it. Reached
- * from the Servers screen; read only.
+ * from the Servers screen. Only the server's keys can be changed here:
+ * forgotten, when it got new ones.
  */
 @Composable
 fun ServerDetailScreen(
@@ -61,6 +70,7 @@ fun ServerDetailScreen(
     val tabs by sessions.tabs.collectAsStateWithLifecycle()
     // Read again when back from the terminal (a key trusted there) or the app.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.load() }
+    var confirmForget by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val askNotifications = rememberNotificationAsk { TerminalService.update(context, sessions.live.value.map { it.alias }, running = true) }
     Scaffold(
@@ -88,6 +98,16 @@ fun ServerDetailScreen(
                             }
                             Connection(alias, way, state)
                             Keys(state.keys)
+                            if (state.forgetFailed) ErrorText(stringResource(R.string.server_keys_forget_failed))
+                            if (state.canForget) {
+                                TextButton(
+                                    onClick = { confirmForget = true },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(stringResource(R.string.server_keys_forget))
+                                }
+                            }
                         }
                         is SshServerState.NotAvailable -> {
                             GroupSubheading(stringResource(R.string.server_connection))
@@ -102,6 +122,23 @@ fun ServerDetailScreen(
                 }
             }
         }
+    }
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            modifier = Modifier.countsAsUse(LocalUse.current),
+            title = { Text(stringResource(R.string.server_keys_forget_title, alias)) },
+            text = { Text(stringResource(R.string.server_keys_forget_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmForget = false
+                    viewModel.forgetKeys()
+                }) { Text(stringResource(R.string.server_keys_forget)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForget = false }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
     }
     QuestionHost(sessions, prompter)
 }

@@ -224,7 +224,7 @@
     <string name="sync_other_items">Остальное — добавлено: %1$d, изменено: %2$d, удалено: %3$d</string>
     <string name="sync_side_other">Другое устройство</string>
     <string name="sync_devices_added">Добавлено в ваши устройства: %1$s</string>
-    <string name="sync_keys_differ">Ключи серверов различаются для %1$s. На телефоне остаются его собственные.</string>
+    <string name="sync_keys_differ">Ключи серверов различаются: %1$s. Если на телефоне старые, забудьте их на странице сервера.</string>
     <string name="sync_vault_cloud">Хранилище не синхронизировано: на том компьютере оно в %1$s, который и так держит его в актуальном виде.</string>
     <string name="sync_vault_version">Хранилище не синхронизировано: обновите SSH Key Manager на том компьютере.</string>
     <string name="sync_risky_hosts_title">Разрешить эти серверы с %1$s?</string>
@@ -552,8 +552,8 @@
     <string name="host_key_changed_title">Ключ %1$s изменился</string>
     <string name="host_key_changed_body">Сервер переустановили, или кто-то перехватывает соединение. Телефон не будет подключаться.</string>
     <string name="host_key_changed_now">Ключ %1$s, присланный сейчас</string>
-    <string name="host_key_changed_known">Ключ %1$s, которому доверяют компьютеры</string>
-    <string name="host_key_changed_fix">Сверьте ключ с администратором сервера. Если он верный, замените старый на компьютере и синхронизируйте.</string>
+    <string name="host_key_changed_known">Ключ %1$s, сохранённый на телефоне</string>
+    <string name="host_key_changed_fix">Сверьте ключ с администратором сервера. Если он верный, забудьте старые ключи на странице сервера.</string>
 
     <!-- Signing in -->
     <string name="sign_in_title">Вход как %1$s на %2$s</string>
@@ -673,6 +673,10 @@
     <string name="server_hop_user_vault">Пользователь из записи %1$s в хранилище</string>
     <string name="server_hop_user_asked">Пользователь спрашивается при подключении</string>
     <string name="server_keys">Ключи сервера</string>
+    <string name="server_keys_forget">Забыть ключи</string>
+    <string name="server_keys_forget_title">Забыть ключи %1$s?</string>
+    <string name="server_keys_forget_body">Только если вы знаете, что ключи сервера сменились. Новые придут при синхронизации, или телефон покажет их при подключении.</string>
+    <string name="server_keys_forget_failed">Не удалось забыть ключи. Попробуйте ещё раз.</string>
     <string name="server_keys_none">Пока нет. При первом подключении телефон покажет ключ сервера для проверки.</string>
     <string name="server_key_revoked">%1$s · отозван, никогда не принимается</string>
     <string name="server_key_ca">%1$s · центр сертификации, на телефоне не используется</string>

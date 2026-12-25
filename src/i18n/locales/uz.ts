@@ -1033,7 +1033,7 @@ const uz = {
       failed_other: '{{count}} ta oʻzgarishni ~/.ssh/config ga yozib boʻlmadi.',
       keysDiffer: 'Server kalitlari har xil',
       keysDifferText:
-        'Bu yerda va {{peer}}da bu serverlarning kalitlari har xil. Ulanishdan oldin ularni «Server kalitini tekshirish» orqali solishtiring.',
+        'Qaysilari toʻgʻriligini «Server kalitini tekshirish» koʻrsatadi. Eskilarini ular saqlangan qurilmada oʻchiring va qayta sinxronlang.',
       openHosts: '«Serverlar»ni ochish',
       notice: '{{peer}} bilan sinxronlandi',
       undoToast: 'Bekor qilish…',

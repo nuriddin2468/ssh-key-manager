@@ -8,7 +8,7 @@ struct DraftTests {
     private let vault = FakeVault(.unlocked)
     private let session: VaultSession
 
-    init() { session = VaultSession(vault: vault) }
+    init() { session = VaultSession.made(vault) }
 
     private func changing(_ login: Login) async -> Draft {
         await vault.has([login])

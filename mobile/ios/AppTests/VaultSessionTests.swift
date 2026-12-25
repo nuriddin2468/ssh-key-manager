@@ -8,7 +8,7 @@ import Testing
 struct VaultSessionTests {
     @Test func aNewMasterPasswordIsTypedTwice() async {
         let vault = FakeVault(.received)
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         #expect(session.state == .received)
 
@@ -25,7 +25,7 @@ struct VaultSessionTests {
 
     @Test func aWrongPasswordLeavesItLocked() async {
         let vault = FakeVault(.locked)
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         await vault.fail(.wrongPassphrase)
         #expect(await session.unlock("no") == false)
@@ -43,7 +43,7 @@ struct VaultSessionTests {
         let vault = FakeVault(.unlocked)
         let work = ProjectLabel(id: "w", name: "Work", color: .teal, logins: ["Mail"])
         await vault.has([.made("Mail"), .made("Old", inTrash: true)], projects: [work])
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         #expect(
             session.state
@@ -53,7 +53,7 @@ struct VaultSessionTests {
 
     @Test func aChangeIsInTheListWhenItIsSaved() async throws {
         let vault = FakeVault(.unlocked)
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         _ = try await session.change { try await $0.addLogin(LoginInput(title: "Forge")) }
         #expect(session.state == .unlocked(VaultContents(logins: [.made("Forge")])))
@@ -68,7 +68,7 @@ struct VaultSessionTests {
     @Test func leavingTheScreenWinsOverAnUnlockGoingOn() async {
         let vault = FakeVault(.locked)
         await vault.hold()
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         let unlock = Task { await session.unlock("yes") }
         while await !vault.waiting { await Task.yield() }
@@ -83,7 +83,7 @@ struct VaultSessionTests {
     @Test func aLockWhileTheLoginsAreReadIsNoFailure() async {
         let vault = FakeVault(.unlocked)
         await vault.has([.made("Mail")])
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await vault.beforeAnswering { await session.lock() }
         await session.refresh()
         #expect(session.state == .locked)
@@ -92,7 +92,7 @@ struct VaultSessionTests {
     @Test func lockingHidesTheLoginsAtOnce() async {
         let vault = FakeVault(.unlocked)
         await vault.has([.made("Mail")])
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         session.lockInBackground()
         #expect(session.state == .locked)
@@ -101,7 +101,7 @@ struct VaultSessionTests {
     @Test func filesThatCantBeReadAreSaid() async {
         let vault = FakeVault(.locked)
         await vault.fail(.io)
-        let session = VaultSession(vault: vault)
+        let session = VaultSession.made(vault)
         await session.refresh()
         #expect(session.state == .failed(.storage))
     }
@@ -113,5 +113,103 @@ struct VaultSessionTests {
     ])
     func theCoresErrorsHaveWords(code: ErrorCode, problem: Problem) {
         #expect(Problem(CoreError.Failed(code: code, detail: "")) == problem)
+    }
+}
+
+/// When the vault locks by itself, and when Face ID opens it by itself.
+@MainActor
+struct LockingTests {
+    private let vault = FakeVault(.locked)
+    private let clock = FakeClock()
+
+    /// Open, with Face ID on.
+    private func opened(_ lockAfter: LockAfter = .minute1) async -> VaultSession {
+        let session = VaultSession.made(vault, clock: clock, lockAfter: lockAfter)
+        await session.refresh()
+        #expect(await session.unlock("yes"))
+        #expect(await session.setDeviceUnlock(true) == nil)
+        return session
+    }
+
+    @Test(arguments: LockAfter.allCases)
+    func itLocksOnceNobodyUsedItForAsLongAsChosen(lockAfter: LockAfter) async {
+        let session = await opened(lockAfter)
+        clock.passes(TimeInterval(lockAfter.rawValue) - 1)
+        #expect(await session.lockIfIdle() == 1)
+        #expect(session.state == .unlocked(VaultContents()))
+        session.used()
+        clock.passes(TimeInterval(lockAfter.rawValue) - 1)
+        _ = await session.lockIfIdle()
+        #expect(session.state == .unlocked(VaultContents()))
+        #expect(session.idles == 0)
+
+        clock.passes(1)
+        _ = await session.lockIfIdle()
+        #expect(session.state == .locked)
+        #expect(session.idles == 1)
+        #expect(try! await vault.info().status == .locked)
+    }
+
+    @Test func openingTheVaultIsUse() async {
+        let session = await opened()
+        await session.lock()
+        clock.passes(3600)
+        await session.unlockWithDevice()
+        _ = await session.lockIfIdle()
+        #expect(session.state == .unlocked(VaultContents()))
+    }
+
+    @Test func comingBackOpensItWithFaceID() async {
+        let session = await opened()
+        session.lockInBackground()
+        #expect(session.state == .locked)
+        await session.unlockOnReturn()
+        #expect(session.state == .unlocked(VaultContents()))
+    }
+
+    /// Cancelled, it isn't asked again until the app is left and come back to.
+    @Test func faceIDIsAskedOncePerReturn() async {
+        let keys = FakeKeys()
+        let session = VaultSession.made(vault, keys: keys, clock: clock)
+        #expect(await session.unlock("yes"))
+        #expect(await session.setDeviceUnlock(true) == nil)
+        session.lockInBackground()
+        keys.state.withLock {
+            $0.refusal = .cancelled
+            $0.asked = 0
+        }
+        // iOS makes the app active again after its own question.
+        await session.unlockOnReturn()
+        await session.unlockOnReturn()
+        #expect(keys.state.withLock { $0.asked } == 1)
+        session.lockInBackground()
+        await session.unlockOnReturn()
+        #expect(keys.state.withLock { $0.asked } == 2)
+    }
+
+    @Test func lockedByTheUserOrLeftUnusedItStaysLocked() async {
+        let session = await opened()
+        await session.lock()
+        await session.unlockOnReturn()
+        #expect(session.state == .locked)
+
+        await session.unlockWithDevice()
+        clock.passes(60)
+        _ = await session.lockIfIdle()
+        await session.unlockOnReturn()
+        #expect(session.state == .locked)
+    }
+
+    /// The app leaves the screen while Face ID still opens the vault.
+    @Test func leavingTheScreenWinsOverFaceID() async {
+        let session = await opened()
+        await session.lock()
+        await vault.hold()
+        let unlock = Task { await session.unlockWithDevice() }
+        while await !vault.waiting { await Task.yield() }
+        session.lockInBackground()
+        await vault.go()
+        await unlock.value
+        #expect(session.state == .locked)
     }
 }

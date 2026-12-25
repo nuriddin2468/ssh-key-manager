@@ -14,10 +14,27 @@ enum Problem: Equatable {
     case badOtp
     case gone
     case noSuchPassword
+    /// Face ID or Touch ID, by its name.
+    case faceFailed(String)
+    case faceLockedOut(String)
     case other
+
+    /// `nil` when the user ended it: there is nothing to tell.
+    static func telling(_ error: any Error) -> Problem? {
+        error as? DeviceKeyError == .cancelled ? nil : Problem(error)
+    }
 
     /// The core's `detail` is English for developers and never shown.
     init(_ error: any Error) {
+        switch error as? DeviceKeyError {
+        case .lockedOut(let kind):
+            self = .faceLockedOut(kind.name)
+            return
+        case .failed(let kind):
+            self = .faceFailed(kind.name)
+            return
+        default: break
+        }
         guard case CoreError.Failed(let code, _) = error else {
             self = .other
             return
@@ -47,6 +64,9 @@ enum Problem: Equatable {
         case .badOtp: "This doesn’t look like a 2FA secret. Paste the otpauth:// link or the setup key."
         case .gone: "This entry is gone."
         case .noSuchPassword: "These settings can’t make a password."
+        case .faceFailed(let name): "\(name) didn’t work. Try again."
+        case .faceLockedOut(let name):
+            "Too many tries with \(name). Unlock the iPhone with its passcode, then try again."
         case .other: "Something went wrong. Try again."
         }
     }

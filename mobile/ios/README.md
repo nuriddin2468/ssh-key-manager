@@ -5,9 +5,10 @@ reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
 iOS makes different are in [docs/ios.md](../../docs/ios.md).
 
 **Not for people yet.** Today the app sets a master password for a vault, shows,
-adds and changes its logins, makes one-time codes and passwords, and locks. The
-vault is a made-up one that only debug builds have; making one on the iPhone is
-next (step 2), one from a computer comes with pairing (step 3).
+adds and changes its logins, makes one-time codes and passwords, locks itself,
+and opens with Face ID or Touch ID. The vault is a made-up one that only debug
+builds have; making one on the iPhone is next (step 2), one from a computer comes
+with pairing (step 3).
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
 third-party code besides the Rust crates.
@@ -70,16 +71,23 @@ scripts/test-core.sh     # the Rust crates' tests, on iOS's own system library
 
 Both take a simulator's UDID when more than one is booted.
 
-The UI test (`AppUITests`) makes a vault, locks and opens it, and adds an entry
-as a person would. It runs in Xcode or with `xcodebuild test`, which need macOS's
+The UI tests (`AppUITests`) make a vault, lock and open it, let it lock itself, and
+add an entry as a person would. They run in Xcode or with `xcodebuild test`, which need macOS's
 developer mode (`DevToolsSecurity -status`); where that is off,
 `xcodebuild test` waits for good, and `scripts/test.sh` still works.
 
-A debug build takes two launch arguments (in Xcode, the scheme's Run):
+A debug build takes these launch arguments (in Xcode, the scheme's Run):
 
 - `-test-folder <name>`: another folder for the vault, to start anew.
 - `-test-captured YES`: as if the screen were recorded, which the Simulator
   can't tell of. Secrets must be hidden.
+- `-lock-after 30`: the seconds without a touch after which the vault locks, in
+  place of the choice in Settings (30, 60, 300 or 900).
+
+Face ID in the Simulator: Features → Face ID → Enrolled, then Matching Face or
+Non-matching Face when the app asks. It shows the way through the app, not the
+protection: the Simulator's Keychain hands the key to anyone, and keeps it when
+another face is set up.
 
 `.github/workflows/ci-ios.yml` runs all of it on `main`, and by hand on a
 branch: `gh workflow run "CI iOS" --ref <branch>`.
@@ -91,7 +99,14 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   iCloud and computer backups.
 - **Locking.** The vault locks as the app goes to the background: iOS stops
   the app soon after, so no timer could do it later. The list leaves the
-  screen before the core is done.
+  screen before the core is done. On the screen it locks after a while without a
+  touch, typing or VoiceOver moving (`LocksItself`, `LockAfter`), and what was
+  typed on a locked screen goes too.
+- **Face ID and Touch ID** (`DeviceUnlock`) open a key slot of the vault. Its
+  random key is only in the Keychain (`Keychain`), for the faces and fingers set
+  up at the time and as long as the iPhone has a passcode. The passcode itself
+  doesn't open it. The master password comes first after a restart and once a
+  week (`Moment`).
 - **What is being typed outlives a lock** (`Place`, `Draft`): an entry half
   filled in stays in memory, its new password too, and shows only once the vault
   is open again.
@@ -111,14 +126,14 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 
 | Path | What it is |
 | --- | --- |
-| `App/SSHKeyManagerApp.swift` | The app: locking, the keyboards |
-| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the folder, the clipboard, the wording of errors (`Problem`) |
+| `App/SSHKeyManagerApp.swift` | The app, the keyboards |
+| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), Face ID (`DeviceUnlock`), the folder, the clipboard, the wording of errors (`Problem`) |
 | `App/UI/` | The design tokens, by the desktop app's names, and shared components |
 | `App/Screens/` | The screens |
-| `App/Localizable.xcstrings` | The texts, in three languages |
+| `App/Localizable.xcstrings` | The texts, in three languages; iOS's question about Face ID is in `InfoPlist.xcstrings` |
 | `Core/` | The Swift package around the Rust core |
 | `Config/App.xcconfig` | Bundle id, oldest iOS, version |
-| `AppTests/`, `AppUITests/` | Unit tests (some with the real core) and the UI test |
+| `AppTests/`, `AppUITests/` | Unit tests (some with the real core) and the UI tests |
 
 Files added to `App/` and the test folders join their targets by themselves:
 the project uses Xcode's synchronized folders.

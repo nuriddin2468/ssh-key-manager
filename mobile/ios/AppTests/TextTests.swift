@@ -22,9 +22,9 @@ struct TextTests {
     }
 
     /// From the sources: what is built leaves out a text with no translation.
-    private func catalog() throws -> Catalog {
+    private func catalog(_ name: String = "Localizable") throws -> Catalog {
         let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: app.appending(path: "App/Localizable.xcstrings"))
+        let data = try Data(contentsOf: app.appending(path: "App/\(name).xcstrings"))
         return try JSONDecoder().decode(Catalog.self, from: data)
     }
 
@@ -50,9 +50,18 @@ struct TextTests {
         let translated = try #require(NSDictionary(contentsOf: strings) as? [String: String])
         for problem in [
             Problem.emptyMaster, .mismatch, .wrongMaster, .tooManyAttempts, .conflict, .keysMismatch, .storage, .emptyTitle, .badOtp,
-            .gone, .noSuchPassword, .other,
+            .gone, .noSuchPassword, .faceFailed(""), .faceLockedOut(""), .other,
         ] {
             #expect(translated[problem.message.key] != nil, "\(problem.message.key)")
         }
+        for choice in LockAfter.allCases { #expect(translated[choice.label.key] != nil, "\(choice.label.key)") }
+    }
+
+    /// iOS asks it once, and ends an app that has no words for it.
+    @Test func whyFaceIDIsUsedIsSaid() throws {
+        let key = "NSFaceIDUsageDescription"
+        #expect(Bundle.main.object(forInfoDictionaryKey: key) != nil)
+        let words = try #require(try catalog("InfoPlist").strings[key]?.localizations)
+        #expect(Set(words.keys) == ["en", "ru", "uz"])
     }
 }

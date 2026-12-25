@@ -46,6 +46,30 @@ struct CoreVaultTests {
         #expect(try await again.logins() == logins)
     }
 
+    /// What Face ID opens: a slot whose key only the Keychain has.
+    @Test func aDeviceSlotOpensTheVaultUntilItIsRemoved() async throws {
+        let scratch = Scratch()
+        let vault = CoreVault(folder: scratch.url)
+        try await vault.receiveTestVault()
+        try await vault.setMasterPassword("a made-up master password")
+        let slot = try await vault.enableDeviceUnlock()
+        #expect(slot.key.count == 32)
+        #expect(try await vault.info().deviceSlots == [slot.slotId])
+
+        await vault.lock()
+        let wrong = await #expect(throws: CoreError.self) {
+            try await vault.unlockWithDevice(slot.slotId, Data(repeating: 0, count: 32))
+        }
+        #expect(wrong.map(Problem.init) == .wrongMaster)
+        try await vault.unlockWithDevice(slot.slotId, slot.key)
+        #expect(try await vault.info().status == .unlocked)
+
+        try await vault.disableDeviceUnlock(slot.slotId)
+        await vault.lock()
+        let gone = await #expect(throws: CoreError.self) { try await vault.unlockWithDevice(slot.slotId, slot.key) }
+        #expect(gone.map(Problem.init) == .gone)
+    }
+
     @Test func anEntryIsAddedChangedAndRestored() async throws {
         let scratch = Scratch()
         let vault = CoreVault(folder: scratch.url)

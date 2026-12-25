@@ -1,3 +1,4 @@
+import Foundation
 import SshkmCore
 
 @testable import SSHKeyManager
@@ -17,6 +18,9 @@ actor FakeVault: VaultBridge {
     /// Runs once, when the next `info()` has its answer but hasn't given it.
     private var meanwhile: (@Sendable () async -> Void)?
     private var codes: [OtpCode] = []
+    /// The device slots by their ids, each with its key.
+    private(set) var slots: [String: Data] = [:]
+    private var vaultID: String? = "here"
 
     init(_ status: VaultStatus) { self.status = status }
 
@@ -27,6 +31,9 @@ actor FakeVault: VaultBridge {
         labels = projects
     }
     func gives(_ codes: [OtpCode]) { self.codes = codes }
+    func has(slots: [String: Data]) { self.slots = slots }
+    /// Its key slots were replaced by new ones, or are gone (`nil`).
+    func moved(to id: String?) { vaultID = id }
     func beforeAnswering(_ work: @escaping @Sendable () async -> Void) { meanwhile = work }
     var waiting: Bool { held != nil }
     func go() {
@@ -59,7 +66,9 @@ actor FakeVault: VaultBridge {
 
     func info() async throws -> VaultInfo {
         try check()
-        let info = VaultInfo(status: status, vaultId: nil, hasMasterPassword: true, deviceSlots: [])
+        let info = VaultInfo(
+            status: status, vaultId: vaultID, hasMasterPassword: true, deviceSlots: slots.keys.sorted()
+        )
         if let work = meanwhile {
             meanwhile = nil
             await work()
@@ -76,6 +85,25 @@ actor FakeVault: VaultBridge {
         await wait()
         try check()
         status = .unlocked
+    }
+    func unlockWithDevice(_ slot: String, _ key: Data) async throws {
+        await wait()
+        try check()
+        guard let opens = slots[slot] else { throw CoreError.Failed(code: .notFound, detail: "made up") }
+        guard opens == key else { throw CoreError.Failed(code: .wrongPassphrase, detail: "made up") }
+        status = .unlocked
+    }
+    func enableDeviceUnlock() throws -> DeviceUnlockKey {
+        try open()
+        try check()
+        let new = DeviceUnlockKey(slotId: "slot \(slots.count + 1)", key: Data(repeating: 7, count: 32))
+        slots[new.slotId] = new.key
+        return new
+    }
+    func disableDeviceUnlock(_ slot: String) throws {
+        try open()
+        try check()
+        slots[slot] = nil
     }
     func lock() { if status == .unlocked { status = .locked } }
 

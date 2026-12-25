@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ changed on this iPhone, so it no longer opens the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ на этом iPhone изменился и больше не открывает хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’da %@ oʻzgardi va endi omborni ochmaydi."
+          }
+        }
+      }
+    },
     "%@ copied" : {
       "localizations" : {
         "ru" : {
@@ -29,6 +45,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ nusxalandi. Bufer 30 soniyadan keyin tozalanadi."
+          }
+        }
+      }
+    },
+    "%@ didn’t work. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не сработал. Попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ishlamadi. Qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "%@ no longer opens this vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ больше не открывает это хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ endi bu omborni ochmaydi."
+          }
+        }
+      }
+    },
+    "1 minute" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 минуту"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 daqiqa"
+          }
+        }
+      }
+    },
+    "15 minutes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 минут"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 daqiqa"
           }
         }
       }
@@ -81,6 +161,38 @@
         }
       }
     },
+    "30 seconds" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 секунд"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 soniya"
+          }
+        }
+      }
+    },
+    "5 minutes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 минут"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "5 daqiqa"
+          }
+        }
+      }
+    },
     "Add entry" : {
       "localizations" : {
         "ru" : {
@@ -97,6 +209,22 @@
         }
       }
     },
+    "After a restart, %@ needs your master password once." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "После перезагрузки %@ просит один раз ввести мастер-пароль."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qayta ishga tushgandan keyin %@ uchun asosiy parol bir marta kerak."
+          }
+        }
+      }
+    },
     "All" : {
       "localizations" : {
         "ru" : {
@@ -109,6 +237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hammasi"
+          }
+        }
+      }
+    },
+    "Allow %@ for this app in the iPhone’s Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите приложению %@ в настройках iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone sozlamalarida bu ilovaga %@ uchun ruxsat bering."
           }
         }
       }
@@ -173,6 +317,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iPhone xotirasiga yozib boʻlmadi. Joy boʻshating va qayta urinib koʻring."
+          }
+        }
+      }
+    },
+    "Counted from your last touch. Leaving the app locks it at once." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Считая с последнего касания. При выходе из приложения — сразу."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oxirgi teginishdan boshlab. Ilovadan chiqsangiz, darhol qulflanadi."
           }
         }
       }
@@ -657,6 +817,22 @@
         }
       }
     },
+    "Lock after" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Блокировать через"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qulflash vaqti"
+          }
+        }
+      }
+    },
     "Lowercase letters" : {
       "localizations" : {
         "ru" : {
@@ -887,6 +1063,22 @@
         }
       }
     },
+    "Not now" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не сейчас"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hozir emas"
+          }
+        }
+      }
+    },
     "Notes" : {
       "localizations" : {
         "ru" : {
@@ -931,6 +1123,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«%@» boʻyicha hech narsa topilmadi."
+          }
+        }
+      }
+    },
+    "Once a week, %@ needs your master password." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раз в неделю %@ просит ввести мастер-пароль."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haftada bir marta %@ uchun asosiy parol kerak."
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть настройки"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sozlamalarni ochish"
+          }
+        }
+      }
+    },
+    "Open the vault without typing the master password." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открывайте хранилище без ввода мастер-пароля."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omborni asosiy parolni yozmasdan oching."
           }
         }
       }
@@ -1155,6 +1395,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parolni qoʻyib ochish"
+          }
+        }
+      }
+    },
+    "Set up %@ in the iPhone’s Settings first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала настройте %@ в настройках iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avval iPhone sozlamalarida %@’ni sozlang."
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sozlamalar"
           }
         }
       }
@@ -1431,6 +1703,22 @@
         }
       }
     },
+    "Too many tries with %@. Unlock the iPhone with its passcode, then try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слишком много попыток с %@. Разблокируйте iPhone код-паролем и попробуйте снова."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan urinishlar juda koʻp. iPhone’ni kod-parol bilan oching va qayta urinib koʻring."
+          }
+        }
+      }
+    },
     "Too many wrong attempts. Wait a few seconds, then try again." : {
       "localizations" : {
         "ru" : {
@@ -1463,6 +1751,38 @@
         }
       }
     },
+    "Turn on" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yoqish"
+          }
+        }
+      }
+    },
+    "Turn on unlocking with %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить разблокировку с %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan ochishni yoqish"
+          }
+        }
+      }
+    },
     "Unlock" : {
       "localizations" : {
         "ru" : {
@@ -1475,6 +1795,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ochish"
+          }
+        }
+      }
+    },
+    "Unlock the vault" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировать хранилище"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omborni ochish"
+          }
+        }
+      }
+    },
+    "Unlock with %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировать с %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan ochish"
+          }
+        }
+      }
+    },
+    "Unlock with %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировать с %@?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan ochilsinmi?"
+          }
+        }
+      }
+    },
+    "Unlocking with %@ is on" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировка с %@ включена"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bilan ochish yoqildi"
+          }
+        }
+      }
+    },
+    "Use master password" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ввести мастер-пароль"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asosiy parolni kiritish"
           }
         }
       }
@@ -1555,6 +1955,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Uni savatdan tiklash mumkin."
+          }
+        }
+      }
+    },
+    "You still enter the master password after a restart, and once a week." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мастер-пароль всё равно понадобится после перезагрузки и раз в неделю."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qayta ishga tushgandan keyin va haftada bir marta baribir asosiy parolni kiritasiz."
           }
         }
       }

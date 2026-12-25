@@ -4,19 +4,14 @@ import UIKit
 @main
 struct SSHKeyManagerApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @Environment(\.scenePhase) private var phase
-    @State private var session = VaultSession(vault: AppFolder.vault())
+    @State private var session = AppFolder.session()
 
     var body: some Scene {
         WindowGroup {
             RootView(session: session)
                 .tint(.accent1)
                 .task { await session.refresh() }
-        }
-        .onChange(of: phase) { _, phase in
-            // iOS stops the app a few seconds after it leaves the screen, so
-            // no timer could lock the vault later.
-            if phase == .background { session.lockInBackground() }
+                .modifier(LocksItself(session: session))
         }
     }
 }

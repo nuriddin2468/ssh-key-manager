@@ -26,14 +26,32 @@ final class VaultSession {
     private(set) var problem: Problem?
     /// Counts the changes saved: what a screen has read is old then.
     private(set) var changes = 0
+    /// Goes up when nobody has used the app for `lockAfter`: a password typed
+    /// and left on a locked screen goes then.
+    private(set) var idles = 0
 
+    let device: DeviceUnlock
     private let vault: any VaultBridge
     /// Counts the locks. What opens the vault takes a while, and the app may
     /// leave the screen meanwhile: the vault then stays locked.
     private var locks = 0
+    /// Whether Face ID opens the vault by itself when the app comes to the
+    /// screen: not after the user locked it, nor after a while without use,
+    /// or a glance at an iPhone on the desk would open it again and again.
+    private var opensOnReturn = true
+    private var lastUse: TimeInterval
+    private let now: () -> Moment
+    private let lockAfter: () -> LockAfter
 
-    init(vault: any VaultBridge) {
+    init(
+        vault: any VaultBridge, device: DeviceUnlock, now: @escaping () -> Moment = Moment.now,
+        lockAfter: @escaping () -> LockAfter = { .chosen }
+    ) {
         self.vault = vault
+        self.device = device
+        self.now = now
+        self.lockAfter = lockAfter
+        lastUse = now().uptime
     }
 
     func refresh() async {
@@ -51,7 +69,7 @@ final class VaultSession {
             problem = .mismatch
             return false
         }
-        return await run { try await $0.setMasterPassword(master) }
+        return await run(typed: true) { try await $0.setMasterPassword(master) }
     }
 
     /// Opens the vault. `false` if it didn't.
@@ -60,20 +78,86 @@ final class VaultSession {
             problem = .emptyMaster
             return false
         }
-        return await run { try await $0.unlock(master) }
+        return await run(typed: true) { try await $0.unlock(master) }
+    }
+
+    /// What came of asking for the face or finger.
+    enum Outcome { case opened, refused, notAsked }
+
+    /// Opens the vault with Face ID or Touch ID.
+    @discardableResult
+    func unlockWithDevice() async -> Outcome {
+        opensOnReturn = false
+        return await run { [device] in try await device.unlock($0) } ? .opened : .refused
+    }
+
+    /// The locked app is on the screen, just started or come back to.
+    @discardableResult
+    func unlockOnReturn() async -> Outcome {
+        device.update()
+        guard opensOnReturn, !busy, state == .locked, device.status == .ready else { return .notAsked }
+        return await unlockWithDevice()
+    }
+
+    /// Turns Face ID or Touch ID on or off for the open vault, and says what
+    /// went wrong, if anything did.
+    func setDeviceUnlock(_ on: Bool) async -> Problem? {
+        do {
+            if on { try await device.turnOn(vault) } else { try await device.turnOff(vault) }
+            return nil
+        } catch {
+            return .telling(error)
+        }
     }
 
     func lock() async {
-        locks += 1
-        problem = nil
-        await vault.lock()
-        await settle()
+        opensOnReturn = false
+        await close().value
     }
 
-    /// Locks as the app leaves the screen. What it showed goes at once.
+    /// Locks as the app leaves the screen.
     func lockInBackground() {
+        opensOnReturn = true
+        close()
+    }
+
+    /// What the vault showed goes at once; the task ends when the core has
+    /// dropped the vault too.
+    @discardableResult
+    private func close() -> Task<Void, Never> {
+        locks += 1
+        problem = nil
         if case .unlocked = state { state = .locked }
-        Task { await lock() }
+        return Task {
+            await vault.lock()
+            await settle()
+        }
+    }
+
+    /// The user did something in the app.
+    func used() {
+        lastUse = now().uptime
+    }
+
+    /// Locks the vault each time nobody has used the app for `lockAfter`. Runs
+    /// while the app is on the screen.
+    func lockWhenIdle() async {
+        while !Task.isCancelled {
+            let left = await lockIfIdle()
+            // The user may choose a shorter time meanwhile.
+            try? await Task.sleep(for: .seconds(min(left, 5)))
+        }
+    }
+
+    /// Locks if it is time to, and says when to look again.
+    func lockIfIdle() async -> TimeInterval {
+        let after = TimeInterval(lockAfter().rawValue)
+        let left = lastUse + after - now().uptime
+        if left > 0 { return left }
+        used()
+        idles += 1
+        if case .unlocked = state { await lock() }
+        return after
     }
 
     func clearProblem() {
@@ -101,7 +185,8 @@ final class VaultSession {
         }
     #endif
 
-    private func run(_ work: (any VaultBridge) async throws -> Void) async -> Bool {
+    /// `typed`: what opens the vault is its master password.
+    private func run(typed: Bool = false, _ work: (any VaultBridge) async throws -> Void) async -> Bool {
         guard !busy else { return false }
         busy = true
         problem = nil
@@ -110,11 +195,13 @@ final class VaultSession {
         do {
             try await work(vault)
         } catch {
-            problem = Problem(error)
+            problem = .telling(error)
             return false
         }
+        used()
         if locks != before { await vault.lock() }
         await settle()
+        if typed { await device.masterTyped(vault) }
         return true
     }
 
@@ -123,7 +210,9 @@ final class VaultSession {
     private func settle() async {
         let before = locks
         do {
-            switch try await vault.info().status {
+            let info = try await vault.info()
+            device.refresh(info)
+            switch info.status {
             case .missing: state = .missing
             case .received: state = .received
             case .locked: state = .locked

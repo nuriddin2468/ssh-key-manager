@@ -1,8 +1,11 @@
 //! The vault's logins, as the phone lists, shows and edits them.
 
+use std::hash::{BuildHasher, RandomState};
+use std::sync::OnceLock;
+
 use sshkm_core::vault::projects::ProjectColor;
 use sshkm_core::vault::{EntryDetail, EntryInput, EntryKind, EntrySummary, SecretField, Vault};
-use sshkm_core::{Error, SecretString};
+use sshkm_core::{Error, ExposeSecret, SecretString};
 
 use super::{PhoneVault, exposed};
 use crate::CoreError;
@@ -43,6 +46,14 @@ pub struct LoginDetail {
     pub password_changed: Option<String>,
     /// RFC 3339, UTC.
     pub created: Option<String>,
+    /// Another one means another password: a form that was open for a while
+    /// tells so that a sync changed it. It says nothing else of the password,
+    /// and is worth nothing once the app ends. `None`: there is none.
+    #[uniffi(default = None)]
+    pub password_mark: Option<u64>,
+    /// The same for the 2FA secret.
+    #[uniffi(default = None)]
+    pub otp_mark: Option<u64>,
 }
 
 /// A new login, or the new state of one. Its kind, host and key stay as they
@@ -131,7 +142,7 @@ impl PhoneVault {
     }
 
     pub fn login(&self, id: &str) -> Result<LoginDetail, CoreError> {
-        self.read(|vault| vault.entry(id).map(LoginDetail::from))
+        self.read(|vault| detail(vault, id))
     }
 
     /// The vault's projects, to filter logins by.
@@ -182,23 +193,30 @@ impl PhoneVault {
 
     /// [`Self::update_login`] for a form that was open for a while, on the
     /// login as it was then (`seen`): if a sync has changed it since, it
-    /// stays as the sync left it, and this is a `Conflict`.
+    /// stays as the sync left it, and this is a `Conflict`. `restore`: moves
+    /// it out of the recycle bin too, where a sync put it.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI passes records by value"
     )]
+    #[uniffi::method(default(restore = false))]
     pub fn update_seen_login(
         &self,
         id: &str,
         seen: LoginDetail,
         input: LoginInput,
+        restore: bool,
     ) -> Result<(), CoreError> {
         self.change(|vault| {
-            let current = vault.entry(id)?;
-            if LoginDetail::from(current.clone()) != seen {
+            if detail(vault, id)? != seen {
                 return Err(Error::Conflict("the login changed since".into()));
             }
-            update(vault, id, input, current)
+            let current = vault.entry(id)?;
+            update(vault, id, input, current)?;
+            if restore {
+                vault.restore_entry(id)?;
+            }
+            Ok(())
         })
     }
 
@@ -212,6 +230,26 @@ impl PhoneVault {
     pub fn restore_login(&self, id: &str) -> Result<(), CoreError> {
         self.change(|vault| vault.restore_entry(id))
     }
+}
+
+fn detail(vault: &Vault, id: &str) -> sshkm_core::Result<LoginDetail> {
+    let entry = vault.entry(id)?;
+    let created = entry.summary.created.clone();
+    Ok(LoginDetail {
+        login: entry.summary.into(),
+        notes: entry.notes,
+        password_changed: entry.password_changed,
+        created,
+        password_mark: mark(&vault.secret(id, SecretField::Password)?),
+        otp_mark: mark(&vault.secret(id, SecretField::Otp)?),
+    })
+}
+
+/// Tells a secret from another, under a key that never leaves this process.
+fn mark(secret: &SecretString) -> Option<u64> {
+    static KEY: OnceLock<RandomState> = OnceLock::new();
+    let secret = secret.expose_secret();
+    (!secret.is_empty()).then(|| KEY.get_or_init(RandomState::new).hash_one(secret))
 }
 
 fn update(
@@ -259,18 +297,6 @@ impl From<EntrySummary> for Login {
             group: entry.group,
             in_trash: entry.in_trash,
             modified: entry.modified,
-        }
-    }
-}
-
-impl From<EntryDetail> for LoginDetail {
-    fn from(detail: EntryDetail) -> Self {
-        let created = detail.summary.created.clone();
-        Self {
-            login: detail.summary.into(),
-            notes: detail.notes,
-            password_changed: detail.password_changed,
-            created,
         }
     }
 }

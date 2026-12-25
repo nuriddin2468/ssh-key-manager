@@ -1740,7 +1740,10 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   (`known_hosts2`, the system's `ssh_known_hosts`, or one `UserKnownHostsFile` or
   `GlobalKnownHostsFile` names) counts too: nothing is written next to it. For a
   host it trusts another key of the same type for, it keeps its own and shows both
-  fingerprints: one of the two may have met a server pretending.
+  fingerprints: one of the two may have met a server pretending. Only the user drops a
+  key: on a computer in "Check a server's key" or the list of server keys, on a phone with
+  "Forget keys" on the server's page, which asks first. The next sync then brings the
+  other device's.
 - **Syncing the vault.** When both computers sync the vault's entries and neither keeps
   its vault in a cloud folder (which keeps the file in step itself), each sends the
   other a copy of its database as bytes over the session: a KDBX file encrypted with the

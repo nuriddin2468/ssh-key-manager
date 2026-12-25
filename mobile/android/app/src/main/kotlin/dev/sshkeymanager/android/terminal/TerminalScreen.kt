@@ -390,7 +390,7 @@ private fun Banner(
     }
 }
 
-/** A server whose key changed: a hard stop, with both keys, and no way around it here. */
+/** A server whose key changed: a hard stop, with both keys, and no way around it here: the old keys are forgotten on the server's page. */
 @Composable
 private fun HostKeyChangedCard(error: SshException.HostKeyChanged, onClose: () -> Unit) {
     Card(

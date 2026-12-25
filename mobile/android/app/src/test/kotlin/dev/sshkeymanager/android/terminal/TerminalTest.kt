@@ -92,6 +92,14 @@ class FakeHosts(var carried: CarriedHosts = CarriedHosts("Host box\n  User alice
         return added.add(line)
     }
 
+    val forgotten = mutableListOf<Pair<String, UShort>>()
+    var failForgets = false
+
+    override fun forgetServerKeys(host: String, port: UShort): Boolean {
+        check(!failForgets) { "the store failed" }
+        return forgotten.add(host to port)
+    }
+
     var resets = 0
 
     override fun reset() {
@@ -645,6 +653,8 @@ class ServersViewModelTest {
                 override fun read(): CarriedHosts = if (damaged) throw IllegalStateException("damaged") else CarriedHosts("", "")
 
                 override fun addKnownHost(line: String) = false
+
+                override fun forgetServerKeys(host: String, port: UShort) = false
 
                 override fun reset() {
                     damaged = false

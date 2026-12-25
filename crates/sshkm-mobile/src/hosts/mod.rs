@@ -5,7 +5,9 @@
 //! The terminal reads both ([`HostStore::read`]) and hands them to the SSH
 //! client ([`crate::ssh`]); after the user trusts a new server key it adds
 //! the line here ([`HostStore::add_known_host`]), and the next sync carries
-//! it to the computers. A sync (step E of `docs/mobile.md`) replaces both
+//! it to the computers. A sync never replaces a server's keys, so the user
+//! drops old ones here ([`HostStore::forget_server_keys`]), and the next
+//! sync brings the computers'. A sync (step E of `docs/mobile.md`) replaces both
 //! at once, Rust-side, and only what it read: a file that changed since
 //! (a server key the terminal added meanwhile) fails it with `Conflict`
 //! rather than being overwritten ([`HostStore::replace`]).
@@ -211,6 +213,28 @@ impl HostStore {
         let known = known.to_string();
         bounded(&known, MAX_KNOWN_HOSTS_SIZE, KNOWN_HOSTS)?;
         self.commit(generation, &current, None, Some(&known), Kept::NONE)?;
+        Ok(true)
+    }
+
+    /// Forgets the keys trusted for `host` on `port`, as `ssh-keygen -R`
+    /// does: for a server that got new ones. The next sync brings those a
+    /// computer trusts for it, or the next connection shows the server's to
+    /// check. A key revoked for the host and a certificate authority stay.
+    /// The keys are backed up first. Returns whether there were any.
+    // UniFFI hands arguments over as owned values.
+    #[allow(clippy::needless_pass_by_value)]
+    pub fn forget_server_keys(&self, host: String, port: u16) -> Result<bool, CoreError> {
+        let _guard = lock();
+        let (generation, current) = self.load()?;
+        let mut known = KnownHosts::parse(&current.known_hosts);
+        if known.remove_host(&host, port) == 0 {
+            return Ok(false);
+        }
+        let kept = Kept {
+            known: true,
+            ..Kept::NONE
+        };
+        self.commit(generation, &current, None, Some(&known.to_string()), kept)?;
         Ok(true)
     }
 }

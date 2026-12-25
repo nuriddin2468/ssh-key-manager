@@ -10,6 +10,9 @@ interface Hosts {
     /** Keeps a server key the user trusted; `false` when it is there already. */
     fun addKnownHost(line: String): Boolean
 
+    /** Forgets the keys trusted for a server, for one that got new ones; `false` when there were none. */
+    fun forgetServerKeys(host: String, port: UShort): Boolean
+
     /** For hosts that can't be read: moves them aside and starts empty; the next sync brings them back. */
     fun reset()
 }
@@ -19,6 +22,8 @@ class CoreHosts(private val store: HostStore) : Hosts {
     override fun read(): CarriedHosts = store.read()
 
     override fun addKnownHost(line: String): Boolean = store.addKnownHost(line)
+
+    override fun forgetServerKeys(host: String, port: UShort): Boolean = store.forgetServerKeys(host, port)
 
     override fun reset() = store.reset()
 }

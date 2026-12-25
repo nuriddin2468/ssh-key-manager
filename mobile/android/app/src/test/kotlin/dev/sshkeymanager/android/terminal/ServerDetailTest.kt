@@ -11,6 +11,7 @@ import dev.sshkeymanager.android.core.SshServerKey
 import dev.sshkeymanager.android.core.SshServerState
 import dev.sshkeymanager.android.terminal.ServerDetailViewModel.User
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,6 +32,8 @@ class ServerDetailTest {
     private val users = FakeUsers()
     private var login: ServerLogin? = ServerLogin("v1", "db", "deploy", hasPassword = true, hasOtp = false)
     private val asked = mutableListOf<Triple<String, String, UShort>>()
+    private var kept = listOf(key)
+    private var changes = 0
 
     private fun model(alias: String) =
         ServerDetailViewModel(
@@ -39,13 +42,14 @@ class ServerDetailTest {
             io = main.dispatcher,
             login = { login },
             users = users,
+            onChange = { changes++ },
             servers = { config ->
                 assertEquals("config", config)
                 servers
             },
             keys = { known, host, port ->
                 asked += Triple(known, host, port)
-                listOf(key)
+                kept
             },
         )
 
@@ -108,6 +112,43 @@ class ServerDetailTest {
     }
 
     @Test
+    fun `forgetting drops the server's own keys, not the jump host's, and makes a sync due`() {
+        val model = model("db")
+        assertTrue(model.state.value.canForget)
+        kept = emptyList()
+        model.forgetKeys()
+        assertEquals(listOf("10.20.0.15" to 22.toUShort()), hosts.forgotten)
+        assertEquals(1, changes)
+        assertEquals(emptyList<SshServerKey>(), model.state.value.keys)
+        assertFalse(model.state.value.canForget)
+        assertFalse(model.state.value.forgetFailed)
+    }
+
+    @Test
+    fun `keys that couldn't be forgotten stay, and the next try clears the error`() {
+        val model = model("db")
+        hosts.failForgets = true
+        model.forgetKeys()
+        assertTrue(model.state.value.forgetFailed)
+        assertEquals(listOf(key), model.state.value.keys)
+        assertEquals(0, changes)
+        hosts.failForgets = false
+        model.forgetKeys()
+        assertFalse(model.state.value.forgetFailed)
+        assertEquals(1, changes)
+    }
+
+    @Test
+    fun `a revoked key and a certificate authority are not for forgetting`() {
+        kept = listOf(key.copy(mark = SshKeyMark.REVOKED), key.copy(mark = SshKeyMark.CERT_AUTHORITY))
+        assertFalse(model("db").state.value.canForget)
+        // Nor are those of a server the phone can't connect to.
+        val build = model("build")
+        build.forgetKeys()
+        assertTrue(hosts.forgotten.isEmpty())
+    }
+
+    @Test
     fun `a server no longer carried says so`() {
         val state = model("gone").state.value
         assertTrue(state.gone)
@@ -121,6 +162,8 @@ class ServerDetailTest {
                 override fun read(): CarriedHosts = throw IllegalStateException("damaged")
 
                 override fun addKnownHost(line: String) = false
+
+                override fun forgetServerKeys(host: String, port: UShort) = false
 
                 override fun reset() = Unit
             }

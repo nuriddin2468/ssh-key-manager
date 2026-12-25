@@ -495,6 +495,48 @@ fn a_trusted_key_follows_a_last_line_without_a_newline() {
 }
 
 #[test]
+fn forgets_a_servers_keys_and_only_those() {
+    let dir = TempDir::new().unwrap();
+    let store = store(dir.path());
+    let old = trusted_line("web.example.com", 22, "ssh-ed25519", ED25519);
+    let ecdsa = trusted_line("web.example.com", 22, "ecdsa-sha2-nistp256", ECDSA);
+    let other_port = trusted_line("web.example.com", 2222, "ssh-ed25519", ED25519);
+    let other = trusted_line("db.example.com", 22, "ssh-ed25519", ED25519);
+    let revoked = format!("@revoked {ecdsa}");
+    let known = format!("{old}\n{ecdsa}\n{other_port}\n{other}\n{revoked}\n");
+    store
+        .replace(&write_both(&store, CONFIG_A, &known))
+        .unwrap();
+
+    assert!(
+        store
+            .forget_server_keys("web.example.com".into(), 22)
+            .unwrap()
+    );
+    let now = store.read().unwrap();
+    assert_eq!(
+        now.known_hosts,
+        format!("{other_port}\n{other}\n{revoked}\n")
+    );
+    assert_eq!(now.config, CONFIG_A);
+    // What was there can be found again.
+    let backups: Vec<String> = fs::read_dir(store.backups())
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    assert!(backups.contains(&known));
+
+    // Nothing left to forget: nothing written.
+    let before = generations(dir.path());
+    assert!(
+        !store
+            .forget_server_keys("web.example.com".into(), 22)
+            .unwrap()
+    );
+    assert_eq!(generations(dir.path()), before);
+}
+
+#[test]
 fn refuses_what_is_not_one_plain_server_key() {
     let dir = TempDir::new().unwrap();
     let store = store(dir.path());

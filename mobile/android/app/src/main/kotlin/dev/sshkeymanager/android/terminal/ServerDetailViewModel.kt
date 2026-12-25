@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.sshkeymanager.android.core.ServerLogin
 import dev.sshkeymanager.android.core.SshHop
+import dev.sshkeymanager.android.core.SshKeyMark
 import dev.sshkeymanager.android.core.SshServer
 import dev.sshkeymanager.android.core.SshServerKey
 import dev.sshkeymanager.android.core.SshServerState
@@ -21,7 +22,8 @@ import kotlinx.coroutines.withContext
  * One server the phone carries, as the terminal will use it: the way to it
  * (or why the phone can't connect), the server keys the carried
  * `known_hosts` has for it, the vault login bound to it and whom it signs
- * in as. Read only; a sync with a computer changes it.
+ * in as. A sync with a computer changes it; here the user can only forget
+ * the server's keys, which a sync never replaces.
  */
 class ServerDetailViewModel(
     private val alias: String,
@@ -32,6 +34,8 @@ class ServerDetailViewModel(
     private val users: UserNames,
     private val servers: (config: String) -> List<SshServer> = ::sshServers,
     private val keys: (knownHosts: String, host: String, port: UShort) -> List<SshServerKey> = ::sshServerKeys,
+    /** The carried hosts changed here: the user's other devices are due a sync. */
+    private val onChange: () -> Unit = {},
 ) : ViewModel() {
     data class State(
         val loading: Boolean = true,
@@ -45,7 +49,13 @@ class ServerDetailViewModel(
         val gone: Boolean = false,
         /** The carried hosts couldn't be read. */
         val unreadable: Boolean = false,
+        /** The keys the user asked to forget are still there. */
+        val forgetFailed: Boolean = false,
     ) {
+        /** Whether there are keys to forget: a revoked one and a certificate authority stay. */
+        val canForget: Boolean
+            get() = keys.any { it.mark == SshKeyMark.TRUSTED }
+
         /** The machines on the way, jump hosts first; empty when the phone can't connect. */
         val hops: List<SshHop>
             get() = (server?.state as? SshServerState.Available)?.hops.orEmpty()
@@ -98,6 +108,25 @@ class ServerDetailViewModel(
                     State(loading = false, unreadable = true)
                 }
             mutableState.value = read.copy(login = if (read.server != null) boundLogin() else null)
+        }
+    }
+
+    /**
+     * Forgets the keys trusted for the server, once the user confirmed that
+     * it got new ones: the next sync brings a computer's, or the next
+     * connection shows the server's to check.
+     */
+    fun forgetKeys() {
+        val target = state.value.hops.lastOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                if (withContext(io) { hosts.forgetServerKeys(target.host, target.port) }) onChange()
+                load()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutableState.value = state.value.copy(forgetFailed = true)
+            }
         }
     }
 

@@ -219,7 +219,7 @@
     <string name="sync_other_items">Other items — added: %1$d, changed: %2$d, deleted: %3$d</string>
     <string name="sync_side_other">The other device</string>
     <string name="sync_devices_added">Added to your devices: %1$s</string>
-    <string name="sync_keys_differ">Server keys differ for %1$s. This phone keeps its own.</string>
+    <string name="sync_keys_differ">Server keys differ for %1$s. If the phone’s are old, forget them on the server’s page.</string>
     <string name="sync_vault_cloud">The vault wasn’t synced: on that computer it’s in %1$s, which keeps it in step.</string>
     <string name="sync_vault_version">The vault wasn’t synced: update SSH Key Manager on that computer.</string>
     <string name="sync_risky_hosts_title">Allow these servers from %1$s?</string>
@@ -538,8 +538,8 @@
     <string name="host_key_changed_title">The key of %1$s has changed</string>
     <string name="host_key_changed_body">The server was reinstalled, or someone is intercepting the connection. The phone won’t connect.</string>
     <string name="host_key_changed_now">%1$s key sent now</string>
-    <string name="host_key_changed_known">%1$s key your computers trust</string>
-    <string name="host_key_changed_fix">Check the key with the server’s admin. If it’s right, replace the old one on a computer, then sync.</string>
+    <string name="host_key_changed_known">%1$s key the phone knows</string>
+    <string name="host_key_changed_fix">Check the key with the server’s admin. If it’s right, forget the old keys on the server’s page.</string>
 
     <!-- Signing in -->
     <string name="sign_in_title">Sign in as %1$s on %2$s</string>
@@ -657,6 +657,10 @@
     <string name="server_hop_user_vault">User from the vault entry of %1$s</string>
     <string name="server_hop_user_asked">User asked when you connect</string>
     <string name="server_keys">Server keys</string>
+    <string name="server_keys_forget">Forget keys</string>
+    <string name="server_keys_forget_title">Forget the keys of %1$s?</string>
+    <string name="server_keys_forget_body">Only if you know the server got new keys. They come with the next sync, or the phone shows them when it connects.</string>
+    <string name="server_keys_forget_failed">Couldn’t forget the keys. Try again.</string>
     <string name="server_keys_none">None yet. The first connection shows the server’s key to check.</string>
     <string name="server_key_revoked">%1$s · revoked, never accepted</string>
     <string name="server_key_ca">%1$s · certificate authority, not used on the phone</string>

@@ -214,7 +214,7 @@
     <string name="sync_other_items">Boshqalar — qoʻshildi: %1$d, oʻzgardi: %2$d, oʻchirildi: %3$d</string>
     <string name="sync_side_other">Boshqa qurilma</string>
     <string name="sync_devices_added">Qurilmalaringizga qoʻshildi: %1$s</string>
-    <string name="sync_keys_differ">%1$s uchun server kalitlari farq qiladi. Telefonda oʻzinikilar qoladi.</string>
+    <string name="sync_keys_differ">%1$s uchun server kalitlari farq qiladi. Telefondagilari eski boʻlsa, ularni server sahifasida unuting.</string>
     <string name="sync_vault_cloud">Ombor sinxronlanmadi: u kompyuterda u %1$s ichida, u uni oʻzi bir xil holatda saqlaydi.</string>
     <string name="sync_vault_version">Ombor sinxronlanmadi: u kompyuterda SSH Key Manager’ni yangilang.</string>
     <string name="sync_risky_hosts_title">%1$s’dagi bu serverlarga ruxsat berilsinmi?</string>
@@ -532,8 +532,8 @@
     <string name="host_key_changed_title">%1$s kaliti oʻzgardi</string>
     <string name="host_key_changed_body">Server qayta oʻrnatilgan yoki kimdir ulanishni ushlab qolmoqda. Telefon ulanmaydi.</string>
     <string name="host_key_changed_now">Hozir yuborilgan %1$s kaliti</string>
-    <string name="host_key_changed_known">Kompyuterlar ishonadigan %1$s kaliti</string>
-    <string name="host_key_changed_fix">Kalitni server administratori bilan solishtiring. Toʻgʻri boʻlsa, eskisini kompyuterda almashtiring va sinxronlang.</string>
+    <string name="host_key_changed_known">Telefonda saqlangan %1$s kaliti</string>
+    <string name="host_key_changed_fix">Kalitni server administratori bilan solishtiring. Toʻgʻri boʻlsa, eski kalitlarni server sahifasida unuting.</string>
 
     <!-- Signing in -->
     <string name="sign_in_title">%2$s serveriga %1$s sifatida kirish</string>
@@ -651,6 +651,10 @@
     <string name="server_hop_user_vault">Foydalanuvchi ombordagi %1$s yozuvidan</string>
     <string name="server_hop_user_asked">Foydalanuvchi ulanishda soʻraladi</string>
     <string name="server_keys">Server kalitlari</string>
+    <string name="server_keys_forget">Kalitlarni unutish</string>
+    <string name="server_keys_forget_title">%1$s kalitlari unutilsinmi?</string>
+    <string name="server_keys_forget_body">Faqat server kalitlari almashganini bilsangiz. Yangilari sinxronlashda keladi yoki telefon ularni ulanishda koʻrsatadi.</string>
+    <string name="server_keys_forget_failed">Kalitlarni unutib boʻlmadi. Qayta urinib koʻring.</string>
     <string name="server_keys_none">Hozircha yoʻq. Birinchi ulanishda server kaliti tekshirish uchun koʻrsatiladi.</string>
     <string name="server_key_revoked">%1$s · bekor qilingan, hech qachon qabul qilinmaydi</string>
     <string name="server_key_ca">%1$s · sertifikat markazi, telefonda ishlatilmaydi</string>

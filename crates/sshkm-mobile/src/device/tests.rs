@@ -541,7 +541,7 @@ fn a_vault_made_on_the_phone_stays_there_with_its_unsaved_key() {
     );
     assert_eq!(user.codes(), Vec::<String>::new());
     assert_eq!(computer.devices(), Vec::new());
-    assert!(computer.shared().0 == there_before);
+    assert_eq!(computer.shared().0, there_before);
     assert!(phone.vault.is_recovery_key_unsaved().unwrap());
     assert_eq!(phone.vault.received(), None);
 }

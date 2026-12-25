@@ -3,6 +3,7 @@ import SwiftUI
 /// The screen for where the vault stands.
 struct RootView: View {
     let session: VaultSession
+    let pairing: PairingModel
     /// Kept here, it stays through a lock.
     @State private var place = Place()
 
@@ -11,9 +12,9 @@ struct RootView: View {
         case .loading:
             Color.canvas.ignoresSafeArea()
         case .missing:
-            MissingScreen(session: session)
-        case .received:
-            SetupScreen(session: session)
+            MissingScreen(session: session, pairing: pairing)
+        case .received(let vault):
+            ReceivedScreen(session: session, vault: vault)
         case .locked:
             UnlockScreen(session: session)
         case .unlocked(let contents):
@@ -28,19 +29,22 @@ struct RootView: View {
     }
 }
 
-/// No vault yet: it is made here. Getting one from a computer comes with
-/// pairing (docs/ios.md); a debug build has a made-up one meanwhile.
+/// No vault yet: it comes from a computer, or is made here. A debug build has
+/// a made-up one too.
 struct MissingScreen: View {
     let session: VaultSession
+    let pairing: PairingModel
+    @State private var adding = false
     @State private var creating = false
 
     var body: some View {
         NavigationStack {
             FormScreen(
                 title: "No vault on this iPhone",
-                text: "Create one here only if your computer has none: two vaults can’t be merged."
+                text: "If your computer has a vault, get it from there: two vaults can’t be merged."
             ) {
-                BusyButton(title: "Create vault", busy: false) { creating = true }
+                BusyButton(title: "Get it from my computer", busy: false) { adding = true }
+                SecondaryButton(title: "Create a vault here", icon: "plus") { creating = true }
                 #if DEBUG
                     if let problem = session.problem { ErrorText(problem: problem) }
                     SecondaryButton(title: "Load a test vault", icon: "testtube.2") {
@@ -48,6 +52,7 @@ struct MissingScreen: View {
                     }
                 #endif
             }
+            .navigationDestination(isPresented: $adding) { PairingScreen(pairing: pairing) }
             .navigationDestination(isPresented: $creating) { SetupScreen(session: session, creates: true) }
         }
     }

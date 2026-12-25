@@ -10,7 +10,7 @@ struct VaultSessionTests {
         let vault = FakeVault(.received)
         let session = VaultSession.made(vault)
         await session.refresh()
-        #expect(session.state == .received)
+        #expect(session.state == .received(.made()))
 
         #expect(await session.setMasterPassword("", again: "") == false)
         #expect(session.problem == .emptyMaster)
@@ -21,6 +21,15 @@ struct VaultSessionTests {
         #expect(await session.setMasterPassword("one", again: "one"))
         #expect(session.problem == nil)
         #expect(session.state == .unlocked(VaultContents()))
+    }
+
+    @Test func aVaultThatIsntTheUsersGoes() async {
+        let vault = FakeVault(.received)
+        let session = VaultSession.made(vault)
+        await session.refresh()
+        await session.discardReceived()
+        #expect(session.state == .missing)
+        #expect(await vault.received() == nil)
     }
 
     @Test func aWrongPasswordLeavesItLocked() async {

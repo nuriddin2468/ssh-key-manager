@@ -174,6 +174,29 @@ struct TextButton: View {
     }
 }
 
+/// What to do, in this order.
+struct NumberedSteps: View {
+    let steps: [LocalizedStringResource]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(steps.indices, id: \.self) { index in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(verbatim: "\(index + 1)")
+                        .monospacedDigit()
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.accent1)
+                    Text(steps[index]).foregroundStyle(.fg)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.card, in: .rect(cornerRadius: Metric.corner))
+    }
+}
+
 /// Something to do about the vault, over the list.
 struct OfferCard<Buttons: View>: View {
     let icon: String

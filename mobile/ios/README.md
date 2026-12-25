@@ -4,11 +4,11 @@ The iPhone app: Swift and SwiftUI over the Rust core (`crates/sshkm-core`),
 reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
 iOS makes different are in [docs/ios.md](../../docs/ios.md).
 
-**Not for people yet.** Today the app makes a vault with a recovery key, shows,
-adds and changes its logins, makes one-time codes and passwords, locks itself,
-and opens with the master password, Face ID or Touch ID, or the recovery key. A
-vault from a computer comes with pairing (step 3); debug builds have a made-up one
-meanwhile.
+**Not for people yet.** Today the app gets the vault from a computer by its QR
+code or makes one with a recovery key, shows, adds and changes its logins, makes
+one-time codes and passwords, locks itself, and opens with the master password,
+Face ID or Touch ID, or the recovery key. It doesn't sync yet (step 3). Debug
+builds have a made-up vault too.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
 third-party code besides the Rust crates.
@@ -72,7 +72,8 @@ scripts/test-core.sh     # the Rust crates' tests, on iOS's own system library
 Both take a simulator's UDID when more than one is booted.
 
 The UI tests (`AppUITests`) make a vault, lock and open it, also with its recovery
-key, let it lock itself, and add an entry as a person would. They run in Xcode or with `xcodebuild test`, which need macOS's
+key, let it lock itself, add an entry, and refuse a wrong QR code, as a person
+would. They run in Xcode or with `xcodebuild test`, which need macOS's
 developer mode (`DevToolsSecurity -status`); where that is off,
 `xcodebuild test` waits for good, and `scripts/test.sh` still works.
 
@@ -81,6 +82,8 @@ A debug build takes these launch arguments (in Xcode, the scheme's Run):
 - `-test-folder <name>`: another folder for the vault, to start anew.
 - `-test-captured YES`: as if the screen were recorded, which the Simulator
   can't tell of. Secrets must be hidden.
+- `-test-code <text>`: what the camera reads, as the Simulator has none: the text
+  of the QR code under "Add a phone" on a computer.
 - `-lock-after 30`: the seconds without a touch after which the vault locks, in
   place of the choice in Settings (30, 60, 300 or 900).
 
@@ -107,6 +110,12 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   up at the time and as long as the iPhone has a passcode. The passcode itself
   doesn't open it. The master password comes first after a restart and once a
   week (`Moment`).
+- **The device key** (`DeviceKeychain`), which the user's computers know this
+  iPhone by, is in the Keychain while the iPhone is unlocked and in no backup. An
+  app that starts without its folder removes the one of an earlier install.
+- **Pairing** (`CoreDevice`, `PairingModel`): the core reads the code, runs the
+  session and connects only to addresses on the iPhone's own networks. Nothing is
+  taken before the user said the codes match.
 - **The recovery key** of a vault made here is in the app only while its screen shows
   it (`VaultSession.recoveryKey`), and goes with a lock. Until the user says they
   saved it, the app reads it from the open vault again when they ask.
@@ -131,10 +140,10 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 | Path | What it is |
 | --- | --- |
 | `App/SSHKeyManagerApp.swift` | The app, the keyboards |
-| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), Face ID (`DeviceUnlock`), the folder, the clipboard, the wording of errors (`Problem`) |
+| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), Face ID (`DeviceUnlock`), pairing (`PairingBridge`), the folder, the clipboard, the wording of errors (`Problem`) |
 | `App/UI/` | The design tokens, by the desktop app's names, and shared components |
 | `App/Screens/` | The screens |
-| `App/Localizable.xcstrings` | The texts, in three languages; iOS's question about Face ID is in `InfoPlist.xcstrings` |
+| `App/Localizable.xcstrings` | The texts, in three languages; iOS's questions about Face ID, the camera and the local network are in `InfoPlist.xcstrings` |
 | `Core/` | The Swift package around the Rust core |
 | `Config/App.xcconfig` | Bundle id, oldest iOS, version |
 | `AppTests/`, `AppUITests/` | Unit tests (some with the real core) and the UI tests |

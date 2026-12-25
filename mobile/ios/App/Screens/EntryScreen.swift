@@ -51,7 +51,7 @@ struct EntryScreen: View {
         }
         if !login.username.isEmpty {
             FieldRow(label: "User name") {
-                Text(verbatim: login.username)
+                Text(verbatim: login.username).asWritten()
             } buttons: {
                 copyButton("User name") { copy("User name", login.username) }
             }
@@ -73,7 +73,7 @@ struct EntryScreen: View {
         if login.hasOtp { code }
         if !login.url.isEmpty {
             FieldRow(label: "Website") {
-                Text(verbatim: login.url)
+                Text(verbatim: login.url).asWritten()
             } buttons: {
                 copyButton("Website") { copy("Website", login.url) }
             }

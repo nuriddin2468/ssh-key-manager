@@ -37,8 +37,14 @@ struct TextTests {
             let units = entry.localizations?[language]?.units ?? []
             #expect(!units.isEmpty, "\(key)")
             #expect(units.allSatisfy { $0.state == "translated" && !$0.value.isEmpty }, "\(key)")
-            // Each takes what the English one does.
-            let takes = { (text: String) in text.matches(of: /%(@|lld)/).map(\.0) }
+            // Each takes what the English one does, in an order of its own
+            // where it says so: "%2$@".
+            let takes = { (text: String) in
+                text.matches(of: /%(?:(\d+)\$)?(@|lld)/).enumerated()
+                    .map { (Int($1.1 ?? "") ?? $0 + 1, $1.2) }
+                    .sorted { $0.0 < $1.0 }
+                    .map { "\($0) \($1)" }
+            }
             #expect(units.allSatisfy { takes($0.value) == takes(key) }, "\(key)")
             #expect(entry.extractionState != "stale", "\(key) isn't used any more")
         }

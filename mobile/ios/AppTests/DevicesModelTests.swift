@@ -8,23 +8,23 @@ import Testing
 /// The user's devices and syncing with them, as the Devices screen shows it.
 @MainActor
 struct DevicesModelTests {
-    private final class World {
+    final class World {
         var networks = [LocalNetwork(address: "192.0.2.5", prefix: 24)]
         /// The app has looked for a while.
         var isLate = false
         var name: String?
     }
 
-    private let world = World()
-    private let network = FakeNetwork()
-    private let vault = FakeVault(.unlocked)
-    private let session: VaultSession
+    let world = World()
+    let network = FakeNetwork()
+    let vault = FakeVault(.unlocked)
+    let session: VaultSession
 
     init() { session = VaultSession.made(vault) }
 
-    private static let both = [MyDevice.made("iPhone", this: true), .made("Laptop")]
+    static let both = [MyDevice.made("iPhone", this: true), .made("Laptop")]
 
-    private func model(_ devices: FakeDevices) -> DevicesModel {
+    func model(_ devices: FakeDevices) -> DevicesModel {
         devices.state.withLock { $0.known = ["laptop's": "Laptop"] }
         return DevicesModel(
             bridge: devices, session: session, discovery: network, networks: { world.networks },
@@ -37,13 +37,13 @@ struct DevicesModelTests {
         )
     }
 
-    private func until(_ what: Comment, _ reached: () -> Bool) async {
+    func until(_ what: Comment, _ reached: () -> Bool) async {
         for _ in 0..<500 where !reached() { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(reached(), what)
     }
 
     /// With its screen on, and the laptop found.
-    private func shown(_ model: DevicesModel) async -> Task<Void, Never> {
+    func shown(_ model: DevicesModel) async -> Task<Void, Never> {
         await session.refresh()
         let screen = Task { await model.stay() }
         await until("looks") { network[\.isLooking] }
@@ -247,23 +247,6 @@ struct DevicesModelTests {
         await until("failed") { model.sync == .failed(.syncing(.notReached)) }
         await until("looks again") { network[\.looks] == looks + 1 }
         screen.cancel()
-    }
-
-    /// Until the app can ask, nothing that needs the user is done, nor turned
-    /// down for good.
-    @Test func whatNeedsTheUserWaits() {
-        let talk = SyncTalk { _ in }
-        let review = SyncReview(
-            hostConflicts: [], riskyHosts: [], hostDeletions: [], vaultConflicts: [], riskyVault: [], vaultDeletions: []
-        )
-        let nothing = SyncChoices(
-            mine: [], theirs: [], apply: [], decline: [], delete: false, vaultMine: [], vaultTheirs: [],
-            vaultApply: [], vaultDecline: []
-        )
-        #expect(talk.decide(peer: "Laptop", review: review) == nothing)
-        #expect(!talk.allowRiskyHosts(peer: "Laptop", hosts: []))
-        #expect(!talk.allowRiskyVariables(peer: "Laptop", environments: []))
-        #expect(!talk.takesAuto())
     }
 
     /// The user's other devices have a new recovery key: this vault goes over

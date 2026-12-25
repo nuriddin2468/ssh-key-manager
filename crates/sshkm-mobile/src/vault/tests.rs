@@ -489,7 +489,7 @@ fn a_form_left_open_never_overwrites_what_came_since() {
             },
         )
         .unwrap();
-    let late = phone.update_seen_login(&id, seen, input("Mine"));
+    let late = phone.update_seen_login(&id, seen, input("Mine"), false);
     assert_eq!(code(late), ErrorCode::Conflict);
     let now = phone.login(&id).unwrap();
     assert_eq!(
@@ -497,8 +497,64 @@ fn a_form_left_open_never_overwrites_what_came_since() {
         ("Mail", "from a computer")
     );
     // Seen as it is, it is saved.
-    phone.update_seen_login(&id, now, input("Mine")).unwrap();
+    phone
+        .update_seen_login(&id, now, input("Mine"), false)
+        .unwrap();
     assert_eq!(phone.login(&id).unwrap().login.title, "Mine");
+}
+
+#[test]
+fn a_form_left_open_hears_that_a_secret_was_replaced() {
+    let (_dir, phone) = unlocked_phone();
+    let with = |password: &str, otp: &str| LoginInput {
+        password: Some(password.into()),
+        otp: Some(otp.into()),
+        ..input("Mail")
+    };
+    let id = phone.add_login(with("one", "JBSWY3DPEHPK3PXP")).unwrap();
+    let marks = || {
+        let detail = phone.login(&id).unwrap();
+        (detail.password_mark, detail.otp_mark)
+    };
+    let seen = phone.login(&id).unwrap();
+    let (password, otp) = marks();
+    assert!(password.is_some() && otp.is_some() && password != otp);
+
+    // Within the same second: no time tells.
+    phone
+        .update_login(&id, with("one", "KRSXG5CTMVRXEZLU"))
+        .unwrap();
+    assert_eq!(marks().0, password);
+    assert_ne!(marks().1, otp);
+    let late = phone.update_seen_login(&id, seen, with("one", "GEZDGNBVGY3TQOJQ"), false);
+    assert_eq!(code(late), ErrorCode::Conflict);
+
+    // The one before is the same one; none has no mark.
+    phone
+        .update_login(&id, with("two", "JBSWY3DPEHPK3PXP"))
+        .unwrap();
+    assert_ne!(marks().0, password);
+    assert_eq!(marks().1, otp);
+    phone.update_login(&id, with("", "")).unwrap();
+    assert_eq!(marks(), (None, None));
+}
+
+#[test]
+fn a_form_left_open_can_take_the_login_out_of_the_bin() {
+    let (_dir, phone) = unlocked_phone();
+    let id = phone.add_login(input("Mail")).unwrap();
+    phone.trash_login(&id).unwrap();
+    let seen = phone.login(&id).unwrap();
+    phone
+        .update_seen_login(&id, seen, input("Still there"), false)
+        .unwrap();
+    let seen = phone.login(&id).unwrap();
+    assert!(seen.login.in_trash);
+    phone
+        .update_seen_login(&id, seen, input("Back"), true)
+        .unwrap();
+    let login = phone.login(&id).unwrap().login;
+    assert_eq!((login.title.as_str(), login.in_trash), ("Back", false));
 }
 
 #[test]

@@ -8,7 +8,7 @@ iOS makes different are in [docs/ios.md](../../docs/ios.md).
 code, also in place of one it has, or makes one with a recovery key, syncs it with
 the user's computers, shows, adds and changes its logins, makes one-time codes and
 passwords, locks itself, and opens with the master password, Face ID or Touch ID,
-or the recovery key. What the user has to decide in a sync waits for now (step 3).
+or the recovery key. It syncs only when asked to, on one of the devices (step 3).
 Debug builds have a made-up vault too.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No

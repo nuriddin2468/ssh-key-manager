@@ -70,20 +70,21 @@ struct DeviceUnlockTests {
 
     @Test func theOpenVaultsUserConfirmsWithEither() async throws {
         let session = await turnedOn()
-        try await session.confirmWithDevice("Do it")
-        try await session.confirm("yes")
+        // Their yes goes on to what they confirm.
+        #expect(try await session.confirmWithDevice("Do it") { $0.isDeviceKey })
+        #expect(try await session.confirm("yes") { !$0.isDeviceKey })
         #expect(session.state == .unlocked(VaultContents()))
 
         await vault.fail(.wrongPassphrase)
-        await #expect(throws: CoreError.self) { try await session.confirm("no") }
+        await #expect(throws: CoreError.self) { try await session.confirm("no") { _ in } }
         await vault.fail(nil)
         keys.state.withLock { $0.refusal = .cancelled }
-        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") }
+        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") { _ in } }
         keys.state.withLock { $0.refusal = nil }
 
         // The master password comes first after a restart.
         clock.restarts()
-        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") }
+        await #expect(throws: DeviceKeyError.cancelled) { try await session.confirmWithDevice("Do it") { _ in } }
         #expect(session.device.status == .afterRestart)
     }
 
@@ -298,4 +299,8 @@ struct DeviceUnlockTests {
         let now = Moment.now()
         #expect(now.gap(to: .now()) == .short)
     }
+}
+
+extension Authorization {
+    fileprivate var isDeviceKey: Bool { if case .deviceKey = self { true } else { false } }
 }

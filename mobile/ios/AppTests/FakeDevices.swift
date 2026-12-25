@@ -18,6 +18,10 @@ final class FakeDevices: DeviceBridge {
         var refusal: ErrorCode?
         var renamed: [String] = []
         var removed: [String] = []
+        var questions: [LossQuestion] = []
+        /// The answers to them, with the user's yes.
+        var answers: [(LossAnswer, Authorization?)] = []
+        var mine: [String] = []
         /// How often it removed what the iPhone was before.
         var retired = 0
         var cancels = 0
@@ -78,6 +82,18 @@ final class FakeDevices: DeviceBridge {
             $0.devices.removeAll { $0.key == device }
         }
     }
+    func value(_ item: String, _ field: String, theirs: Bool) async throws -> String {
+        "\(item) \(field) \(theirs ? "there" : "here")"
+    }
+    func lossQuestions() async throws -> [LossQuestion] { self[\.questions] }
+    func answer(_ question: LossQuestion, _ answer: LossAnswer, _ yes: Authorization?) async throws {
+        try state.withLock {
+            if let code = $0.refusal { throw CoreError.Failed(code: code, detail: "made up") }
+            $0.answers.append((answer, yes))
+            $0.questions.removeAll { $0 == question }
+        }
+    }
+    func isMine(_ device: String) async throws { state.withLock { $0.mine.append(device) } }
     func removeReplaced() async { state.withLock { $0.retired += 1 } }
     func takeRecoveryKey(_ master: String) async throws { state.withLock { $0.master = master } }
     func hasNewerRecoveryKey() async -> Bool { self[\.hasNewerKey] }
@@ -132,6 +148,29 @@ extension MyDevice {
     /// A made-up device; its name is its key too.
     static func made(_ name: String, this: Bool = false, lastSync: String? = nil) -> MyDevice {
         MyDevice(key: name, name: name, this: this, phone: this, lastSync: lastSync, learnedFrom: nil)
+    }
+}
+
+extension DeviceKnown {
+    /// A made-up device; its name is its key too.
+    static func made(_ name: String, _ change: (inout DeviceKnown) -> Void = { _ in }) -> DeviceKnown {
+        var device = DeviceKnown(
+            key: name, name: name, firstName: nil, phone: false, since: "2026-05-03T10:00:00Z", from: nil,
+            addedHere: false
+        )
+        change(&device)
+        return device
+    }
+}
+
+extension SyncReview {
+    /// One with nothing in it, but for what `change` puts there.
+    static func made(_ change: (inout SyncReview) -> Void = { _ in }) -> SyncReview {
+        var review = SyncReview(
+            hostConflicts: [], riskyHosts: [], hostDeletions: [], vaultConflicts: [], riskyVault: [], vaultDeletions: []
+        )
+        change(&review)
+        return review
     }
 }
 

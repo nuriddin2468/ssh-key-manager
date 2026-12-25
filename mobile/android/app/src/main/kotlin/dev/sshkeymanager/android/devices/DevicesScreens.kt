@@ -987,8 +987,13 @@ fun syncFailureText(reason: Failure): Int =
         Failure.TIMED_OUT -> R.string.sync_failure_timed_out
         Failure.VAULT_LOCKED -> R.string.sync_failure_vault_locked
         Failure.VERSION, Failure.UNSUPPORTED -> R.string.sync_failure_version
-        Failure.CODE_CLOSED, Failure.WRONG_COMPUTER, Failure.BROKEN, Failure.JOIN_CODE, Failure.ADD_CODE ->
-            R.string.sync_failure_broken
+        Failure.CODE_CLOSED,
+        Failure.WRONG_COMPUTER,
+        Failure.BROKEN,
+        Failure.JOIN_CODE,
+        Failure.ADD_CODE,
+        Failure.RECOVERY_KEY_UNSAVED,
+        -> R.string.sync_failure_broken
         Failure.NOT_SAVED -> R.string.sync_failure_not_saved
         Failure.OTHER_VAULT -> R.string.pair_failure_other_vault
         Failure.NOT_OWN -> R.string.sync_failure_not_own

@@ -518,6 +518,35 @@ fn a_phone_with_another_vault_refuses_it_before_any_code() {
 }
 
 #[test]
+fn a_vault_made_on_the_phone_stays_there_with_its_unsaved_key() {
+    let dir = TempDir::new().unwrap();
+    let phone = phone(dir.path());
+    phone.vault.create(PHONE_MASTER.into()).unwrap();
+    let computer = Arc::new(Computer::new());
+    let there_before = computer.shared().0;
+
+    let user = PhoneUser::new(Answer::Matches);
+    let (there, here) = add(&computer, &phone, &user);
+    assert_eq!(
+        there,
+        PairingPhase::Failed {
+            reason: PairingFailure::OtherVault
+        }
+    );
+    assert_eq!(
+        here,
+        PairingEnd::Failed {
+            reason: Failure::OtherVault
+        }
+    );
+    assert_eq!(user.codes(), Vec::<String>::new());
+    assert_eq!(computer.devices(), Vec::new());
+    assert!(computer.shared().0 == there_before);
+    assert!(phone.vault.is_recovery_key_unsaved().unwrap());
+    assert_eq!(phone.vault.received(), None);
+}
+
+#[test]
 fn a_phone_with_the_same_vault_is_added_on_its_user_s_yes() {
     let dir = TempDir::new().unwrap();
     let phone = phone(dir.path());

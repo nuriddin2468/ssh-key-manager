@@ -452,6 +452,11 @@ impl SyncStore for PhoneSide<'_> {
         on: &str,
         id: &str,
     ) -> Result<Option<SecretText>, PairingFailure> {
+        // Not one made here until the user saved it, or no key they have
+        // would open the other's vault.
+        if self.device.vault.is_recovery_key_unsaved().unwrap_or(true) {
+            return Ok(None);
+        }
         self.vault(|vault| self.device.here().give_recovery(vault, &peer, on, id))?
             .map_err(|_| PairingFailure::NotOwn)
     }

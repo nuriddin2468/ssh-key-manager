@@ -193,6 +193,22 @@
         }
       }
     },
+    "A few unrelated words are strong and easy to remember." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несколько случайных слов — надёжно и легко запомнить."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir nechta tasodifiy soʻz ham kuchli, ham oson eslab qolinadi."
+          }
+        }
+      }
+    },
     "Add entry" : {
       "localizations" : {
         "ru" : {
@@ -289,6 +305,38 @@
         }
       }
     },
+    "Continue" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davom etish"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копировать"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nusxalash"
+          }
+        }
+      }
+    },
     "Copy %@" : {
       "localizations" : {
         "ru" : {
@@ -333,6 +381,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oxirgi teginishdan boshlab. Ilovadan chiqsangiz, darhol qulflanadi."
+          }
+        }
+      }
+    },
+    "Create one here only if your computer has none: two vaults can’t be merged." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создайте его здесь, только если на компьютере хранилища нет: два потом не объединить."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faqat kompyuterda ombor boʻlmasa yarating: ikkitasini keyin birlashtirib boʻlmaydi."
+          }
+        }
+      }
+    },
+    "Create vault" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать хранилище"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor yaratish"
           }
         }
       }
@@ -497,6 +577,38 @@
         }
       }
     },
+    "Enter it and set a new master password for this iPhone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите его и задайте новый мастер-пароль для этого iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uni kiriting va bu iPhone uchun yangi asosiy parol qoʻying."
+          }
+        }
+      }
+    },
+    "Enter the recovery key." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Введите ключ восстановления."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kalitini kiriting."
+          }
+        }
+      }
+    },
     "Enter your master password to open it." : {
       "localizations" : {
         "ru" : {
@@ -509,6 +621,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ochish uchun asosiy parolni kiriting."
+          }
+        }
+      }
+    },
+    "Forgot it? Use the recovery key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Забыли? Используйте ключ восстановления"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unutdingizmi? Tiklash kalitidan foydalaning"
           }
         }
       }
@@ -641,6 +769,38 @@
         }
       }
     },
+    "If you forget the master password, only this key opens the vault. Nobody can reset it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если вы забудете мастер-пароль, хранилище откроет только этот ключ. Сбросить его никто не сможет."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asosiy parolni unutsangiz, omborni faqat shu kalit ochadi. Uni hech kim tiklab bera olmaydi."
+          }
+        }
+      }
+    },
+    "If you lose both it and the recovery key you get next, nobody can open the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если потерять и его, и ключ восстановления (он будет дальше), хранилище никто не откроет."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uni ham, keyin beriladigan tiklash kalitini ham yoʻqotsangiz, omborni hech kim ocholmaydi."
+          }
+        }
+      }
+    },
     "In the recycle bin" : {
       "localizations" : {
         "ru" : {
@@ -673,18 +833,34 @@
         }
       }
     },
-    "It will come from one of your computers." : {
+    "It’s the only way back in if you forget the master password." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оно придёт с одного из ваших компьютеров."
+            "value" : "Если вы забудете мастер-пароль, только он вернёт доступ."
           }
         },
         "uz" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "U kompyuterlaringizning biridan keladi."
+            "value" : "Asosiy parolni unutsangiz, faqat u kirishni qaytaradi."
+          }
+        }
+      }
+    },
+    "I’ve saved my recovery key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ восстановления сохранён"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kalitini saqlab qoʻydim"
           }
         }
       }
@@ -733,6 +909,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kalitning parol iborasi"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Позже"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keyinroq"
           }
         }
       }
@@ -999,6 +1191,22 @@
         }
       }
     },
+    "New master password" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый мастер-пароль"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi asosiy parol"
+          }
+        }
+      }
+    },
     "New password" : {
       "localizations" : {
         "ru" : {
@@ -1239,6 +1447,22 @@
         }
       }
     },
+    "Recovery key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ восстановления"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kaliti"
+          }
+        }
+      }
+    },
     "Recycle bin" : {
       "localizations" : {
         "ru" : {
@@ -1287,6 +1511,22 @@
         }
       }
     },
+    "Repeat new master password" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторите новый мастер-пароль"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yangi asosiy parolni takrorlang"
+          }
+        }
+      }
+    },
     "Replace" : {
       "localizations" : {
         "ru" : {
@@ -1331,6 +1571,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saqlash"
+          }
+        }
+      }
+    },
+    "Save your recovery key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохраните ключ восстановления"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kalitini saqlab qoʻying"
           }
         }
       }
@@ -1447,6 +1703,22 @@
         }
       }
     },
+    "Show key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ключ"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kalitni koʻrsatish"
+          }
+        }
+      }
+    },
     "Something went wrong. Try again." : {
       "localizations" : {
         "ru" : {
@@ -1507,6 +1779,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saqlaganingizda 2FA maxfiy kaliti olib tashlanadi."
+          }
+        }
+      }
+    },
+    "The master password is gone on this iPhone. Enter the recovery key or the KeePass file’s password, then set a new one." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мастер-пароль на этом iPhone пропал. Введите ключ восстановления или пароль файла KeePass и задайте новый."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’da asosiy parol yoʻqoldi. Tiklash kalitini yoki KeePass faylining parolini kiriting va yangisini qoʻying."
           }
         }
       }
@@ -1655,6 +1943,22 @@
         }
       }
     },
+    "This recovery key doesn’t open the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ восстановления не подходит."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu tiklash kaliti omborni ochmaydi."
+          }
+        }
+      }
+    },
     "This vault’s files don’t go together. Open it with your recovery key." : {
       "localizations" : {
         "ru" : {
@@ -1799,6 +2103,22 @@
         }
       }
     },
+    "Unlock and set password" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разблокировать и задать пароль"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ochish va parolni qoʻyish"
+          }
+        }
+      }
+    },
     "Unlock the vault" : {
       "localizations" : {
         "ru" : {
@@ -1895,6 +2215,22 @@
         }
       }
     },
+    "Use your recovery key" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вход по ключу восстановления"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kaliti bilan kirish"
+          }
+        }
+      }
+    },
     "User name" : {
       "localizations" : {
         "ru" : {
@@ -1923,6 +2259,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sayt"
+          }
+        }
+      }
+    },
+    "Write it down and keep it away from this iPhone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запишите его и храните отдельно от этого iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uni yozib oling va bu iPhone’dan alohida saqlang."
           }
         }
       }
@@ -1971,6 +2323,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qayta ishga tushgandan keyin va haftada bir marta baribir asosiy parolni kiritasiz."
+          }
+        }
+      }
+    },
+    "Your recovery key isn’t saved yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ восстановления ещё не сохранён"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiklash kaliti hali saqlanmagan"
           }
         }
       }

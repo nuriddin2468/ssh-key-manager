@@ -126,12 +126,13 @@ struct SecretText: View {
     let text: String?
     /// What VoiceOver says for it, if not the text.
     var spoken: String?
+    var font = Font.body.monospaced()
     @Environment(\.isSceneCaptured) private var captured
 
     var body: some View {
         if let text, !captured {
             Text(verbatim: text)
-                .font(.body.monospaced())
+                .font(font)
                 .accessibilityLabel(Text(verbatim: spoken ?? text))
         } else {
             VStack(alignment: .leading, spacing: 2) {

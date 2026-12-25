@@ -5,7 +5,7 @@ import SshkmCore
 /// Where the vault stands, as the app shows it.
 enum VaultState: Equatable {
     case loading
-    /// No vault: it comes from a computer.
+    /// No vault: it is made here, or comes from a computer.
     case missing
     /// A vault came; this iPhone's master password is next.
     case received
@@ -16,7 +16,7 @@ enum VaultState: Equatable {
 }
 
 /// The vault as the app's screens see it. It holds no password: a screen
-/// hands one over and forgets it.
+/// hands one over and forgets it. The one secret here is `recoveryKey`.
 @MainActor
 @Observable
 final class VaultSession {
@@ -29,6 +29,15 @@ final class VaultSession {
     /// Goes up when nobody has used the app for `lockAfter`: a password typed
     /// and left on a locked screen goes then.
     private(set) var idles = 0
+
+    /// The recovery key while the app shows it: until the user saved it or put
+    /// it off, or the vault locks.
+    private(set) var recoveryKey: String?
+    /// Whether the open vault's recovery key was made here and isn't saved.
+    private(set) var isKeyUnsaved = false
+    /// Whether no master password opens the locked vault, only its recovery
+    /// key.
+    private(set) var recoveryOnly = false
 
     let device: DeviceUnlock
     private let vault: any VaultBridge
@@ -61,15 +70,61 @@ final class VaultSession {
     /// Sets this iPhone's master password for the vault that came, and opens
     /// it. `false` if it didn't.
     func setMasterPassword(_ master: String, again: String) async -> Bool {
-        if master.isEmpty {
-            problem = .emptyMaster
-            return false
-        }
-        if master != again {
-            problem = .mismatch
-            return false
-        }
+        guard accepts(master, again: again) else { return false }
         return await run(typed: true) { try await $0.setMasterPassword(master) }
+    }
+
+    /// Makes a vault with this master password, open, and shows its recovery
+    /// key. `false` if it didn't.
+    func create(_ master: String, again: String) async -> Bool {
+        guard accepts(master, again: again) else { return false }
+        return await run(typed: true) { recoveryKey = try await $0.create(master) }
+    }
+
+    /// Opens the vault with its recovery key and sets a new master password.
+    /// `false` if it didn't.
+    func recover(_ key: String, _ master: String, again: String) async -> Bool {
+        if key.allSatisfy(\.isWhitespace) {
+            problem = .emptyRecoveryKey
+            return false
+        }
+        guard accepts(master, again: again) else { return false }
+        let opened = await run(typed: true) { try await $0.recover(key, master) }
+        if problem == .wrongMaster { problem = .wrongRecoveryKey }
+        return opened
+    }
+
+    /// Whether a new master password will do; `problem` says why not.
+    private func accepts(_ master: String, again: String) -> Bool {
+        problem = master.isEmpty ? .emptyMaster : master != again ? .mismatch : nil
+        return problem == nil
+    }
+
+    /// Shows the recovery key that isn't saved yet again, and says what went
+    /// wrong, if anything did.
+    func showRecoveryKey() async -> Problem? {
+        let before = locks
+        do {
+            let key = try await vault.unsavedRecoveryKey()
+            if locks == before {
+                recoveryKey = key
+                isKeyUnsaved = key != nil
+            }
+            return nil
+        } catch {
+            return .telling(error)
+        }
+    }
+
+    /// The user is done with the recovery key on the screen. Until they saved
+    /// it, the app reminds them.
+    func hideRecoveryKey(saved: Bool) async {
+        if saved {
+            // Where this fails, the app only reminds them once more.
+            try? await vault.recoveryKeySaved()
+            isKeyUnsaved = false
+        }
+        recoveryKey = nil
     }
 
     /// Opens the vault. `false` if it didn't.
@@ -127,6 +182,7 @@ final class VaultSession {
     private func close() -> Task<Void, Never> {
         locks += 1
         problem = nil
+        recoveryKey = nil
         if case .unlocked = state { state = .locked }
         return Task {
             await vault.lock()
@@ -151,7 +207,8 @@ final class VaultSession {
 
     /// Locks if it is time to, and says when to look again.
     func lockIfIdle() async -> TimeInterval {
-        let after = TimeInterval(lockAfter().rawValue)
+        // The recovery key takes a while to write down.
+        let after = TimeInterval(max(lockAfter().rawValue, recoveryKey == nil ? 0 : LockAfter.minutes5.rawValue))
         let left = lastUse + after - now().uptime
         if left > 0 { return left }
         used()
@@ -199,7 +256,10 @@ final class VaultSession {
             return false
         }
         used()
-        if locks != before { await vault.lock() }
+        if locks != before {
+            recoveryKey = nil
+            await vault.lock()
+        }
         await settle()
         if typed { await device.masterTyped(vault) }
         return true
@@ -215,10 +275,16 @@ final class VaultSession {
             switch info.status {
             case .missing: state = .missing
             case .received: state = .received
-            case .locked: state = .locked
+            case .locked:
+                recoveryOnly = !info.hasMasterPassword
+                state = .locked
             case .unlocked:
                 let contents = VaultContents(logins: try await vault.logins(), projects: try await vault.projects())
-                if locks == before { state = .unlocked(contents) }
+                let unsaved = try await vault.isRecoveryKeyUnsaved()
+                if locks == before {
+                    isKeyUnsaved = unsaved
+                    state = .unlocked(contents)
+                }
             }
         } catch {
             if locks == before { state = .failed(Problem(error)) }

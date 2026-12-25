@@ -2,12 +2,13 @@
 //! with this phone's master password, with the fingerprint, or with its
 //! recovery key and a new master password, and its logins.
 //!
-//! The phone never makes a vault of its own, so two vaults never have to be
-//! merged: it gets the one the user's computers share — the database file
-//! and its secret — from a computer (step E of `docs/mobile.md`). What it
-//! received waits in memory ([`VaultStatus::Received`]) until the user sets
-//! this phone's master password ([`PhoneVault::set_master_password`]), as on
-//! a new computer ([`Vault::join`]).
+//! A phone gets the vault the user's computers share — the database file and
+//! its secret — from a computer (step E of `docs/mobile.md`). What it received
+//! waits in memory ([`VaultStatus::Received`]) until the user sets this
+//! phone's master password ([`PhoneVault::set_master_password`]), as on a new
+//! computer ([`Vault::join`]). An iPhone may make a vault of its own instead
+//! ([`PhoneVault::create`], decision 5 of `docs/ios.md`); Android's app never
+//! does. Either way a phone has one vault, and two are never merged.
 //!
 //! Fingerprint unlock is a device key slot, as Touch ID on a Mac: the slot's
 //! random key comes out of [`PhoneVault::enable_device_unlock`] once, the app
@@ -40,7 +41,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sshkm_core::fsutil;
 use sshkm_core::p2p::conversation::recovery;
 use sshkm_core::sync::history::undo::Pending;
-use sshkm_core::vault::{self, OwnDevice, RecoveryTold, Vault, VaultPaths};
+use sshkm_core::vault::{self, OwnDevice, RecoveryTold, UnsavedKey, Vault, VaultPaths};
 use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
@@ -72,7 +73,8 @@ pub(crate) type GivenKeys = Option<(String, RecoveryTold)>;
 /// Where the phone's vault stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum VaultStatus {
-    /// No vault yet: it comes from one of the user's computers.
+    /// No vault yet: it comes from one of the user's computers, or is made
+    /// here ([`PhoneVault::create`]).
     Missing,
     /// A vault came from a computer and waits for this phone's master
     /// password.
@@ -215,6 +217,43 @@ impl PhoneVault {
         })
     }
 
+    /// Makes a new, empty vault here, which `master` opens, and leaves it
+    /// open ([`Vault::create`]). Returns its recovery key, for the app to show
+    /// until the user says they saved it ([`Self::recovery_key_saved`]).
+    ///
+    /// Fails if there is a vault, or one waits for its master password: two
+    /// are never merged. Only the iPhone's app offers it.
+    pub fn create(&self, master: String) -> Result<String, CoreError> {
+        let master = SecretString::from(master);
+        let received = lock(&self.received);
+        if received.is_some() {
+            return Err(failed(ErrorCode::AlreadyExists, "a vault came already"));
+        }
+        fsutil::ensure_private_dir(self.folder())?;
+        let (vault, recovery_key) = Vault::create(&self.paths, &master)?;
+        // Without the note there is no reminder; the key is shown either way.
+        let _ = self.unsaved_key().note(&vault);
+        *lock(&self.open) = Some(vault);
+        Ok(exposed(&recovery_key))
+    }
+
+    /// Whether the open vault's recovery key was made here and the user
+    /// hasn't said yet that they saved it.
+    pub fn is_recovery_key_unsaved(&self) -> Result<bool, CoreError> {
+        self.read(|vault| Ok(self.unsaved_key().is_of(vault)))
+    }
+
+    /// That key, to show it again: a lock may have taken it off the screen.
+    /// `None` once it is saved.
+    pub fn unsaved_recovery_key(&self) -> Result<Option<String>, CoreError> {
+        self.read(|vault| Ok(self.unsaved_key().key(vault).as_ref().map(exposed)))
+    }
+
+    /// The user saved the recovery key: it isn't shown again.
+    pub fn recovery_key_saved(&self) -> Result<(), CoreError> {
+        Ok(self.unsaved_key().saved()?)
+    }
+
     /// Sets this phone's master password for the vault it received, which
     /// is then written to the folder and opened.
     pub fn set_master_password(&self, master: String) -> Result<(), CoreError> {
@@ -266,6 +305,8 @@ impl PhoneVault {
         let key = SecretString::from(recovery_key.replace(['\r', '\n'], ""));
         let new_master = SecretString::from(new_master);
         let vault = Vault::recover(&self.paths, &key, &new_master)?;
+        // Who types it has it. A reminder that stays does no harm.
+        let _ = self.unsaved_key().typed(&vault, &key);
         *lock(&self.open) = Some(vault);
         Ok(())
     }
@@ -422,6 +463,12 @@ impl PhoneVault {
     /// Whether a vault waits for this phone's master password.
     pub(crate) fn has_received(&self) -> bool {
         lock(&self.received).is_some()
+    }
+
+    /// The note of a recovery key made here. In the vault's own folder, it
+    /// goes where the vault goes.
+    fn unsaved_key(&self) -> UnsavedKey {
+        UnsavedKey::new(self.folder())
     }
 
     fn folder(&self) -> &Path {

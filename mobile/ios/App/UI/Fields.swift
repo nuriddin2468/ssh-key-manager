@@ -82,10 +82,14 @@ struct SecretField<Field: Hashable>: View {
     let field: Field
     @FocusState.Binding var focus: Field?
     var hint: LocalizedStringResource?
+    var prompt: String?
     var problem: Problem?
     var submitLabel: SubmitLabel = .done
+    /// Shown, it takes as many lines as it needs. Return is then the text's:
+    /// it doesn't submit.
+    var wraps = false
+    @State var shown = false
     @Environment(\.isSceneCaptured) private var captured
-    @State private var shown = false
 
     private var typing: Bool { focus == field }
 
@@ -97,6 +101,10 @@ struct SecretField<Field: Hashable>: View {
                     .submitLabel(submitLabel)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    // Said to be for one-time codes, or iOS takes a new master
+                    // password for an account's and offers to make one, kept in
+                    // Apple's Passwords.
+                    .textContentType(.oneTimeCode)
                     .accessibilityLabel(Text(label))
                     .padding(.leading, 14)
                     .frame(minHeight: 50)
@@ -115,10 +123,48 @@ struct SecretField<Field: Hashable>: View {
 
     @ViewBuilder private var input: some View {
         if shown && !captured {
-            TextField(text: $text) { EmptyView() }
+            TextField(text: $text, prompt: placeholder, axis: wraps ? .vertical : .horizontal) { EmptyView() }
                 .font(.body.monospaced())
+                .padding(.vertical, wraps ? 14 : 0)
         } else {
-            SecureField(text: $text) { EmptyView() }
+            SecureField(text: $text, prompt: placeholder) { EmptyView() }
         }
+    }
+
+    private var placeholder: Text? {
+        prompt.map { Text(verbatim: $0).foregroundStyle(.muted) }
+    }
+}
+
+/// A new master password as typed, twice.
+struct NewMaster: Equatable {
+    var first = ""
+    var again = ""
+}
+
+/// The fields a screen with a new master password has.
+enum MasterField { case recoveryKey, master, again }
+
+/// The fields for a new master password: what makes a good one, and then how
+/// strong it is.
+struct NewMasterFields: View {
+    var label: LocalizedStringResource = "Master password"
+    var labelAgain: LocalizedStringResource = "Repeat master password"
+    @Binding var typed: NewMaster
+    @FocusState.Binding var focus: MasterField?
+    let submit: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SecretField(
+                label: label, text: $typed.first, field: .master, focus: $focus,
+                hint: typed.first.isEmpty ? "A few unrelated words are strong and easy to remember." : nil,
+                submitLabel: .next
+            )
+            .onSubmit { focus = .again }
+            if !typed.first.isEmpty { StrengthMeter(score: Strength.of(typed.first)) }
+        }
+        SecretField(label: labelAgain, text: $typed.again, field: .again, focus: $focus)
+            .onSubmit(submit)
     }
 }

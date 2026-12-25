@@ -7,7 +7,7 @@ gives the vault to a new computer. The core, the sync protocol and the rules of
 [phone-sync.md](phone-sync.md) and [auto-sync.md](auto-sync.md) are the same. This page is
 about what iOS makes different, and the steps.
 
-Status: step 1 is built, step 2 is under way. The user answered the eight questions below on
+Status: steps 1 and 2 are built, step 3 is next. The user answered the eight questions below on
 2026-12-25.
 
 What it says of iOS was checked against Apple's documentation on 2026-12-24; the links go to
@@ -216,16 +216,16 @@ one (`deny.toml`). Swift packages come with step 6 and are checked by hand.
 
 Each is one pull request or a few. A step ticks itself here with its link.
 
-| Step                                                          | Needs                                  | Pull requests                                                                                                                                                                                |
-| ------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                           |
-| 2. The vault                                                  | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); a vault of its own |
-| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: pairing; sync and its reviews; auto-sync                                                                                                                                                  |
-| 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                |
-| 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                            |
-| 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                          |
-| 7. A new computer from the phone, lost devices, starting over | 3                                      | 2                                                                                                                                                                                            |
-| 8. Release                                                    | those of decision 1, decisions 3, 4, 7 | 2: licences, privacy and signing; the store                                                                                                                                                  |
+| Step                                                          | Needs                                  | Pull requests                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✔ 1. The core on iOS and the app's shell                      | —                                      | [#149](https://github.com/nuriddin2468/ssh-key-manager/pull/149), [#150](https://github.com/nuriddin2468/ssh-key-manager/pull/150)                                                                                                                                |
+| ✔ 2. The vault                                                | 1, decision 5                          | 3: ✔ logins ([#153](https://github.com/nuriddin2468/ssh-key-manager/pull/153)); ✔ Face ID and locking ([#154](https://github.com/nuriddin2468/ssh-key-manager/pull/154)); ✔ a vault of its own ([#155](https://github.com/nuriddin2468/ssh-key-manager/pull/155)) |
+| 3. One of my devices: pairing, sync, auto-sync                | 2                                      | 3: pairing; sync and its reviews; auto-sync                                                                                                                                                                                                                       |
+| 4. AutoFill                                                   | 2, an app group (the user's yes)       | 2: the extension; one-time codes and settings                                                                                                                                                                                                                     |
+| 5. Environments and servers                                   | 3                                      | 1                                                                                                                                                                                                                                                                 |
+| 6. The terminal                                               | 3                                      | 2: the Secure Enclave key; sessions                                                                                                                                                                                                                               |
+| 7. A new computer from the phone, lost devices, starting over | 3                                      | 2                                                                                                                                                                                                                                                                 |
+| 8. Release                                                    | those of decision 1, decisions 3, 4, 7 | 2: licences, privacy and signing; the store                                                                                                                                                                                                                       |
 
 ### 1. The core on iOS and the app's shell
 
@@ -280,8 +280,35 @@ the answer Face ID has just given and doesn't ask twice; that the key is gone af
 face is set up and after the passcode is removed; iOS's own question before the first use, and
 a "no" to it; the lockout after too many tries; Touch ID.
 
+**A vault of its own** is built, by the core's own `Vault::create`, as on a computer. The
+first screen says when not to make one: two vaults can't be merged. The next says that
+nobody opens the vault once both the master password and the recovery key are lost. Getting a
+vault from a computer joins that screen in step 3; until then nothing there promises it.
+
+- **The recovery key** is shown once the vault is made, until the user says they saved it. The
+  note that they haven't (`UnsavedKey`) moved from the desktop app into the core, and both use
+  it: it holds ids, nothing of the key.
+- **The key can be put off**, unlike on a computer: leaving the app locks the vault anyway, and
+  a user in a hurry would only say "saved" to get on. A card over the list then stays until it
+  is saved, and shows the key again.
+- **Time to write it down.** While the key is on the screen, the iPhone doesn't go dark by
+  itself, and the vault locks after five minutes without a touch if a shorter time is chosen.
+- **The recovery key opens the vault** from the lock screen and sets a new master password, as
+  on Android, also where the master password's file is gone.
+- **iOS's own passwords stay out.** With the recovery key's field over two password fields, iOS
+  took the form for a new account and offered to make the master password and keep it in
+  Apple's Passwords. Fields for secrets now tell it they are for one-time codes, which stops
+  that. Whether it holds on a real iPhone with iCloud Keychain on, the first build there has to
+  show.
+
 ### What later steps must keep in mind
 
+- **A vault made on the iPhone** may meet a computer that has another. Step 3 has to say so
+  before anything is sent, and what to do: the iPhone has no way yet to start over but
+  deleting the app.
+- **A recovery key that isn't saved** goes to no other device: it would replace one the user
+  has written down. The desktop app checks the note before it gives a key; steps 3 and 7 have
+  to as well.
 - Another device may ask the iPhone about a lost one (`lossQuestions`), and a sync ends until
   the user answers. So that question comes with sync, in step 3, not with step 7. An iPhone
   itself can be marked lost on a computer from the first version on.

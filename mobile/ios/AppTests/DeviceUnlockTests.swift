@@ -237,6 +237,30 @@ struct DeviceUnlockTests {
         #expect(try file.load().link?.slot == "slot 1")
     }
 
+    /// The key and its slot are all there is of it then, and must stay.
+    @Test func itOutlivesAFileThatCantBeReadNow() async throws {
+        _ = await turnedOn()
+        let slots = await vault.slots
+        let kept = keys.state.withLock { $0.kept }
+        let aside = file.url.appendingPathExtension("aside")
+        try FileManager.default.moveItem(at: file.url, to: aside)
+        try FileManager.default.createDirectory(at: file.url, withIntermediateDirectories: true)
+
+        let session = await started()
+        #expect(await session.unlock("yes"))
+        #expect(!session.device.offered)
+        #expect(await session.setDeviceUnlock(true) == .other)
+        #expect(await vault.slots == slots)
+        #expect(keys.state.withLock { $0.kept } == kept)
+
+        try FileManager.default.removeItem(at: file.url)
+        try FileManager.default.moveItem(at: aside, to: file.url)
+        await session.lock()
+        #expect(session.device.status == .ready)
+        await session.unlockWithDevice()
+        #expect(session.state == .unlocked(VaultContents()))
+    }
+
     @Test func theClocksTellARestartFromAWeek() {
         let typed = Moment(wall: 1_000_000, uptime: 5000)
         func gap(_ wall: TimeInterval, _ uptime: TimeInterval) -> Moment.Gap {

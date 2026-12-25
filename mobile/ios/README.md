@@ -4,11 +4,11 @@ The iPhone app: Swift and SwiftUI over the Rust core (`crates/sshkm-core`),
 reached through UniFFI (`crates/sshkm-mobile`). The plan, its steps and what
 iOS makes different are in [docs/ios.md](../../docs/ios.md).
 
-**Not for people yet.** Today the app sets a master password for a vault, shows,
+**Not for people yet.** Today the app makes a vault with a recovery key, shows,
 adds and changes its logins, makes one-time codes and passwords, locks itself,
-and opens with Face ID or Touch ID. The vault is a made-up one that only debug
-builds have; making one on the iPhone is next (step 2), one from a computer comes
-with pairing (step 3).
+and opens with the master password, Face ID or Touch ID, or the recovery key. A
+vault from a computer comes with pairing (step 3); debug builds have a made-up one
+meanwhile.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
 third-party code besides the Rust crates.
@@ -71,8 +71,8 @@ scripts/test-core.sh     # the Rust crates' tests, on iOS's own system library
 
 Both take a simulator's UDID when more than one is booted.
 
-The UI tests (`AppUITests`) make a vault, lock and open it, let it lock itself, and
-add an entry as a person would. They run in Xcode or with `xcodebuild test`, which need macOS's
+The UI tests (`AppUITests`) make a vault, lock and open it, also with its recovery
+key, let it lock itself, and add an entry as a person would. They run in Xcode or with `xcodebuild test`, which need macOS's
 developer mode (`DevToolsSecurity -status`); where that is off,
 `xcodebuild test` waits for good, and `scripts/test.sh` still works.
 
@@ -107,6 +107,9 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   up at the time and as long as the iPhone has a passcode. The passcode itself
   doesn't open it. The master password comes first after a restart and once a
   week (`Moment`).
+- **The recovery key** of a vault made here is in the app only while its screen shows
+  it (`VaultSession.recoveryKey`), and goes with a lock. Until the user says they
+  saved it, the app reads it from the open vault again when they ask.
 - **What is being typed outlives a lock** (`Place`, `Draft`): an entry half
   filled in stays in memory, its new password too, and shows only once the vault
   is open again.
@@ -117,7 +120,8 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 - **The clipboard** (`Clipboard`): a secret leaves it after 30 seconds, and
   nothing copied goes to the user's other Apple devices.
 - **Keyboards of other apps** are off in the whole app. A field that shows its
-  secret has no suggestions or autocorrection.
+  secret has no suggestions or autocorrection, and `SecretField` keeps iOS from
+  offering or saving passwords of its own there.
 - **Secrets in Swift.** A `String` can't be wiped, so a master password lives
   there no longer than its field: the field empties once it was used. The core
   wipes its own copies.

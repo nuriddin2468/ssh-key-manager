@@ -12,9 +12,13 @@ struct LoginsScreen: View {
 
     var body: some View {
         let list = LoginList(contents, filter: place.filter, query: place.query)
+        let hasCard = session.isKeyUnsaved || session.device.offered
         NavigationStack(path: $place.path) {
             List {
-                if session.device.offered, let kind = session.device.biometry?.kind {
+                // One at a time, what matters more first.
+                if session.isKeyUnsaved {
+                    Section { UnsavedKeyCard(session: session) }
+                } else if session.device.offered, let kind = session.device.biometry?.kind {
                     Section { DeviceUnlockOffer(session: session, notices: notices, kind: kind) }
                 }
                 Section {
@@ -26,10 +30,14 @@ struct LoginsScreen: View {
                     // A row would cut them off at the card's edge.
                     if list.chips.count > 1 { chips(list) }
                 }
+                // Under a card, which large text makes as tall as the screen.
+                if hasCard, list.shown.isEmpty {
+                    Section { empty(list).frame(maxWidth: .infinity).listRowBackground(Color.clear) }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(.canvas)
-            .overlay { if list.shown.isEmpty { empty(list) } }
+            .overlay { if !hasCard, list.shown.isEmpty { empty(list) } }
             .searchable(text: $place.query, prompt: "Title, user name or website")
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)

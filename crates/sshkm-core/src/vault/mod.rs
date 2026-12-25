@@ -42,6 +42,7 @@ pub mod sync;
 #[cfg(test)]
 mod tests;
 mod threads;
+mod unsaved_key;
 
 use std::path::{Path, PathBuf};
 
@@ -79,6 +80,7 @@ pub use self::own_devices::{
 };
 use self::slots::{Beside, KeySlots, Next, Secrets, same};
 pub(crate) use self::slots::{Sealed, open as open_sealed, seal};
+pub use self::unsaved_key::UnsavedKey;
 use crate::{Error, Result, fsutil};
 
 /// Largest database file that is opened, or taken from another computer.

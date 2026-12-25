@@ -21,6 +21,10 @@ actor FakeVault: VaultBridge {
     /// The device slots by their ids, each with its key.
     private(set) var slots: [String: Data] = [:]
     private var vaultID: String? = "here"
+    static let recoveryKey = "AAAA-BBBB-CCCC-DDDD"
+    /// Whether its recovery key was made here and isn't saved.
+    private(set) var unsaved = false
+    private var hasMaster = true
 
     init(_ status: VaultStatus) { self.status = status }
 
@@ -34,6 +38,8 @@ actor FakeVault: VaultBridge {
     func has(slots: [String: Data]) { self.slots = slots }
     /// Its key slots were replaced by new ones, or are gone (`nil`).
     func moved(to id: String?) { vaultID = id }
+    /// No master password opens it any more.
+    func losesMaster() { hasMaster = false }
     func beforeAnswering(_ work: @escaping @Sendable () async -> Void) { meanwhile = work }
     var waiting: Bool { held != nil }
     func go() {
@@ -67,13 +73,45 @@ actor FakeVault: VaultBridge {
     func info() async throws -> VaultInfo {
         try check()
         let info = VaultInfo(
-            status: status, vaultId: vaultID, hasMasterPassword: true, deviceSlots: slots.keys.sorted()
+            status: status, vaultId: vaultID, hasMasterPassword: hasMaster, deviceSlots: slots.keys.sorted()
         )
         if let work = meanwhile {
             meanwhile = nil
             await work()
         }
         return info
+    }
+    func create(_ master: String) async throws -> String {
+        tried.append(master)
+        await wait()
+        try check()
+        status = .unlocked
+        unsaved = true
+        return Self.recoveryKey
+    }
+    func isRecoveryKeyUnsaved() throws -> Bool {
+        try open()
+        return unsaved
+    }
+    func unsavedRecoveryKey() async throws -> String? {
+        await wait()
+        try open()
+        try check()
+        return unsaved ? Self.recoveryKey : nil
+    }
+    func recoveryKeySaved() throws {
+        try check()
+        unsaved = false
+    }
+    func recover(_ recoveryKey: String, _ master: String) throws {
+        try check()
+        guard recoveryKey == Self.recoveryKey else {
+            throw CoreError.Failed(code: .wrongPassphrase, detail: "made up")
+        }
+        tried.append(master)
+        status = .unlocked
+        unsaved = false
+        hasMaster = true
     }
     func setMasterPassword(_ master: String) throws {
         tried.append(master)

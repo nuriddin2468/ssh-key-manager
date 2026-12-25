@@ -46,6 +46,42 @@ struct CoreVaultTests {
         #expect(try await again.logins() == logins)
     }
 
+    @Test func aVaultOfItsOwnOpensWithItsRecoveryKeyToo() async throws {
+        let scratch = Scratch()
+        let vault = CoreVault(folder: scratch.url)
+        let key = try await vault.create("a made-up master password")
+        #expect(key.split(separator: "-").count == 13)
+        #expect(try await vault.info().status == .unlocked)
+        #expect(try await vault.logins().isEmpty)
+        #expect(try await vault.unsavedRecoveryKey() == key)
+        _ = try await vault.addLogin(LoginInput(title: "Forge"))
+        let slot = try await vault.enableDeviceUnlock()
+        for name in ["vault.kdbx", "vault.keys", "recovery-key-unsaved"] {
+            let path = scratch.url.appending(path: name).path
+            let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+            #expect(mode == 0o600, "\(name)")
+        }
+
+        await vault.lock()
+        let wrong = await #expect(throws: CoreError.self) { try await vault.recover("not the key", "a new one") }
+        #expect(wrong.map(Problem.init) == .wrongMaster)
+        // As typed from paper.
+        try await vault.recover(key.lowercased().replacing("-", with: " "), "a new one")
+        #expect(try await !vault.isRecoveryKeyUnsaved())
+        #expect(try await vault.logins().map(\.title) == ["Forge"])
+        await vault.lock()
+        // The phone's Face ID stays, and only the master password is another.
+        try await vault.unlockWithDevice(slot.slotId, slot.key)
+        await vault.lock()
+        try await vault.unlock("a new one")
+
+        let second = await #expect(throws: CoreError.self) { try await vault.create("another vault") }
+        guard case .Failed(.alreadyExists, _)? = second else {
+            Issue.record("a second vault: \(String(describing: second))")
+            return
+        }
+    }
+
     /// What Face ID opens: a slot whose key only the Keychain has.
     @Test func aDeviceSlotOpensTheVaultUntilItIsRemoved() async throws {
         let scratch = Scratch()

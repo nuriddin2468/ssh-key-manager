@@ -9,7 +9,7 @@ struct EntryModelTests {
     private let vault = FakeVault(.unlocked)
     private let session: VaultSession
 
-    init() { session = VaultSession(vault: vault) }
+    init() { session = VaultSession.made(vault) }
 
     /// Until something is so, for two seconds at most.
     private func until(_ so: () -> Bool) async -> Bool {

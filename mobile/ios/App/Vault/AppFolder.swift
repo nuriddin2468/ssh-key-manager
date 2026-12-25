@@ -24,12 +24,16 @@ struct AppFolder {
 
     /// The app's own vault; one that fails every call, with the reason the
     /// app words for the user, if its folder can't be made.
-    static func vault() -> any VaultBridge {
+    @MainActor
+    static func session() -> VaultSession {
         do {
-            let folder = try AppFolder(in: parent)
-            return CoreVault(folder: folder.url.appending(path: "vault", directoryHint: .isDirectory))
+            let folder = try AppFolder(in: parent).url
+            return VaultSession(
+                vault: CoreVault(folder: folder.appending(path: "vault", directoryHint: .isDirectory)),
+                device: DeviceUnlock(keys: Keychain(), file: UnlockFile(url: folder.appending(path: "unlock.json")))
+            )
         } catch {
-            return NoStorage()
+            return VaultSession(vault: NoStorage(), device: DeviceUnlock(keys: Keychain(), file: nil))
         }
     }
 

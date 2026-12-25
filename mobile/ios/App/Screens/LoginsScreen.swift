@@ -14,6 +14,9 @@ struct LoginsScreen: View {
         let list = LoginList(contents, filter: place.filter, query: place.query)
         NavigationStack(path: $place.path) {
             List {
+                if session.device.offered, let kind = session.device.biometry?.kind {
+                    Section { DeviceUnlockOffer(session: session, notices: notices, kind: kind) }
+                }
                 Section {
                     ForEach(list.shown, id: \.id) { login in
                         NavigationLink(value: Place.Step.entry(login.id)) { LoginRow(login: login) }
@@ -36,6 +39,7 @@ struct LoginsScreen: View {
                 switch step {
                 case .entry(let id): EntryScreen(id: id, session: session, place: place, notices: notices)
                 case .generator: GeneratorScreen(notices: notices)
+                case .settings: SettingsScreen(session: session)
                 }
             }
         }
@@ -67,6 +71,7 @@ struct LoginsScreen: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Menu("More options", systemImage: "ellipsis") {
                 Button("Password generator", systemImage: "dice") { place.path.append(.generator) }
+                Button("Settings", systemImage: "gearshape") { place.path.append(.settings) }
             }
             Button("Add entry", systemImage: "plus") { place.draft = Draft() }
         }

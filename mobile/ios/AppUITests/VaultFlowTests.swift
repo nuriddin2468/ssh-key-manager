@@ -74,12 +74,30 @@ final class VaultFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 10))
     }
 
-    /// The app with a made-up vault of its own, open.
+    /// Left alone on the screen, the vault locks after the time in Settings.
+    @MainActor
+    func testItLocksItselfWhenLeftAlone() throws {
+        let app = openTestVault()
+        app.terminate()
+        app.launchArguments[app.launchArguments.count - 1] = "30"
+        app.launch()
+        unlock(app, with: master)
+        XCTAssertTrue(gitHub(in: app).waitForExistence(timeout: 20))
+
+        app.buttons["More options"].tap()
+        app.buttons["Settings"].tap()
+        let time = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Lock after"))
+        XCTAssertTrue(time.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["The vault is locked"].waitForExistence(timeout: 60))
+    }
+
+    /// The app with a made-up vault of its own, open. A slow machine must not
+    /// find it locked between two steps.
     @MainActor
     private func openTestVault() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString]
+        app.launchArguments = ["-AppleLanguages", "(en)", "-test-folder", UUID().uuidString, "-lock-after", "900"]
         app.launch()
 
         app.buttons["Load a test vault"].tap()

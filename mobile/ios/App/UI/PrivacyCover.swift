@@ -5,6 +5,8 @@ import UIKit
 /// of the app as it was when it left the screen, and gets this instead of
 /// the vault. It is a window of its own, over sheets, alerts and menus, which
 /// lie above the app's own screens.
+///
+/// It also has the app's windows tell of touches (`TouchWatch`).
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     private var cover: UIWindow?
 
@@ -25,8 +27,12 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         window.layoutIfNeeded()
     }
 
-    func sceneDidBecomeActive(_: UIScene) {
+    func sceneDidBecomeActive(_ scene: UIScene) {
         cover?.isHidden = true
+        for window in (scene as? UIWindowScene)?.windows ?? [] where window != cover {
+            let watched = window.gestureRecognizers?.contains { $0 is TouchWatch } ?? false
+            if !watched { window.addGestureRecognizer(TouchWatch()) }
+        }
     }
 
     private static func cover(of scene: UIWindowScene) -> UIWindow {

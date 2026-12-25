@@ -10,6 +10,7 @@ final class Place {
     enum Step: Hashable {
         case entry(String)
         case generator
+        case settings
     }
 
     var path: [Step] = []

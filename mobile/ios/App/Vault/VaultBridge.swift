@@ -6,6 +6,9 @@ protocol VaultBridge: Sendable {
     func info() async throws -> VaultInfo
     func setMasterPassword(_ master: String) async throws
     func unlock(_ master: String) async throws
+    func unlockWithDevice(_ slot: String, _ key: Data) async throws
+    func enableDeviceUnlock() async throws -> DeviceUnlockKey
+    func disableDeviceUnlock(_ slot: String) async throws
     func lock() async
 
     func logins() async throws -> [Login]
@@ -39,6 +42,9 @@ actor CoreVault: VaultBridge {
     func info() throws -> VaultInfo { try vault.info() }
     func setMasterPassword(_ master: String) throws { try vault.setMasterPassword(master: master) }
     func unlock(_ master: String) throws { try vault.unlock(master: master) }
+    func unlockWithDevice(_ slot: String, _ key: Data) throws { try vault.unlockWithDevice(slotId: slot, key: key) }
+    func enableDeviceUnlock() throws -> DeviceUnlockKey { try vault.enableDeviceUnlock() }
+    func disableDeviceUnlock(_ slot: String) throws { try vault.disableDeviceUnlock(slotId: slot) }
     func lock() { vault.lock() }
 
     func logins() throws -> [Login] { try vault.logins() }
@@ -65,6 +71,9 @@ struct NoStorage: VaultBridge {
     func info() async throws -> VaultInfo { throw failure }
     func setMasterPassword(_: String) async throws { throw failure }
     func unlock(_: String) async throws { throw failure }
+    func unlockWithDevice(_: String, _: Data) async throws { throw failure }
+    func enableDeviceUnlock() async throws -> DeviceUnlockKey { throw failure }
+    func disableDeviceUnlock(_: String) async throws { throw failure }
     func lock() async {}
 
     func logins() async throws -> [Login] { throw failure }

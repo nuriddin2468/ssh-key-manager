@@ -9,6 +9,8 @@ enum Notice: Equatable {
     case copiedSecret(LocalizedStringResource)
     case trashed(String)
     case restored(String)
+    /// Face ID or Touch ID, by its name.
+    case faceOn(String)
 
     var text: String {
         switch self {
@@ -17,6 +19,7 @@ enum Notice: Equatable {
             String(localized: "\(String(localized: what)) copied. The clipboard clears in 30 seconds.")
         case .trashed(let title): String(localized: "“\(title)” moved to the recycle bin")
         case .restored(let title): String(localized: "“\(title)” restored")
+        case .faceOn(let name): String(localized: "Unlocking with \(name) is on")
         }
     }
 }

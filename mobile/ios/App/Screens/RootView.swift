@@ -67,6 +67,10 @@ struct SetupScreen: View {
         }
         .onChange(of: master) { session.clearProblem() }
         .onChange(of: again) { session.clearProblem() }
+        .onChange(of: session.idles) {
+            master = ""
+            again = ""
+        }
     }
 
     private func submit() {
@@ -83,17 +87,52 @@ struct UnlockScreen: View {
     private enum Field { case master }
 
     let session: VaultSession
+    @Environment(\.scenePhase) private var phase
     @FocusState private var focus: Field?
     @State private var master = ""
 
     var body: some View {
         FormScreen(title: "The vault is locked", text: "Enter your master password to open it.") {
+            if let note { Note(text: note) }
             SecretField(label: "Master password", text: $master, field: .master, focus: $focus)
                 .onSubmit(submit)
             if let problem = session.problem { ErrorText(problem: problem) }
             BusyButton(title: "Unlock", busy: session.busy, action: submit)
+            if session.device.status == .ready, let kind = session.device.biometry?.kind {
+                SecondaryButton(title: "Unlock with \(kind.name)", icon: kind.icon) {
+                    focus = nil
+                    Task { typeInstead(await session.unlockWithDevice()) }
+                }
+                .disabled(session.busy)
+            }
         }
         .onChange(of: master) { if !master.isEmpty { session.clearProblem() } }
+        .onChange(of: session.idles) { master = "" }
+        .onChange(of: phase, initial: true) {
+            if phase == .active { Task { typeInstead(await session.unlockOnReturn()) } }
+        }
+    }
+
+    /// After a face that didn't open the vault, or "Use master password".
+    private func typeInstead(_ outcome: VaultSession.Outcome) {
+        if outcome == .refused { focus = .master }
+    }
+
+    /// Why Face ID can't open the vault now.
+    private var note: LocalizedStringResource? {
+        guard let name = session.device.biometry?.kind.name else { return nil }
+        switch session.device.status {
+        case .off, .ready:
+            return nil
+        case .afterRestart:
+            return "After a restart, \(name) needs your master password once."
+        case .weekly:
+            return "Once a week, \(name) needs your master password."
+        case .changed:
+            return "\(name) changed on this iPhone, so it no longer opens the vault."
+        case .gone:
+            return "\(name) no longer opens this vault."
+        }
     }
 
     private func submit() {

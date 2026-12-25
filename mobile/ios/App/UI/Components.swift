@@ -109,6 +109,48 @@ struct BusyButton: View {
     }
 }
 
+/// Another way to do what the main button does, under it.
+struct SecondaryButton: View {
+    let title: LocalizedStringResource
+    let icon: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon).accessibilityHidden(true)
+                Text(title).fontWeight(.semibold)
+            }
+            .foregroundStyle(.accent1)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .overlay { RoundedRectangle(cornerRadius: Metric.corner).strokeBorder(.accent1, lineWidth: 1) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Why something works differently now: no error, so no colour of one.
+struct Note: View {
+    let text: LocalizedStringResource
+
+    var body: some View {
+        Label {
+            Text(text).foregroundStyle(.fg)
+        } icon: {
+            Image(systemName: "info.circle").foregroundStyle(.accent1)
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.card, in: .rect(cornerRadius: Metric.corner))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A smaller action under a field or an empty list. All of it takes taps.
 struct TextButton: View {
     let title: LocalizedStringResource

@@ -46,6 +46,9 @@ final class FakeDevices: DeviceBridge {
     typealias Meeting = @Sendable (FoundDevice, any SyncUi) throws -> SyncEnd
 
     let state = Mutex(State())
+    /// Hold what these two do until the test lets it go on.
+    let recognizing = Gate()
+    let presenting = Gate()
     private let meeting: Meeting
     /// A sync blocks its thread, as the core's does.
     private let queue = DispatchQueue(label: "devices")
@@ -63,6 +66,7 @@ final class FakeDevices: DeviceBridge {
 
     func myDevices(here _: [String]) async throws -> [MyDevice] { self[\.devices] }
     func recognize(_ services: [FoundService]) async throws -> [FoundDevice] {
+        await recognizing.pass()
         let known = self[\.known]
         return services.compactMap { service in
             known[service.name].map { FoundDevice(key: $0, addresses: service.addresses, under: nil) }
@@ -86,7 +90,10 @@ final class FakeDevices: DeviceBridge {
     func cancel() { state.withLock { $0.cancels += 1 } }
 
     func turnAuto(_ on: Bool) { state.withLock { $0.isAuto = on } }
-    func autoPresent(_ found: [FoundDevice]) async { state.withLock { $0.present.append(found.map(\.key)) } }
+    func autoPresent(_ found: [FoundDevice]) async {
+        await presenting.pass()
+        state.withLock { $0.present.append(found.map(\.key)) }
+    }
     func autoChanged() { state.withLock { $0.changes += 1 } }
     func autoNext() async -> AutoNext {
         state.withLock { state in
@@ -136,6 +143,31 @@ final class FakeDevices: DeviceBridge {
     func removeReplaced() async { state.withLock { $0.retired += 1 } }
     func takeRecoveryKey(_ master: String) async throws { state.withLock { $0.master = master } }
     func hasNewerRecoveryKey() async -> Bool { self[\.hasNewerKey] }
+}
+
+/// Holds whoever comes while it is closed, cancelled or not.
+final class Gate: Sendable {
+    private let state = Mutex((isClosed: false, held: [CheckedContinuation<Void, Never>]()))
+
+    var isHolding: Bool { state.withLock { !$0.held.isEmpty } }
+
+    func close() { state.withLock { $0.isClosed = true } }
+    func open() {
+        let held = state.withLock { state in
+            defer { state = (false, []) }
+            return state.held
+        }
+        for one in held { one.resume() }
+    }
+    func pass() async {
+        await withCheckedContinuation { one in
+            let isHeld = state.withLock { state in
+                if state.isClosed { state.held.append(one) }
+                return state.isClosed
+            }
+            if !isHeld { one.resume() }
+        }
+    }
 }
 
 /// Time that passes only as the test says.

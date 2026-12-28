@@ -198,6 +198,7 @@ struct AutoSyncTests {
         going.over.signal()
         await rests(30)
         #expect(network[\.looks] == 2)
+        #expect(auto.isLooking, "the end of the first is not its own")
         auto.closed()
         #expect(devices[\.cancels] == 1, "nothing to cancel")
         await until("stops") { !network[\.isLooking] && devices[\.present].last == [] }
@@ -290,16 +291,43 @@ struct AutoSyncTests {
         await until("syncs") { devices[\.synced] == ["Laptop"] }
     }
 
-    @Test func aLookThatEndedWhileHeldComesAgain() async {
-        let auto = auto(FakeDevices())
+    /// The search for devices takes a moment to end, and the hold may end just
+    /// then.
+    @Test(arguments: [false, true]) func aLookThatEndedWhileHeldComesAgain(meanwhile: Bool) async {
+        let devices = FakeDevices()
+        let auto = auto(devices)
         auto.opened()
         await rests(30)
+        devices.recognizing.close()
+        network.finds(.services([.made("laptop's")]))
+        await until("finds something") { devices.recognizing.isHolding }
         auto.hold(.sync, true)
         time.passes(30)
-        await until("stops") { !network[\.isLooking] }
-        auto.hold(.sync, false)
+        await until("syncs no more") { !auto.isLooking }
+        #expect(network[\.isLooking], "the search isn't over")
+        if meanwhile { auto.hold(.sync, false) }
+        devices.recognizing.open()
+        if !meanwhile {
+            await until("stops") { !network[\.isLooking] }
+            auto.hold(.sync, false)
+        }
         await rests(30)
         #expect(network[\.looks] == 2)
+    }
+
+    /// It was held for as long as it looked, but for its last step.
+    @Test func aHoldThatEndsJustBeforeTheLookLosesNothing() async {
+        let devices = FakeDevices()
+        let auto = auto(devices)
+        auto.opened()
+        await rests(30)
+        devices.presenting.close()
+        auto.hold(.sync, true)
+        time.passes(30)
+        await until("asks for the last time") { devices.presenting.isHolding }
+        auto.hold(.sync, false)
+        devices.presenting.open()
+        await rests(30)
     }
 
     @Test func aCodeEndsASyncButAnotherSyncDoesnt() async {

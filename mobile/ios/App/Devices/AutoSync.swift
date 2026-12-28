@@ -45,13 +45,13 @@ final class AutoSync {
 
     private var looking: Task<Void, Never>?
     /// `looking` still syncs with what it finds.
-    private var isLooking = false
+    private(set) var isLooking = false
     /// When it stops.
     private var until: TimeInterval = 0
     private var found: [FoundDevice] = []
     /// When `found` changed last.
     private var foundAt: TimeInterval = 0
-    /// It was to look while something held it.
+    /// It was to look, or did, while something held it.
     private var isWanted = false
     /// The wait after a change.
     private var quiet: Task<Void, Never>?
@@ -142,6 +142,7 @@ final class AutoSync {
     func hold(_ what: Hold, _ on: Bool) {
         guard on != holds.contains(what) else { return }
         if on { holds.insert(what) } else { holds.remove(what) }
+        if on, isLooking { isWanted = true }
         // A sync the user starts waits its turn. The others can't: pairing needs
         // the core, which has one conversation at a time.
         if on, what != .sync { cancel() }
@@ -210,11 +211,9 @@ final class AutoSync {
             // Until the end of this block, or once `looking` is cancelled.
             async let _ = find()
             await syncWithDue()
-        }
-        // A look that was stopped has made way for the next one already.
-        if !Task.isCancelled {
-            isLooking = false
-            isWanted = !holds.isEmpty
+            // Before the wait for `find` to end: what comes meanwhile starts
+            // the next look. One that was stopped has made way for it already.
+            if !Task.isCancelled { isLooking = false }
         }
         await bridge.autoPresent([])
     }

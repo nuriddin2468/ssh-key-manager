@@ -66,12 +66,26 @@ jobs:
         if: matrix.task == 'app'
         run: mobile/ios/scripts/build-core.sh debug --simulator
       - name: Test the app
+        id: test
         if: matrix.task == 'app'
         working-directory: mobile/ios
         run: >-
           xcodebuild test -quiet -project SSHKeyManager.xcodeproj -scheme SSHKeyManager
           -destination "platform=iOS Simulator,name=$SIMULATOR" -derivedDataPath build
           ARCHS=arm64
+
+      # `-quiet` names the tests that failed, not why.
+      - name: Say why the tests failed
+        if: failure() && steps.test.outcome == 'failure'
+        working-directory: mobile/ios
+        shell: bash
+        run: |
+          xcrun xcresulttool get test-results tests --path build/Logs/Test/*.xcresult | jq -r '
+            def failures($in):
+              if .nodeType == "Failure Message" then "\($in | join(" / "))\n    \(.name | gsub("\n"; "\n    "))"
+              else (if .nodeType | IN("Test Suite", "Test Case", "Arguments") then $in + [.name] else $in end) as $in
+              | .children[]? | failures($in) end;
+            .testNodes[] | failures([])'
 
       - name: Test the core on iOS
         if: matrix.task == 'core'

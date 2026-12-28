@@ -7,7 +7,11 @@ struct LoginsScreen: View {
     let session: VaultSession
     let contents: VaultContents
     @Bindable var place: Place
-    @State private var notices = Notices()
+    let notices: Notices
+    /// The height of the search field where iOS has it at the bottom.
+    private var searchBar: CGFloat {
+        if #available(iOS 26, *), place.path.isEmpty { 60 } else { 0 }
+    }
     /// Of the list's cards, on both sides.
     private static let margin: CGFloat = 16
 
@@ -60,12 +64,18 @@ struct LoginsScreen: View {
                 }
             }
         }
-        .notices(notices)
+        // The screen of devices says it itself.
+        .notices(notices, above: searchBar, open: place.path.last == .devices ? nil : { place.path = [.devices] })
+        // This iPhone is added again by a computer's code.
+        .onChange(of: place.path, initial: true) {
+            app.home.auto.hold(.code, place.path.contains(.addAgain))
+        }
         .sheet(item: draft) { draft in
             EditScreen(draft: draft, session: session) { id in
                 place.draft = nil
                 if draft.entry == nil { place.path = [.entry(id)] }
             }
+            .notices(notices)
         }
     }
 

@@ -18,6 +18,8 @@ actor CoreDevice: DeviceBridge {
     /// What sync keeps, and which key and name are this iPhone's.
     private let folder: URL
     private let name: String
+    /// Whether the user has automatic syncs on.
+    private let auto: @Sendable () -> Bool
     private let keys: any DeviceKeyStore
     private let vault: PhoneVault
     private let hosts: HostStore
@@ -28,9 +30,13 @@ actor CoreDevice: DeviceBridge {
 
     /// `folder`: where the app keeps what is private to it; `name`: what the
     /// computers call this iPhone.
-    init(folder: URL, name: String, keys: any DeviceKeyStore, vault: PhoneVault) {
+    init(
+        folder: URL, name: String, auto: @escaping @Sendable () -> Bool = { false }, keys: any DeviceKeyStore,
+        vault: PhoneVault
+    ) {
         self.folder = Self.folder(in: folder)
         self.name = name
+        self.auto = auto
         self.keys = keys
         self.vault = vault
         hosts = HostStore(folder: folder.appending(path: "hosts", directoryHint: .isDirectory).path)
@@ -50,6 +56,28 @@ actor CoreDevice: DeviceBridge {
 
     nonisolated func cancel() {
         made.withLock { $0 }?.cancel()
+    }
+
+    nonisolated func turnAuto(_ on: Bool) {
+        made.withLock { $0 }?.setAutoSync(on: on, byUser: true)
+    }
+
+    func autoPresent(_ found: [FoundDevice]) {
+        made.withLock { $0 }?.autoPresent(found: found)
+    }
+
+    nonisolated func autoChanged() {
+        made.withLock { $0 }?.autoChanged()
+    }
+
+    func autoNext() -> AutoNext { made.withLock { $0 }?.autoNext() ?? .idle }
+
+    func autoSync(_ device: FoundDevice, _ ui: any SyncUi) async throws -> SyncEnd {
+        try await converse { $0.autoSync(device: device, ui: ui) }
+    }
+
+    nonisolated func autoReachable(_ reachable: Bool) {
+        made.withLock { $0 }?.setAutoReachable(reachable: reachable)
     }
 
     func startOverAhead() throws -> StartOverAhead { try device().startOverAhead() }
@@ -149,6 +177,9 @@ actor CoreDevice: DeviceBridge {
             try Self.write(device.key(), to: Self.key(in: folder))
             try keys.keep(secret, named: device.key())
         }
+        // The user didn't turn it on just now: the devices found are due at
+        // once.
+        if auto() { device.setAutoSync(on: true, byUser: false) }
         made.withLock { $0 = device }
         return device
     }
@@ -195,6 +226,12 @@ struct NoDevice: DeviceBridge {
     func pair(_: ScannedCode, _: any ConversationUi) async throws -> PairingEnd { throw CocoaError(.fileWriteUnknown) }
     func sync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { throw CocoaError(.fileReadUnknown) }
     func cancel() {}
+    func turnAuto(_: Bool) {}
+    func autoPresent(_: [FoundDevice]) async {}
+    func autoChanged() {}
+    func autoNext() async -> AutoNext { .idle }
+    func autoSync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { throw CocoaError(.fileReadUnknown) }
+    func autoReachable(_: Bool) {}
     func startOverAhead() async throws -> StartOverAhead { throw CocoaError(.fileReadUnknown) }
     func myDevices(here _: [String]) async throws -> [MyDevice] { throw CocoaError(.fileReadUnknown) }
     func recognize(_: [FoundService]) async throws -> [FoundDevice] { [] }

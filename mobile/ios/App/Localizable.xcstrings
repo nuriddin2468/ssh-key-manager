@@ -963,6 +963,22 @@
         }
       }
     },
+    "can’t reach it" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "не удаётся связаться"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unga ulanib boʻlmadi"
+          }
+        }
+      }
+    },
     "Capital letters" : {
       "localizations" : {
         "ru" : {
@@ -1103,6 +1119,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ oʻzgarishlari"
+          }
+        }
+      }
+    },
+    "Changes from %@ wait for you in My devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения от %@ ждут вас в разделе «Мои устройства»"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ oʻzgarishlari «Mening qurilmalarim» boʻlimida sizni kutmoqda"
           }
         }
       }
@@ -1487,6 +1519,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unda nima oʻzgarganini aytmadi."
+          }
+        }
+      }
+    },
+    "Didn’t sync automatically: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не синхронизировалось автоматически: %@"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avtomatik sinxronlanmadi: %@"
           }
         }
       }
@@ -2211,6 +2259,22 @@
         }
       }
     },
+    "it stopped answering" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "оно перестало отвечать"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "u javob bermay qoʻydi"
+          }
+        }
+      }
+    },
     "It stops syncing. Its copy of the vault and its keys on servers stay." : {
       "localizations" : {
         "ru" : {
@@ -2271,6 +2335,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kompyuterda rad etildi."
+          }
+        }
+      }
+    },
+    "its app needs updating" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "на нём нужно обновить приложение"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "undagi ilovani yangilash kerak"
+          }
+        }
+      }
+    },
+    "its vault is locked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "его хранилище заблокировано"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uning ombori qulflangan"
           }
         }
       }
@@ -2703,6 +2799,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Asosiy parol"
+          }
+        }
+      }
+    },
+    "More changes wait for you in My devices" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ещё изменения ждут вас в разделе «Мои устройства»"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yana oʻzgarishlar «Mening qurilmalarim» boʻlimida sizni kutmoqda"
           }
         }
       }
@@ -3349,6 +3461,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hozircha faqat shu iPhone, sinxronlaydigan qurilma yoʻq."
+          }
+        }
+      }
+    },
+    "Open" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ochish"
           }
         }
       }
@@ -4313,6 +4441,22 @@
         }
       }
     },
+    "something went wrong" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "что-то пошло не так"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nimadir xato ketdi"
+          }
+        }
+      }
+    },
     "Something went wrong. Try again." : {
       "localizations" : {
         "ru" : {
@@ -4373,6 +4517,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sinxronlash"
+          }
+        }
+      }
+    },
+    "Sync automatically" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать автоматически"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avtomatik sinxronlash"
           }
         }
       }
@@ -4441,6 +4601,76 @@
         }
       }
     },
+    "Synced with %@: %lld changes" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Synced with %1$@: %2$lld change"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Synced with %1$@: %2$lld changes"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Синхронизировано с %1$@: %2$lld изменения"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Синхронизировано с %1$@: %2$lld изменений"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Синхронизировано с %1$@: %2$lld изменение"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Синхронизировано с %1$@: %2$lld изменения"
+                }
+              }
+            }
+          }
+        },
+        "uz" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ bilan sinxronlandi: %2$lld ta oʻzgarish"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$@ bilan sinxronlandi: %2$lld ta oʻzgarish"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Syncing with %@…" : {
       "localizations" : {
         "ru" : {
@@ -4485,6 +4715,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sinxronlanmoqda…"
+          }
+        }
+      }
+    },
+    "Syncs automatically after one sync by hand" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически — после одной синхронизации вручную"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir marta qoʻlda sinxronlangach, avtomatik sinxronlanadi"
+          }
+        }
+      }
+    },
+    "Syncs only by hand: automatic sync is off there" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только вручную: на нём выключена автоматическая синхронизация"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faqat qoʻlda: unda avtomatik sinxronlash oʻchiq"
+          }
+        }
+      }
+    },
+    "Syncs only by hand: its app needs updating" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только вручную: на нём нужно обновить приложение"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faqat qoʻlda: undagi ilovani yangilash kerak"
           }
         }
       }
@@ -4597,6 +4875,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saqlaganingizda 2FA maxfiy kaliti olib tashlanadi."
+          }
+        }
+      }
+    },
+    "the connection broke" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "связь прервалась"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aloqa uzildi"
           }
         }
       }
@@ -5797,6 +6091,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ular ulanishda dastur ishga tushiradi yoki kirish ochadi. Boshqa qurilmalaringiz ham ularni olishi mumkin."
+          }
+        }
+      }
+    },
+    "While the app is open and unlocked, with devices on this network that have it on too. What needs your choice waits." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока приложение открыто и разблокировано, с устройствами в этой сети, где это тоже включено. Решения подождут вас."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilova va ombor ochiq turganida, shu tarmoqdagi, bu ham yoqilgan qurilmalar bilan. Tanlovlar sizni kutadi."
           }
         }
       }

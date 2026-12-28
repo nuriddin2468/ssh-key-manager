@@ -221,4 +221,19 @@ struct LockingTests {
         _ = await unlock.value
         #expect(session.state == .locked)
     }
+
+    @Test func whatHappensToTheVaultIsTold() async throws {
+        let session = VaultSession.made(FakeVault(.unlocked))
+        var told: [VaultSession.Event] = []
+        session.tell = { told.append($0) }
+        await session.refresh()
+        #expect(told == [.opened])
+        // Read again, it is as open as before.
+        await session.refresh()
+        await session.synced()
+        #expect(told == [.opened])
+        try await session.change { _ in }
+        await session.lock()
+        #expect(told == [.opened, .changed, .locked])
+    }
 }

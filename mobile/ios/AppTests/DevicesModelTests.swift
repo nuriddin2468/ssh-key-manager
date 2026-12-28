@@ -17,6 +17,7 @@ struct DevicesModelTests {
 
     let world = World()
     let network = FakeNetwork()
+    let time = FakeTime()
     let vault = FakeVault(.unlocked)
     let session: VaultSession
 
@@ -26,8 +27,13 @@ struct DevicesModelTests {
 
     func model(_ devices: FakeDevices) -> DevicesModel {
         devices.state.withLock { $0.known = ["laptop's": "Laptop"] }
+        // Off, and with no network to look in.
+        let auto = AutoSync(
+            bridge: devices, session: session, discovery: FakeNetwork(), isOn: false, keep: { _ in },
+            now: { [time] in time.now }, pause: { [time] in await time.pause($0) }, tell: { _ in }
+        )
         return DevicesModel(
-            bridge: devices, session: session, discovery: network, networks: { world.networks },
+            bridge: devices, session: session, auto: auto, discovery: network, networks: { world.networks },
             pause: { pause in
                 // The wait for answers is longer than any other.
                 repeat { try? await Task.sleep(for: .milliseconds(5)) }
@@ -58,13 +64,14 @@ struct DevicesModelTests {
         let screen = await shown(model)
         #expect(model.found.keys.sorted() == ["Laptop"] && model.sight == .found)
         await until("reachable") { model.isReachable }
-        #expect(devices[\.isListening])
+        #expect(devices[\.isListening] && devices[\.isReachable])
         #expect(network[\.announced] == [["name 1"]] && network[\.ports] == [40001])
 
         screen.cancel()
         await screen.value
         await until("quiet") { !network[\.isLooking] && !network[\.isAnnounced] }
         #expect(!devices[\.isListening] && !model.isReachable && model.found.isEmpty)
+        #expect(!devices[\.isReachable])
         #expect(model.devices == Self.both, "the list stays")
     }
 
@@ -204,6 +211,112 @@ struct DevicesModelTests {
         #expect(devices[\.cancels] == 1)
         await until("locked") { session.state == .locked }
         screen.cancel()
+    }
+
+    /// The home of a vault that opened, with automatic syncs on.
+    private func automatic(_ devices: FakeDevices, _ session: VaultSession) async -> VaultHome {
+        let home = VaultHome(session: session, device: devices, discovery: network, isAuto: true)
+        #expect(!home.auto.answers(), "locked")
+        await session.refresh()
+        return home
+    }
+
+    @Test func anOpenVaultSyncsByItself() async throws {
+        let session = VaultSession.made(vault)
+        let devices = FakeDevices(Self.both)
+        let home = await automatic(devices, session)
+        await until("looks") { network[\.isLooking] }
+        #expect(home.auto.answers())
+        try await session.change { _ in }
+        #expect(devices[\.changes] == 1)
+        // What a sync brings is no change of the user's.
+        await session.synced(byUser: false)
+        #expect(devices[\.changes] == 1 && network[\.looks] == 1)
+
+        home.notices.show(.synced("Laptop", changes: 0, waits: true))
+        home.leave()
+        #expect(devices[\.cancels] == 1 && !home.auto.answers() && home.notices.current == nil)
+        await until("looks no more") { !network[\.isLooking] }
+    }
+
+    @Test func noAutomaticSyncComesOverOneOnTheScreen() async {
+        let session = VaultSession.made(vault)
+        let devices = FakeDevices(Self.both)
+        let home = await automatic(devices, session)
+        let screen = Task { await home.devices.stay() }
+        await until("listens") { devices[\.isListening] }
+        let talk = devices.state.withLock { $0.talk }
+        talk?.started(peer: "Laptop", incoming: true)
+        await until("running") { home.devices.sync.isRunning }
+        #expect(!home.auto.answers())
+        talk?.ended(end: .synced(peer: "Laptop", report: .made(), peerKey: "Laptop"))
+        await until("done") { !home.devices.sync.isRunning }
+        #expect(!home.auto.answers(), "how it ended is still on the screen")
+        home.devices.dismiss()
+        #expect(home.auto.answers())
+
+        // What the rows say of it may be another now.
+        devices.state.withLock { $0.devices = [.made("iPhone", this: true), .made("Desktop")] }
+        talk?.autoEnded(end: .failed(peer: "Laptop", reason: .timedOut))
+        await until("reads the rows") { home.devices.devices.last?.name == "Desktop" }
+        #expect(home.devices.sync == .idle && home.notices.current == nil)
+        screen.cancel()
+    }
+
+    @Test func aSyncStartedHereWaitsForAnAutomaticOne() async {
+        let tries = Mutex(0)
+        let devices = FakeDevices(Self.both) { device, _ in
+            let isBusy = tries.withLock { $0 += 1; return $0 < 3 }
+            return isBusy
+                ? .failed(peer: nil, reason: .busy)
+                : .synced(peer: "Laptop", report: .made(), peerKey: device.key)
+        }
+        let model = model(devices)
+        let screen = await shown(model)
+        model.sync(with: "Laptop")
+        for _ in 0..<2 {
+            await until("waits") { time.left == [0.5] }
+            #expect(model.sync.isRunning)
+            time.passes(0.5)
+        }
+        await until("done") { model.sync == .done("Laptop", .made()) }
+
+        // One the user gives up on ends at once.
+        tries.withLock { $0 = 0 }
+        model.dismiss()
+        model.sync(with: "Laptop")
+        await until("waits") { time.left == [0.5] }
+        model.cancel()
+        time.passes(0.5)
+        await until("ended") { model.sync == .idle }
+        #expect(tries.withLock { $0 } == 1)
+        screen.cancel()
+    }
+
+    @Test func theOtherDevicesHearOfAChangeToThem() async throws {
+        let session = VaultSession.made(vault)
+        let devices = FakeDevices(Self.both)
+        let home = await automatic(devices, session)
+        await home.devices.rename("Work iPhone")
+        #expect(devices[\.changes] == 1)
+        #expect(await home.devices.remove(Self.both[1]) == nil)
+        #expect(devices[\.changes] == 2)
+        let question = LossQuestion(device: .made("Old phone"), by: .made("Laptop"))
+        devices.state.withLock { $0.questions = [question] }
+        _ = await home.devices.answer(question, .neither)
+        #expect(devices[\.changes] == 3)
+        home.leave()
+    }
+
+    @Test func theSwitchChangesWhatTheRowsSay() async {
+        let devices = FakeDevices(Self.both)
+        let model = model(devices)
+        await session.refresh()
+        model.turnAuto(true)
+        #expect(model.auto.isOn && devices[\.isAuto])
+        await until("reads the rows") { model.devices == Self.both }
+        model.turnAuto(false)
+        #expect(!model.auto.isOn && !devices[\.isAuto])
     }
 
     @Test func howOneEndedIsntShownOverTheNext() async {

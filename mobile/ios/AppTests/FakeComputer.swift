@@ -73,6 +73,12 @@ extension Alone {
     func listen(_: any SyncUi) async throws -> UInt16 { 0 }
     func stopListening() {}
     func sync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { .failed(peer: nil, reason: .cancelled) }
+    func turnAuto(_: Bool) {}
+    func autoPresent(_: [FoundDevice]) async {}
+    func autoChanged() {}
+    func autoNext() async -> AutoNext { .idle }
+    func autoSync(_: FoundDevice, _: any SyncUi) async throws -> SyncEnd { .failed(peer: nil, reason: .cancelled) }
+    func autoReachable(_: Bool) {}
     func rename(_ name: String) async throws -> String { name }
     func remove(_: String) async throws {}
     func value(_: String, _: String, theirs _: Bool) async throws -> String { "" }

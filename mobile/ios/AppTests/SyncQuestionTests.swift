@@ -138,7 +138,6 @@ extension DevicesModelTests {
         #expect(talk.decide(peer: "Laptop", review: Self.review) == Self.nothing)
         #expect(!talk.allowRiskyHosts(peer: "Laptop", hosts: []))
         #expect(!talk.allowRiskyVariables(peer: "Laptop", environments: []))
-        #expect(!talk.takesAuto())
     }
 
     /// Its own user decides there.

@@ -39,6 +39,14 @@ final class VaultSession {
     /// key.
     private(set) var recoveryOnly = false
 
+    /// What automatic syncs go by.
+    enum Event {
+        case opened, locked
+        /// The user changed something in the vault.
+        case changed
+    }
+    @ObservationIgnored var tell: (Event) -> Void = { _ in }
+
     let device: DeviceUnlock
     private let vault: any VaultBridge
     /// Has the recovery key that a sync brought, if one waits for the master
@@ -66,6 +74,8 @@ final class VaultSession {
         self.lockAfter = lockAfter
         lastUse = now().uptime
     }
+
+    private var isOpen: Bool { if case .unlocked = state { true } else { false } }
 
     func refresh() async {
         await settle()
@@ -215,7 +225,8 @@ final class VaultSession {
         locks += 1
         problem = nil
         recoveryKey = nil
-        if case .unlocked = state { state = .locked }
+        if isOpen { state = .locked }
+        tell(.locked)
         return Task {
             await vault.lock()
             await settle()
@@ -236,7 +247,7 @@ final class VaultSession {
         if left > 0 { return left }
         used()
         idles += 1
-        if case .unlocked = state { await lock() }
+        if isOpen { await lock() }
         return after
     }
 
@@ -255,12 +266,14 @@ final class VaultSession {
         let result = try await work(vault)
         await settle()
         changes += 1
+        tell(.changed)
         return result
     }
 
-    /// A sync ended: what it brought is in the vault. It counts as use.
-    func synced() async {
-        used()
+    /// A sync ended: what it brought is in the vault. One the user started, here
+    /// or on the other device, counts as use.
+    func synced(byUser: Bool = true) async {
+        if byUser { used() }
         await settle()
         changes += 1
     }
@@ -314,8 +327,10 @@ final class VaultSession {
                 let contents = VaultContents(logins: try await vault.logins(), projects: try await vault.projects())
                 let unsaved = try await vault.isRecoveryKeyUnsaved()
                 if locks == before {
+                    let opens = !isOpen
                     isKeyUnsaved = unsaved
                     state = .unlocked(contents)
+                    if opens { tell(.opened) }
                 }
             }
         } catch {

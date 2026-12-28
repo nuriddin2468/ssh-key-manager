@@ -8,6 +8,12 @@ import SwiftUI
 extension ShapeStyle where Self == Color {
     /// The app's accent, `--accent-1`: buttons, icons, the text of links.
     static var accent1: Color { .init(light: 0x0F766E, dark: 0x5EEAD4) }
+    /// The accent on what has the colour of text (`fg`), as a notice has:
+    /// Android's `inversePrimary`.
+    static var accentInverse: Color { .init(light: 0x5EEAD4, dark: 0x0F766E) }
+    /// A switch that is on: iOS gives it a white knob, and `accent1` is too
+    /// light for that in the dark.
+    static var switchOn: Color { .init(light: 0x0F766E, dark: 0x0D9488) }
     /// Text on the accent, `--accent-ink`.
     static var accentInk: Color { .init(light: 0xFFFFFF, dark: 0x06201E) }
     /// The page, `--color-canvas`.
@@ -68,6 +74,13 @@ enum Metric {
     static let touch: CGFloat = 44
     /// Text and forms get no wider than this.
     static let content: CGFloat = 480
+}
+
+/// The app's switches, all of them: set once, where the app starts.
+struct AppSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration).toggleStyle(.switch).tint(.switchOn)
+    }
 }
 
 extension Color {

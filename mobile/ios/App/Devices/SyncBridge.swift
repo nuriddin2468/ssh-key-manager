@@ -21,6 +21,23 @@ protocol SyncBridge: Sendable {
     func sync(_ device: FoundDevice, _ ui: any SyncUi) async throws -> SyncEnd
     /// Ends the conversation going on.
     func cancel()
+
+    /// The user turned automatic syncs on or off.
+    func turnAuto(_ on: Bool)
+    /// The user's devices found, for the core to say which are due; none once
+    /// nobody looks.
+    func autoPresent(_ found: [FoundDevice]) async
+    /// The user changed something here.
+    func autoChanged()
+    /// What automatic syncs are to do now.
+    func autoNext() async -> AutoNext
+    /// Syncs with a device that is due, and asks nothing; ends and throws as
+    /// `sync` does.
+    func autoSync(_ device: FoundDevice, _ ui: any SyncUi) async throws -> SyncEnd
+    /// Whether the user's devices can reach this iPhone now. While they can't, it
+    /// doesn't leave them the first try.
+    func autoReachable(_ reachable: Bool)
+
     /// Gives this iPhone another name, and says how the core took it.
     func rename(_ name: String) async throws -> String
     /// Removes a device from the user's.
@@ -57,6 +74,8 @@ final class SyncTalk: SyncUi {
         case asks(SyncQuestion)
         /// It waits no more: the user replied, or took too long.
         case answered(SyncQuestion)
+        /// An automatic sync another device started ended.
+        case autoEnded(SyncEnd)
     }
 
     /// How long the user may take: a little less than the core gives them for
@@ -64,12 +83,18 @@ final class SyncTalk: SyncUi {
     /// vault open.
     static let patience = DispatchTimeInterval.seconds(170)
 
+    private let takes: @MainActor () -> Bool
     private let tell: @MainActor (Event) -> Void
     private let patience: DispatchTimeInterval
 
-    /// `tell` hears of each event in order.
-    init(patience: DispatchTimeInterval = SyncTalk.patience, _ tell: @escaping @MainActor (Event) -> Void) {
+    /// `tell` hears of each event in order; `takes` says whether an automatic
+    /// sync may go on.
+    init(
+        patience: DispatchTimeInterval = SyncTalk.patience, takes: @escaping @MainActor () -> Bool = { false },
+        _ tell: @escaping @MainActor (Event) -> Void
+    ) {
         self.patience = patience
+        self.takes = takes
         self.tell = tell
     }
 
@@ -105,7 +130,8 @@ final class SyncTalk: SyncUi {
         if case .allowed = ask(.variables(environments), peer) { true } else { false }
     }
 
-    /// The app doesn't sync by itself yet.
-    func takesAuto() -> Bool { false }
-    func autoEnded(end _: SyncEnd) {}
+    // On the main thread, so that a lock comes before the answer or cancels
+    // the sync after it. That thread never waits for the core's.
+    func takesAuto() -> Bool { DispatchQueue.main.sync { MainActor.assumeIsolated { takes() } } }
+    func autoEnded(end: SyncEnd) { say(.autoEnded(end)) }
 }

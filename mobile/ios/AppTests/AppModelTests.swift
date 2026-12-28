@@ -188,6 +188,7 @@ struct AppModelTests {
         let (before, keys) = (try files(), deviceKeys.names)
         try await app.replace()
         let next = try #require(app.next)
+        #expect(app.home.auto.holds == [.replacing] && next.auto.holds == [.replacing])
         switch point {
         case .start: break
         case .scanning: next.pairing.scan()
@@ -204,7 +205,7 @@ struct AppModelTests {
             await until { came(next) }
         }
         app.keep()
-        #expect(app.next == nil)
+        #expect(app.next == nil && app.home.auto.holds.isEmpty)
         #expect(titles(app) == ["Forge"])
 
         // And may try again at once, with nothing left of the first time.

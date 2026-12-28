@@ -10,6 +10,7 @@ struct SSHKeyManagerApp: App {
         WindowGroup {
             RootView(app: app)
                 .tint(.accent1)
+                .toggleStyle(AppSwitch())
                 .task { await app.home.session.refresh() }
                 .modifier(LocksItself(app: app))
         }

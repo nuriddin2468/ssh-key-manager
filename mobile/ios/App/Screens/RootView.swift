@@ -40,7 +40,7 @@ private struct VaultScreen: View {
             if let key = session.recoveryKey {
                 RecoveryKeyScreen(session: session, key: key)
             } else {
-                LoginsScreen(app: app, session: session, contents: contents, place: app.home.place)
+                LoginsScreen(app: app, session: session, contents: contents, place: app.home.place, notices: app.home.notices)
             }
         case .failed(let problem):
             FailedScreen(session: session, problem: problem)

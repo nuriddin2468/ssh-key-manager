@@ -17,7 +17,9 @@ struct FillScreen: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.cancel() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { model.cancel() } label: { Text(isOver ? "Close" : "Cancel") }
+                }
             }
         }
         .modifier(Asks(model: model))
@@ -29,6 +31,9 @@ struct FillScreen: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)) { _ in covered = false }
         .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidEnterBackground)) { _ in model.cancel() }
     }
+
+    /// Nothing is left to call off.
+    private var isOver: Bool { if case .stopped(let stop) = model.state { !stop.passes } else { false } }
 }
 
 /// Whether to fill a login that is saved for another site.
@@ -139,11 +144,14 @@ private struct StopScreen: View {
     let model: FillModel
     let stop: FillStop
 
+    private var namesHost: Bool { if case .insecure = stop { true } else { false } }
+
     var body: some View {
         FormScreen(title: stop.title, text: stop.text) {
             if stop.passes {
                 BusyButton(title: "Try again", busy: false) { Task { await model.start() } }
             }
         }
+        .asWritten(namesHost)
     }
 }

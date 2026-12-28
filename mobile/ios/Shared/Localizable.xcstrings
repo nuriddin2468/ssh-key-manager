@@ -974,7 +974,7 @@
         "uz" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. U ilova sozlamalarida."
+            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. Ilova sozlamalarida yoqiladi."
           }
         }
       }
@@ -990,7 +990,7 @@
         "uz" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. Ruxsat iPhone sozlamalarida."
+            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. iPhone sozlamalarida yoqiladi."
           }
         }
       }
@@ -1263,6 +1263,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loginni tanlang"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закрыть"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yopish"
           }
         }
       }

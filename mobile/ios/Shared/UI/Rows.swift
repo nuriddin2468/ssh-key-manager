@@ -181,5 +181,7 @@ struct SecretText: View {
 extension View {
     /// Text that is read letter by letter: a line that breaks in a word gets no
     /// hyphen, which would look like a part of it.
-    func asWritten() -> some View { typesettingLanguage(Locale.Language(identifier: "zxx")) }
+    func asWritten(_ isWritten: Bool = true) -> some View {
+        typesettingLanguage(Locale.Language(identifier: "zxx"), isEnabled: isWritten)
+    }
 }

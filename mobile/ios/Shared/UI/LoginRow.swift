@@ -20,6 +20,7 @@ struct LoginRow: View {
                 if large { badge }
             }
             .lineLimit(large ? 3 : 1)
+            .asWritten()
             Spacer(minLength: 0)
             if !large { badge }
         }

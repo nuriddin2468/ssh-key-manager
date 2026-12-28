@@ -451,14 +451,16 @@ A login picked above the keyboard needs no list: a look at the iPhone, and it is
 - **Whose login fits** is said by the core alone (`autofill/services.rs`), with the rules of the
   browser extension and Android. iOS names pages by their address and an app by the domains it is
   linked with. For a login saved elsewhere the sheet asks, in Android's words, and an `https`
-  login never goes to an `http` page. If iOS names no site, nothing is suggested, and picking a
-  login from the whole list is the user's choice: there is no name to ask about.
+  login chosen there never goes to an `http` page. If iOS names no site, nothing is suggested, and
+  picking a login from the whole list is the user's choice: there is no name to ask about.
 - **iOS's own list** (`FillList`) has address, user name and entry id. iOS compares host names
   alone: it would offer a login saved for one port on every other, and one saved for a shared name
   (`github.io`) under each of its names. So it gets only logins whose host says enough
-  (`Origin::by_host`); the others are in the sheet. The list is given anew when the vault opens
-  and after each change and sync. It is emptied before another vault takes the place, and where a
-  start finds none. **While AutoFill is off, iOS takes nothing, not even an empty list**, and in
+  (`Origin::by_host`); the others are in the sheet. **One rule can't be kept there**: iOS offers
+  an `https` login on an `http` page of the same host too, and tells the extension the login's
+  address, not the page's. Tried in Safari; only giving iOS no list would prevent it.
+- **That list follows the vault**: it is given anew when the vault opens and after each change and
+  sync. It is emptied before another vault takes the place, and where a start finds none. **While AutoFill is off, iOS takes nothing, not even an empty list**, and in
   the Simulator it keeps the one it had until AutoFill is on again, though Apple's page says it
   goes. The app remembers a list that is of a vault that is gone, and empties it when the user
   comes to the app with AutoFill on.

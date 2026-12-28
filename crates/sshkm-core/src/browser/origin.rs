@@ -142,8 +142,8 @@ impl Origin {
 
     /// The addresses to give a system that offers a login by host name alone
     /// and doesn't say on which page: iOS filling logins. It offers one on its
-    /// very host and on every host under it, whatever the port. With these it
-    /// comes up where [`Self::fits`] lets it, and on no other site:
+    /// very host and on every host under it, whatever the port and the scheme.
+    /// With these it comes up on no other site than [`Self::fits`] lets it:
     ///
     /// - the host itself, and its registrable domain, which has the rest of
     ///   the site under it;
@@ -152,8 +152,8 @@ impl Origin {
     ///   nothing under it;
     /// - none with a port of its own, which would come up on the others.
     ///
-    /// One rule can't be kept there: a login saved without a port comes up on
-    /// its site's other ports too.
+    /// Two rules can't be kept there: a login saved without a port comes up on
+    /// its site's other ports too, and an `https` one on its `http` pages.
     pub fn by_host(&self) -> Vec<Self> {
         if self.port.is_some() {
             return Vec::new();

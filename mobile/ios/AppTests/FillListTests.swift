@@ -31,6 +31,11 @@ final class FakeFillStore: FillStore {
     }
 }
 
+extension UserDefaults {
+    /// Settings of the test's own.
+    static func made() -> UserDefaults { UserDefaults(suiteName: "test-\(UUID().uuidString)")! }
+}
+
 /// What iOS may offer follows the vault.
 @MainActor
 struct FillListTests {
@@ -38,9 +43,10 @@ struct FillListTests {
     private let vault = FakeVault(.unlocked)
     private let fill: FillList
     private let session: VaultSession
+    private let settings = UserDefaults.made()
 
     init() {
-        fill = FillList(store: store)
+        fill = FillList(store: store, settings: settings)
         session = .made(vault)
         // As in the app.
         _ = VaultHome(session: session, device: NoDevice(), isAuto: false, fill: fill)
@@ -97,7 +103,17 @@ struct FillListTests {
         await session.refresh()
         await settled()
         #expect(store.titles.isEmpty && store.replaced == 0)
-        // Turned on meanwhile.
+        // Turned on meanwhile, and off and on again.
+        store.state.withLock { $0.isOn = true }
+        await session.synced()
+        await settled()
+        #expect(store.titles == ["Forge"])
+        store.state.withLock {
+            $0.isOn = false
+            $0.list = []
+        }
+        await session.synced()
+        await settled()
         store.state.withLock { $0.isOn = true }
         await session.synced()
         await settled()
@@ -123,6 +139,45 @@ struct FillListTests {
         await session.refresh()
         await settled()
         #expect(store.titles.isEmpty)
+    }
+
+    /// The vault went while AutoFill was off: iOS keeps the old list and takes
+    /// no empty one. Once AutoFill is on again, the list goes before the new
+    /// vault opens, also in an app started anew.
+    @Test func anOldListGoesAsSoonAsIOSLetsIt() async {
+        await vault.has([.made("Forge")])
+        await session.refresh()
+        await settled()
+        store.state.withLock { $0.isOn = false }
+        await fill.clear().value
+        fill.cameBack()
+        await settled()
+        #expect(store.titles == ["Forge"])
+
+        store.state.withLock { $0.isOn = true }
+        let again = FillList(store: store, settings: settings)
+        again.cameBack()
+        await again.settled()
+        #expect(store.titles.isEmpty)
+        let replaced = store.replaced
+        again.cameBack()
+        await again.settled()
+        #expect(store.replaced == replaced)
+    }
+
+    /// The list of the vault here stays when the user comes back.
+    @Test func comingBackLeavesTheListOfThisVault() async {
+        await vault.has([.made("Forge")])
+        await session.refresh()
+        fill.cameBack()
+        await settled()
+        #expect(store.titles == ["Forge"])
+        // Also after one that was emptied for it.
+        await fill.clear().value
+        await session.synced()
+        fill.cameBack()
+        await settled()
+        #expect(store.titles == ["Forge"])
     }
 
     /// The vault locks while the list is read from it: iOS keeps what it has.

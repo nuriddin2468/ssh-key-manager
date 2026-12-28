@@ -317,7 +317,7 @@ struct FillBesideTheAppTests {
         let slot = try await vault.enableDeviceUnlock()
         let id = try #require(try await vault.info().vaultId)
         keys.state.withLock { $0.kept[id] = slot.key }
-        try folder.unlock.save(UnlockRecord(link: .init(vault: id, slot: slot.slotId), master: .now()))
+        try folder.unlock.save(UnlockRecord(link: .init(vault: id, slot: slot.slotId, enrolment: Data([1])), master: .now()))
         return vault
     }
 

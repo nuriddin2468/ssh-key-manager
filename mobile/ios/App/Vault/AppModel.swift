@@ -195,6 +195,9 @@ final class AppModel {
         next?.session.used()
     }
 
+    /// The app is on the screen again.
+    func cameBack() { fill?.cameBack() }
+
     /// The app leaves the screen.
     func leave() {
         leaves += 1

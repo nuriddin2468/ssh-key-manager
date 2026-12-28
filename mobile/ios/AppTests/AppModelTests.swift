@@ -50,7 +50,7 @@ struct AppModelTests {
 
     /// The app as it starts.
     private func started(_ meeting: @escaping Meeting = gives) async -> AppModel {
-        let fill = FillList(store: store)
+        let fill = FillList(store: store, settings: .made())
         let app = AppModel(parent: parent.url, deviceKeys: deviceKeys, faceKeys: faceKeys, fill: fill) { [deviceKeys] in
             let vault = $1
             return Device(

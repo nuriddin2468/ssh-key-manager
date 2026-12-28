@@ -1459,22 +1459,6 @@
         }
       }
     },
-    "Copy the password from SSH Key Manager instead." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скопируйте пароль из SSH Key Manager."
-          }
-        },
-        "uz" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parolni SSH Key Manager’dan nusxalang."
-          }
-        }
-      }
-    },
     "Couldn’t reach that device. Check that its vault is unlocked and both are on the same Wi‑Fi." : {
       "localizations" : {
         "ru" : {
@@ -3765,6 +3749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sozlamalarni ochish"
+          }
+        }
+      }
+    },
+    "Open SSH Key Manager and copy the password there." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте SSH Key Manager и скопируйте пароль там."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH Key Manager’ni oching va parolni oʻsha yerdan nusxalang."
           }
         }
       }

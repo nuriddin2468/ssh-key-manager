@@ -117,9 +117,10 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   and drops it before iOS gets the login, when it is left, and after a minute without
   a touch. The core says whose login fits: one saved for another site is filled only
   after a question, an `https` one never on an `http` page. What iOS offers by itself
-  goes by the host alone, so there an `https` login may come up on an `http` page, and
-  the extension can't tell. iOS's own list (`FillList`) has addresses, user names and
-  entry ids, no secret, and is emptied before another vault takes the place.
+  goes by the site's name alone, so there an `https` login may come up on an `http` page
+  or another port, and the extension can't tell. iOS's own list (`FillList`) has
+  addresses, user names and entry ids, no secret, no login under a shared name such as
+  `github.io`, and is emptied before another vault takes the place.
 - **Locking.** The vault locks as the app goes to the background: iOS stops
   the app soon after, so no timer could do it later. The list leaves the
   screen before the core is done. On the screen it locks after a while without a

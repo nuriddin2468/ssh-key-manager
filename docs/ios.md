@@ -439,8 +439,9 @@ A login picked above the keyboard needs no list: a look at the iPhone, and it is
 
 - **What the two share** is the app group: the folder with the vault, and Face ID's key in the
   Keychain, whose group has the same name. So one identifier does, without "Keychain Sharing".
-  This iPhone's device key stays the app's alone: the extension can't act as the iPhone towards
-  the user's computers.
+  This iPhone's device key stays the app's alone, as all that is saved without naming the group
+  (a test looks where it lands): the extension can't act as the iPhone towards the user's
+  computers.
 - **The extension writes nothing** and takes no lock; the core has none on the vault's files
   either. The core puts a new file in the place of the old one, so a reader gets one of the two
   whole. The vault is two files (the database and its key slots), which may be of two moments:
@@ -452,24 +453,34 @@ A login picked above the keyboard needs no list: a look at the iPhone, and it is
   browser extension and Android. iOS names pages by their address and an app by the domains it is
   linked with. For a login saved elsewhere the sheet asks, in Android's words, and an `https`
   login chosen there never goes to an `http` page. If iOS names no site, nothing is suggested, and
-  picking a login from the whole list is the user's choice: there is no name to ask about.
-- **iOS's own list** (`FillList`) has address, user name and entry id. iOS compares host names
-  alone: it would offer a login saved for one port on every other, and one saved for a shared name
-  (`github.io`) under each of its names. So it gets only logins whose host says enough
-  (`Origin::by_host`); the others are in the sheet. **One rule can't be kept there**: iOS offers
-  an `https` login on an `http` page of the same host too, and tells the extension the login's
-  address, not the page's. Tried in Safari; only giving iOS no list would prevent it.
+  picking a login from the whole list is the user's choice: there is no name to ask about. Each
+  row says which site its login is saved for.
+- **iOS's own list** (`FillList`) has address, user name and entry id, one row for a login. iOS
+  goes by names alone, and the app can only choose what is on the list
+  (`Origin::may_go_by_name`). Tried in Safari:
+  - **The site.** A login for `login.example.com` comes up on `other.example.com` too, with the
+    host it is saved for beside it. That is the site of the browser extension and Android, no
+    wider. Names under a shared one are wider: iOS offers Alice's login for `alice.github.io` on
+    `bob.github.io`. So these aren't on the list, and are filled from the sheet.
+  - **The scheme: a gap.** An `https` login comes up on an `http` page of its site. The extension
+    hears the login's address, not the page's, so it can't tell before it fills. Only giving iOS
+    no list would prevent it.
+  - **The port: a gap** of the same kind. A login saved with a port of its own isn't on the list;
+    one saved without comes up on the site's other ports.
 - **That list follows the vault**: it is given anew when the vault opens and after each change and
-  sync. It is emptied before another vault takes the place, and where a start finds none. **While AutoFill is off, iOS takes nothing, not even an empty list**, and in
-  the Simulator it keeps the one it had until AutoFill is on again, though Apple's page says it
-  goes. The app remembers a list that is of a vault that is gone, and empties it when the user
-  comes to the app with AutoFill on.
+  sync. It is emptied before another vault takes the place, and where a start finds none.
+- **While AutoFill is off, iOS takes nothing**, not even an empty list. In the Simulator it keeps
+  the one it had until AutoFill is on again, though Apple's page says it goes. The app remembers a
+  list that is of a vault that is gone, and empties it when the user comes to the app with
+  AutoFill on.
 - **Where Face ID can't open the vault** the sheet says why, and what to do: it is off, not set
   up, not allowed, changed, or the master password comes first (after a restart, once a week).
 - **Memory**: a vault with 5000 logins takes 64 MB at its peak in the extension, 32 of them for
   the key derivation. By the core's own numbers 20 000 logins, or 12 MB of notes, would come to
-  the limit. A vault that surely doesn't fit isn't opened, and the sheet says so
-  (`opening_memory`), as iOS would end the extension without a word.
+  the limit of about 120 MB. That limit is what others measured, and the 64 MB are the
+  Simulator's: a real iPhone has to confirm both. A vault that surely doesn't fit isn't opened,
+  and the sheet says to open the app instead (`opening_memory`), as iOS would end the extension
+  without a word.
 
 Tried in the Simulator with a made-up vault, in Safari. It can't show iOS's offers inside other
 apps for an app without a signing team, that Face ID guards the key, file protection, or the

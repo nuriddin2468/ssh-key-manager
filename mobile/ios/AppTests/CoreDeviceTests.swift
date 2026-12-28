@@ -104,6 +104,29 @@ struct CoreDeviceTests {
         #expect(try keychain.key(named: "b") == nil)
     }
 
+    /// The AutoFill extension reads the shared part of the Keychain, and needs
+    /// this key for nothing. What is saved without naming a part must not land
+    /// there.
+    @Test func theAutoFillExtensionCantReachTheDeviceKey() throws {
+        let service = "test-\(UUID().uuidString)"
+        let keychain = DeviceKeychain(service: service)
+        defer { keychain.forgetAll() }
+        try keychain.keep(Data([1]), named: "a")
+
+        let item: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecReturnAttributes: true,
+        ]
+        var found: CFTypeRef?
+        #expect(SecItemCopyMatching(item as CFDictionary, &found) == errSecSuccess)
+        let group = (found as? [CFString: Any])?[kSecAttrAccessGroup] as? String
+        let app = try #require(Bundle.main.bundleIdentifier)
+        #expect(group?.hasSuffix(".\(app)") == true, "the app's own part, not \(group ?? "any")")
+
+        #expect(!AppGroup.name.isEmpty)
+        let shared = item.merging([kSecAttrAccessGroup: AppGroup.name]) { $1 }
+        #expect(SecItemCopyMatching(shared as CFDictionary, nil) == errSecItemNotFound)
+    }
+
     @Test func onlyNetworksWithNeighboursCount() {
         let up = UInt32(IFF_UP | IFF_RUNNING)
         #expect(LocalNetworks.isShared(up | UInt32(IFF_BROADCAST)))

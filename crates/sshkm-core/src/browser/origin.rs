@@ -140,39 +140,23 @@ impl Origin {
         }
     }
 
-    /// The addresses to give a system that offers a login by host name alone
-    /// and doesn't say on which page: iOS filling logins. It offers one on its
-    /// very host and on every host under it, whatever the port and the scheme.
-    /// With these it comes up on no other site than [`Self::fits`] lets it:
+    /// Whether a login saved here may be given to a system that offers it by
+    /// itself and goes by names alone: iOS filling logins. It offers a login on
+    /// every host of the same registrable domain, and says so where it is
+    /// another host's. That is no wider than [`Self::fits`], except for:
     ///
-    /// - the host itself, and its registrable domain, which has the rest of
-    ///   the site under it;
-    /// - none for a name without a registrable domain: one for `github.io`
-    ///   would come up on everyone's pages under it. An IP address has
-    ///   nothing under it;
-    /// - none with a port of its own, which would come up on the others.
+    /// - names under a shared one, such as `alice.github.io`. iOS takes the
+    ///   list's private section for ordinary domains, and would offer Alice's
+    ///   login on `bob.github.io`;
+    /// - a name without a registrable domain: `github.io` itself, `localhost`.
+    ///   An IP address stands for itself;
+    /// - an address with a port of its own, which would come up on the others.
     ///
-    /// Two rules can't be kept there: a login saved without a port comes up on
-    /// its site's other ports too, and an `https` one on its `http` pages.
-    pub fn by_host(&self) -> Vec<Self> {
-        if self.port.is_some() {
-            return Vec::new();
-        }
-        let Some(site) = &self.site else {
-            return if self.is_ip() {
-                vec![self.clone()]
-            } else {
-                Vec::new()
-            };
-        };
-        let mut addresses = vec![self.clone()];
-        if *site != self.host {
-            addresses.push(Self {
-                host: site.clone(),
-                ..self.clone()
-            });
-        }
-        addresses
+    /// None of these may go there. Two rules can't be kept for the rest: a
+    /// login saved without a port comes up on its site's other ports too, and
+    /// an `https` one on its `http` pages.
+    pub fn may_go_by_name(&self) -> bool {
+        self.port.is_none() && (self.is_ip() || self.site.is_some() && !is_shared(&self.host))
     }
 
     fn is_ip(&self) -> bool {
@@ -200,6 +184,12 @@ fn registrable_domain(host: &str) -> Option<String> {
     // two-label name like `printer.local` is a site of its own; a single label
     // never is.
     domain.contains('.').then(|| domain.to_owned())
+}
+
+/// Whether the name is under one that a company gives to others, such as
+/// `github.io`: a suffix of the list's private section.
+fn is_shared(host: &str) -> bool {
+    psl::suffix(host.as_bytes()).is_some_and(|suffix| suffix.typ() == Some(psl::Type::Private))
 }
 
 #[cfg(test)]
@@ -359,31 +349,37 @@ mod tests {
         }
     }
 
-    fn by_host(saved: &str) -> Vec<String> {
-        Origin::of_saved(saved)
-            .unwrap()
-            .by_host()
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+    fn goes_by_name(saved: &str) -> bool {
+        Origin::of_saved(saved).unwrap().may_go_by_name()
     }
 
     #[test]
-    fn a_login_offered_by_host_gets_its_host_and_its_site() {
-        assert_eq!(
-            by_host("https://www.example.co.uk/login?user=me"),
-            ["https://www.example.co.uk", "https://example.co.uk"]
-        );
-        assert_eq!(by_host("example.com"), ["https://example.com"]);
-        assert_eq!(by_host("http://example.com:80"), ["http://example.com"]);
-        assert_eq!(by_host("https://192.168.1.1"), ["https://192.168.1.1"]);
-        assert_eq!(by_host("https://[::1]"), ["https://[::1]"]);
-    }
-
-    #[test]
-    fn nothing_is_offered_by_host_that_would_come_up_elsewhere() {
+    fn a_login_offered_by_name_comes_up_on_its_own_site_alone() {
         for saved in [
-            // Others have names under these.
+            "https://login.example.com/start?user=me",
+            "https://www.example.co.uk",
+            "example.com",
+            "http://example.com:80",
+        ] {
+            assert!(goes_by_name(saved), "{saved}");
+            // Any host of the site, which is where such a system offers it.
+            let login = Origin::of_saved(saved).unwrap();
+            for host in [login.name(), &format!("other.{}", login.name())] {
+                let page = Origin::parse(&format!("https://{host}")).unwrap();
+                assert!(page.fits(&login).is_some(), "{saved} on {page}");
+            }
+        }
+        assert!(goes_by_name("https://192.168.1.1"));
+        assert!(goes_by_name("https://[::1]"));
+    }
+
+    #[test]
+    fn a_login_that_would_come_up_on_other_sites_isnt_offered_by_name() {
+        for saved in [
+            // Everyone has a site of their own under these.
+            "https://alice.github.io",
+            "https://made-up.herokuapp.com",
+            "https://www.alice.github.io",
             "https://github.io",
             "https://co.uk",
             "https://com",
@@ -393,27 +389,18 @@ mod tests {
             "https://example.com:8443",
             "https://192.168.1.1:8443",
         ] {
-            assert_eq!(by_host(saved), [""; 0], "{saved}");
+            assert!(!goes_by_name(saved), "{saved}");
         }
     }
 
-    /// Wherever such a system offers a login, `fits` lets it too.
+    /// What such a system does and [`Origin::fits`] doesn't: docs/ios.md names
+    /// both.
     #[test]
-    fn what_is_offered_by_host_fits_the_login() {
-        for saved in [
-            "https://www.example.com",
-            "https://alice.github.io",
-            "http://a.b.example.org",
-            "https://10.0.0.1",
-        ] {
-            let login = Origin::of_saved(saved).unwrap();
-            for address in login.by_host() {
-                assert!(address.fits(&login).is_some(), "{saved} on {address}");
-                if !address.is_ip() {
-                    let under = Origin::of_saved(&format!("https://under.{}", address.host()));
-                    assert!(under.unwrap().fits(&login).is_some(), "{saved}");
-                }
-            }
+    fn going_by_name_ignores_the_scheme_and_the_port() {
+        let login = Origin::of_saved("https://example.com").unwrap();
+        assert!(login.may_go_by_name());
+        for page in ["http://example.com", "https://example.com:8443"] {
+            assert_eq!(Origin::parse(page).unwrap().fits(&login), None, "{page}");
         }
     }
 

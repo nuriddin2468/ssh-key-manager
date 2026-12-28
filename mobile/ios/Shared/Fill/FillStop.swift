@@ -68,7 +68,7 @@ enum FillStop: Error, Equatable {
         case .weekly(let kind): "Once a week, \(kind.name) needs your master password."
         case .changed(let kind): "\(kind.name) changed on this iPhone, so it no longer opens the vault."
         case .gone(let kind): "\(kind.name) no longer opens this vault."
-        case .tooLarge: "Copy the password from SSH Key Manager instead."
+        case .tooLarge: "Open SSH Key Manager and copy the password there."
         case .insecure(let host): "\(host) isn’t secure (http), and this login is saved for a secure site (https)."
         case .nothingInIt: "This login has no user name or password to fill."
         case .failed(let problem): problem.message

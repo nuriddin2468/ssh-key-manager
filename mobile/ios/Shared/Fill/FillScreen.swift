@@ -108,7 +108,7 @@ private struct ChoiceList: View {
                 Button {
                     Task { await model.picked(login.id) }
                 } label: {
-                    LoginRow(login: login).contentShape(.rect)
+                    LoginRow(login: login, site: autofillSite(address: login.url)).contentShape(.rect)
                 }
                 .listRowBackground(Color.card)
             }

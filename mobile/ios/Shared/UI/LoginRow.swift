@@ -4,6 +4,9 @@ import SwiftUI
 /// An entry in a list: its title, and whose it is.
 struct LoginRow: View {
     let login: Login
+    /// What the login is saved for, where the user picks one to fill: that
+    /// decides, so it is there beside a user name too.
+    var site: String?
     // The core has an `Environment` too.
     @SwiftUI.Environment(\.dynamicTypeSize) private var size
 
@@ -14,9 +17,16 @@ struct LoginRow: View {
             if !large { Monogram(title: login.title) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: login.title).foregroundStyle(.fg)
-                if let subtitle = login.subtitle {
-                    subtitle.font(.subheadline).foregroundStyle(.muted)
+                Group {
+                    if let site {
+                        if !login.username.isEmpty { Text(verbatim: login.username) }
+                        // Of a long name the end stays, as in the title.
+                        if !site.isEmpty { Text(verbatim: site).truncationMode(.head) }
+                    } else if let subtitle = login.subtitle {
+                        subtitle
+                    }
                 }
+                .font(.subheadline).foregroundStyle(.muted)
                 if large { badge }
             }
             .lineLimit(large ? 3 : 1)

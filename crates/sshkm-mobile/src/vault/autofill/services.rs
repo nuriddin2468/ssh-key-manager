@@ -3,9 +3,10 @@
 //!
 //! - **iOS offers it** above the keyboard, out of a list the app gave it
 //!   ([`PhoneVault::autofill_identities`]): address, user name and the
-//!   login's id, never a password. iOS matches that list by host name alone,
-//!   so what goes on it is chosen for that ([`Origin::by_host`]). The user
-//!   picks one, and the extension hears its address, not the page's.
+//!   login's id, never a password. iOS matches that list by names alone, so
+//!   what goes on it is chosen for that ([`Origin::may_go_by_name`]). The user
+//!   picks one, and the extension hears its address, not the page's: it can't
+//!   tell that the page is `http`, or on another port.
 //! - **The user opens the whole list**, and the extension hears what it is
 //!   for ([`FillService`]): a page's address, or the domains an app says are
 //!   its own, which iOS checks with the domain. There may be none. The logins
@@ -20,7 +21,7 @@ use sshkm_core::vault::Vault;
 
 use super::{
     FillCheck, FillOffer, FillValues, MAX_OFFERS, PhoneVault, check_page, find_login, is_login,
-    page_offers, page_origin, values,
+    page_offers, page_origin, saved_for, values,
 };
 use crate::CoreError;
 
@@ -56,24 +57,21 @@ pub struct ServiceMatches {
     reason = "UniFFI passes a list by value"
 )]
 impl PhoneVault {
-    /// What iOS may offer by itself: one for each address a login comes up
-    /// under. Those without a user name aren't there, as iOS would have
-    /// nothing to show for them, nor are those in the recycle bin. Needs the
-    /// vault open.
+    /// What iOS may offer by itself. Logins without a user name aren't there, as
+    /// iOS would have nothing to show for them, nor are those in the recycle
+    /// bin. Needs the vault open.
     pub fn autofill_identities(&self) -> Result<Vec<FillIdentity>, CoreError> {
         self.read(|vault| {
             Ok(vault
                 .entries()
                 .into_iter()
                 .filter(|entry| is_login(entry) && !entry.username.trim().is_empty())
-                .flat_map(|entry| {
-                    let addresses = Origin::of_saved(&entry.url)
-                        .map(|origin| origin.by_host())
-                        .unwrap_or_default();
-                    addresses.into_iter().map(move |address| FillIdentity {
-                        id: entry.id.clone(),
-                        address: address.to_string(),
-                        username: entry.username.clone(),
+                .filter_map(|entry| {
+                    let saved = Origin::of_saved(&entry.url)?;
+                    saved.may_go_by_name().then(|| FillIdentity {
+                        id: entry.id,
+                        address: saved.to_string(),
+                        username: entry.username,
                     })
                 })
                 .collect())
@@ -124,6 +122,18 @@ impl PhoneVault {
                 "this login is never filled here".into(),
             )),
         })
+    }
+}
+
+/// What a login of this address is saved for, in a list to pick from: the
+/// host, with a port of its own. The address itself if it isn't a web page's.
+#[uniffi::export]
+pub fn autofill_site(address: &str) -> String {
+    match Origin::of_saved(address).map(|origin| origin.to_string()) {
+        Some(origin) => origin
+            .split_once("://")
+            .map_or(origin.clone(), |(_, site)| site.to_owned()),
+        None => saved_for(address),
     }
 }
 
@@ -358,7 +368,7 @@ mod tests {
         let id = phone.add("Shop", "me", "https://www.example.com/login?token=t0ken");
         phone.add("No user name", " ", "https://example.org");
         phone.add("No address", "me", "");
-        phone.add("Shared name", "me", "https://github.io");
+        phone.add("Shared name", "me", "https://alice.github.io");
         phone.add("Its own port", "me", "https://example.net:8443");
 
         let identities = phone.vault.autofill_identities().unwrap();
@@ -369,10 +379,7 @@ mod tests {
         assert!(!all.contains("Shop") && !all.contains("note"), "{all}");
         assert_eq!(
             phone.identities(),
-            [
-                ("https://example.com".into(), "me".into()),
-                ("https://www.example.com".into(), "me".into()),
-            ]
+            [("https://www.example.com".into(), "me".into())]
         );
         // What iOS gives back leads to the login, as long as it is saved for it.
         for identity in identities {
@@ -380,6 +387,20 @@ mod tests {
                 .vault
                 .autofill_service_check(vec![page(&identity.address)], &id);
             assert_eq!(check.unwrap(), FillCheck::Allowed);
+        }
+    }
+
+    #[test]
+    fn a_list_names_the_site_and_not_the_whole_address() {
+        for (address, site) in [
+            ("https://www.example.com/login?user=me", "www.example.com"),
+            ("example.com", "example.com"),
+            ("http://localhost:8123/a", "localhost:8123"),
+            ("https://[::1]:8443", "[::1]:8443"),
+            ("", ""),
+            (" the grey box ", "the grey box"),
+        ] {
+            assert_eq!(autofill_site(address), site, "{address}");
         }
     }
 

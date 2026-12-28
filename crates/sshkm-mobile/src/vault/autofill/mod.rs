@@ -27,10 +27,14 @@
 //! crosses the bridge when the user picked it, for that one login
 //! ([`PhoneVault::autofill_fill`]), after the same checks again.
 //!
+//! All of this is Android's. On an iPhone the system works out who asks, and
+//! names no app: [`services`].
+//!
 //! [`Vault::logins_for`]: sshkm_core::vault::Vault::logins_for
 
 pub mod apps;
 pub mod browsers;
+pub mod services;
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +46,7 @@ use sshkm_core::vault::{EntryKind, EntrySummary, SecretField, Vault};
 
 pub use self::apps::{AllowedApp, AllowedApps, AppTrust};
 use self::browsers::KnownBrowser;
+pub use self::services::{FillIdentity, FillService, ServiceMatches};
 use super::PhoneVault;
 use crate::CoreError;
 
@@ -180,17 +185,7 @@ impl PhoneVault {
         self.read(|vault| {
             let resolved = resolve(requester, &allowed)?;
             let offers = match &resolved {
-                Resolved::Page { page, .. } => vault
-                    .logins_for(page)
-                    .into_iter()
-                    .map(|offer| FillOffer {
-                        id: offer.id,
-                        title: offer.title,
-                        username: offer.username,
-                        exact: offer.exact,
-                        allowed: true,
-                    })
-                    .collect(),
+                Resolved::Page { page, .. } => page_offers(vault, page),
                 Resolved::BrowserScreen(_) => Vec::new(),
                 Resolved::App { package, trust, .. } => {
                     app_offers(vault, &allowed, package, *trust)?
@@ -255,18 +250,7 @@ impl PhoneVault {
                 }
                 FillCheck::Allowed | FillCheck::AskSite { .. } => {}
             }
-            let username = vault.entry(id)?.summary.username;
-            let password = if with_password {
-                Some(
-                    vault
-                        .secret(id, SecretField::Password)?
-                        .expose_secret()
-                        .to_owned(),
-                )
-            } else {
-                None
-            };
-            Ok(FillValues { username, password })
+            values(vault, id, with_password)
         })
     }
 
@@ -374,6 +358,36 @@ fn target(resolved: &Resolved) -> FillTarget {
     }
 }
 
+/// The logins the browser extension would offer on `page`.
+fn page_offers(vault: &Vault, page: &Origin) -> Vec<FillOffer> {
+    vault
+        .logins_for(page)
+        .into_iter()
+        .map(|offer| FillOffer {
+            id: offer.id,
+            title: offer.title,
+            username: offer.username,
+            exact: offer.exact,
+            allowed: true,
+        })
+        .collect()
+}
+
+fn values(vault: &Vault, id: &str, with_password: bool) -> sshkm_core::Result<FillValues> {
+    let username = vault.entry(id)?.summary.username;
+    let password = if with_password {
+        Some(
+            vault
+                .secret(id, SecretField::Password)?
+                .expose_secret()
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    Ok(FillValues { username, password })
+}
+
 /// An app's logins: those naming its package, then those the user let it
 /// have, unless it is signed by someone else now.
 fn app_offers(
@@ -422,16 +436,10 @@ fn check(
     resolved: &Resolved,
     id: &str,
 ) -> sshkm_core::Result<FillCheck> {
-    let entry = vault.entry(id)?.summary;
-    if !is_login(&entry) {
-        return Err(sshkm_core::Error::NotFound(format!("login {id}")));
-    }
+    let entry = find_login(vault, id)?;
     Ok(match resolved {
-        Resolved::Page { page, .. } if page.fit(&entry.url).is_some() => FillCheck::Allowed,
-        Resolved::Page { page, .. } if downgrades(page, &entry.url) => FillCheck::Refused {
-            reason: FillRefusal::InsecurePage,
-        },
-        Resolved::Page { .. } | Resolved::BrowserScreen(_) => FillCheck::AskSite {
+        Resolved::Page { page, .. } => check_page(page, &entry.url),
+        Resolved::BrowserScreen(_) => FillCheck::AskSite {
             saved_for: saved_for(&entry.url),
         },
         Resolved::App { package, trust, .. } => match (trust, refusal(*trust)) {
@@ -440,6 +448,31 @@ fn check(
             (_, None) => FillCheck::AskApp,
         },
     })
+}
+
+/// `NotFound` if `id` isn't a login, or is in the recycle bin.
+fn find_login(vault: &Vault, id: &str) -> sshkm_core::Result<EntrySummary> {
+    let entry = vault.entry(id)?.summary;
+    if is_login(&entry) {
+        Ok(entry)
+    } else {
+        Err(sshkm_core::Error::NotFound(format!("login {id}")))
+    }
+}
+
+/// What filling a login saved at `address` into `page` takes.
+fn check_page(page: &Origin, address: &str) -> FillCheck {
+    if page.fit(address).is_some() {
+        FillCheck::Allowed
+    } else if downgrades(page, address) {
+        FillCheck::Refused {
+            reason: FillRefusal::InsecurePage,
+        }
+    } else {
+        FillCheck::AskSite {
+            saved_for: saved_for(address),
+        }
+    }
 }
 
 /// Why an app this trusted gets nothing, if it doesn't.

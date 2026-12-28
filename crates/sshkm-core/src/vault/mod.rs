@@ -44,6 +44,7 @@ mod tests;
 mod threads;
 mod unsaved_key;
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use keepass::config::{DatabaseConfig, DatabaseVersion, KdfConfig, OuterCipherConfig};
@@ -87,6 +88,11 @@ use crate::{Error, Result, fsutil};
 pub const MAX_DATABASE_SIZE: u64 = 256 * 1024 * 1024;
 /// Memory a key derivation of the app's own databases takes, in bytes.
 const KDF_MEMORY: u64 = 32 * 1024 * 1024;
+/// What a database file takes in memory, in its sizes: read, unpacked and, for
+/// a copy, written again.
+const UNPACKED: u64 = 4;
+/// Longest start of a database file read for its header alone.
+const MAX_HEADER: u64 = 64 * 1024;
 /// Largest value of a single field.
 const MAX_FIELD_LEN: usize = 64 * 1024;
 
@@ -296,6 +302,25 @@ pub fn probe(paths: &VaultPaths) -> Result<VaultFiles> {
         device_slots: slots.as_ref().map(KeySlots::device_ids).unwrap_or_default(),
         vault_id: slots.map(|s| s.vault_id),
     })
+}
+
+/// How much memory opening the vault takes at least, in bytes, by its
+/// file's size and the key derivation its header asks for: 0 for one that isn't
+/// there. For a program that is closed when it takes too much; a vault with
+/// thousands of entries takes more than this.
+pub fn opening_memory(paths: &VaultPaths) -> Result<u64> {
+    let path = &paths.database;
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(Error::io(e, path)),
+    };
+    let size = file.metadata().map_err(|e| Error::io(e, path))?.len();
+    let mut start = Vec::new();
+    file.take(MAX_HEADER)
+        .read_to_end(&mut start)
+        .map_err(|e| Error::io(e, path))?;
+    Ok(kdf::check_kdbx(&start)?.saturating_add(size.saturating_mul(UNPACKED)))
 }
 
 /// What an entry is for.
@@ -1424,8 +1449,7 @@ impl Vault {
         let Ok(kdf_memory) = kdf::check_kdbx(&bytes) else {
             return false;
         };
-        // Read, unpacked, and written again.
-        let contents = 4 * bytes.len() as u64;
+        let contents = UNPACKED * bytes.len() as u64;
         let needed = kdf_memory.max(KDF_MEMORY) + contents;
         let _held = shared.map(|shared| shared.memory.hold(needed));
         let Some(mut db) = olds.iter().find_map(|old| parse_database(&bytes, old).ok()) else {

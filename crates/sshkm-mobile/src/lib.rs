@@ -50,7 +50,7 @@ pub use update::{
 };
 pub use vault::{
     AllowedApp, AppTrust, DeviceUnlockKey, EnvPart, EnvProject, EnvSection, EnvVariableInfo,
-    Environment, EnvironmentDetail, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,
-    FillTarget, FillValues, Login, LoginDetail, LoginInput, OtpCode, PhoneVault, ProjectLabel,
-    ReceivedVault, ServerLogin, VaultInfo, VaultStatus,
+    Environment, EnvironmentDetail, FillCheck, FillIdentity, FillMatches, FillOffer, FillRefusal,
+    FillRequester, FillService, FillTarget, FillValues, Login, LoginDetail, LoginInput, OtpCode,
+    PhoneVault, ProjectLabel, ReceivedVault, ServerLogin, ServiceMatches, VaultInfo, VaultStatus,
 };

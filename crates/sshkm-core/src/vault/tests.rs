@@ -2154,3 +2154,18 @@ fn an_entry_made_later_never_takes_an_alias_over() {
     assert_eq!(host_entry(&entries, "prod").unwrap().id, "live");
     assert!(host_entry(&entries, "db").is_none());
 }
+
+#[test]
+fn opening_takes_what_the_header_asks_for_and_the_files_size() {
+    let dir = TempDir::new().unwrap();
+    let paths = VaultPaths::new(dir.path().join("vault.kdbx"));
+    assert_eq!(opening_memory(&paths).unwrap(), 0);
+
+    Vault::create(&paths, &SecretString::from("master")).unwrap();
+    let size = std::fs::metadata(&paths.database).unwrap().len();
+    // What `new_config` asks for in the tests.
+    assert_eq!(opening_memory(&paths).unwrap(), 1024 * 1024 + 4 * size);
+
+    std::fs::write(&paths.database, "not a database").unwrap();
+    assert_eq!(opening_memory(&paths).unwrap(), 4 * 14);
+}

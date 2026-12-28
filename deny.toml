@@ -17,6 +17,12 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant: part of zbus 5, which the Tauri plugins and keyring crates still use" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: part of zbus 5, which the Tauri plugins and keyring crates still use" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: part of zbus 5, which the Tauri plugins and keyring crates still use" },
+    # zbus stops reading from D-Bus at a header field it doesn't know. 5.19.1
+    # has the fix (its changelog names this advisory) and Cargo.toml asks for
+    # it, but the advisory lists only 6.9.0 as patched so far. Remove this once
+    # https://github.com/rustsec/advisory-db/pull/3841 is in: until then it
+    # would hide a zbus 6 before 6.9.0 too.
+    { id = "RUSTSEC-2026-0724", reason = "fixed in zbus 5.19.1, which the advisory doesn't list yet" },
     # proc-macro-error is unmaintained; glib-macros (the GTK bindings Tauri
     # uses on Linux) needs it at build time. No release without it yet.
     { id = "RUSTSEC-2024-0370", reason = "build-time only, through glib-macros of Tauri's GTK bindings; no fixed version" },

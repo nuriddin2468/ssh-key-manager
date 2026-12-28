@@ -22,7 +22,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sshkm_core::p2p::conversation::losses::came_through;
 use sshkm_core::p2p::conversation::{
@@ -37,7 +37,7 @@ use sshkm_core::vault::sync::{ChangeOp, ItemKind, Party, PeerVault, VaultChange,
 use sshkm_core::vault::{DeviceKind, envs::files::CloudService};
 use sshkm_core::{ErrorCode, ExposeSecret};
 
-use super::auto::{AutoNote, DeviceWaits};
+use super::auto::{self, AutoNote, DeviceWaits};
 use super::lost::not_one_of_them;
 use super::side::PhoneSide;
 use super::{Failure, KeyNote, LocalNetwork, PhoneDevice, failed};
@@ -607,7 +607,7 @@ impl PhoneDevice {
                 reason: Failure::Busy,
             };
         };
-        let began = Instant::now();
+        let began = auto::now();
         // Before a word with the other device: heard as such.
         let early = |reason: PairingFailure| {
             if let Some(peer) = peer {
@@ -874,7 +874,7 @@ impl PhoneDevice {
         ui: Arc<dyn SyncUi>,
         goal: Goal,
     ) -> SyncEnd {
-        let began = Instant::now();
+        let began = auto::now();
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
         let peer_key = session.remote();
@@ -1012,7 +1012,7 @@ impl PhoneDevice {
         ui: Arc<dyn SyncUi>,
         hello: sshkm_core::p2p::Message,
     ) -> SyncEnd {
-        let began = Instant::now();
+        let began = auto::now();
         let auto = says_auto(&hello);
         let _ = session.stream().set_read_timeout(Some(IO_TIMEOUT));
         let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));

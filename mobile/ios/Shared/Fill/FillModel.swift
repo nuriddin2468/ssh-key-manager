@@ -28,11 +28,13 @@ final class FillModel {
         case stopped(FillStop)
     }
 
-    /// The login is saved for another site.
+    /// The login is saved for another site, or the app can't read for which one
+    /// it is wanted.
     struct Question: Equatable {
         var login: String
         var title: String
-        var host: String
+        /// `nil` if it can't be read.
+        var host: String?
         /// Empty if it is saved for none.
         var savedFor: String
     }
@@ -47,11 +49,15 @@ final class FillModel {
     private let now: () -> Moment
     /// How much more memory iOS lets the extension take; `nil` if it doesn't say.
     private let room: () -> UInt64?
+    /// Lets this much time pass.
+    private let rest: @MainActor (TimeInterval) async -> Void
     /// Gives iOS the login, or nothing. The sheet goes.
     private let finish: (FillValues?) -> Void
     /// The sheet is gone, or about to: what is still on its way opens nothing.
     private var ended = false
     private var lastUse: TimeInterval
+    /// Runs while the vault is open, whatever the sheet shows.
+    private var watch: Task<Void, Never>?
 
     /// After this long without a touch the sheet goes, and the vault with it:
     /// what the app does by default (`LockAfter`).
@@ -60,6 +66,7 @@ final class FillModel {
     init(
         _ request: Request, vault: any FillVault, keys: any DeviceKeys, file: UnlockFile,
         now: @escaping () -> Moment = Moment.now, room: @escaping () -> UInt64? = FillModel.room,
+        rest: @escaping @MainActor (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
         finish: @escaping (FillValues?) -> Void
     ) {
         self.request = request
@@ -68,6 +75,7 @@ final class FillModel {
         self.file = file
         self.now = now
         self.room = room
+        self.rest = rest
         self.finish = finish
         lastUse = now().uptime
     }
@@ -78,8 +86,8 @@ final class FillModel {
         state = .working
         do {
             try await open()
-            if ended { return await vault.lock() }
-            used()
+            if ended { return await lock().value }
+            watchUse()
             if let login = request.login { try await pick(login) } else { try await choose() }
         } catch {
             stop(error)
@@ -111,12 +119,29 @@ final class FillModel {
         ended = true
         question = nil
         state = .working
-        Task { await vault.lock() }
+        lock()
         finish(nil)
     }
 
     func used() {
         lastUse = now().uptime
+    }
+
+    /// The vault is open from here on, until `lock`.
+    private func watchUse() {
+        used()
+        watch?.cancel()
+        watch = Task { [weak self, rest] in
+            while !Task.isCancelled, let left = self?.endIfIdle() { await rest(min(left, 5)) }
+        }
+    }
+
+    /// The vault goes out of memory.
+    @discardableResult
+    private func lock() -> Task<Void, Never> {
+        watch?.cancel()
+        watch = nil
+        return Task { [vault] in await vault.lock() }
     }
 
     /// Ends if nobody has used the sheet for a while, and says when to look
@@ -176,7 +201,7 @@ final class FillModel {
             switch try await vault.check(id, request.services) {
             case .allowed, .askApp: try await fill(id, confirmed: false)
             case .askSite(let savedFor):
-                let host = try await vault.matches(request.services).host ?? ""
+                let host = try await vault.matches(request.services).host
                 let title = try await vault.logins().first { $0.id == id }?.title ?? ""
                 if !ended { question = Question(login: id, title: title, host: host, savedFor: savedFor) }
             case .refused:
@@ -194,7 +219,7 @@ final class FillModel {
         ended = true
         state = .working
         // First, as iOS may stop the extension once it has the login.
-        await vault.lock()
+        await lock().value
         finish(values)
     }
 
@@ -204,7 +229,7 @@ final class FillModel {
         if error as? DeviceKeyError == .cancelled { return cancel() }
         question = nil
         state = .stopped(error as? FillStop ?? .failed(Problem(error)))
-        Task { await vault.lock() }
+        lock()
     }
 
     /// iOS says nothing in the simulator, where it has no limit.

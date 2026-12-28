@@ -36,7 +36,8 @@ struct FillScreen: View {
     private var isOver: Bool { if case .stopped(let stop) = model.state { !stop.passes } else { false } }
 }
 
-/// Whether to fill a login that is saved for another site.
+/// Whether to fill a login that is saved for another site, or where the app
+/// can't tell the site.
 private struct Asks: ViewModifier {
     let model: FillModel
 
@@ -45,19 +46,24 @@ private struct Asks: ViewModifier {
             Button("Don’t fill", role: .cancel) { model.dontFill() }
             Button("Fill anyway") { Task { await model.fillAnyway() } }
         } message: { question in
-            question.savedFor.isEmpty
-                ? Text("It has no website saved, so the app can’t check this one. Fill only if you’re sure.")
-                : Text(
+            if question.host == nil {
+                Text("The app can’t tell which website this is. Fill only if you’re sure.")
+            } else if question.savedFor.isEmpty {
+                Text("It has no website saved, so the app can’t check this one. Fill only if you’re sure.")
+            } else {
+                Text(
                     plain:
                         "It’s saved for \(question.savedFor), not this site. Look-alike sites steal logins this way. Fill only if you’re sure."
                 )
+            }
         }
     }
 
     private var title: Text {
         guard let question = model.question else { return Text(verbatim: "") }
         let name = question.title.isEmpty ? String(localized: "Untitled") : question.title
-        return Text(plain: "Fill your login for \(name) on \(question.host)?")
+        guard let host = question.host else { return Text(plain: "Fill your login for \(name)?") }
+        return Text(plain: "Fill your login for \(name) on \(host)?")
     }
 
     /// It goes only with an answer, which its buttons give.
@@ -99,7 +105,6 @@ private struct ChoiceList: View {
         .navigationTitle("Choose a login")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let host = choice.host { ToolbarItem(placement: .principal) { FillTitle(host: host) } } }
-        .task { await endWhenIdle() }
     }
 
     private func section(_ title: LocalizedStringResource?, _ logins: [Login]) -> some View {
@@ -114,12 +119,6 @@ private struct ChoiceList: View {
             }
         } header: {
             if let title { Text(title).foregroundStyle(.muted).textCase(nil) }
-        }
-    }
-
-    private func endWhenIdle() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(min(model.endIfIdle(), 5)))
         }
     }
 }

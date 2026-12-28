@@ -9,7 +9,7 @@ final class FillViewController: ASCredentialProviderViewController {
 
     /// The user opened the list from the keyboard.
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-        show(FillModel.Request(services: serviceIdentifiers.compactMap(FillService.init)))
+        show(FillModel.Request(services: serviceIdentifiers.map(FillService.init)))
     }
 
     /// The user picked a login that iOS offered. Face ID comes first, for
@@ -20,11 +20,7 @@ final class FillViewController: ASCredentialProviderViewController {
 
     override func prepareInterfaceToProvideCredential(for request: any ASCredentialRequest) {
         let picked = request.credentialIdentity
-        show(
-            FillModel.Request(
-                services: [picked.serviceIdentifier].compactMap(FillService.init), login: picked.recordIdentifier
-            )
-        )
+        show(FillModel.Request(services: [FillService(picked.serviceIdentifier)], login: picked.recordIdentifier))
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -59,16 +55,5 @@ final class FillViewController: ASCredentialProviderViewController {
         extensionContext.completeRequest(
             withSelectedCredential: ASPasswordCredential(user: values.username, password: values.password ?? "")
         )
-    }
-}
-
-extension FillService {
-    /// `nil` for what the core has no rules for.
-    fileprivate init?(_ service: ASCredentialServiceIdentifier) {
-        switch service.type {
-        case .domain: self = .domain(name: service.identifier)
-        case .URL: self = .url(address: service.identifier)
-        default: return nil
-        }
     }
 }

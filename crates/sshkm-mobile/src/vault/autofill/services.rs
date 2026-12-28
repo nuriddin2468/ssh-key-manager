@@ -12,7 +12,10 @@
 //!   its own, which iOS checks with the domain. There may be none. The logins
 //!   that belong there come first, by the browser extension's rules
 //!   ([`Origin`]). For another one the user is asked, as on Android. Where iOS
-//!   names nothing there is nothing to compare: the user's pick decides.
+//!   names nothing there is nothing to compare: the user's pick decides. Where
+//!   it names something that can't be read, the user is asked for every login:
+//!   a page chooses its address, and an odd one (`about:blank`, `blob:`) must
+//!   not get it more than a readable one would.
 
 use std::collections::BTreeSet;
 
@@ -32,6 +35,9 @@ pub enum FillService {
     Domain { name: String },
     /// A page's address.
     Url { address: String },
+    /// Something of a kind the app doesn't know. It still says that iOS named
+    /// something.
+    Unknown,
 }
 
 /// A login as iOS gets it, to offer it by itself: no secret, and no title.
@@ -46,7 +52,8 @@ pub struct FillIdentity {
 /// The logins that belong where one is wanted.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ServiceMatches {
-    /// The host it is wanted for, to show; `None` if iOS didn't say.
+    /// The host it is wanted for, to show; `None` if iOS didn't say, or if it
+    /// can't be read.
     pub host: Option<String>,
     pub offers: Vec<FillOffer>,
 }
@@ -94,14 +101,14 @@ impl PhoneVault {
     }
 
     /// What filling login `id` there takes: [`FillCheck::AskSite`] for one
-    /// that is saved for another site. `NotFound` if it isn't a login, or is
-    /// in the recycle bin.
+    /// that is saved for another site, and for any if none of `services` can be
+    /// read. `NotFound` if it isn't a login, or is in the recycle bin.
     pub fn autofill_service_check(
         &self,
         services: Vec<FillService>,
         id: &str,
     ) -> Result<FillCheck, CoreError> {
-        self.read(|vault| check(vault, &pages(&services), id))
+        self.read(|vault| check(vault, &services, id))
     }
 
     /// Login `id`'s user name and password. One [`FillCheck::AskSite`] needs
@@ -112,7 +119,7 @@ impl PhoneVault {
         id: &str,
         confirmed: bool,
     ) -> Result<FillValues, CoreError> {
-        self.read(|vault| match check(vault, &pages(&services), id)? {
+        self.read(|vault| match check(vault, &services, id)? {
             FillCheck::Allowed => values(vault, id, true),
             FillCheck::AskSite { .. } if confirmed => values(vault, id, true),
             FillCheck::AskSite { .. } | FillCheck::AskApp => Err(sshkm_core::Error::InvalidInput(
@@ -145,7 +152,7 @@ fn pages(services: &[FillService]) -> Vec<Origin> {
             FillService::Domain { name } => page_origin(name, Some("https")),
             // One without a scheme isn't taken for `https`.
             FillService::Url { address } if address.contains("://") => Origin::of_saved(address),
-            FillService::Url { .. } => None,
+            FillService::Url { .. } | FillService::Unknown => None,
         })
         .collect()
 }
@@ -161,17 +168,23 @@ fn offers(vault: &Vault, pages: &[Origin]) -> Vec<FillOffer> {
     offers
 }
 
-/// What the page that lets the most asks for, if any does.
-fn check(vault: &Vault, pages: &[Origin], id: &str) -> sshkm_core::Result<FillCheck> {
+/// What the page that lets the most asks for. Without `services` the user's
+/// pick is enough; with none that can be read it isn't.
+fn check(vault: &Vault, services: &[FillService], id: &str) -> sshkm_core::Result<FillCheck> {
     let entry = find_login(vault, id)?;
-    let mut checks: Vec<FillCheck> = pages
+    if services.is_empty() {
+        return Ok(FillCheck::Allowed);
+    }
+    let checks: Vec<FillCheck> = pages(services)
         .iter()
         .map(|page| check_page(page, &entry.url))
         .collect();
-    if checks.is_empty() || checks.contains(&FillCheck::Allowed) {
+    if checks.contains(&FillCheck::Allowed) {
         return Ok(FillCheck::Allowed);
     }
-    Ok(checks.swap_remove(0))
+    Ok(checks.into_iter().next().unwrap_or(FillCheck::AskSite {
+        saved_for: saved_for(&entry.url),
+    }))
 }
 
 #[cfg(test)]
@@ -331,6 +344,57 @@ mod tests {
         assert!(fill(vec![domain("example.org"), domain("example.com")], false).is_ok());
         // Nothing to compare it with: the user picked it.
         assert!(fill(Vec::new(), false).is_ok());
+    }
+
+    /// A page chooses its address. One the core can't read must not pass for
+    /// iOS having named nothing, not even for a login that would fit.
+    #[test]
+    fn a_site_that_cant_be_read_is_asked_about() {
+        let phone = Phone::new();
+        let id = phone.add("Mail", "me", "https://example.com");
+        let check = |services| {
+            phone
+                .vault
+                .autofill_service_check(services, &id)
+                .expect("a login")
+        };
+        let asks = FillCheck::AskSite {
+            saved_for: "example.com".into(),
+        };
+        for service in [
+            page("about:blank"),
+            page("blob:https://example.com/1"),
+            page("data:text/html,example.com"),
+            page("https://xn--zz--.example.com/"),
+            page("example.com"),
+            page(""),
+            domain(""),
+            domain("xn--zz--.example.com"),
+            FillService::Unknown,
+        ] {
+            let services = vec![service.clone()];
+            assert_eq!(check(services.clone()), asks, "{service:?}");
+            let matches = phone
+                .vault
+                .autofill_service_matches(services.clone())
+                .unwrap();
+            assert_eq!(matches.host, None, "{service:?}");
+            assert_eq!(matches.offers, [], "{service:?}");
+
+            let fill = |confirmed| {
+                let services = services.clone();
+                phone.vault.autofill_service_fill(services, &id, confirmed)
+            };
+            assert_eq!(code(fill(false)), ErrorCode::InvalidInput);
+            assert!(fill(true).is_ok());
+
+            // One beside it that can be read decides.
+            let fits = vec![service.clone(), page("https://example.com/")];
+            assert_eq!(check(fits), FillCheck::Allowed, "{service:?}");
+            let insecure = vec![service, page("http://example.com/")];
+            assert!(matches!(check(insecure), FillCheck::Refused { .. }));
+        }
+        assert_eq!(check(Vec::new()), FillCheck::Allowed);
     }
 
     #[test]

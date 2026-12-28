@@ -116,7 +116,8 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 - **AutoFill** (`Shared/Fill`) opens the vault with Face ID each time, only reads,
   and drops it before iOS gets the login, when it is left, and after a minute without
   a touch. The core says whose login fits: one saved for another site is filled only
-  after a question, an `https` one never on an `http` page. What iOS offers by itself
+  after a question, an `https` one never on an `http` page, and where iOS names a site
+  the core can't read, each one is asked about. What iOS offers by itself
   goes by the site's name alone, so there an `https` login may come up on an `http` page
   or another port, and the extension can't tell. iOS's own list (`FillList`) has
   addresses, user names and entry ids, no secret, no login under a shared name such as

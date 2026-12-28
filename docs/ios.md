@@ -448,13 +448,19 @@ A login picked above the keyboard needs no list: a look at the iPhone, and it is
   opening fails then, and the extension reads both again. Tests read beside a writer, and beside
   a vault that is being replaced.
 - **It drops the vault** before iOS gets the login, and with every other end: cancelled, refused,
-  the app under it left, a minute without a touch. Each fill asks for Face ID anew.
+  the app under it left, a minute without a touch. The model watches that minute from the moment
+  the vault is open, whatever the sheet shows. Each fill asks for Face ID anew.
 - **Whose login fits** is said by the core alone (`autofill/services.rs`), with the rules of the
   browser extension and Android. iOS names pages by their address and an app by the domains it is
   linked with. For a login saved elsewhere the sheet asks, in Android's words, and an `https`
   login chosen there never goes to an `http` page. If iOS names no site, nothing is suggested, and
   picking a login from the whole list is the user's choice: there is no name to ask about. Each
   row says which site its login is saved for.
+- **A site that can't be read is no missing one.** A page chooses its address, and Safari passes
+  `about:blank` and `blob:…` on as they are. If iOS names something and none of it can be read,
+  the sheet asks for every login, also for one that might fit ("The app can't tell which website
+  this is"). What iOS names reaches the core always, of an unknown kind too. Hosts with a broken
+  `xn--` name, which the core can't read either, Safari doesn't open.
 - **iOS's own list** (`FillList`) has address, user name and entry id, one row for a login. iOS
   goes by names alone, and the app can only choose what is on the list
   (`Origin::may_go_by_name`). Tried in Safari:

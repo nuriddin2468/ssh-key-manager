@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import SshkmCore
 import Synchronization
@@ -18,19 +19,29 @@ struct FillModelTests {
         let file = UnlockFile.made()
         /// What iOS got: nothing yet, no login (`nil`), or one.
         private(set) var given: [FillValues?] = []
+        /// Each time iOS got something.
+        let ends = AsyncStream<Void>.makeStream()
         private(set) var model: FillModel!
 
         init(
             _ vault: FakeFillVault = FakeFillVault(), login: String? = nil, on address: String? = "https://example.com",
-            room: UInt64? = nil
+            room: UInt64? = nil, rests: AsyncStream<Void>? = nil
         ) throws {
             self.vault = vault
             keys.state.withLock { $0.kept = [FakeFillVault.id: FakeFillVault.key] }
             try remember()
             model = FillModel(
                 .init(services: address.map { [.url(address: $0)] } ?? [], login: login), vault: vault, keys: keys,
-                file: file, now: { [clock] in clock.now }, room: { room }
-            ) { [unowned self] in given.append($0) }
+                file: file, now: { [clock] in clock.now }, room: { room },
+                rest: { [clock] seconds in
+                    // Time stands still, but for a test that lets it pass.
+                    guard let rests else { return _ = try? await Task.sleep(for: .seconds(24 * 3600)) }
+                    for await _ in rests { return clock.passes(seconds) }
+                }
+            ) { [unowned self] in
+                given.append($0)
+                ends.continuation.yield()
+            }
         }
 
         /// Face ID is on, and the master password was typed just now.
@@ -118,6 +129,29 @@ struct FillModelTests {
         #expect(sheet.model.question == nil)
         #expect(sheet.given == [FillValues(username: "", password: "password of Forge")])
         #expect(await sheet.vault.calls == ["open", "fill Forge, sure", "lock"])
+    }
+
+    /// iOS named something, and not even its host can be read: the question has
+    /// none to name.
+    @Test(arguments: [nil, "Forge"])
+    func aSiteThatCantBeReadIsAskedAbout(login: String?) async throws {
+        let sheet = try Sheet(login: login, on: "about:blank")
+        await sheet.vault.says(.askSite(savedFor: "example.com"), to: "Forge")
+        await sheet.model.start()
+        if login == nil { await sheet.model.picked("Forge") }
+        #expect(sheet.model.question == .init(login: "Forge", title: "Forge", host: nil, savedFor: "example.com"))
+        #expect(sheet.given.isEmpty)
+        await sheet.model.fillAnyway()
+        #expect(await sheet.vault.calls == ["open", "fill Forge, sure", "lock"])
+    }
+
+    /// What iOS names always reaches the core, of whatever kind it is.
+    @Test func nothingIOSNamesIsLeftOut() throws {
+        typealias Service = ASCredentialServiceIdentifier
+        let later = try #require(Service.IdentifierType(rawValue: 99))
+        #expect(FillService(Service(identifier: "example.com", type: .domain)) == .domain(name: "example.com"))
+        #expect(FillService(Service(identifier: "about:blank", type: .URL)) == .url(address: "about:blank"))
+        #expect(FillService(Service(identifier: "example.com", type: later)) == .unknown)
     }
 
     @Test func whoeverSaysNoIsBackAtTheList() async throws {
@@ -293,6 +327,29 @@ struct FillModelTests {
         sheet.clock.passes(1)
         _ = sheet.model.endIfIdle()
         #expect(sheet.given == [nil] && sheet.model.state == .working)
+        #expect(await sheet.isLocked())
+    }
+
+    /// What an open vault can wait behind.
+    enum Wait: CaseIterable { case list, questionOverTheList, questionAlone }
+
+    /// Whatever the sheet shows: a login picked in iOS brings its question
+    /// without a list.
+    @Test(.timeLimit(.minutes(1)), arguments: Wait.allCases)
+    func anOpenVaultWaitsAMinuteForTheUser(wait: Wait) async throws {
+        let rests = AsyncStream<Void>.makeStream()
+        let sheet = try Sheet(login: wait == .questionAlone ? "Forge" : nil, rests: rests.stream)
+        await sheet.vault.says(.askSite(savedFor: "example.org"), to: "Forge")
+        await sheet.model.start()
+        if wait == .questionOverTheList { await sheet.model.picked("Forge") }
+        #expect((sheet.model.question != nil) == (wait != .list))
+        #expect(await sheet.vault.isOpen && sheet.given.isEmpty)
+
+        let opened = sheet.clock.now.uptime
+        for _ in 0..<100 { rests.continuation.yield() }
+        for await _ in sheet.ends.stream { break }
+        #expect(sheet.clock.now.uptime - opened == FillModel.idle)
+        #expect(sheet.given == [nil] && sheet.model.question == nil)
         #expect(await sheet.isLocked())
     }
 }

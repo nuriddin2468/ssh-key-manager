@@ -2067,6 +2067,22 @@
         }
       }
     },
+    "Fill your login for %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить логин «%@»?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» logini qoʻyilsinmi?"
+          }
+        }
+      }
+    },
     "Folder" : {
       "localizations" : {
         "ru" : {
@@ -5199,6 +5215,22 @@
         }
       }
     },
+    "The app can’t tell which website this is. Fill only if you’re sure." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение не может определить, какой это сайт. Вставляйте, только если уверены."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ilova bu qaysi sayt ekanini aniqlay olmadi. Ishonchingiz komil boʻlsagina qoʻying."
+          }
+        }
+      }
+    },
     "the connection broke" : {
       "localizations" : {
         "ru" : {
@@ -5876,7 +5908,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "У этого логина нет имени пользователя или пароля."
+            "value" : "У этого логина нет ни имени пользователя, ни пароля."
           }
         },
         "uz" : {

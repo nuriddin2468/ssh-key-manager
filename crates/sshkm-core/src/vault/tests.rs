@@ -2164,8 +2164,8 @@ fn opening_takes_what_the_header_asks_for_and_the_files_size() {
     Vault::create(&paths, &SecretString::from("master")).unwrap();
     let size = std::fs::metadata(&paths.database).unwrap().len();
     // What `new_config` asks for in the tests.
-    assert_eq!(opening_memory(&paths).unwrap(), 1024 * 1024 + 4 * size);
+    assert_eq!(opening_memory(&paths).unwrap(), 1024 * 1024 + 7 * size);
 
     std::fs::write(&paths.database, "not a database").unwrap();
-    assert_eq!(opening_memory(&paths).unwrap(), 4 * 14);
+    assert_eq!(opening_memory(&paths).unwrap(), 7 * 14);
 }

@@ -91,6 +91,9 @@ const KDF_MEMORY: u64 = 32 * 1024 * 1024;
 /// What a database file takes in memory, in its sizes: read, unpacked and, for
 /// a copy, written again.
 const UNPACKED: u64 = 4;
+/// The least an opened database takes in memory, in sizes of its file. Measured
+/// with long notes; thousands of short entries take four times as much.
+const OPENED: u64 = 7;
 /// Longest start of a database file read for its header alone.
 const MAX_HEADER: u64 = 64 * 1024;
 /// Largest value of a single field.
@@ -320,7 +323,7 @@ pub fn opening_memory(paths: &VaultPaths) -> Result<u64> {
     file.take(MAX_HEADER)
         .read_to_end(&mut start)
         .map_err(|e| Error::io(e, path))?;
-    Ok(kdf::check_kdbx(&start)?.saturating_add(size.saturating_mul(UNPACKED)))
+    Ok(kdf::check_kdbx(&start)?.saturating_add(size.saturating_mul(OPENED)))
 }
 
 /// What an entry is for.

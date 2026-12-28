@@ -444,6 +444,8 @@ mod tests {
         };
         let before = files();
         let extension = PhoneVault::new(phone.vault.folder().to_string_lossy().into_owned());
+        extension.info().unwrap();
+        extension.opening_memory().unwrap();
         extension.unlock_with_device(&key.slot_id, key.key).unwrap();
         extension
             .autofill_service_matches(vec![domain("example.com")])

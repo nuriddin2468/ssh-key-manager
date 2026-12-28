@@ -17,14 +17,16 @@
 //!   schedule, as on computers.
 //! - **What the rows say** ([`AutoNote`]) comes from the core's
 //!   [`note`], while the switch is on.
+//! - **Time goes on while the phone sleeps** ([`now`]), as it doesn't for
+//!   [`Instant::now`] on iOS and Android.
 //!
 //! [`SyncState::knows_auto`]: sshkm_core::p2p::conversation::SyncState::knows_auto
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use sshkm_core::p2p::PeerKey;
@@ -39,6 +41,37 @@ use crate::vault::lock;
 /// After the switch turns on, how long devices found count as there all
 /// along, not as appearing: turning it on starts no sync.
 const SETTLE: Duration = Duration::from_secs(15);
+
+/// Now, as the schedule counts. `Instant` stands still while the phone sleeps:
+/// a device last seen an hour ago would count as there a moment ago, and
+/// opening the app would sync with none.
+pub(super) fn now() -> Instant {
+    static START: OnceLock<(Instant, Duration)> = OnceLock::new();
+    let (start, clock) = *START.get_or_init(|| (Instant::now(), with_sleep()));
+    let now = start + with_sleep().saturating_sub(clock);
+    #[cfg(test)]
+    let now = now + super::auto_tests::SLEPT.get();
+    now
+}
+
+/// A clock that goes on while the phone sleeps.
+#[cfg(unix)]
+fn with_sleep() -> Duration {
+    use rustix::time::{ClockId, clock_gettime};
+    // The same clock by the names the systems give it.
+    #[cfg(target_vendor = "apple")]
+    let clock = ClockId::Monotonic;
+    #[cfg(not(target_vendor = "apple"))]
+    let clock = ClockId::Boottime;
+    Duration::try_from(clock_gettime(clock)).unwrap_or_default()
+}
+
+/// Windows only builds this crate for its tests.
+#[cfg(not(unix))]
+fn with_sleep() -> Duration {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
 
 /// What automatic syncs keep on the phone, while the app runs.
 pub(super) struct Auto {
@@ -132,11 +165,11 @@ impl PhoneDevice {
         let mut state = lock(&self.auto.state);
         let state = self.auto_state(&mut state);
         if on && !was && by_user {
-            state.settle_until = Some(Instant::now() + SETTLE);
+            state.settle_until = Some(now() + SETTLE);
         }
         if !on {
             state.schedule.clear();
-            state.schedule.present(std::iter::empty(), Instant::now());
+            state.schedule.present(std::iter::empty(), now());
         }
     }
 
@@ -162,7 +195,7 @@ impl PhoneDevice {
             .filter_map(|device| PeerKey::from_base64(&device.key).ok())
             .filter(|key| store::load(&self.folder, key).knows_auto == Some(true))
             .collect();
-        let now = Instant::now();
+        let now = now();
         let on = self.auto.on();
         let mut state = lock(&self.auto.state);
         let state = self.auto_state(&mut state);
@@ -189,7 +222,7 @@ impl PhoneDevice {
             return;
         }
         let mut state = lock(&self.auto.state);
-        self.auto_state(&mut state).schedule.changed(Instant::now());
+        self.auto_state(&mut state).schedule.changed(now());
     }
 
     /// What to do now. Nothing while the switch is off or the vault locked.
@@ -197,7 +230,7 @@ impl PhoneDevice {
         if !self.auto.on() || !self.keyed() {
             return AutoNext::Idle;
         }
-        let now = Instant::now();
+        let now = now();
         let mut state = lock(&self.auto.state);
         match self.auto_state(&mut state).schedule.next(now) {
             Next::Sync(peer) => AutoNext::Sync {
@@ -298,14 +331,14 @@ impl PhoneDevice {
             .entry(peer)
             .or_default()
             .heard(&outcome, auto::random());
-        state.schedule.heard(&peer, began, how, Instant::now());
+        state.schedule.heard(&peer, began, how, now());
     }
 
     /// An automatic sync with `peer` couldn't start: this phone is in
     /// another conversation. It is tried again in a moment; nothing is held
     /// against the other device.
     pub(super) fn auto_busy_here(&self, peer: PeerKey) {
-        let now = Instant::now();
+        let now = now();
         let mut state = lock(&self.auto.state);
         self.auto_state(&mut state).schedule.ended(
             &peer,

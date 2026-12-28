@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "Android: with “Sync automatically” on, opening the app after a break syncs with your computers. Before, the time the phone slept didn’t count, and the sync could be skipped.",
+  "ru": "Android: если включена автоматическая синхронизация, приложение синхронизируется с компьютерами, когда вы открываете его после перерыва. Раньше время сна телефона не считалось, и синхронизация могла не начаться.",
+  "uz": "Android: avtomatik sinxronlash yoqilgan boʻlsa, ilovani tanaffusdan keyin ochganingizda u kompyuterlaringiz bilan sinxronlanadi. Ilgari telefon uxlagan vaqt hisobga olinmasdi va sinxronlash boshlanmasligi mumkin edi."
+}

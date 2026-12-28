@@ -11,13 +11,15 @@ struct EntryModelTests {
 
     init() { session = VaultSession.made(vault) }
 
-    /// Until something is so, for two seconds at most.
+    /// Until something is so, for five seconds at most. It looks at every turn
+    /// of the main actor, to see what is so for a moment only.
     private func until(_ so: () -> Bool) async -> Bool {
-        for _ in 0..<200 {
-            if so() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
+        let end = ContinuousClock.now + .seconds(5)
+        while !so() {
+            if ContinuousClock.now > end { return false }
+            await Task.yield()
         }
-        return so()
+        return true
     }
 
     @Test func aPasswordIsHereOnlyWhileShown() async {

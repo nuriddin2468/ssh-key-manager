@@ -10,15 +10,32 @@ struct VaultHome: Identifiable {
     let session: VaultSession
     let pairing: PairingModel
     let devices: DevicesModel
+    let auto: AutoSync
     let device: any DeviceBridge
     /// Where the user is in it. Kept here, it stays through a lock.
     let place = Place()
+    let notices = Notices()
 
-    init(session: VaultSession, device: any DeviceBridge, discovery: any Discovery = Bonjour()) {
+    init(
+        session: VaultSession, device: any DeviceBridge, discovery: any Discovery = Bonjour(),
+        isAuto: Bool = AutoSync.chosen
+    ) {
         self.session = session
         self.device = device
-        devices = DevicesModel(bridge: device, session: session, discovery: discovery)
+        auto = AutoSync(bridge: device, session: session, discovery: discovery, isOn: isAuto) { [notices] in
+            notices.show($0)
+        }
+        devices = DevicesModel(bridge: device, session: session, auto: auto, discovery: discovery)
         pairing = PairingModel(bridge: device) { await session.refresh() }
+        session.tell = { [weak auto, notices] event in
+            switch event {
+            case .opened: auto?.opened()
+            case .changed: auto?.changed()
+            case .locked:
+                auto?.closed()
+                notices.clear()
+            }
+        }
     }
 
     /// The app leaves the screen: the vault locks, and a sync ends with it.
@@ -75,7 +92,11 @@ final class AppModel {
         self.deviceKeys = deviceKeys
         self.faceKeys = faceKeys
         let devices: Devices =
-            devices ?? { CoreDevice(folder: $0.url, name: DeviceName.chosen, keys: deviceKeys, vault: $1) }
+            devices ?? {
+                CoreDevice(
+                    folder: $0.url, name: DeviceName.chosen, auto: { AutoSync.chosen }, keys: deviceKeys, vault: $1
+                )
+            }
         self.devices = devices
         let folder = try? AppFolder(in: parent)
         home = Self.home(in: folder, faceKeys, devices)
@@ -106,7 +127,11 @@ final class AppModel {
     func replace() async throws {
         await cleaning?.value
         try removeNext()
-        next = Self.home(in: try AppFolder(in: parent, .next), nil, devices)
+        let next = Self.home(in: try AppFolder(in: parent, .next), nil, devices)
+        // Neither vault syncs by itself while one is to take the other's place.
+        home.auto.hold(.replacing, true)
+        next.auto.hold(.replacing, true)
+        self.next = next
     }
 
     /// The vault here stays. What came goes, or what is coming.
@@ -177,6 +202,7 @@ final class AppModel {
     private func drop() {
         guard let next else { return }
         self.next = nil
+        home.auto.hold(.replacing, false)
         // A conversation may take a few seconds to end, and write until then.
         cleaning = Task {
             await next.pairing.stop()

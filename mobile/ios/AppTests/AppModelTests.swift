@@ -188,6 +188,7 @@ struct AppModelTests {
         let (before, keys) = (try files(), deviceKeys.names)
         try await app.replace()
         let next = try #require(app.next)
+        #expect(app.home.auto.holds == [.replacing] && next.auto.holds == [.replacing])
         switch point {
         case .start: break
         case .scanning: next.pairing.scan()
@@ -204,7 +205,7 @@ struct AppModelTests {
             await until { came(next) }
         }
         app.keep()
-        #expect(app.next == nil)
+        #expect(app.next == nil && app.home.auto.holds.isEmpty)
         #expect(titles(app) == ["Forge"])
 
         // And may try again at once, with nothing left of the first time.
@@ -296,8 +297,10 @@ struct AppModelTests {
         let next = try #require(app.next)
         await pair(next)
         await until { came(next) }
-        async let finished = app.finish("the new one", again: "the new one")
-        await until { app.busy }
+        let finished = Task { await app.finish("the new one", again: "the new one") }
+        // By turns, not by the clock: the test is next on the main actor once
+        // `finish` waits for the core, however busy the Mac is.
+        while !app.busy { await Task.yield() }
         let old = app.home.session
         #expect(old.state != .locked)
         app.leave()
@@ -305,7 +308,7 @@ struct AppModelTests {
         // Nor can anyone go back now.
         app.keep()
         #expect(app.next != nil)
-        #expect(await finished)
+        #expect(await finished.value)
         #expect(app.next == nil)
         #expect(app.home.session.state == .locked)
         #expect(await app.home.session.unlock("the new one"))

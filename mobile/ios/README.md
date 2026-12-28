@@ -8,7 +8,8 @@ iOS makes different are in [docs/ios.md](../../docs/ios.md).
 code, also in place of one it has, or makes one with a recovery key, syncs it with
 the user's computers, shows, adds and changes its logins, makes one-time codes and
 passwords, locks itself, and opens with the master password, Face ID or Touch ID,
-or the recovery key. It syncs only when asked to, on one of the devices (step 3).
+or the recovery key. It syncs when asked to, on one of the devices, and by itself
+while it is open, if the user turns that on (step 3).
 Debug builds have a made-up vault too.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
@@ -122,6 +123,10 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   found and reached, only while the screen of devices is on and the vault is open.
   The names it announces mean nothing to others and change every ten minutes. What
   needs the user's word is never decided without it (`SyncTalk`).
+- **Automatic syncs** (`AutoSync`), off until the user turns them on, look for the
+  user's devices for half a minute after the vault opens and after a change, too.
+  They sync only with devices that have them on as well, ask and decide nothing,
+  end with a lock, and don't keep the vault open.
 - **Names from others are plain text** (`Text(plain:)`): SwiftUI would make a link of
   one that is written as Markdown.
 - **An open form** (`Draft`) never writes over what a sync changed meanwhile: the
@@ -155,7 +160,7 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 | --- | --- |
 | `App/SSHKeyManagerApp.swift` | The app, the keyboards |
 | `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the vault here and the one to replace it (`AppModel`), Face ID (`DeviceUnlock`), pairing (`PairingBridge`), the folder, the clipboard, the wording of errors (`Problem`) |
-| `App/Devices/` | The user's devices and syncing with them: Bonjour (`Discovery`), this iPhone in the core (`CoreDevice`), what the screen shows (`DevicesModel`) |
+| `App/Devices/` | The user's devices and syncing with them: Bonjour (`Discovery`), this iPhone in the core (`CoreDevice`), what the screen shows (`DevicesModel`), syncing by itself (`AutoSync`) |
 | `App/UI/` | The design tokens, by the desktop app's names, and shared components |
 | `App/Screens/` | The screens |
 | `App/Localizable.xcstrings` | The texts, in three languages; iOS's questions about Face ID, the camera and the local network are in `InfoPlist.xcstrings` |

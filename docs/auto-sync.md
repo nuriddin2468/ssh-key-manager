@@ -302,6 +302,14 @@ desktop's in PR 2, the phone's in PR 3.
   for the user's switch; an app that starts with the switch already on syncs with the devices
   it finds at the first unlock.
 
+- **The time the phone sleeps counts**, in the 2 minutes and in all the other waits. The
+  schedule's clock goes on in deep sleep (`now` in `device/auto.rs`), which Rust's `Instant`
+  doesn't on Android and iOS.
+- **The iPhone** does the same with what iOS has: Bonjour to browse, and no way for the app to
+  tell whether local network access is allowed. Leaving the app always locks the vault, so
+  opening it is the one trigger besides a change. [ios.md](ios.md#3-one-of-my-devices) has the
+  rest.
+
 **Background sync is not in this step.** In the background the phone's vault is locked, and
 applying a sync needs it open: a background sync would need the vault's key outside an
 unlocked session (or a separate store of what to apply), which weakens the phone's model more

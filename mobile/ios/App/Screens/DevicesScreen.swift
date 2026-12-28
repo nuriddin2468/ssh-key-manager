@@ -64,6 +64,7 @@ struct DevicesScreen: View {
             if let problem = problem ?? model.problem {
                 Section { ErrorText(problem: problem).listRowBackground(Color.card) }
             }
+            if model.isAdded, hasOthers { automatic }
             if model.loaded { devices }
             if model.isAdded, hasOthers { hint }
         }
@@ -74,6 +75,21 @@ struct DevicesScreen: View {
     }
 
     private var hasOthers: Bool { model.devices.contains { !$0.this } }
+
+    private var automatic: some View {
+        Section {
+            Toggle(
+                "Sync automatically", isOn: Binding { model.auto.isOn } set: { model.turnAuto($0) }
+            )
+            .foregroundStyle(.fg)
+            .listRowBackground(Color.card)
+        } footer: {
+            Text(
+                "While the app is open and unlocked, with devices on this network that have it on too. What needs your choice waits."
+            )
+            .foregroundStyle(.muted)
+        }
+    }
 
     private var devices: some View {
         Section {
@@ -216,6 +232,9 @@ private struct DeviceRow<Actions: View>: View {
                     TimelineView(.everyMinute) { _ in status.font(.subheadline).foregroundStyle(.muted) }
                     if let waits { Text("\(waits) changes wait for you").font(.subheadline).foregroundStyle(.fg) }
                     ForEach(notes.indices, id: \.self) { Text(plain: notes[$0]).font(.subheadline).foregroundStyle(.warning) }
+                    if let auto = device.auto {
+                        Text(plain: auto.text).font(.subheadline).foregroundStyle(auto.isFailing ? .warning : .muted)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)

@@ -43,6 +43,11 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
 uniffi = { version = "0.32.2", default-features = false }
 zeroize = "1.9.1"
 
+[target.'cfg(unix)'.dependencies]
+# A clock that goes on while the phone sleeps (device/auto.rs); already in the
+# build through sshkm-core.
+rustix = { version = "1.1.6", features = ["time"] }
+
 [dev-dependencies]
 # A server for the bridge's own test, and the phone's kind of key; both
 # already in the build through sshkm-ssh.

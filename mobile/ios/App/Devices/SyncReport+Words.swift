@@ -19,6 +19,13 @@ extension SyncReport {
         )
     }
 
+    /// How much it changed on this iPhone.
+    var changes: Int {
+        [hosts, logins, environments, shared, folders].reduce(Int(keysAdded)) {
+            $0 + Int($1.added) + Int($1.changed) + Int($1.removed)
+        }
+    }
+
     /// How many changes weren't made, as the user has to decide about them.
     var waits: Int { Int(conflicts) + Int(deferred) }
 
@@ -65,4 +72,30 @@ extension SyncReport {
     }
 
     private static func list(_ names: [String]) -> String { names.formatted(.list(type: .and, width: .narrow)) }
+}
+
+extension AutoNote {
+    /// What a device's row says of automatic syncs with it.
+    var text: LocalizedStringResource {
+        switch self {
+        case .learn: "Syncs automatically after one sync by hand"
+        case .old: "Syncs only by hand: its app needs updating"
+        case .off: "Syncs only by hand: automatic sync is off there"
+        case .failing(let reason): "Didn’t sync automatically: \(String(localized: Self.why(reason)))"
+        }
+    }
+
+    /// It should have synced.
+    var isFailing: Bool { if case .failing = self { true } else { false } }
+
+    private static func why(_ reason: Failure) -> LocalizedStringResource {
+        switch reason {
+        case .notReached: "can’t reach it"
+        case .timedOut: "it stopped answering"
+        case .peerLeft, .broken: "the connection broke"
+        case .version, .unsupported, .oldRecoveryKey: "its app needs updating"
+        case .vaultLocked: "its vault is locked"
+        default: "something went wrong"
+        }
+    }
 }

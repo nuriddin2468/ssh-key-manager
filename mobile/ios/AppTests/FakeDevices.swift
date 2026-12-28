@@ -28,11 +28,27 @@ final class FakeDevices: DeviceBridge {
         /// The master password that took a waiting recovery key.
         var master: String?
         var hasNewerKey = false
+
+        var isAuto = false
+        var isReachable = false
+        /// The devices found, by key, each time automatic syncs heard of them.
+        var present: [[String]] = []
+        /// Those an automatic sync is due with once they are found.
+        var due: [String] = []
+        /// When the next one is due, in seconds.
+        var after: TimeInterval?
+        /// How often an automatic sync was begun, and those that went on.
+        var begun = 0
+        var synced: [String] = []
+        var changes = 0
     }
 
     typealias Meeting = @Sendable (FoundDevice, any SyncUi) throws -> SyncEnd
 
     let state = Mutex(State())
+    /// Hold what these two do until the test lets it go on.
+    let recognizing = Gate()
+    let presenting = Gate()
     private let meeting: Meeting
     /// A sync blocks its thread, as the core's does.
     private let queue = DispatchQueue(label: "devices")
@@ -50,6 +66,7 @@ final class FakeDevices: DeviceBridge {
 
     func myDevices(here _: [String]) async throws -> [MyDevice] { self[\.devices] }
     func recognize(_ services: [FoundService]) async throws -> [FoundDevice] {
+        await recognizing.pass()
         let known = self[\.known]
         return services.compactMap { service in
             known[service.name].map { FoundDevice(key: $0, addresses: service.addresses, under: nil) }
@@ -71,6 +88,35 @@ final class FakeDevices: DeviceBridge {
         }
     }
     func cancel() { state.withLock { $0.cancels += 1 } }
+
+    func turnAuto(_ on: Bool) { state.withLock { $0.isAuto = on } }
+    func autoPresent(_ found: [FoundDevice]) async {
+        await presenting.pass()
+        state.withLock { $0.present.append(found.map(\.key)) }
+    }
+    func autoChanged() { state.withLock { $0.changes += 1 } }
+    func autoNext() async -> AutoNext {
+        state.withLock { state in
+            if let key = state.due.first(where: { state.present.last?.contains($0) == true }) { return .sync(key: key) }
+            return state.after.map { .at(afterMs: UInt64($0 * 1000)) } ?? .idle
+        }
+    }
+    func autoSync(_ device: FoundDevice, _ ui: any SyncUi) async throws -> SyncEnd {
+        try await withCheckedThrowingContinuation { ended in
+            queue.async { [self] in
+                state.withLock { $0.begun += 1 }
+                // As the core does: once it has its turn.
+                guard ui.takesAuto() else { return ended.resume(returning: .failed(peer: nil, reason: .cancelled)) }
+                state.withLock {
+                    $0.synced.append(device.key)
+                    $0.due.removeAll { $0 == device.key }
+                }
+                ended.resume(with: Result { try meeting(device, ui) })
+            }
+        }
+    }
+    func autoReachable(_ reachable: Bool) { state.withLock { $0.isReachable = reachable } }
+
     func rename(_ name: String) async throws -> String {
         state.withLock { $0.renamed.append(name) }
         return name.trimmingCharacters(in: .whitespaces)
@@ -97,6 +143,60 @@ final class FakeDevices: DeviceBridge {
     func removeReplaced() async { state.withLock { $0.retired += 1 } }
     func takeRecoveryKey(_ master: String) async throws { state.withLock { $0.master = master } }
     func hasNewerRecoveryKey() async -> Bool { self[\.hasNewerKey] }
+}
+
+/// Holds whoever comes while it is closed, cancelled or not.
+final class Gate: Sendable {
+    private let state = Mutex((isClosed: false, held: [CheckedContinuation<Void, Never>]()))
+
+    var isHolding: Bool { state.withLock { !$0.held.isEmpty } }
+
+    func close() { state.withLock { $0.isClosed = true } }
+    func open() {
+        let held = state.withLock { state in
+            defer { state = (false, []) }
+            return state.held
+        }
+        for one in held { one.resume() }
+    }
+    func pass() async {
+        await withCheckedContinuation { one in
+            let isHeld = state.withLock { state in
+                if state.isClosed { state.held.append(one) }
+                return state.isClosed
+            }
+            if !isHeld { one.resume() }
+        }
+    }
+}
+
+/// Time that passes only as the test says.
+@MainActor
+final class FakeTime {
+    private(set) var now: TimeInterval = 5000
+    private var pauses: [UUID: (until: TimeInterval, over: CheckedContinuation<Void, Never>)] = [:]
+
+    /// How long each pause going on has left.
+    var left: [TimeInterval] { pauses.values.map { $0.until - now }.sorted() }
+
+    func pause(_ length: Duration) async {
+        let id = UUID()
+        let until = now + TimeInterval(length.components.seconds) + Double(length.components.attoseconds) / 1e18
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { over in
+                if Task.isCancelled { over.resume() } else { pauses[id] = (until, over) }
+            }
+        } onCancel: {
+            Task { @MainActor in self.end(id) }
+        }
+    }
+
+    func passes(_ seconds: TimeInterval) {
+        now += seconds
+        for (id, pause) in pauses where pause.until <= now { end(id) }
+    }
+
+    private func end(_ id: UUID) { pauses.removeValue(forKey: id)?.over.resume() }
 }
 
 /// A network the test says everything about.

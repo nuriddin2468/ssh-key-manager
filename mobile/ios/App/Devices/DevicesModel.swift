@@ -45,14 +45,16 @@ final class DevicesModel {
     /// Those of them on the network now, by key.
     private(set) var found: [String: FoundDevice] = [:]
     /// Others can find this iPhone now.
-    private(set) var isReachable = false
+    private(set) var isReachable = false { didSet { bridge.autoReachable(isReachable) } }
     /// Why the devices couldn't be read.
     private(set) var problem: Problem?
-    private(set) var sync = SyncState.idle
+    private(set) var sync = SyncState.idle { didSet { holdAuto() } }
     /// What the user's other devices say of a lost one. This iPhone syncs with
     /// neither until the user answers.
     private(set) var questions: [LossQuestion] = []
 
+    /// The syncs that nobody starts.
+    let auto: AutoSync
     private let bridge: any SyncBridge
     private let discovery: any Discovery
     private let session: VaultSession
@@ -72,7 +74,7 @@ final class DevicesModel {
     /// The one going on is to end: it asks nothing any more.
     private var isCancelled = false
     /// How many screens show this: one closes after the next has opened.
-    private var screens = 0
+    private var screens = 0 { didSet { holdAuto() } }
 
     /// How long a device on the network may take to answer.
     private static let patience = Duration.seconds(8)
@@ -81,17 +83,32 @@ final class DevicesModel {
     private static let step = Duration.seconds(5)
 
     init(
-        bridge: any SyncBridge, session: VaultSession, discovery: any Discovery = Bonjour(),
+        bridge: any SyncBridge, session: VaultSession, auto: AutoSync, discovery: any Discovery = Bonjour(),
         networks: @escaping () -> [LocalNetwork] = LocalNetworks.current,
         pause: @escaping (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         keepName: @escaping (String) -> Void = { DeviceName.chosen = $0 }
     ) {
         self.bridge = bridge
         self.session = session
+        self.auto = auto
         self.discovery = discovery
         self.networks = networks
         self.pause = pause
         self.keepName = keepName
+        auto.ended = { [weak self] in
+            if let self, screens > 0 { await load() }
+        }
+    }
+
+    /// Turns automatic syncs on or off; what the rows say goes by that.
+    func turnAuto(_ on: Bool) {
+        auto.turn(on)
+        Task { await load() }
+    }
+
+    /// No automatic sync over one the user sees.
+    private func holdAuto() {
+        auto.hold(.sync, sync.isRunning || sync != .idle && screens > 0)
     }
 
     /// This iPhone is one of the user's devices, as far as is known.
@@ -133,7 +150,14 @@ final class DevicesModel {
         sync = .running(devices.first { $0.key == key }?.name)
         Task {
             var end = SyncEnd.failed(peer: nil, reason: .cancelled)
-            do { end = try await bridge.sync(device, SyncTalk { [weak self] in self?.heard($0, mine) }) } catch {
+            let talk = SyncTalk { [weak self] in self?.heard($0, mine) }
+            do {
+                end = try await auto.makingWay {
+                    isCancelled || turn != mine
+                } _: {
+                    try await bridge.sync(device, talk)
+                }
+            } catch {
                 problem = .deviceKey
             }
             // It may be elsewhere by now.
@@ -175,6 +199,7 @@ final class DevicesModel {
     func rename(_ name: String) async {
         guard let kept = try? await bridge.rename(name) else { return }
         keepName(kept)
+        auto.changed()
         await load()
     }
 
@@ -188,6 +213,7 @@ final class DevicesModel {
             return Problem(error)
         }
         found[device.key] = nil
+        auto.changed()
         await load()
         return nil
     }
@@ -210,6 +236,8 @@ final class DevicesModel {
         } catch {
             return .failed(Problem(error))
         }
+        // The other devices hear of it, and syncing with the two goes on.
+        auto.changed()
         await session.synced()
         await load()
         return end
@@ -279,7 +307,7 @@ final class DevicesModel {
     /// Listens on a port and announces it, again when the names change or the
     /// iPhone is in another network, or when Bonjour refused.
     private func beFound() async {
-        let talk = SyncTalk { [weak self] in self?.heard($0, nil) }
+        let talk = SyncTalk(takes: { [weak self] in self?.auto.answers() == true }) { [weak self] in self?.heard($0, nil) }
         var port: UInt16?
         var here: [LocalNetwork] = []
         var names: [String] = []
@@ -330,6 +358,8 @@ final class DevicesModel {
         case .ended(let end):
             let mine = turn
             Task { await finish(end, mine) }
+        // Nothing showed it.
+        case .autoEnded(let end): auto.answered(end)
         }
     }
 

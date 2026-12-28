@@ -109,7 +109,7 @@ private struct ReviewForm: View {
             }
             if shown.count < all.count { TextButton(title: "Show all \(all.count)") { showsAll = true } }
             Divider()
-            Toggle("Delete them here too", isOn: $choices.deletes).tint(.accent1).foregroundStyle(.fg)
+            Toggle("Delete them here too", isOn: $choices.deletes).foregroundStyle(.fg)
         }
     }
 }

@@ -2,6 +2,7 @@
 //! dialled, what the rows say, what a computer's automatic sync shows, and
 //! what a lock leaves.
 
+use std::cell::Cell;
 use std::io::Read;
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -25,6 +26,11 @@ fn found(pair: &Pair) -> FoundDevice {
         addresses: Vec::new(),
         under: None,
     }
+}
+
+thread_local! {
+    /// How long the phone has slept, for the test on this thread.
+    pub(super) static SLEPT: Cell<Duration> = const { Cell::new(Duration::ZERO) };
 }
 
 fn computer_key(pair: &Pair) -> PeerKey {
@@ -107,6 +113,27 @@ fn a_device_is_dialled_only_once_a_sync_by_hand_taught_it() {
     pair.phone.set_auto_sync(false, true);
     assert_eq!(pair.phone.auto_next(), AutoNext::Idle);
     assert_eq!(row(&pair, true), None);
+}
+
+#[test]
+fn the_time_the_phone_slept_counts() {
+    let pair = taught();
+    pair.phone.auto_present(vec![found(&pair)]);
+    pair.phone.auto_present(Vec::new());
+    // Synced a moment ago, by any clock: nothing to do at once.
+    pair.phone.auto_present(vec![found(&pair)]);
+    assert!(!matches!(pair.phone.auto_next(), AutoNext::Sync { .. }));
+    pair.phone.auto_present(Vec::new());
+
+    // An hour in a pocket, for which `Instant` stands still.
+    SLEPT.set(Duration::from_secs(60 * 60));
+    pair.phone.auto_present(vec![found(&pair)]);
+    assert_eq!(
+        pair.phone.auto_next(),
+        AutoNext::Sync {
+            key: pair.computer.key()
+        }
+    );
 }
 
 #[test]

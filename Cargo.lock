@@ -6542,6 +6542,7 @@ dependencies = [
  "log",
  "p256 0.13.2",
  "russh",
+ "rustix",
  "serde",
  "serde_json",
  "sshkm-core",

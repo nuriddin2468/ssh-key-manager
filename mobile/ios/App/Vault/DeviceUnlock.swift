@@ -11,17 +11,8 @@ import SshkmCore
 @MainActor
 @Observable
 final class DeviceUnlock {
-    enum Status: Equatable {
-        case off
-        case ready
-        /// On, but the master password comes first.
-        case afterRestart, weekly
-        /// It turned itself off (`UnlockRecord.Off`).
-        case changed, gone
-    }
-
     private(set) var biometry: Biometry?
-    private(set) var status = Status.off
+    private(set) var status = UnlockStatus.off
     /// Whether the open vault offers to turn it on.
     private(set) var offered = false
 
@@ -43,9 +34,7 @@ final class DeviceUnlock {
     /// Whether it is on for this vault, also when it can't open it now.
     var isOn: Bool { link != nil }
 
-    private var link: UnlockRecord.Link? {
-        record.link.flatMap { $0.vault == vault ? $0 : nil }
-    }
+    private var link: UnlockRecord.Link? { record.link(of: vault) }
 
     /// Takes in where the vault stands.
     func refresh(_ info: VaultInfo) {
@@ -66,21 +55,7 @@ final class DeviceUnlock {
         status = current
     }
 
-    private var current: Status {
-        guard link != nil else {
-            switch record.off {
-            case .changed: return .changed
-            case .gone: return .gone
-            case nil: return .off
-            }
-        }
-        guard biometry?.state == .ready else { return .off }
-        switch record.master?.gap(to: now()) {
-        case .short: return .ready
-        case .week: return .weekly
-        case .restart, nil: return .afterRestart
-        }
-    }
+    private var current: UnlockStatus { record.status(of: vault, biometry, now()) }
 
     /// Opens the vault after the face or finger. Where it can't, the lock
     /// screen says why (`status`) and this only ends.

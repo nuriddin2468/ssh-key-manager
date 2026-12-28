@@ -35,6 +35,8 @@ protocol VaultBridge: Sendable {
     func updateLogin(_ seen: LoginDetail, _ input: LoginInput, restores: Bool) async throws
     func trashLogin(_ id: String) async throws
     func restoreLogin(_ id: String) async throws
+    /// What iOS may offer by itself.
+    func fillIdentities() async throws -> [FillIdentity]
 
     #if DEBUG
         func receiveTestVault() async throws
@@ -86,6 +88,7 @@ actor CoreVault: VaultBridge {
     }
     func trashLogin(_ id: String) throws { try vault.trashLogin(id: id) }
     func restoreLogin(_ id: String) throws { try vault.restoreLogin(id: id) }
+    func fillIdentities() throws -> [FillIdentity] { try vault.autofillIdentities() }
 
     #if DEBUG
         func receiveTestVault() throws {
@@ -124,6 +127,7 @@ struct NoStorage: VaultBridge {
     func updateLogin(_: LoginDetail, _: LoginInput, restores _: Bool) async throws { throw failure }
     func trashLogin(_: String) async throws { throw failure }
     func restoreLogin(_: String) async throws { throw failure }
+    func fillIdentities() async throws -> [FillIdentity] { throw failure }
 
     #if DEBUG
         func receiveTestVault() async throws { throw failure }

@@ -35,6 +35,8 @@ struct AppModelTests {
     private let parent = Parent()
     private let deviceKeys = FakeDeviceKeys()
     private let faceKeys = FakeKeys()
+    /// iOS's list of logins, and the app's hand on it.
+    private let store = FakeFillStore()
 
     /// The computer's user says yes, and a vault comes.
     private static let gives: Meeting = { vault, ui in
@@ -48,7 +50,8 @@ struct AppModelTests {
 
     /// The app as it starts.
     private func started(_ meeting: @escaping Meeting = gives) async -> AppModel {
-        let app = AppModel(parent: parent.url, deviceKeys: deviceKeys, faceKeys: faceKeys) { [deviceKeys] in
+        let fill = FillList(store: store)
+        let app = AppModel(parent: parent.url, deviceKeys: deviceKeys, faceKeys: faceKeys, fill: fill) { [deviceKeys] in
             let vault = $1
             return Device(
                 core: CoreDevice(folder: $0.url, name: "iPhone", keys: deviceKeys, vault: vault),
@@ -65,7 +68,7 @@ struct AppModelTests {
         let session = app.home.session
         #expect(await session.create("the old one", again: "the old one"))
         await session.hideRecoveryKey(saved: false)
-        _ = try await session.change { try await $0.addLogin(LoginInput(title: "Forge", password: "first")) }
+        _ = try await session.change { try await $0.addLogin(.forge) }
         #expect(await session.setDeviceUnlock(true) == nil)
         // It makes the device key.
         #expect(try await app.ahead().onlyHere.map(\.title) == ["Forge"])
@@ -158,6 +161,27 @@ struct AppModelTests {
         #expect(await again.home.session.unlock("the old one") == false)
         #expect(await again.home.session.unlock("the new one"))
         #expect(titles(again).contains("GitHub"))
+    }
+
+    /// iOS never offers a login of the vault that went, nor one of a vault that
+    /// may never take the place.
+    @Test func iOSOffersOnlyWhatTheVaultHereHas() async throws {
+        let app = try await startedWithVault()
+        let offered = { [store] in store.state.withLock { Set($0.list.map(\.username)) } }
+        await until { offered() == ["octo"] }
+        try await app.replace()
+        let next = try #require(app.next)
+        await pair(next)
+        await until { came(next) }
+        #expect(offered() == ["octo"])
+
+        #expect(await app.finish("the new one", again: "the new one"))
+        await until { offered().contains("octo-dev@example.com") }
+        // Emptied before the old vault went, and never of both.
+        let lists = store.state.withLock { $0.lists }
+        let emptied = try #require(lists.lastIndex(of: []))
+        #expect(lists[..<emptied].allSatisfy { !$0.contains("octo-dev@example.com") })
+        #expect(lists[emptied...].allSatisfy { !$0.contains("octo") })
     }
 
     /// How a pairing ends without a vault, by either side.
@@ -336,5 +360,11 @@ struct AppModelTests {
         #expect(app.home.session.state == .failed(.storage))
         await #expect(throws: (any Error).self) { try await app.replace() }
         #expect(app.next == nil)
+    }
+}
+
+extension LoginInput {
+    fileprivate static var forge: LoginInput {
+        LoginInput(title: "Forge", username: "octo", url: "https://forge.example.com", password: "first")
     }
 }

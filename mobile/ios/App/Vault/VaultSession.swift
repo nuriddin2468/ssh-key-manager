@@ -39,11 +39,16 @@ final class VaultSession {
     /// key.
     private(set) var recoveryOnly = false
 
-    /// What automatic syncs go by.
+    /// What automatic syncs and iOS's list of logins go by.
     enum Event {
         case opened, locked
         /// The user changed something in the vault.
         case changed
+        /// What the open vault holds was read anew: it opened, or something
+        /// changed in it, here or by a sync.
+        case read
+        /// There is no vault to open.
+        case missing
     }
     @ObservationIgnored var tell: (Event) -> Void = { _ in }
 
@@ -316,7 +321,9 @@ final class VaultSession {
             let info = try await vault.info()
             device.refresh(info)
             switch info.status {
-            case .missing: state = .missing
+            case .missing:
+                state = .missing
+                tell(.missing)
             case .received:
                 // `nil`: it was thrown away meanwhile.
                 state = try await vault.received().map(VaultState.received) ?? .missing
@@ -331,6 +338,7 @@ final class VaultSession {
                     isKeyUnsaved = unsaved
                     state = .unlocked(contents)
                     if opens { tell(.opened) }
+                    tell(.read)
                 }
             }
         } catch {

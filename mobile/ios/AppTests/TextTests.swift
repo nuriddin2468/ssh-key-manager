@@ -23,9 +23,9 @@ struct TextTests {
     }
 
     /// From the sources: what is built leaves out a text with no translation.
-    private func catalog(_ name: String = "Localizable") throws -> Catalog {
+    private func catalog(_ name: String = "Localizable", in folder: String = "Shared") throws -> Catalog {
         let app = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: app.appending(path: "App/\(name).xcstrings"))
+        let data = try Data(contentsOf: app.appending(path: "\(folder)/\(name).xcstrings"))
         return try JSONDecoder().decode(Catalog.self, from: data)
     }
 
@@ -76,6 +76,13 @@ struct TextTests {
         ] {
             #expect(translated[problem.message.key] != nil, "\(problem.message.key)")
         }
+        for stop in [
+            FillStop.noVault, .faceOff(.face), .faceNotSetUp(.face), .faceDenied(.face), .afterRestart(.face),
+            .weekly(.face), .changed(.face), .gone(.face), .tooLarge, .insecure(""), .nothingInIt, .failed(.storage),
+        ] {
+            #expect(translated[stop.title.key] != nil, "\(stop.title.key)")
+            #expect(translated[stop.text.key] != nil, "\(stop.text.key)")
+        }
         for choice in LockAfter.allCases { #expect(translated[choice.label.key] != nil, "\(choice.label.key)") }
     }
 
@@ -83,7 +90,22 @@ struct TextTests {
     @Test(arguments: ["NSFaceIDUsageDescription", "NSCameraUsageDescription", "NSLocalNetworkUsageDescription"])
     func whatTheAppAsksForIsExplained(key: String) throws {
         #expect(Bundle.main.object(forInfoDictionaryKey: key) != nil)
-        let words = try #require(try catalog("InfoPlist").strings[key]?.localizations)
+        let words = try #require(try catalog("InfoPlist", in: "App").strings[key]?.localizations)
         #expect(Set(words.keys) == ["en", "ru", "uz"])
+    }
+
+    /// The extension asks for a face too, in the same words.
+    @Test func theExtensionExplainsFaceIDAsTheAppDoes() throws {
+        let key = "NSFaceIDUsageDescription"
+        let folder = try #require(Bundle.main.builtInPlugInsURL)
+        let extensionBundle = try #require(Bundle(url: folder.appending(path: "AutoFill.appex")))
+        #expect(extensionBundle.object(forInfoDictionaryKey: key) != nil)
+        for name in ["SSHKMAppGroup", "CFBundleShortVersionString"] {
+            let said = try #require(extensionBundle.object(forInfoDictionaryKey: name) as? String)
+            #expect(said == Bundle.main.object(forInfoDictionaryKey: name) as? String)
+        }
+        let app = try catalog("InfoPlist", in: "App").strings[key]?.localizations?.mapValues(\.stringUnit?.value)
+        let its = try catalog("InfoPlist", in: "AutoFill").strings[key]?.localizations?.mapValues(\.stringUnit?.value)
+        #expect(app == its && app != nil)
     }
 }

@@ -211,6 +211,11 @@ actor FakeVault: VaultBridge {
     }
     func trashLogin(_ id: String) throws { listed[try index(id)].inTrash = true }
     func restoreLogin(_ id: String) throws { listed[try index(id)].inTrash = false }
+    func fillIdentities() async throws -> [FillIdentity] {
+        await wait()
+        try open()
+        return listed.filter { !$0.inTrash }.map { FillIdentity(id: $0.id, address: $0.url, username: $0.username) }
+    }
     func receiveTestVault() { status = .received }
 }
 

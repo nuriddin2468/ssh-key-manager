@@ -4,7 +4,9 @@ import Foundation
 /// Where the app keeps what is private to it: the vault, what goes with this
 /// iPhone's device key, and the hosts it carries, each in a folder of its own.
 /// None of it goes to a backup, in iCloud or on a computer, and none can be
-/// read while the iPhone is locked.
+/// read while the iPhone is locked. The AutoFill extension reads there too, and
+/// writes nothing: what it reads the app may be writing at that moment, or
+/// putting another folder in its place.
 struct AppFolder {
     enum Name: String {
         /// The vault this iPhone has.
@@ -35,6 +37,13 @@ struct AppFolder {
         values.isExcludedFromBackup = true
         try folder.setResourceValues(values)
         url = folder
+    }
+
+    /// The folder of the vault this iPhone has, there or not, for someone who
+    /// only reads.
+    init(readIn parent: URL) {
+        url = Self.url(in: parent, .current)
+        isNew = false
     }
 
     static func url(in parent: URL, _ name: Name) -> URL {

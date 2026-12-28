@@ -2,6 +2,9 @@
 // and scripts/build-core.sh all follow it.
 
 SSHKM_BUNDLE_ID = dev.sshkeymanager.ios
+// What the app and its AutoFill extension share: the vault's folder, and in the
+// Keychain the key Face ID opens it with.
+SSHKM_APP_GROUP = group.$(SSHKM_BUNDLE_ID)
 IPHONEOS_DEPLOYMENT_TARGET = 18.0
 // iPhone only.
 TARGETED_DEVICE_FAMILY = 1

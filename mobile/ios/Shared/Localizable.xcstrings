@@ -145,6 +145,22 @@
         }
       }
     },
+    "%@ isn’t secure (http), and this login is saved for a secure site (https)." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — незащищённая страница (http), а логин сохранён для защищённого сайта (https)."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ himoyalanmagan (http), bu login esa himoyalangan sayt (https) uchun saqlangan."
+          }
+        }
+      }
+    },
     "%@ no longer opens this vault." : {
       "localizations" : {
         "ru" : {
@@ -803,6 +819,22 @@
         }
       }
     },
+    "All logins" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все логины"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcha loginlar"
+          }
+        }
+      }
+    },
     "Allow" : {
       "localizations" : {
         "ru" : {
@@ -815,6 +847,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ruxsat berish"
+          }
+        }
+      }
+    },
+    "Allow %@ for SSH Key Manager" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешите %@ для SSH Key Manager"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH Key Manager uchun %@’ga ruxsat bering"
           }
         }
       }
@@ -911,6 +959,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Javob berish"
+          }
+        }
+      }
+    },
+    "AutoFill needs it to open the vault. It’s in the app’s Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он нужен автозаполнению, чтобы открыть хранилище. Включается в настройках приложения."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. U ilova sozlamalarida."
+          }
+        }
+      }
+    },
+    "AutoFill needs it to open the vault. It’s in the iPhone’s Settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он нужен автозаполнению, чтобы открыть хранилище. Разрешается в настройках iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. Ruxsat iPhone sozlamalarida."
+          }
+        }
+      }
+    },
+    "AutoFill needs it to open the vault. Then turn it on in SSH Key Manager." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он нужен автозаполнению, чтобы открыть хранилище. Потом включите его в SSH Key Manager."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avtomatik toʻldirish omborni u bilan ochadi. Keyin uni SSH Key Manager’da yoqing."
           }
         }
       }
@@ -1155,6 +1251,22 @@
         }
       }
     },
+    "Choose a login" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите логин"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loginni tanlang"
+          }
+        }
+      }
+    },
     "Codes differ" : {
       "localizations" : {
         "ru" : {
@@ -1327,6 +1439,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nusxalash: %@"
+          }
+        }
+      }
+    },
+    "Copy the password from SSH Key Manager instead." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопируйте пароль из SSH Key Manager."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parolni SSH Key Manager’dan nusxalang."
           }
         }
       }
@@ -1667,6 +1795,22 @@
         }
       }
     },
+    "Don’t fill" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вставлять"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qoʻymaslik"
+          }
+        }
+      }
+    },
     "e.g. GitHub" : {
       "localizations" : {
         "ru" : {
@@ -1887,6 +2031,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ fayli"
+          }
+        }
+      }
+    },
+    "Fill anyway" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё равно вставить"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baribir qoʻyish"
+          }
+        }
+      }
+    },
+    "Fill your login for %@ on %@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставить логин «%1$@» на сайт %2$@?"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» logini %2$@ saytiga qoʻyilsinmi?"
           }
         }
       }
@@ -2243,6 +2419,22 @@
         }
       }
     },
+    "It has no website saved, so the app can’t check this one. Fill only if you’re sure." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У него не сохранён сайт, поэтому проверить этот нельзя. Вставляйте, только если уверены."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unda sayt saqlanmagan, shuning uchun bu saytni tekshirib boʻlmaydi. Ishonchingiz komil boʻlsagina qoʻying."
+          }
+        }
+      }
+    },
     "It opens the vault on this iPhone and can differ from your computers’." : {
       "localizations" : {
         "ru" : {
@@ -2415,6 +2607,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Endi u %@ bilan birga qurilmalaringizdan biri va sinxronlana oladi."
+          }
+        }
+      }
+    },
+    "It’s saved for %@, not this site. Look-alike sites steal logins this way. Fill only if you’re sure." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он сохранён для %@, а не для этого сайта. Так сайты-подделки крадут логины. Вставляйте, только если уверены."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U bu sayt uchun emas, %@ uchun saqlangan. Soxta saytlar loginlarni shunday oʻgʻirlaydi. Ishonchingiz komil boʻlsagina qoʻying."
           }
         }
       }
@@ -2703,6 +2911,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qulflash vaqti"
+          }
+        }
+      }
+    },
+    "Login not filled" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Логин не вставлен"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Login qoʻyilmadi"
           }
         }
       }
@@ -3081,6 +3305,22 @@
         }
       }
     },
+    "No logins in the vault yet." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В хранилище пока нет логинов."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omborda hali login yoʻq."
+          }
+        }
+      }
+    },
     "No password saved" : {
       "localizations" : {
         "ru" : {
@@ -3321,6 +3561,22 @@
         }
       }
     },
+    "Nothing to fill yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока нечего вставлять"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hozircha qoʻyadigan narsa yoʻq"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "ru" : {
@@ -3493,6 +3749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sozlamalarni ochish"
+          }
+        }
+      }
+    },
+    "Open SSH Key Manager and set up the vault on this iPhone first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала откройте SSH Key Manager и настройте хранилище на этом iPhone."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avval SSH Key Manager’ni oching va bu iPhone’da omborni sozlang."
           }
         }
       }
@@ -4345,6 +4617,22 @@
         }
       }
     },
+    "Set up %@ on this iPhone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте %@ на этом iPhone"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iPhone’da %@’ni sozlang"
+          }
+        }
+      }
+    },
     "Settings" : {
       "localizations" : {
         "ru" : {
@@ -4485,6 +4773,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kuchli parol"
+          }
+        }
+      }
+    },
+    "Suggested" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подходящие"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mos keladiganlar"
           }
         }
       }
@@ -5119,6 +5423,22 @@
         }
       }
     },
+    "The vault is too large for AutoFill" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранилище слишком большое для автозаполнения"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ombor avtomatik toʻldirish uchun juda katta"
+          }
+        }
+      }
+    },
     "The vault locked, so the sync stopped. Sync again." : {
       "localizations" : {
         "ru" : {
@@ -5535,6 +5855,38 @@
         }
       }
     },
+    "This login has no user name or password to fill." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У этого логина нет имени пользователя или пароля."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu loginda foydalanuvchi nomi ham, parol ham yoʻq."
+          }
+        }
+      }
+    },
+    "This login is no longer in the vault." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этого логина больше нет в хранилище."
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu login endi omborda yoʻq."
+          }
+        }
+      }
+    },
     "This question is closed already" : {
       "localizations" : {
         "ru" : {
@@ -5743,6 +6095,22 @@
         }
       }
     },
+    "Turn on %@ in SSH Key Manager" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включите %@ в SSH Key Manager"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SSH Key Manager’da %@’ni yoqing"
+          }
+        }
+      }
+    },
     "Turn on unlocking with %@" : {
       "localizations" : {
         "ru" : {
@@ -5803,6 +6171,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ochish va parolni qoʻyish"
+          }
+        }
+      }
+    },
+    "Unlock SSH Key Manager first" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала разблокируйте SSH Key Manager"
+          }
+        },
+        "uz" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avval SSH Key Manager’ni oching"
           }
         }
       }

@@ -9,7 +9,9 @@ code, also in place of one it has, or makes one with a recovery key, syncs it wi
 the user's computers, shows, adds and changes its logins, makes one-time codes and
 passwords, locks itself, and opens with the master password, Face ID or Touch ID,
 or the recovery key. It syncs when asked to, on one of the devices, and by itself
-while it is open, if the user turns that on (step 3).
+while it is open, if the user turns that on (step 3). Its AutoFill extension fills
+passwords in other apps and in Safari, once the user turned it on in iOS's Settings
+(the first half of step 4).
 Debug builds have a made-up vault too.
 
 iOS 18 and newer, iPhone only, UI in English, Russian and Uzbek. No
@@ -64,6 +66,10 @@ DEVELOPMENT_TEAM = <your team id>
 
 A fork also needs a bundle id of its own (`SSHKM_BUNDLE_ID` in the same file).
 
+The app and its extension (`SSHKM_BUNDLE_ID` and the same with `.autofill`) each need
+two capabilities, App Groups and AutoFill Credential Provider, and both the one app
+group (`SSHKM_APP_GROUP`, the bundle id after `group.`).
+
 ## Checks
 
 ```sh
@@ -94,14 +100,28 @@ Non-matching Face when the app asks. It shows the way through the app, not the
 protection: the Simulator's Keychain hands the key to anyone, and keeps it when
 another face is set up.
 
+AutoFill in the Simulator: turn Face ID on in the app, then the app in iOS's
+Settings → General → AutoFill & Passwords. It fills in Safari. Without a signing
+team iOS offers no logins of it in other apps, and it has no memory limit there.
+
 `.github/workflows/ci-ios.yml` runs all of it on `main`, and by hand on a
 branch: `gh workflow run "CI iOS" --ref <branch>`.
 
 ## Security from the start
 
-- **The vault's folder** (`App/Vault/AppFolder.swift`) can be read only while
+- **The vault's folder** (`Shared/Vault/AppFolder.swift`) can be read only while
   the iPhone is unlocked (`FileProtectionType.complete`), and stays out of
-  iCloud and computer backups.
+  iCloud and computer backups. It is in the app group (`AppGroup`), with Face ID's
+  key, so that the AutoFill extension reaches both; nothing else is shared.
+- **AutoFill** (`Shared/Fill`) opens the vault with Face ID each time, only reads,
+  and drops it before iOS gets the login, when it is left, and after a minute without
+  a touch. The core says whose login fits: one saved for another site is filled only
+  after a question, an `https` one never on an `http` page, and where iOS names a site
+  the core can't read, each one is asked about. What iOS offers by itself
+  goes by the site's name alone, so there an `https` login may come up on an `http` page
+  or another port, and the extension can't tell. iOS's own list (`FillList`) has
+  addresses, user names and entry ids, no secret, no login under a shared name such as
+  `github.io`, and is emptied before another vault takes the place.
 - **Locking.** The vault locks as the app goes to the background: iOS stops
   the app soon after, so no timer could do it later. The list leaves the
   screen before the core is done. On the screen it locks after a while without a
@@ -147,7 +167,8 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
   through `SecretText`, and has it typed only into `SecretField`.
 - **The clipboard** (`Clipboard`): a secret leaves it after 30 seconds, and
   nothing copied goes to the user's other Apple devices.
-- **Keyboards of other apps** are off in the whole app. A field that shows its
+- **Keyboards of other apps** are off in the whole app. An extension can't turn them
+  off, so nothing secret is typed there: it has a search and no more. A field that shows its
   secret has no suggestions or autocorrection, and `SecretField` keeps iOS from
   offering or saving passwords of its own there.
 - **Secrets in Swift.** A `String` can't be wiped, so a master password lives
@@ -159,16 +180,18 @@ branch: `gh workflow run "CI iOS" --ref <branch>`.
 | Path | What it is |
 | --- | --- |
 | `App/SSHKeyManagerApp.swift` | The app, the keyboards |
-| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the vault here and the one to replace it (`AppModel`), Face ID (`DeviceUnlock`), pairing (`PairingBridge`), the folder, the clipboard, the wording of errors (`Problem`) |
+| `App/Vault/` | The vault behind a protocol (`VaultBridge`), what the screens show (`VaultSession` and a model for each screen), the vault here and the one to replace it (`AppModel`), Face ID (`DeviceUnlock`), pairing (`PairingBridge`), iOS's list of logins (`FillList`), the clipboard |
 | `App/Devices/` | The user's devices and syncing with them: Bonjour (`Discovery`), this iPhone in the core (`CoreDevice`), what the screen shows (`DevicesModel`), syncing by itself (`AutoSync`) |
-| `App/UI/` | The design tokens, by the desktop app's names, and shared components |
+| `App/UI/` | Components of the app alone |
 | `App/Screens/` | The screens |
-| `App/Localizable.xcstrings` | The texts, in three languages; iOS's questions about Face ID, the camera and the local network are in `InfoPlist.xcstrings` |
+| `AutoFill/` | The extension: what iOS calls, and nothing else |
+| `Shared/` | What is in the app and in the extension: the sheet that fills (`Fill/`), the folder, the Keychain, when Face ID may open the vault, the wording of errors (`Vault/`), the design tokens, by the desktop app's names, and shared components (`UI/`) |
+| `Shared/Localizable.xcstrings` | The texts, in three languages; iOS's questions about Face ID, the camera and the local network are in each target's `InfoPlist.xcstrings` |
 | `Core/` | The Swift package around the Rust core |
-| `Config/App.xcconfig` | Bundle id, oldest iOS, version |
+| `Config/App.xcconfig` | Bundle id, app group, oldest iOS, version |
 | `AppTests/`, `AppUITests/` | Unit tests (some with the real core) and the UI tests |
 
-Files added to `App/` and the test folders join their targets by themselves:
+Files added to `App/`, `AutoFill/`, `Shared/` and the test folders join their targets by themselves:
 the project uses Xcode's synchronized folders.
 
 The core's calls block, so `CoreVault` runs them on a queue of its own, never

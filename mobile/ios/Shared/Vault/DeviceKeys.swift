@@ -67,7 +67,8 @@ struct NoFace: DeviceKeys {
     func forget() async {}
 }
 
-/// The Keychain. The key is there only for the face or fingers set up when it
+/// The Keychain, in the part the AutoFill extension can read too. The key is
+/// there only for the face or fingers set up when it
 /// was kept, only on this iPhone, and only as long as it has a passcode: iOS
 /// drops it with any of these. The passcode doesn't open it; the master
 /// password is the other way in.
@@ -76,11 +77,13 @@ struct NoFace: DeviceKeys {
 actor Keychain: DeviceKeys {
     private let queue = DispatchSerialQueue(label: "dev.sshkeymanager.keychain", qos: .userInitiated)
     private let service: String
+    private let group: String
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    init(service: String = "vault-unlock") {
+    init(service: String = "vault-unlock", group: String = AppGroup.name) {
         self.service = service
+        self.group = group
     }
 
     nonisolated func biometry() -> Biometry? {
@@ -141,7 +144,10 @@ actor Keychain: DeviceKeys {
     }
 
     private func query(_ vault: String) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: vault]
+        [
+            kSecClass: kSecClassGenericPassword, kSecAttrAccessGroup: group, kSecAttrService: service,
+            kSecAttrAccount: vault,
+        ]
     }
 
     private func has(_ vault: String) -> Bool {

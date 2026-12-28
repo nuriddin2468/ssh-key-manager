@@ -227,13 +227,22 @@ struct LockingTests {
         var told: [VaultSession.Event] = []
         session.tell = { told.append($0) }
         await session.refresh()
-        #expect(told == [.opened])
+        #expect(told == [.opened, .read])
         // Read again, it is as open as before.
         await session.refresh()
         await session.synced()
-        #expect(told == [.opened])
+        #expect(told == [.opened, .read, .read, .read])
+        told = []
         try await session.change { _ in }
         await session.lock()
-        #expect(told == [.opened, .changed, .locked])
+        #expect(told == [.read, .changed, .locked])
+    }
+
+    @Test func aVaultThatIsntThereIsTold() async {
+        let session = VaultSession.made(FakeVault(.missing))
+        var told: [VaultSession.Event] = []
+        session.tell = { told.append($0) }
+        await session.refresh()
+        #expect(told == [.missing])
     }
 }

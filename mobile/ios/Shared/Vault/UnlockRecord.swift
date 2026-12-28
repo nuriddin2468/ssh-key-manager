@@ -57,6 +57,39 @@ struct UnlockRecord: Codable, Equatable {
     var master: Moment?
 }
 
+/// Whether Face ID or Touch ID opens the vault now.
+enum UnlockStatus: Equatable {
+    case off
+    case ready
+    /// On, but the master password comes first.
+    case afterRestart, weekly
+    /// It turned itself off (`UnlockRecord.Off`).
+    case changed, gone
+}
+
+extension UnlockRecord {
+    /// The slot of this vault, if Face ID is on for it.
+    func link(of vault: String?) -> Link? {
+        link.flatMap { $0.vault == vault ? $0 : nil }
+    }
+
+    func status(of vault: String?, _ biometry: Biometry?, _ now: Moment) -> UnlockStatus {
+        guard link(of: vault) != nil else {
+            switch off {
+            case .changed: return .changed
+            case .gone: return .gone
+            case nil: return .off
+            }
+        }
+        guard biometry?.state == .ready else { return .off }
+        switch master?.gap(to: now) {
+        case .short: return .ready
+        case .week: return .weekly
+        case .restart, nil: return .afterRestart
+        }
+    }
+}
+
 /// Where the record is kept: in the app's folder, under its protection.
 struct UnlockFile {
     let url: URL

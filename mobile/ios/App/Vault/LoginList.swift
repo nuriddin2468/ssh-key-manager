@@ -47,14 +47,7 @@ struct LoginList {
             case .group(let path): here.filter { $0.group == path }
             case .trash: contents.logins.filter(\.inTrash)
             }
-        let words = query.split(whereSeparator: \.isWhitespace)
-        shown =
-            words.isEmpty
-            ? filtered
-            : filtered.filter { login in
-                let text = [login.title, login.username, login.url, login.host ?? ""].joined(separator: " ")
-                return words.allSatisfy { text.localizedStandardContains($0) }
-            }
+        shown = filtered.matching(query)
         self.chips = chips
         self.filter = filter
     }

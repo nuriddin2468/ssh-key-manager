@@ -42,12 +42,3 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         return window
     }
 }
-
-private struct PrivacyCover: View {
-    var body: some View {
-        ZStack {
-            Color.canvas.ignoresSafeArea()
-            AppTile()
-        }
-    }
-}

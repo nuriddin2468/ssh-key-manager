@@ -7,5 +7,7 @@
 	<array>
 		<string>_sshkm-own._tcp</string>
 	</array>
+	<key>SSHKMAppGroup</key>
+	<string>$(SSHKM_APP_GROUP)</string>
 </dict>
 </plist>

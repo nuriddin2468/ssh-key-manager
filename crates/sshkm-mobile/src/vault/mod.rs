@@ -46,8 +46,8 @@ use sshkm_core::{ErrorCode, ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
 pub use self::autofill::{
-    AllowedApp, AppTrust, FillCheck, FillMatches, FillOffer, FillRefusal, FillRequester,
-    FillTarget, FillValues,
+    AllowedApp, AppTrust, FillCheck, FillIdentity, FillMatches, FillOffer, FillRefusal,
+    FillRequester, FillService, FillTarget, FillValues, ServiceMatches,
 };
 pub use self::envs::{
     EnvPart, EnvProject, EnvSection, EnvVariableInfo, Environment, EnvironmentDetail,
@@ -323,6 +323,13 @@ impl PhoneVault {
         let vault = Vault::unlock_with_device(&self.paths, slot_id, &key)?;
         *lock(&self.open) = Some(vault);
         Ok(())
+    }
+
+    /// How much memory opening the vault takes at least, in bytes
+    /// ([`vault::opening_memory`]): iOS ends an extension that takes too much,
+    /// and says nothing to the user.
+    pub fn opening_memory(&self) -> Result<u64, CoreError> {
+        Ok(vault::opening_memory(&self.paths)?)
     }
 
     /// Whether a new recovery key, or the rest of a change to one, waits for

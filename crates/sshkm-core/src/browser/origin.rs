@@ -20,6 +20,7 @@
 //!   assumed.
 
 use std::fmt;
+use std::net::Ipv4Addr;
 
 use url::{Host, Url};
 
@@ -138,6 +139,29 @@ impl Origin {
             _ => None,
         }
     }
+
+    /// Whether a login saved here may be given to a system that offers it by
+    /// itself and goes by names alone: iOS filling logins. It offers a login on
+    /// every host of the same registrable domain, and says so where it is
+    /// another host's. That is no wider than [`Self::fits`], except for:
+    ///
+    /// - names under a shared one, such as `alice.github.io`. iOS takes the
+    ///   list's private section for ordinary domains, and would offer Alice's
+    ///   login on `bob.github.io`;
+    /// - a name without a registrable domain: `github.io` itself, `localhost`.
+    ///   An IP address stands for itself;
+    /// - an address with a port of its own, which would come up on the others.
+    ///
+    /// None of these may go there. Two rules can't be kept for the rest: a
+    /// login saved without a port comes up on its site's other ports too, and
+    /// an `https` one on its `http` pages.
+    pub fn may_go_by_name(&self) -> bool {
+        self.port.is_none() && (self.is_ip() || self.site.is_some() && !is_shared(&self.host))
+    }
+
+    fn is_ip(&self) -> bool {
+        self.host.starts_with('[') || self.host.parse::<Ipv4Addr>().is_ok()
+    }
 }
 
 impl fmt::Display for Origin {
@@ -160,6 +184,12 @@ fn registrable_domain(host: &str) -> Option<String> {
     // two-label name like `printer.local` is a site of its own; a single label
     // never is.
     domain.contains('.').then(|| domain.to_owned())
+}
+
+/// Whether the name is under one that a company gives to others, such as
+/// `github.io`: a suffix of the list's private section.
+fn is_shared(host: &str) -> bool {
+    psl::suffix(host.as_bytes()).is_some_and(|suffix| suffix.typ() == Some(psl::Type::Private))
 }
 
 #[cfg(test)]
@@ -316,6 +346,61 @@ mod tests {
             "javascript:alert(1)",
         ] {
             assert_eq!(fit(saved, "https://github.com"), None, "{saved:?}");
+        }
+    }
+
+    fn goes_by_name(saved: &str) -> bool {
+        Origin::of_saved(saved).unwrap().may_go_by_name()
+    }
+
+    #[test]
+    fn a_login_offered_by_name_comes_up_on_its_own_site_alone() {
+        for saved in [
+            "https://login.example.com/start?user=me",
+            "https://www.example.co.uk",
+            "example.com",
+            "http://example.com:80",
+        ] {
+            assert!(goes_by_name(saved), "{saved}");
+            // Any host of the site, which is where such a system offers it.
+            let login = Origin::of_saved(saved).unwrap();
+            for host in [login.name(), &format!("other.{}", login.name())] {
+                let page = Origin::parse(&format!("https://{host}")).unwrap();
+                assert!(page.fits(&login).is_some(), "{saved} on {page}");
+            }
+        }
+        assert!(goes_by_name("https://192.168.1.1"));
+        assert!(goes_by_name("https://[::1]"));
+    }
+
+    #[test]
+    fn a_login_that_would_come_up_on_other_sites_isnt_offered_by_name() {
+        for saved in [
+            // Everyone has a site of their own under these.
+            "https://alice.github.io",
+            "https://made-up.herokuapp.com",
+            "https://www.alice.github.io",
+            "https://github.io",
+            "https://co.uk",
+            "https://com",
+            "http://localhost",
+            "http://intranet",
+            // The host's other ports aren't this login's.
+            "https://example.com:8443",
+            "https://192.168.1.1:8443",
+        ] {
+            assert!(!goes_by_name(saved), "{saved}");
+        }
+    }
+
+    /// What such a system does and [`Origin::fits`] doesn't: docs/ios.md names
+    /// both.
+    #[test]
+    fn going_by_name_ignores_the_scheme_and_the_port() {
+        let login = Origin::of_saved("https://example.com").unwrap();
+        assert!(login.may_go_by_name());
+        for page in ["http://example.com", "https://example.com:8443"] {
+            assert_eq!(Origin::parse(page).unwrap().fits(&login), None, "{page}");
         }
     }
 

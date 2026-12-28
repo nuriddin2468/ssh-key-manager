@@ -36,7 +36,8 @@ struct AutoSyncTests {
         #expect(reached(), what)
     }
 
-    /// Long enough for what shouldn't happen.
+    /// Long enough for what shouldn't happen. What should takes as long as it
+    /// takes: `until` waits for that.
     private func moment() async { try? await Task.sleep(for: .milliseconds(60)) }
 
     /// It looks, and rests for as long as `left` says.
@@ -49,6 +50,15 @@ struct AutoSyncTests {
         network.finds(.services([.made("laptop's")]))
         await until("waits for more addresses") { time.left == [1] }
         time.passes(1)
+    }
+
+    /// A sync that another device started ends, and the app is done with it.
+    private func ends(_ auto: AutoSync, _ end: SyncEnd) async {
+        var isDone = false
+        auto.ended = { isDone = true }
+        #expect(auto.answers())
+        auto.answered(end)
+        await until("is done with it") { isDone }
     }
 
     private nonisolated static func synced(_ change: @Sendable (inout SyncReport) -> Void = { _ in }) -> SyncEnd {
@@ -75,6 +85,7 @@ struct AutoSyncTests {
         await rests(30)
         network.finds(.services([.made("laptop's"), .made("a neighbour's")]))
         await until("knows the laptop") { devices[\.present].last == ["Laptop"] }
+        await rests(30)
         time.passes(29)
         await moment()
         #expect(network[\.isLooking])
@@ -463,9 +474,7 @@ struct AutoSyncTests {
         let auto = auto(FakeDevices())
         auto.opened()
         func ends(_ change: @Sendable (inout SyncReport) -> Void = { _ in }) async {
-            #expect(auto.answers())
-            auto.answered(Self.synced(change))
-            await moment()
+            await self.ends(auto, Self.synced(change))
         }
         await ends { $0.conflicts = 1 }
         #expect(world.told == [.synced("Laptop", changes: 0, waits: true)])
@@ -486,9 +495,7 @@ struct AutoSyncTests {
     @Test func whatFailedIsntSaid() async {
         let auto = auto(FakeDevices())
         auto.opened()
-        #expect(auto.answers())
-        auto.answered(.failed(peer: "Laptop", reason: .timedOut))
-        await moment()
+        await ends(auto, .failed(peer: "Laptop", reason: .timedOut))
         #expect(world.told.isEmpty)
     }
 
@@ -499,20 +506,20 @@ struct AutoSyncTests {
         let auto = auto(devices)
         auto.opened()
         for _ in 0..<2 {
-            #expect(auto.answers())
-            auto.answered(.failed(peer: "Laptop", reason: .lossAsked))
-            await moment()
+            await ends(auto, .failed(peer: "Laptop", reason: .lossAsked))
             #expect(world.told == [.asksLoss(by: "Laptop", "Old phone")])
         }
     }
 
     @Test func nothingIsSaidOnceTheVaultIsLocked() async {
         let auto = auto(FakeDevices())
+        var isDone = false
+        auto.ended = { isDone = true }
         auto.opened()
         #expect(auto.answers())
         auto.closed()
         auto.answered(Self.synced { $0.logins.added = 1 })
-        await moment()
+        await until("is done with it") { isDone }
         #expect(world.told.isEmpty)
     }
 

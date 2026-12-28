@@ -127,18 +127,18 @@ iOS the system does that, and shows the logins above the keyboard.
 - **An [AutoFill credential provider][autofill] extension**: a program of its own next to the
   app. It fills passwords and, from iOS 18, one-time codes.
 - **iOS matches, the app lists.** The app gives iOS the list of logins: address, user name and
-  entry id, no password ([`ASCredentialIdentityStore`][identity-store]). Turning the extension
-  off clears it. When the user opens the full list, the extension gets [the domains asked
-  for][credential-list], as a hint that may be empty, and matches with the core's rules
-  (`sshkm_core::browser::Origin`). We found no way for it to learn which app asks, so Android's
-  allowlist of browsers, app certificates and "let this app have it?" have no counterpart.
+  entry id, no password ([`ASCredentialIdentityStore`][identity-store]). When the user opens the
+  full list, the extension gets [the domains asked for][credential-list], as a hint that may be
+  empty, and matches with the core's rules (`sshkm_core::browser::Origin`). We found no way for
+  it to learn which app asks, so Android's allowlist of browsers, app certificates and "let this
+  app have it?" have no counterpart.
 - **Memory.** Apple doesn't publish the extension's limit; other password managers measured
   [about 120 MB][keepassium]. The master password's 128 MiB doesn't fit, and lowering it would
   weaken the vault everywhere. So **the extension opens the vault with Face ID only** (32 MiB
   for the file). Without Face ID it says to turn it on in the app.
-- **Sharing the vault**: an [app group][app-groups] for the files and a [Keychain
-  group][keychain-groups] for the slot's key. The vault's folder moves into the group in this
-  step. Both are registered in the user's Apple account, so they wait for the user's yes.
+- **Sharing the vault**: an [app group][app-groups] for the files, which is a [Keychain
+  group][keychain-groups] for the slot's key as well. The vault's folder moves into the group in
+  this step. It is registered in the user's Apple account; the user said yes to that.
 - The extension only reads. It takes no lock on a file: iOS ends a program that holds one in
   a shared folder while stopped ([`0xdead10cc`][sigkill]).
 - Saving a new login from another app needs [iOS 26.2][save-password], passkeys are not in the
@@ -431,6 +431,54 @@ core, over the Mac's own network and its Bonjour. A real iPhone has to show what
 can't: reading a code with the camera, both of iOS's questions and a "no" to each, that the retry
 outlasts the one about the local network, and Bonjour over the iPhone's own hotspot.
 
+### 4. AutoFill
+
+**Passwords** are built: an extension of its own (`mobile/ios/AutoFill`) that iOS opens over the
+app or page that asks. The logins that belong there come first, then all of them, with a search.
+A login picked above the keyboard needs no list: a look at the iPhone, and it is filled.
+
+- **What the two share** is the app group: the folder with the vault, and Face ID's key in the
+  Keychain, whose group has the same name. So one identifier does, without "Keychain Sharing".
+  This iPhone's device key stays the app's alone: the extension can't act as the iPhone towards
+  the user's computers.
+- **The extension writes nothing** and takes no lock; the core has none on the vault's files
+  either. The core puts a new file in the place of the old one, so a reader gets one of the two
+  whole. The vault is two files (the database and its key slots), which may be of two moments:
+  opening fails then, and the extension reads both again. Tests read beside a writer, and beside
+  a vault that is being replaced.
+- **It drops the vault** before iOS gets the login, and with every other end: cancelled, refused,
+  the app under it left, a minute without a touch. Each fill asks for Face ID anew.
+- **Whose login fits** is said by the core alone (`autofill/services.rs`), with the rules of the
+  browser extension and Android. iOS names pages by their address and an app by the domains it is
+  linked with. For a login saved elsewhere the sheet asks, in Android's words, and an `https`
+  login never goes to an `http` page. If iOS names no site, nothing is suggested, and picking a
+  login from the whole list is the user's choice: there is no name to ask about.
+- **iOS's own list** (`FillList`) has address, user name and entry id. iOS compares host names
+  alone: it would offer a login saved for one port on every other, and one saved for a shared name
+  (`github.io`) under each of its names. So it gets only logins whose host says enough
+  (`Origin::by_host`); the others are in the sheet. The list is given anew when the vault opens
+  and after each change and sync. It is emptied before another vault takes the place, and where a
+  start finds none. **While AutoFill is off, iOS takes nothing, not even an empty list**, and in
+  the Simulator it keeps the one it had until AutoFill is on again, though Apple's page says it
+  goes. The app remembers a list that is of a vault that is gone, and empties it when the user
+  comes to the app with AutoFill on.
+- **Where Face ID can't open the vault** the sheet says why, and what to do: it is off, not set
+  up, not allowed, changed, or the master password comes first (after a restart, once a week).
+- **Memory**: a vault with 5000 logins takes 64 MB at its peak in the extension, 32 of them for
+  the key derivation. By the core's own numbers 20 000 logins, or 12 MB of notes, would come to
+  the limit. A vault that surely doesn't fit isn't opened, and the sheet says so
+  (`opening_memory`), as iOS would end the extension without a word.
+
+Tried in the Simulator with a made-up vault, in Safari. It can't show iOS's offers inside other
+apps for an app without a signing team, that Face ID guards the key, file protection, or the
+memory limit: those wait for a real iPhone.
+
+| Identifier    | Name                             | Capabilities                             |
+| ------------- | -------------------------------- | ---------------------------------------- |
+| The app       | `dev.sshkeymanager.ios`          | App Groups, AutoFill Credential Provider |
+| The extension | `dev.sshkeymanager.ios.autofill` | App Groups, AutoFill Credential Provider |
+| The app group | `group.dev.sshkeymanager.ios`    | —                                        |
+
 ### What later steps must keep in mind
 
 - **A new text with a name or a title in it** goes on the screen by `Text(plain:)`, never as the
@@ -448,8 +496,9 @@ outlasts the one about the local network, and Bonjour over the iPhone's own hots
 - **Auto-sync** may ask nothing by itself: what needs an answer waits for a sync the user starts.
   A change to what syncs that isn't made through `VaultSession.change` has to tell `AutoSync` of
   itself (`changed`), as a new name of the iPhone does.
-- The vault in the app group (step 4) keeps the protection class and the exclusion from
-  backups. The Keychain item and `unlock.json` move with it.
+- **The AutoFill extension reads the vault's folder at any moment**: what is written there goes
+  in one step, as the core and `UnlockFile` do it. A change to the vault that isn't made through
+  `VaultSession` has to give iOS its list anew (`FillList`), and starting over (step 7) empties it.
 - A real iPhone is needed for Face ID, file protection, the local-network permission, the
   hotspot, the extension's memory and the Secure Enclave. The first such build needs the
   user's yes and their signing team.

@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "Linux: if the ufw firewall may keep your phone from connecting, “Add a phone” and “My devices” show the command that lets it in. The app now uses only TCP ports 28340–28359 for this, so one rule is enough.",
+  "ru": "Linux: если брандмауэр ufw может не пускать телефон, окно «Добавить телефон» и «Мои устройства» покажут команду, которая это исправит. Теперь приложение использует для этого только TCP-порты 28340–28359, поэтому хватит одного правила.",
+  "uz": "Linux: ufw xavfsizlik devori telefonni toʻsishi mumkin boʻlsa, «Telefon qoʻshish» oynasi va «Mening qurilmalarim» ruxsat beradigan buyruqni koʻrsatadi. Endi ilova buning uchun faqat 28340–28359 TCP portlaridan foydalanadi, shuning uchun bitta qoida yetarli."
+}

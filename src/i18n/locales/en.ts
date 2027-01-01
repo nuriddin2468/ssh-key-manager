@@ -883,6 +883,12 @@ const en = {
         'It isn’t the key seen before. Compare its fingerprint with the one on the phone before adding it to a server.',
       compare: 'Compare…',
     },
+    firewall: {
+      text: 'This computer’s firewall may block your devices. To let them in, run in a terminal:',
+      copy: 'Copy command',
+      copied: 'Command copied',
+      hide: 'Hide',
+    },
     phone: {
       add: 'Add a phone',
       title: 'Add a phone',
@@ -963,6 +969,7 @@ const en = {
       description:
         'Servers, server keys and the vault go both ways. Sign-in keys stay where they are.',
       syncing: 'Syncing…',
+      crossing: 'Exchanging vault changes: {{percent}}%',
       decide: 'Some changes need your choice. Whatever you leave waits for the next sync.',
       conflicts: 'Changed on both computers',
       conflictsHint: 'Choose the version both keep.',

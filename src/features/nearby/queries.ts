@@ -53,6 +53,7 @@ export const nearbyKeys = {
   /** Under `devices` too: a sync may bring a new recovery key. */
   recovery: ['nearby', 'devices', 'recovery'] as const,
   vaultCloud: ['nearby', 'vaultCloud'] as const,
+  firewall: ['nearby', 'firewall'] as const,
   history: ['nearby', 'history'] as const,
   record: (id: string) => ['nearby', 'history', id] as const,
   /**

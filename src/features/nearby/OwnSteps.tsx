@@ -1,7 +1,7 @@
 // The steps of adding one of the user's devices, inside the pairing dialog.
 
 import { AlertTriangle } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/commands';
 import { useVaultStatus } from '@/api/queries';
@@ -9,6 +9,7 @@ import { toastError } from '@/api/useAppMutation';
 import type { ReceivedVault } from '@/bindings/ReceivedVault';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { TextField } from '@/components/ui/TextField';
 import { DeviceIcon, useDeviceWords } from '@/features/passwords/device';
 import { useIdentity } from '@/features/passwords/identity';
@@ -86,28 +87,8 @@ export function AuthorizeStep({ id, peer, vault }: { id: number; peer: string; v
 /** The vault on its way: how far along. */
 export function TransferStep({ done, total }: { done: number; total: number }) {
   const { t } = useTranslation();
-  const labelId = useId();
   const value = percent(done, total);
-  return (
-    <div className="flex flex-col gap-2 py-2">
-      <span id={labelId} className="text-[13px] text-fg-2">
-        {t('nearby.own.transfer', { percent: value })}
-      </span>
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={value}
-        aria-labelledby={labelId}
-        className="h-1.5 overflow-hidden rounded-full bg-ink/[0.08]"
-      >
-        <div
-          className="h-full rounded-full bg-[var(--accent-2)] transition-[width] duration-200"
-          style={{ width: `${value}%` }}
-        />
-      </div>
-    </div>
-  );
+  return <ProgressBar value={value}>{t('nearby.own.transfer', { percent: value })}</ProgressBar>;
 }
 
 /**

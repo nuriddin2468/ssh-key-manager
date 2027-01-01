@@ -15,6 +15,7 @@ use super::{Shared, blocking};
 use crate::error::{AppError, AppResult};
 use crate::nearby::history::{HistoryItem, RecordView, UndoChoices, UndoDone, UndoPreview};
 use crate::nearby::items::{ReceivedGroup, SendRequest};
+use crate::nearby::ports::{self, FirewallHint};
 use crate::nearby::recovery::RecoveryNews;
 use crate::nearby::start_over::{StartOverPreview, StartedOver};
 use crate::nearby::{
@@ -117,6 +118,13 @@ pub async fn nearby_invite(
 #[tauri::command]
 pub fn nearby_get_app() -> AppResult<GetApp> {
     crate::nearby::get_app()
+}
+
+/// This computer's firewall, if it may keep the user's devices out, with the
+/// command that lets them in. Only reads its settings.
+#[tauri::command]
+pub async fn nearby_firewall(nearby: State<'_, SharedNearby>) -> AppResult<Option<FirewallHint>> {
+    on_nearby(&nearby, |_| Ok(ports::firewall())).await
 }
 
 /// On a computer without a vault: shows a new QR code for a phone to scan

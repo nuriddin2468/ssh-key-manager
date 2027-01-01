@@ -147,6 +147,32 @@ beforeEach(() => {
 });
 
 describe('SyncDialog', () => {
+  it('shows how far the vaults are once they cross, and a spinner till then', async () => {
+    const at = (percent: number | null): Pairing => ({
+      ...deciding,
+      phase: { type: 'syncing', percent },
+    });
+    const client = new QueryClient();
+    client.setQueryData(['nearby', 'status'], status(at(null)));
+    api.nearbyStatus.mockImplementation(() => client.getQueryData(['nearby', 'status']));
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider>
+          <TooltipProvider>
+            <SyncDialog />
+          </TooltipProvider>
+        </RouterProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('Syncing…')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    client.setQueryData(['nearby', 'status'], status(at(40)));
+    const bar = await screen.findByRole('progressbar', {
+      name: 'Exchanging vault changes: 40%',
+    });
+    expect(bar).toHaveAttribute('aria-valuenow', '40');
+  });
+
   it('sends what the user chose and leaves the rest for later', async () => {
     api.nearbyStatus.mockResolvedValue(status(deciding));
     show();

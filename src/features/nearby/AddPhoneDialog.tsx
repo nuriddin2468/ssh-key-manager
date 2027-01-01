@@ -27,6 +27,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { copyText } from '@/lib/clipboard';
 import { platform } from '@/lib/platform';
+import { FirewallNotice } from './FirewallNotice';
 import { clock, isActive } from './model';
 import { useNearby } from './queries';
 import { useCountdown } from './useCountdown';
@@ -200,6 +201,7 @@ export function AddPhoneDialog({
                 <p className="w-full text-[12.5px] leading-[18px] text-subtle">
                   {t('nearby.phone.wifi')}
                 </p>
+                <FirewallNotice />
                 {platform === 'linux' ? (
                   <p className="flex w-full gap-2 text-[12.5px] leading-[18px] text-subtle">
                     <MonitorOff

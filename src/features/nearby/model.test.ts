@@ -71,7 +71,7 @@ describe('isActive', () => {
     expect(isActive(pairing({ type: 'nameMismatch', announced: 'MacBook' }))).toBe(true);
     expect(isActive(pairing({ type: 'authorize', vault: true }))).toBe(true);
     expect(isActive(pairing({ type: 'setMaster' }))).toBe(true);
-    expect(isActive(pairing({ type: 'syncing' }))).toBe(true);
+    expect(isActive(pairing({ type: 'syncing', percent: null }))).toBe(true);
     expect(isActive(pairing({ type: 'paired' }))).toBe(false);
     expect(isActive(pairing({ type: 'joined' }))).toBe(false);
     expect(isActive(pairing({ type: 'failed', reason: 'unreachable' }))).toBe(false);
@@ -79,7 +79,7 @@ describe('isActive', () => {
   });
 
   it('leaves an automatic sync out of what the user waits for', () => {
-    const syncing = pairing({ type: 'syncing' });
+    const syncing = pairing({ type: 'syncing', percent: null });
     expect(blocksUser(syncing)).toBe(true);
     expect(blocksUser({ ...syncing, kind: 'sync', auto: true })).toBe(false);
     expect(blocksUser(pairing({ type: 'paired' }))).toBe(false);

@@ -37,7 +37,7 @@ use zeroize::Zeroizing;
 
 use super::{
     ConversationKind, HANDSHAKE_TIMEOUT, Mixed, Nearby, Port, Role, VISIBLE_FOR,
-    from_local_network, handshake_within, local_ip,
+    from_local_network, handshake_within, local_ip, ports,
 };
 use crate::error::{AppError, AppResult};
 
@@ -111,7 +111,7 @@ impl Nearby {
             // The phone gets the key own devices share with the vault file.
             self.ensure_own_key()?;
         }
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let listener = ports::listen()?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let route = match local_ip() {

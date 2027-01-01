@@ -140,7 +140,11 @@ pub enum PairingPhase {
     },
     /// The vault that came is this computer's now, unlocked.
     Joined,
-    Syncing,
+    /// The two sync. While their vaults cross: how much of both copies has,
+    /// in percent. None does when the vaults are alike, or only hosts sync.
+    Syncing {
+        percent: Option<u8>,
+    },
     /// What this user decides before the sync goes on.
     Decide {
         review: Review,

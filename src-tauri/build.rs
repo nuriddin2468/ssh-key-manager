@@ -85,6 +85,7 @@ const COMMANDS: &[&str] = &[
     "nearby_invite",
     "nearby_join_invite",
     "nearby_get_app",
+    "nearby_firewall",
     "nearby_authorize",
     "nearby_finish_join",
     "nearby_devices",

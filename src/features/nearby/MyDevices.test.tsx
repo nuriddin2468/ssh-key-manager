@@ -12,6 +12,7 @@ import { openLostDevice, useOpenLostDevice } from './lostDevice';
 import { MyDevices } from './MyDevices';
 
 const api = vi.hoisted(() => ({
+  nearbyFirewall: vi.fn(() => Promise.resolve(null)),
   vaultStatus: vi.fn(),
   nearbyDevices: vi.fn(),
   nearbyVaultCloud: vi.fn(),
@@ -371,7 +372,7 @@ describe('MyDevices', () => {
       kind: 'sync',
       phone: false,
       auto: true,
-      phase: { type: 'syncing' },
+      phase: { type: 'syncing', percent: null },
       received: null,
     };
     show(current);

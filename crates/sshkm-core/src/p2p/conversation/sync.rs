@@ -680,7 +680,7 @@ fn talk(
     // The key of the session: both sides have it, whichever is current.
     let shared = session.own_key().ok_or(PairingFailure::NotOwn)?;
     let shared = Hasher::new(shared.digest_key());
-    side.show(None, &PairingPhase::Syncing);
+    side.show(None, &PairingPhase::Syncing { percent: None });
     let Begun {
         on_key,
         local,
@@ -1180,6 +1180,38 @@ fn remember_vault(
         .retain(|id, declined| offered.get(id) == Some(&&*declined));
 }
 
+/// How far the two copies of the vault are, as the user sees it: half of it
+/// for each, as the second's size is known only once the first is over.
+struct Crossing<'a, S> {
+    side: &'a S,
+    shown: Option<u8>,
+}
+
+impl<S: Side> Crossing<'_, S> {
+    fn first(&mut self, done: u64, total: u64) {
+        self.show(half(done, total));
+    }
+
+    fn second(&mut self, done: u64, total: u64) {
+        self.show(50 + half(done, total));
+    }
+
+    /// Only a new percent: each goes to the page with the whole status.
+    fn show(&mut self, percent: u8) {
+        if self.shown != Some(percent) {
+            self.shown = Some(percent);
+            let percent = Some(percent);
+            self.side.show(None, &PairingPhase::Syncing { percent });
+        }
+    }
+}
+
+/// `done` of `total`, from 0 to 50.
+fn half(done: u64, total: u64) -> u8 {
+    let part = u128::from(done.min(total)) * 50 / u128::from(total.max(1));
+    u8::try_from(part).unwrap_or(50)
+}
+
 /// Sends this side's copy of the vault and reads the other's (the side
 /// that connected first), then works out what to take from it. The side
 /// that didn't connect reads before it makes its own copy, so the other
@@ -1198,18 +1230,27 @@ fn swap_vault(
         .map(|key| key.copy_secret(session.handshake_hash()));
     let key = key.as_ref();
     let _ = session.stream().set_write_timeout(Some(STEP_TIMEOUT));
+    let mut crossing = Crossing { side, shown: None };
     let theirs = if session.is_initiator() {
         let copy = side.vault_copy(key)?;
-        session.send_bytes(&copy, &mut |_, _| {}).map_err(broken)?;
         session
-            .recv_bytes(MAX_DATABASE_SIZE, &mut |_, _| {})
+            .send_bytes(&copy, &mut |done, total| crossing.first(done, total))
+            .map_err(broken)?;
+        session
+            .recv_bytes(MAX_DATABASE_SIZE, &mut |done, total| {
+                crossing.second(done, total);
+            })
             .map_err(broken)?
     } else {
         let theirs = session
-            .recv_bytes(MAX_DATABASE_SIZE, &mut |_, _| {})
+            .recv_bytes(MAX_DATABASE_SIZE, &mut |done, total| {
+                crossing.first(done, total);
+            })
             .map_err(broken)?;
         let copy = side.vault_copy(key)?;
-        session.send_bytes(&copy, &mut |_, _| {}).map_err(broken)?;
+        session
+            .send_bytes(&copy, &mut |done, total| crossing.second(done, total))
+            .map_err(broken)?;
         theirs
     };
     let _ = session.stream().set_write_timeout(Some(IO_TIMEOUT));
@@ -1266,7 +1307,7 @@ fn settle(
                 }),
             })
             .map_err(|_| PairingFailure::Broken)?;
-        side.show(None, &PairingPhase::Syncing);
+        side.show(None, &PairingPhase::Syncing { percent: None });
         return Ok(decisions);
     }
     // The other user reviews, then may see the system dialog.
@@ -3121,7 +3162,7 @@ mod tests {
                     .lock()
                     .unwrap()
                     .iter()
-                    .any(|(_, phase)| matches!(phase, PairingPhase::Syncing))
+                    .any(|(_, phase)| matches!(phase, PairingPhase::Syncing { .. }))
             );
         }
         assert!(!left.config_text().contains("Host b"));
@@ -3378,6 +3419,37 @@ mod tests {
         let state = side.sync_state.lock().unwrap();
         assert!(state.unattended[0].0 <= now + 60 && state.unasked[0].0 <= now + 60);
         assert_eq!(recent(&state.unattended, now + DELETION_WINDOW + 60), 0);
+    }
+
+    #[test]
+    fn the_copies_crossing_show_how_far_they_are() {
+        assert_eq!(
+            [half(0, 0), half(0, 9), half(3, 4), half(9, 9)],
+            [0, 0, 37, 50]
+        );
+        assert_eq!(half(u64::MAX, u64::MAX), 50);
+
+        let percents = |side: &Script| -> Vec<u8> {
+            let phases = side.shown.lock().unwrap();
+            let percent = |phase: &PairingPhase| match phase {
+                PairingPhase::Syncing { percent } => *percent,
+                _ => None,
+            };
+            phases.iter().filter_map(|(_, p)| percent(p)).collect()
+        };
+        let (_dir, left, right, mail) = vault_pair();
+        // Alike: no copy crosses, and nothing is said of one.
+        let ((_, left), (_, right)) = sync(left, right);
+        assert!(percents(&left).is_empty() && percents(&right).is_empty());
+
+        retitle(&left, &mail, "Mail (new)");
+        let ((_, left), (_, right)) = sync(left, right);
+        for side in [&left, &right] {
+            let percents = percents(side);
+            assert!(percents.contains(&50), "{percents:?}");
+            assert_eq!(percents.last(), Some(&100));
+            assert!(percents.is_sorted_by(|a, b| a < b), "{percents:?}");
+        }
     }
 
     #[test]

@@ -43,6 +43,7 @@ pub mod items;
 mod losses;
 mod lost_keys;
 mod phone_keys;
+pub mod ports;
 mod presence;
 pub mod prompt;
 pub mod recovery;
@@ -908,7 +909,7 @@ impl Nearby {
         } else {
             self.require_vault()?;
         }
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let listener = ports::listen()?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));

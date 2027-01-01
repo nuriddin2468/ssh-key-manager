@@ -144,7 +144,10 @@ impl User for Terminal {
             }
             PairingPhase::Approving => println!("Waiting for {peer} to confirm with Touch ID…"),
             PairingPhase::Transfer { done, total } => println!("Got {done} of {total} bytes."),
-            PairingPhase::Syncing => println!("Syncing with {peer}…"),
+            PairingPhase::Syncing { percent: None } => println!("Syncing with {peer}…"),
+            PairingPhase::Syncing {
+                percent: Some(done),
+            } => println!("The vaults cross: {done}%."),
             PairingPhase::Synced { summary } => println!("Synced: {summary:?}"),
             _ => {}
         }

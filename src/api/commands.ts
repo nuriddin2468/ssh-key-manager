@@ -49,6 +49,7 @@ import type { EnvUndo } from '@/bindings/EnvUndo';
 import type { EnvVarInput } from '@/bindings/EnvVarInput';
 import type { Exported } from '@/bindings/Exported';
 import type { FileLevel } from '@/bindings/FileLevel';
+import type { FirewallHint } from '@/bindings/FirewallHint';
 import type { FixAction } from '@/bindings/FixAction';
 import type { FolderPlace } from '@/bindings/FolderPlace';
 import type { GeneratedSecret } from '@/bindings/GeneratedSecret';
@@ -420,6 +421,8 @@ export const api = {
   nearbyInvite: (on: boolean) => call<InviteCode | null>('nearby_invite', { on }),
   nearbyJoinInvite: (on: boolean) => call<InviteCode | null>('nearby_join_invite', { on }),
   nearbyGetApp: () => call<GetApp>('nearby_get_app'),
+  /** This computer's firewall, if it may keep the user's devices out. */
+  nearbyFirewall: () => call<FirewallHint | null>('nearby_firewall'),
   /** Makes a device found nearby one of the user's devices, giving it the vault if it has none. */
   nearbyAddDevice: (target: string) => call<number>('nearby_add_device', { target }),
   /** The yes to adding a device: with the master password, or Touch ID / Windows Hello without one. */

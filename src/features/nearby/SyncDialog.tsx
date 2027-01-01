@@ -22,6 +22,7 @@ import {
   DialogFooter,
   DialogHeader,
 } from '@/components/ui/Dialog';
+import { ProgressBar } from '@/components/ui/ProgressBar';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
 import { shortFingerprint } from '@/lib/format';
@@ -65,6 +66,9 @@ export function SyncDialog() {
   const peer = current.peer ?? '';
   const phase = current.phase;
   const active = isActive(current);
+  // The copies of the vault cross: how far along, in percent.
+  const crossing = phase.type === 'syncing' && phase.percent !== null;
+  const percent = phase.type === 'syncing' ? (phase.percent ?? 0) : 0;
 
   return (
     <Dialog open={ours !== null} onOpenChange={(open) => open || close(current.id)}>
@@ -94,8 +98,12 @@ export function SyncDialog() {
         ) : (
           <>
             <DialogBody>
+              {/* Outside what is said aloud, which each percent would be. */}
+              {crossing ? (
+                <ProgressBar value={percent}>{t('nearby.sync.crossing', { percent })}</ProgressBar>
+              ) : null}
               <div role="status" className="flex flex-col gap-3">
-                {phase.type === 'connecting' || phase.type === 'syncing' ? (
+                {phase.type === 'connecting' || (phase.type === 'syncing' && !crossing) ? (
                   <p className="flex items-center justify-center gap-2.5 py-6 text-[13px] text-subtle">
                     <Spinner className="size-4" />
                     {t('nearby.sync.syncing')}

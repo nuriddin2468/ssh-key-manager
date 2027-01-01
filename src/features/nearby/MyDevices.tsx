@@ -40,6 +40,7 @@ import { formatRelative } from '@/lib/format';
 import { AddPhoneDialog } from './AddPhoneDialog';
 import { ComputerKeys } from './ComputerKeys';
 import { DeviceNotices } from './DeviceNotices';
+import { FirewallNotice } from './FirewallNotice';
 import { LossQuestions } from './LossQuestions';
 import { openLostDevice } from './lostDevice';
 import { autoFailure, blocksUser } from './model';
@@ -151,6 +152,7 @@ export function MyDevices({ status }: { status: NearbyStatus | undefined }) {
       </div>
 
       <LossQuestions />
+      <FirewallNotice hideable />
       <WaitingRecoveryKey />
       <DeviceNotices
         phones={others.filter(

@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, TcpListener};
+use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
@@ -18,7 +18,7 @@ use sshkm_core::p2p::PeerKey;
 use sshkm_core::p2p::contact::{self, ContactKey};
 use sshkm_core::p2p::own::window;
 
-use super::super::{addresses_of, from_local_network, mdns, mdns_error};
+use super::super::{addresses_of, from_local_network, mdns, mdns_error, ports};
 use super::{Conversation, Found, Nearby, Stop};
 use crate::error::AppResult;
 
@@ -51,7 +51,7 @@ impl Nearby {
         self.chat_key()?;
         self.read_known();
         self.read_all_conversations();
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let listener = ports::listen()?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let stop: Stop = Arc::new(AtomicBool::new(false));

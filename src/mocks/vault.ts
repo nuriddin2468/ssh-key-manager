@@ -154,6 +154,12 @@ const entries: MockEntry[] = [
   entry({ title: 'Old forum', username: 'dev', inTrash: true, group: 'Recycle Bin' }, 'hunter2'),
 ];
 
+// A long list: `?many=1000`.
+for (let n = 1; n <= Number(PARAMS.get('many') ?? 0); n++) {
+  const site = `site-${String(n).padStart(4, '0')}`;
+  entries.push(entry({ title: site, username: 'dev', url: `https://${site}.example` }, `pw-${n}`));
+}
+
 const fail = (code: string, message: string) => Promise.reject({ code, message });
 
 /** Whether the mock vault is open: projects show their logins only then. */

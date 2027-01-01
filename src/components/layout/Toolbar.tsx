@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 
 interface ToolbarProps {
@@ -44,9 +44,18 @@ export function Toolbar({ leading, title, meta, children, className }: ToolbarPr
 }
 
 /** Scrollable page content under the toolbar. */
-export function PageBody({ className, children }: { className?: string; children: ReactNode }) {
+export function PageBody({
+  ref,
+  className,
+  children,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div
+      ref={ref}
       className={cn('flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6', className)}
     >
       {children}

@@ -67,7 +67,7 @@ function sync(how: { outgoing: boolean; auto: boolean }, done: SyncSummary) {
     kind: 'sync',
     phone: false,
     received: null,
-    phase: { type: 'syncing' },
+    phase: { type: 'syncing', percent: null },
     ...how,
   };
   setStatus(status(pairing));
@@ -155,7 +155,7 @@ describe('setStatus', () => {
       received: null,
       outgoing: true,
       auto: true,
-      phase: { type: 'syncing' },
+      phase: { type: 'syncing', percent: null },
     };
     setStatus(status(pairing));
     setStatus(status({ ...pairing, phase: { type: 'failed', reason: 'timedOut' } }));

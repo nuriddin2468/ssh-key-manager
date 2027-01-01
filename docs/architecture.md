@@ -326,6 +326,8 @@ translates.
   - Adding one of the user's devices (the core's `conversation::own`): after the code
     the user confirms, both are recorded, and a computer without a vault gets it, held
     in memory until its user sets a master password (`Vault::join`).
+  - `ports` gives every listener here a port of one fixed range (28340–28359), and on Linux
+    the command that opens it in `ufw`, for the notice in My devices and "Add a phone".
   - `presence` announces this computer to the user's devices while the vault is
     unlocked, on a port that only takes a sync, and finds theirs. With automatic sync on
     it goes on finding theirs when announcing is off.

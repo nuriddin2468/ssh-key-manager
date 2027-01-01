@@ -9,6 +9,7 @@ import { TooltipProvider } from '@/components/ui/Tooltip';
 import { NearbyPage } from './NearbyPage';
 
 const api = vi.hoisted(() => ({
+  nearbyFirewall: vi.fn(() => Promise.resolve(null)),
   vaultStatus: vi.fn(),
   nearbyStatus: vi.fn(),
   nearbySetLooking: vi.fn(),

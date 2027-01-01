@@ -906,6 +906,12 @@ const uz = {
         'Avval kalit boshqa edi. Serverga qoʻshishdan oldin barmoq izini telefondagisi bilan solishtiring.',
       compare: 'Solishtirish…',
     },
+    firewall: {
+      text: 'Xavfsizlik devori qurilmalaringizni toʻsishi mumkin. Ruxsat berish uchun terminalda bajaring:',
+      copy: 'Buyruqni nusxalash',
+      copied: 'Buyruq nusxalandi',
+      hide: 'Yashirish',
+    },
     phone: {
       add: 'Telefon qoʻshish',
       title: 'Telefon qoʻshish',
@@ -989,6 +995,7 @@ const uz = {
       description:
         'Serverlar, server kalitlari va ombor ikki tomonga oʻtadi. Kirish kalitlari joyida qoladi.',
       syncing: 'Sinxronlanmoqda…',
+      crossing: 'Ombor oʻzgarishlari almashinmoqda: {{percent}}%',
       decide:
         'Baʼzi oʻzgarishlar qaroringizni kutmoqda. Tanlanmagani keyingi sinxronlashgacha kutadi.',
       conflicts: 'Ikkala kompyuterda oʻzgartirilgan',

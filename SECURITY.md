@@ -1248,6 +1248,13 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   resolved. Loopback, multicast and anything beyond are refused, and connections
   from such addresses are closed at once.
 
+- **Ports.** Each listener below (being visible, a QR code, the user's own devices, and
+  chats) takes a free TCP port between 28340 and 28359 at random, and any other only when
+  all of those are taken, so that one firewall rule for the range is enough. On Linux,
+  while `ufw` is on and no rule is known to open the range, the app shows the command that
+  does; it reads `ufw`'s settings and changes nothing itself. The rule names no network, as
+  a phone's hotspot has a new one each time: what keeps others out is the check of their
+  address above and each listener's handshake, not the firewall.
 - **Visible on request.** The app announces itself (mDNS, `_sshkm._tcp`) and accepts
   connections only for ten minutes after the user clicks **Show for 10 minutes** (or,
   without a vault, **Get it from my other computer**), under a random instance name
@@ -1628,7 +1635,7 @@ device, syncing) are in `sshkm_core::p2p`, the networking and the system dialogs
   and announces it as `_sshkm-own._tcp` under an HMAC of its device key and the
   current ten-minute window, with nothing else in the record but the version: one name for
   each shared key its devices may still be on, all with the one port. The
-  names and the port change every window and say nothing to others; the user's devices
+  names change every window, the port is picked anew, and neither says anything to others; the user's devices
   recognise them. The handshake there is `Noise_XXpsk0_25519_ChaChaPoly_SHA256`
   (prologue `sshkm-own/1`), with a key derived from the vault's `sshkm.own.key` mixed
   in from the first message (the listener tries every key it keeps): a

@@ -6,9 +6,9 @@
 //! name for the current ten minutes ([`OwnKey::presence_name`]), and the
 //! TXT record has nothing but the version ([`OWN_VERSION`]). Others see a
 //! name that changes and says nothing; the user's devices can tell whose it
-//! is, and so does the port, a new one each window. On that port only a sync
-//! is taken, and only from one of the user's devices: the handshake there
-//! mixes in a key from the vault, so anyone else fails it before this
+//! is. The port is picked anew each window too ([`ports`]). On it only a
+//! sync is taken, and only from one of the user's devices: the handshake
+//! there mixes in a key from the vault, so anyone else fails it before this
 //! computer sends anything, its device key included.
 //!
 //! After a device was marked lost the others move to a new key one by one
@@ -25,7 +25,7 @@
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{SocketAddr, TcpListener};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,7 +39,7 @@ use sshkm_core::p2p::conversation::store;
 use sshkm_core::p2p::own::{OwnKey, window};
 use sshkm_core::vault::Vault;
 
-use super::{Inner, Meets, Nearby, addresses_of, mdns, mdns_error};
+use super::{Inner, Meets, Nearby, addresses_of, mdns, mdns_error, ports};
 use crate::error::AppResult;
 
 /// The mDNS service type the user's devices announce to each other.
@@ -301,8 +301,8 @@ impl Nearby {
     }
 
     /// Looks for the user's devices with the names of `window`, and, with
-    /// `announce`, announces this computer under its names for it, on a new
-    /// port each window, so neither the name nor the port links one window
+    /// `announce`, announces this computer under its names for it, on a
+    /// port picked anew each window, so neither the name nor the port links one window
     /// to the next. Within a window the port stays, and only names come and
     /// go.
     fn start_presence(
@@ -369,7 +369,7 @@ impl Nearby {
 
     /// Listens for the user's devices, on a port nothing names yet.
     fn listen_own(self: &Arc<Self>) -> AppResult<Announced> {
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let listener = ports::listen()?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
@@ -531,6 +531,8 @@ fn now() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use sshkm_core::p2p::Identity;
     use sshkm_core::p2p::conversation::SyncState;
     use sshkm_core::p2p::conversation::sync::OnKey;

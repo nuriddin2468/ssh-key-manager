@@ -10,6 +10,7 @@ import { AddPhoneDialog } from './AddPhoneDialog';
 import { setStatus } from './queries';
 
 const api = vi.hoisted(() => ({
+  nearbyFirewall: vi.fn(() => Promise.resolve(null)),
   nearbyStatus: vi.fn(),
   nearbyInvite: vi.fn(),
   nearbyJoinInvite: vi.fn(),

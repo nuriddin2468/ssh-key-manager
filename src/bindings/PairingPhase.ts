@@ -17,4 +17,4 @@ keysDiffer: boolean,
  * An environment's variables left out, as they make programs run
  * code; the user adds them by hand if they trust them.
  */
-leftOut: Array<string>, } | { "type": "authorize", vault: boolean, } | { "type": "approving" } | { "type": "transfer", done: number, total: number, } | { "type": "setMaster" } | { "type": "added", vault: boolean, } | { "type": "joined" } | { "type": "syncing" } | { "type": "decide", review: Review, } | { "type": "synced", summary: SyncSummary, } | { "type": "failed", reason: PairingFailure, };
+leftOut: Array<string>, } | { "type": "authorize", vault: boolean, } | { "type": "approving" } | { "type": "transfer", done: number, total: number, } | { "type": "setMaster" } | { "type": "added", vault: boolean, } | { "type": "joined" } | { "type": "syncing", percent: number | null, } | { "type": "decide", review: Review, } | { "type": "synced", summary: SyncSummary, } | { "type": "failed", reason: PairingFailure, };

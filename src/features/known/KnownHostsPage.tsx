@@ -18,6 +18,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { SearchField } from '@/components/ui/SearchField';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
+import { VirtualRows } from '@/components/ui/VirtualRows';
 import { fileChangeError } from '@/features/hosts/fileErrors';
 import { cn } from '@/lib/cn';
 import { CheckHostKeyDialog } from './CheckHostKeyDialog';
@@ -43,6 +44,7 @@ export function KnownHostsPage() {
   const [query, setQuery] = useState('');
   const [checking, setChecking] = useState(false);
   const [toRemove, setToRemove] = useState<KnownHostsRemoval | null>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const search = useRef<HTMLInputElement>(null);
   useFindShortcut(search);
 
@@ -108,7 +110,7 @@ export function KnownHostsPage() {
         />
       </Toolbar>
 
-      <PageBody>
+      <PageBody ref={setScroller}>
         <div className="flex flex-wrap items-center gap-x-[18px] gap-y-3 rounded-[18px] banner px-[18px] py-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-warning-solid/35 bg-warning-solid/15 text-warning">
             <AlertTriangle aria-hidden="true" className="size-[19px]" strokeWidth={2} />
@@ -168,17 +170,23 @@ export function KnownHostsPage() {
                   <span>{t('known.colLine')}</span>
                   <span className="sr-only">{t('known.colActions')}</span>
                 </div>
-                {visible.map((entry, index) => (
-                  <Row
-                    key={entry.line}
-                    entry={entry}
-                    striped={index % 2 === 1}
-                    onRemove={() =>
-                      known.data &&
-                      setToRemove({ lines: [entry.line], revision: known.data.view.revision })
-                    }
-                  />
-                ))}
+                <VirtualRows
+                  items={visible}
+                  rowKey={(entry) => entry.line}
+                  estimate={48}
+                  scroller={scroller}
+                >
+                  {(entry, index) => (
+                    <Row
+                      entry={entry}
+                      striped={index % 2 === 1}
+                      onRemove={() =>
+                        known.data &&
+                        setToRemove({ lines: [entry.line], revision: known.data.view.revision })
+                      }
+                    />
+                  )}
+                </VirtualRows>
                 {visible.length === 0 ? (
                   <p className="px-4 py-8 text-center text-subtle">{t('known.noMatches')}</p>
                 ) : null}

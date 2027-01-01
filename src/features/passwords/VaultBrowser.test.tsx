@@ -6,6 +6,7 @@ import { queryClient } from '@/api/queries';
 import { RouterProvider } from '@/app/router';
 import type { EntrySummary } from '@/bindings/EntrySummary';
 import { TooltipProvider } from '@/components/ui/Tooltip';
+import { mockLayout } from '@/test/layout';
 import { VaultBrowser } from './VaultBrowser';
 
 const api = vi.hoisted(() => ({
@@ -52,6 +53,7 @@ const ui = (props: { entryId?: string; since?: string }) => (
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockLayout();
   queryClient.clear();
   api.vaultStatus.mockResolvedValue({ state: 'unlocked' });
   api.vaultEntries.mockResolvedValue([

@@ -550,7 +550,7 @@ function autoSyncLater() {
       kind: 'sync',
       phone: false,
       auto: true,
-      phase: { type: 'syncing' },
+      phase: { type: 'syncing', percent: null },
       received: null,
     };
     changed();
@@ -1033,6 +1033,11 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     fingerprint:
       'A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90:A1:B2:C3:D4:E5:F6:07:18:29:3A:4B:5C:6D:7E:8F:90',
   }),
+  /** A Linux firewall in the way: `?nearby=firewall`. */
+  nearby_firewall: () =>
+    SWITCH === 'firewall'
+      ? { command: "sudo ufw allow 28340:28359/tcp comment 'SSH Key Manager'" }
+      : null,
   nearby_join_invite: ({ on }) => {
     if (!on) {
       inviteUntil = null;
@@ -1252,8 +1257,17 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
       received: null,
     };
     changed();
-    later(600, () => update(id, { peer: 'iMac at home', phase: { type: 'syncing' } }));
-    later(1600, () => {
+    later(600, () =>
+      update(id, { peer: 'iMac at home', phase: { type: 'syncing', percent: null } }),
+    );
+    // The copies of the vault cross: slowly in `?nearby=progress`.
+    const pace = SWITCH === 'progress' ? 400 : 60;
+    for (let step = 1; step <= 10; step++) {
+      later(700 + step * pace, () =>
+        update(id, { phase: { type: 'syncing', percent: step * 10 } }),
+      );
+    }
+    later(1000 + 10 * pace, () => {
       if (SWITCH === 'sync') update(id, { phase: { type: 'decide', review: REVIEW } });
       else synced(id, null);
     });
@@ -1281,7 +1295,7 @@ export const nearbyHandlers: Record<string, (args: Record<string, unknown>) => u
     if (pairing?.id !== id || pairing.phase.type !== 'decide') {
       return fail('not_found', 'the pairing has ended');
     }
-    update(id, { phase: { type: 'syncing' } });
+    update(id, { phase: { type: 'syncing', percent: null } });
     later(900, () => synced(id, decisions as SyncDecisions));
     return undefined;
   },

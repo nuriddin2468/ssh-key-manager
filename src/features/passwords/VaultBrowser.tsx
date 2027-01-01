@@ -27,6 +27,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/Menu';
 import { SearchField } from '@/components/ui/SearchField';
 import { Spinner } from '@/components/ui/Spinner';
 import { Tile } from '@/components/ui/Tile';
+import { VirtualRows } from '@/components/ui/VirtualRows';
 import { BackToProject } from '@/features/projects/BackToProject';
 import { entryOwner } from '@/features/projects/model';
 import { ProjectDots, RowProjectButton } from '@/features/projects/ProjectMenu';
@@ -82,6 +83,7 @@ export function VaultBrowser({ entryId, since }: { entryId?: string; since?: str
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   useFindShortcut(search);
 
   useEffect(() => {
@@ -127,7 +129,7 @@ export function VaultBrowser({ entryId, since }: { entryId?: string; since?: str
   });
 
   const select = (entry: EntrySummary) => navigate({ page: 'passwords', entryId: entry.id });
-  // The row is already rendered (rows are keyed by id), so focus it right away.
+  // The selected row's neighbours are always on the page (`keep`), so focus one right away.
   const focusRow = (id: string) =>
     list.current?.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`)?.focus();
   // After the selected entry leaves the list, select its neighbour.
@@ -285,7 +287,7 @@ export function VaultBrowser({ entryId, since }: { entryId?: string; since?: str
                 aria-label={t('passwords.listLabel')}
                 className="glass flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl"
               >
-                <div className="min-h-0 flex-1 overflow-auto">
+                <div ref={setScroller} className="min-h-0 flex-1 overflow-auto">
                   <div className="min-w-[520px]">
                     <div
                       className={cn(
@@ -299,22 +301,31 @@ export function VaultBrowser({ entryId, since }: { entryId?: string; since?: str
                       <span>{t('passwords.colModified')}</span>
                     </div>
                     {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys on the focused row button bubble here */}
-                    <div ref={list} onKeyDown={onListKey} className="flex flex-col gap-0.5 p-1.5">
-                      {visible.map((entry) => (
-                        <div key={entry.id} className="group relative">
-                          <EntryRow
-                            entry={entry}
-                            selected={entry.id === selected?.id}
-                            onSelect={() => select(entry)}
-                          />
-                          {entry.inTrash || entry.kind !== 'login' ? null : (
-                            <RowProjectButton
-                              member={{ type: 'login', id: entry.id }}
-                              name={entry.title}
+                    <div ref={list} onKeyDown={onListKey} className="p-1.5">
+                      <VirtualRows
+                        items={visible}
+                        rowKey={(entry) => entry.id}
+                        estimate={56}
+                        gap={2}
+                        scroller={scroller}
+                        keep={selected ? visible.indexOf(selected) : -1}
+                      >
+                        {(entry) => (
+                          <div className="group relative">
+                            <EntryRow
+                              entry={entry}
+                              selected={entry.id === selected?.id}
+                              onSelect={() => select(entry)}
                             />
-                          )}
-                        </div>
-                      ))}
+                            {entry.inTrash || entry.kind !== 'login' ? null : (
+                              <RowProjectButton
+                                member={{ type: 'login', id: entry.id }}
+                                name={entry.title}
+                              />
+                            )}
+                          </div>
+                        )}
+                      </VirtualRows>
                       {visible.length === 0 ? (
                         <p className="px-4 py-10 text-center text-subtle">
                           {filter === 'trash' && !query

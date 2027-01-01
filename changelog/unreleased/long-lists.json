@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "en": "Passwords and server keys open at once however many there are. Before, the app froze for a moment with a long list.",
+  "ru": "«Пароли» и «Ключи серверов» открываются сразу, сколько бы записей там ни было. Раньше при длинном списке приложение ненадолго зависало.",
+  "uz": "Parollar va server kalitlari roʻyxati qancha uzun boʻlmasin, darhol ochiladi. Ilgari roʻyxat uzun boʻlsa, ilova biroz qotib qolardi."
+}
